@@ -5,6 +5,7 @@ set -euo pipefail
 repo_root=$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 
 entrypoint="$repo_root/repo-governance/development/resource-aware-development.md"
+module="$repo_root/repo-governance/development/resource-aware-development/remote-dispatch.md"
 map="$repo_root/repo-governance/development/README.md"
 config="$repo_root/repo-config.yml"
 
@@ -13,20 +14,29 @@ config="$repo_root/repo-config.yml"
 	exit 1
 }
 
-grep -Fq 'REMOTE_DISPATCH_HOME' "$entrypoint"
-grep -Fq 'dispatch must not happen' "$entrypoint"
-grep -Fq 'recorded' "$entrypoint"
-grep -Fq 'refusal' "$entrypoint"
-grep -Fq '429a891' "$entrypoint"
-grep -Fq 'measured' "$entrypoint"
-grep -Fq 'pressure' "$entrypoint"
-grep -Fq 'HIPPO boundary' "$entrypoint"
-grep -Fq 'placed on' "$entrypoint"
-grep -Fq 'target host' "$entrypoint"
-grep -Fq 'before remote work' "$entrypoint"
-grep -Fq 'deleted last' "$entrypoint"
-grep -Fq 'public-repository-data-safety.md' "$entrypoint"
-grep -Fq 'Remote dispatch' "$entrypoint"
+[[ -r "$module" ]] || {
+	printf 'FAIL: remote-dispatch module is missing or unreadable\n' >&2
+	exit 1
+}
+
+# The entrypoint links to the module where the rule now lives.
+grep -Fq '](resource-aware-development/remote-dispatch.md)' "$entrypoint"
+
+# The module holds the rule, copied from the current adopted catalog head.
+grep -Fxq '# Remote Dispatch' "$module"
+grep -Fq '48f2085' "$module"
+grep -Fq 'REMOTE_DISPATCH_HOME' "$module"
+grep -Fq 'dispatch must not happen' "$module"
+grep -Fq 'recorded' "$module"
+grep -Fq 'refusal' "$module"
+grep -Fq 'measured' "$module"
+grep -Fq 'pressure' "$module"
+grep -Fq 'HIPPO boundary' "$module"
+grep -Fq 'placed on' "$module"
+grep -Fq 'target host' "$module"
+grep -Fq 'before remote work' "$module"
+grep -Fq 'delete the dispatch record last' "$module"
+grep -Fq 'public-repository-data-safety.md' "$module"
 grep -Fq 'remote dispatch' "$map"
 grep -Fq 'remote-dispatch-refusal' "$config"
 

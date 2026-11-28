@@ -1,0 +1,32 @@
+# Remote Dispatch
+
+Explicit copy of `ose-rules` `origin/main` `48f2085` (`004-remote-dispatch.md`), re-based: HIPPO cannot guard HIPPO; the
+precondition is recorded pressure, never HIPPO state. RD-B2..B3 and RD-B6..B7 unchanged; RD-B4 and RD-B5 adopted
+verbatim from the same head.
+
+- Readable `REMOTE_DISPATCH_HOME` governs; targets come from it only. Otherwise dispatch must not happen: record a
+  refusal, start nothing on any target. (RD-A2, gated by `remote-dispatch-refusal`.)
+- Dispatch only under recorded measured local pressure: the operator records load average relative to CPU count and/or
+  free disk below the pressure mark, values recorded not guessed, placeholder thresholds. (RD-B1, re-based K2=A.)
+- A fresh target query must read normal before remote work. One HIPPO boundary, placed on the target host, never local.
+  (RD-B2..B3 and RD-B6..B7, unenforced: review compares transcripts.)
+- Remove each artifact a dispatched task creates on the target once the step that needed it ends. At a handoff, the
+  target holds only the task worktree and its installed dependencies. After the work ends, remove the worktree and its
+  branch, then delete the dispatch record last. The dispatch note lists the target's `/var/tmp` entries,
+  `git worktree list`, containers, and disk use before the first remote step and after teardown. Never remove what
+  existed before the task or what another session made. (RD-B4, unenforced by decision: the state exists only on the
+  target; review compares the listings with what the task created.)
+- Each dispatch has one dispatch record identifying the dispatch semantically and listing what it created and what
+  teardown left. Write the record before remote work and delete it last, as RD-B4 orders, so a dropped session leaves
+  evidence rather than silence; delete a record only once nothing it lists remains. (RD-B5, unenforced by decision: a
+  record's agreement with the target needs the target's own listing, which no shape check proves.)
+- Confidentiality adds nothing: [data safety](../../conventions/public-repository-data-safety.md) binds every committed
+  artifact. (RD-C, covered.)
+
+## Enforcement
+
+RD-A2 is gated; RD-B1 is re-based (K2=A); RD-C is covered; every other statement above is unenforced by decision, with
+its reason beside it.
+
+Adapted from the catalog Enforcement sentence at `48f2085`, which names only RD-A2. RD-B1 and RD-C are named here
+because this copy re-bases RD-B1 and covers RD-C, so "unenforced by decision" does not describe them.
