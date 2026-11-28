@@ -21,6 +21,8 @@ and above the [workflows](../workflows/README.md).
 - [Quality gates modules](quality-gates/README.md) — the ordered modules of that standard.
 - [Resource-aware development](resource-aware-development.md) — the guard, why this repository cannot use it on itself,
   and remote dispatch under recorded local pressure.
+- [Resource-aware development modules](resource-aware-development/README.md) — the ordered modules, with remote dispatch
+  in full.
 - [Software quality enforcement](software-quality-enforcement.md) — the gates that must pass before a change is done.
 - [Specification maintenance](specification-maintenance.md) — Gherkin first, always.
 - [Test-driven development](test-driven-development.md) — red, green, refactor, with evidence.
