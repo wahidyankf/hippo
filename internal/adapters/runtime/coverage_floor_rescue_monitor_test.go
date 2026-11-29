@@ -41,7 +41,7 @@ func floorRescueOwnerLedger(t *testing.T, root string) {
 		Requested: ReservationVector{CPU: 1, MemoryBytes: 268435456},
 		Allocated: ReservationVector{CPU: 1, MemoryBytes: 268435456},
 		Sequence:  1, MaxOwners: 1,
-		IdentityDevice: info.Dev, IdentityInode: info.Ino,
+		IdentityDevice: floorIdentityDevice(t, &info), IdentityInode: info.Ino,
 	}}
 	floorWriteLedger(t, root, ledger)
 }

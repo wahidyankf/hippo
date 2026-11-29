@@ -110,14 +110,15 @@ type statInfo struct {
 func (info statInfo) Name() string { return info.name }
 func (info statInfo) Size() int64  { return info.stat.Size }
 func (info statInfo) Mode() fs.FileMode {
-	return fileMode(uint32(info.stat.Mode)) //nolint:unconvert // The uint32 conversion is required on darwin where Mode is uint16.
+	return fileMode(info.stat.Mode)
 }
 func (info statInfo) ModTime() time.Time { return modTime(&info.stat) }
 func (info statInfo) IsDir() bool        { return info.Mode().IsDir() }
 func (info statInfo) Sys() any           { return &info.stat }
 
-// fileMode converts the type and permission bits of a raw mode to the fs.FileMode that describes them.
-func fileMode(raw uint32) fs.FileMode {
+// fileMode converts the type and permission bits of a raw mode to the fs.FileMode that describes them. Darwin's
+// Stat_t.Mode is uint16 and linux's is uint32, so both widths are accepted and no caller converts.
+func fileMode[bits ~uint16 | ~uint32](raw bits) fs.FileMode {
 	mode := fs.FileMode(raw & 0o777)
 	switch raw & unix.S_IFMT {
 	case unix.S_IFDIR:

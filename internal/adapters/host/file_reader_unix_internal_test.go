@@ -3,13 +3,32 @@
 package host
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"os"
+	"path/filepath"
 	"syscall"
 	"testing"
 	"time"
 )
+
+// TestReadUnixFileContextReadsARegularFileThroughPoll proves the real descriptor path returns a regular file's bytes.
+// It runs the kernel open, poll, read, and close that the controlled operations above replace.
+func TestReadUnixFileContextReadsARegularFileThroughPoll(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "evidence")
+	payload := []byte("kernel evidence\n")
+	if err := os.WriteFile(path, payload, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	data, err := readUnixFileContext(t.Context(), path)
+	if err != nil {
+		t.Fatalf("readUnixFileContext = %v, want the file's bytes", err)
+	}
+	if !bytes.Equal(data, payload) {
+		t.Fatalf("readUnixFileContext = %q, want %q", data, payload)
+	}
+}
 
 func controlledFileOperations() fileReadOperations {
 	return fileReadOperations{
