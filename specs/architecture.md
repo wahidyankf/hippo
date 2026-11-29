@@ -229,15 +229,18 @@ memory pool also grows by the Linux swap allowance, which the policy derives fro
 threshold reads carry the unused part of it as headroom; the pool stays capped by `maxMemoryMiB`. A schema-3
 `coordination.memoryPolicy` block replaces the derived warning and critical floors with percents of the effective memory
 limit, and `coordination.swapUsedMaxMultiple` waives the swap-out rate rules while swap in use fits within its multiple
-of physical memory. Explicit dimensions cannot cross one CPU or 256 MiB or leave their schema-3 tier. Checked
-subtraction verifies both dimensions without integer wrap. Impossible requests replan immediately; temporary exhaustion
-holds one stable strict-FIFO identity until admission or its tier deadline. `--wait-for-admission` bounds only the
-schema-2 FIFO queue and a tier sets its own deadline, so the flag is refused with exit 2 under schema 1, which has no
-FIFO queue, beside a tier under schema 2, and always under schema 3; a negative wait is refused before configuration is
-read. No payload retry loop exists. The effective active-owner limit is the conservative live minimum. Schema 3 defaults
-to two owners and opens a third only after the configured newest overlapping runs pass the multi-source memory,
-pressure, CPU p95, swap, and shedding criteria. Inheritance reuses the token's fixed allocation without a second owner.
-Host thresholds remain authoritative after budget fit.
+of physical memory. A schema-3 `coordination.swapUsedWarningMiB` makes readable swap in use strictly above it a
+`warning` candidate with reason `memory-swap`, which the policy joins to its other candidates. The configuration adapter
+parses the key, the domain configuration carries it, and the three application entry points pass it on; an older binary
+refuses a file that declares it. Explicit dimensions cannot cross one CPU or 256 MiB or leave their schema-3 tier.
+Checked subtraction verifies both dimensions without integer wrap. Impossible requests replan immediately; temporary
+exhaustion holds one stable strict-FIFO identity until admission or its tier deadline. `--wait-for-admission` bounds
+only the schema-2 FIFO queue and a tier sets its own deadline, so the flag is refused with exit 2 under schema 1, which
+has no FIFO queue, beside a tier under schema 2, and always under schema 3; a negative wait is refused before
+configuration is read. No payload retry loop exists. The effective active-owner limit is the conservative live minimum.
+Schema 3 defaults to two owners and opens a third only after the configured newest overlapping runs pass the
+multi-source memory, pressure, CPU p95, swap, and shedding criteria. Inheritance reuses the token's fixed allocation
+without a second owner. Host thresholds remain authoritative after budget fit.
 
 An admitted child inherits its fixed profile, allocated CPU, reserved memory, clamped caller-selected concurrency
 mappings, and caller-owned streams. For controlling-terminal input, HIPPO gives the isolated child group foreground

@@ -111,7 +111,7 @@ raw available memory.
 ## Tune the admission thresholds for one machine
 
 RAM-proportional thresholds and the swap gate are for a schema-3 machine whose fixed GiB thresholds no longer match its
-RAM. Both live inside `coordination`, both are optional per key, and both need v0.12.0 or later on every binary that
+RAM. Both live inside `coordination`, both are optional per key, and both need v0.13.0 or later on every binary that
 reads the file:
 
 ```json
@@ -130,6 +130,27 @@ physical memory, the swap-out rate reasons are waived, but PSI, pressure levels,
 stay in force. Start from the host's sampler data, not from the numbers above: HIPPO ships no production values for
 these keys. The [configuration reference](../reference/configuration.md#ram-proportional-admission-thresholds) gives the
 exact validation rules.
+
+## Warn earlier on a machine that swaps deeply
+
+One more optional key of a schema-3 file raises the state sooner, and it needs v0.14.0 or later on every binary that
+reads the file. Declare it only on the machine that needs it:
+
+```json
+"coordination": {
+  "swapUsedWarningMiB": 12288
+}
+```
+
+Declare `swapUsedWarningMiB` when a machine can sit deep in swap while its available memory still looks healthy, because
+page cache counts as available. Swap in use strictly above the value makes the state `warning` with reason
+`memory-swap`, so new runs queue and a running ephemeral child is shed after its grace. Pick the value from the
+machine's own sampler history, and leave the key out where swap never gets deep.
+
+**Rollout invariant.** Every binary on a host must be v0.14.0 or later before that host's file declares the key. A
+v0.13.4 or older binary refuses the whole file with exit `125` and `json: unknown field "swapUsedWarningMiB"`, so one
+stale checkout breaks guarded commands on the machine. Repin and check every consumer first, then add the key. See the
+[configuration reference](../reference/configuration.md#swap-in-use-warning).
 
 ## Roll a change out to a machine
 
@@ -158,8 +179,8 @@ machine's file that declares neither setting is unaffected by the upgrade. Roll 
 3. Only when every binary on the machine reports v0.11.0, add the `very-heavy` block or the `countSwap` key to that
    machine's file.
 
-The threshold keys (`memoryPolicy`, `swapUsedMaxMultiple`) roll out the same way, one release later: only when every
-binary on the machine reports v0.12.0, add them to that machine's file. An older binary refuses the file with
+The threshold keys (`memoryPolicy`, `swapUsedMaxMultiple`) roll out the same way, at a later release: only when every
+binary on the machine reports v0.13.0, add them to that machine's file. An older binary refuses the file with
 `json: unknown field "memoryPolicy"`. To roll back, delete the block or the key. The file then loads on every binary
 again.
 

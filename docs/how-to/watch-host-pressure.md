@@ -117,6 +117,14 @@ On a machine with `coordination.swapUsedMaxMultiple` set, `watch` and `monitor` 
 machine means the gate waived it, not that no swap-outs happened; PSI, pressure levels, and the compressor still report
 as usual. See [swap gate](../reference/resource-policy.md#swap-gate).
 
+## Read a swap-in-use warning
+
+On a machine with `coordination.swapUsedWarningMiB` set, `watch`, `status`, and `monitor` report the reason
+`memory-swap` while readable swap in use is strictly above the declared value. The state is an ordinary `warning`, so
+admission waits and a running ephemeral child is shed after its grace. A machine whose swap use is exactly at the value,
+or unreadable, does not report it. The key needs v0.14.0 or later on every binary; see
+[the configuration reference](../reference/configuration.md#swap-in-use-warning).
+
 ## Related
 
 - [Resource policy](../reference/resource-policy.md) — the thresholds behind each `reason`

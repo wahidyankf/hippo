@@ -60,6 +60,7 @@ func (services ObservationServices) Monitor(ctx context.Context, request Monitor
 		}
 		resolution.Policy = policy.ApplyCoordinationThresholds(
 			resolution.Policy, configuration.Coordination.MemoryPolicy, configuration.Coordination.SwapUsedMaxMultiple,
+			configuration.Coordination.SwapUsedWarningMiB,
 		)
 
 		assessment := policy.ResourceAssessment(samples, resolution.Policy)

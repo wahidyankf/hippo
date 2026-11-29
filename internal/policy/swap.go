@@ -119,6 +119,18 @@ func swapRateWaived(sample Sample, policy Policy) bool {
 	return float64(used) <= policy.SwapUsedMaxMultiple*float64(sample.PhysicalMemoryBytes)
 }
 
+// swapAboveWarning reports whether readable swap in use is strictly above the
+// policy's declared swap-in-use warning level. An absent level is zero and never
+// warns, and swap in use that cannot be read never warns either.
+func swapAboveWarning(sample Sample, policy Policy) bool {
+	if policy.SwapUsedWarningMiB <= 0 {
+		return false
+	}
+	used, readable := swapInUse(sample)
+
+	return readable && used > policy.SwapUsedWarningMiB*MiB
+}
+
 // countsAllowance reports whether the sample counts a non-zero allowance. Only
 // then do the swap rules below differ from a host that does not count swap.
 func countsAllowance(sample Sample) bool {

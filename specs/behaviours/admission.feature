@@ -281,3 +281,49 @@ Feature: Resource-aware admission
     And a configuration whose custom profile sets memoryReserveMinMiB to 64
     When JSON status is requested with that configuration file
     Then it exits 125 naming hippo.config.unreadable
+
+  # Exemption(e2e): a compiled binary reads the real host, so its samples, counters, and timing cannot be set to a chosen value; alternative-proof: test:quick
+  @e2e-exempt
+  Scenario: Swap in use above the declared value is a warning
+    Given a Linux host with 7618 MiB of memory and 6 GiB of available memory
+    And that host has 18431 MiB of swap of which 12289 MiB is in use
+    And coordination.swapUsedWarningMiB is 12288
+    When development pressure is assessed
+    Then the resource state is warning with reason "memory-swap"
+
+  # Exemption(e2e): a compiled binary reads the real host, so its samples, counters, and timing cannot be set to a chosen value; alternative-proof: test:quick
+  @e2e-exempt
+  Scenario: Swap in use exactly at the declared value is normal
+    Given a Linux host with 7618 MiB of memory and 6 GiB of available memory
+    And that host has 18431 MiB of swap of which 12288 MiB is in use
+    And coordination.swapUsedWarningMiB is 12288
+    When development pressure is assessed
+    Then the resource state is normal with reason "normal"
+
+  # Exemption(e2e): a compiled binary reads the real host, so its samples, counters, and timing cannot be set to a chosen value; alternative-proof: test:quick
+  @e2e-exempt
+  Scenario: Without the key, deep swap is not a state
+    Given a Linux host with 7618 MiB of memory and 6 GiB of available memory
+    And that host has 18431 MiB of swap of which 18000 MiB is in use
+    And coordination.swapUsedWarningMiB is absent
+    When development pressure is assessed
+    Then the resource state is normal with reason "normal"
+
+  # Behaviour: HI-CFG-023
+  Scenario Outline: A swapUsedWarningMiB that is not positive is refused at load
+    Given the compiled HIPPO binary
+    And a schema three configuration whose swapUsedWarningMiB is <value>
+    When JSON status is requested with that configuration file
+    Then it exits 125 naming hippo.config.unreadable
+
+    Examples:
+      | value |
+      | 0     |
+      | -1    |
+
+  # Behaviour: HI-CFG-024
+  Scenario: A swapUsedWarningMiB in a schema two file is refused at load
+    Given the compiled HIPPO binary
+    And a schema two configuration file that names swapUsedWarningMiB
+    When JSON status is requested with that configuration file
+    Then it exits 125 naming hippo.config.unreadable with "requires schema 3"

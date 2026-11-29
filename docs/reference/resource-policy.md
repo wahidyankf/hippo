@@ -193,6 +193,23 @@ The waiver covers only the byte-based swap reasons. Pressure levels (including l
 failure, OOM counters, disk, and CPU rules stay fully in force, and a waived host still reports `swap-over-allowance`
 while counting is on and swap in use passes the allowance.
 
+## Swap-in-use warning
+
+With `coordination.swapUsedWarningMiB` set on a schema-3 host, readable swap in use strictly above that many MiB is a
+`warning` candidate with reason `memory-swap`:
+
+- Swap in use above the value: a `warning` candidate. The most severe candidate wins, as it does today, so critical
+  pressure stays critical.
+- Swap in use exactly at the value, or under it: no change.
+- Unreadable swap use: no change. An unreadable value never warns.
+- The key absent: the legacy rules, unchanged.
+
+The state is an ordinary `warning`, so the existing machinery applies: admission needs `normal`, and a running
+`ephemeral` child is shed after its grace, as
+[host pressure remains authoritative](#host-pressure-remains-authoritative) describes. The reason `memory-swap` is a
+free string and not an exit-code reason. The swap gate and the swap allowance are separate: they waive and count swap,
+and this key only raises a state. See the [configuration reference](configuration.md#swap-in-use-warning).
+
 ## Reservation capacity
 
 Reservation capacity in each dimension is:

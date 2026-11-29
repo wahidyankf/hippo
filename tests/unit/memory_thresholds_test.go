@@ -182,7 +182,7 @@ func TestWarningAdmissionReadsTheProportionalWarning(t *testing.T) {
 // knobs carries them onto the resolved policy.
 func TestApplyCoordinationThresholdsIsIdentityWhenAbsent(t *testing.T) {
 	base := thresholdPolicy()
-	if got := policy.ApplyCoordinationThresholds(base, policy.MemoryPolicy{}, 0); got != base {
+	if got := policy.ApplyCoordinationThresholds(base, policy.MemoryPolicy{}, 0, 0); got != base {
 		t.Fatal("absent knobs changed the resolved policy")
 	}
 
@@ -191,7 +191,7 @@ func TestApplyCoordinationThresholdsIsIdentityWhenAbsent(t *testing.T) {
 		CriticalPercent:    5,
 		WarningFloorBytes:  5 * policy.GiB,
 		CriticalFloorBytes: policy.GiB,
-	}, 2)
+	}, 2, 0)
 	if applied.WarningMemoryPercent != 25 || applied.CriticalMemoryPercent != 5 ||
 		applied.WarningMemoryFloorBytes != 5*policy.GiB || applied.CriticalMemoryFloorBytes != policy.GiB ||
 		applied.SwapUsedMaxMultiple != 2 {
@@ -363,4 +363,118 @@ func swapPhantomHost() policy.Sample {
 	sample.EffectiveMemoryLimitBytes = 0
 
 	return sample
+}
+
+// swapWarningHost is the 7618 MiB Linux host with 6 GiB available and 18431 MiB
+// of swap, holding the given swap in use.
+func swapWarningHost(used int64) policy.Sample {
+	return swapHost(7618*policy.MiB, 6*policy.GiB, 18431*policy.MiB, used)
+}
+
+// swapWarningPolicy is the swap matrix policy with the declared swap-in-use
+// warning level in MiB; zero leaves the key absent.
+func swapWarningPolicy(warningMiB int64) policy.Policy {
+	assessment := swapAssessmentPolicy()
+	assessment.SwapUsedWarningMiB = warningMiB
+
+	return assessment
+}
+
+// TestSwapWarningFiresStrictlyAboveTheDeclaredMiB walks the swap-in-use boundary
+// of coordination.swapUsedWarningMiB: one MiB above the value warns, exactly the
+// value is normal, and an absent key or unreadable swap never warns.
+func TestSwapWarningFiresStrictlyAboveTheDeclaredMiB(t *testing.T) {
+	unreadable := func() policy.Sample {
+		sample := swapWarningHost(0)
+		sample.SwapUsedBytes = nil
+
+		return sample
+	}
+	cases := []struct {
+		name    string
+		sample  func() policy.Sample
+		warning int64
+		state   policy.State
+		reason  string
+	}{
+		{
+			name:    "swap in use one MiB above the declared value warns",
+			sample:  func() policy.Sample { return swapWarningHost(12289 * policy.MiB) },
+			warning: 12288, state: policy.StateWarning, reason: "memory-swap",
+		},
+		{
+			name:    "swap in use exactly at the declared value is normal",
+			sample:  func() policy.Sample { return swapWarningHost(12288 * policy.MiB) },
+			warning: 12288, state: policy.StateNormal, reason: "normal",
+		},
+		{
+			name:    "absent key with deep swap is normal",
+			sample:  func() policy.Sample { return swapWarningHost(18000 * policy.MiB) },
+			warning: 0, state: policy.StateNormal, reason: "normal",
+		},
+		{
+			name:    "unreadable swap with the key set is normal",
+			sample:  unreadable,
+			warning: 12288, state: policy.StateNormal, reason: "normal",
+		},
+	}
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			assessment := policy.ResourceAssessment(
+				[]policy.Sample{testCase.sample()}, swapWarningPolicy(testCase.warning),
+			)
+			if assessment.State != testCase.state || assessment.Reason != testCase.reason {
+				t.Fatalf("state %q reason %q, want %q %q",
+					assessment.State, assessment.Reason, testCase.state, testCase.reason)
+			}
+		})
+	}
+}
+
+// TestSwapWarningNeverDowngradesACriticalState proves the swap warning joins the
+// candidate list at warning severity: a critical memory state keeps its own
+// reason when swap in use is also above the declared value.
+func TestSwapWarningNeverDowngradesACriticalState(t *testing.T) {
+	lowMemory := swapWarningHost(12289 * policy.MiB)
+	lowMemory.AvailableMemoryBytes = new(256 * policy.MiB)
+
+	criticalPSI := swapWarningHost(12289 * policy.MiB)
+	criticalPSI.MemoryPSISomeAvg10 = new(25.0)
+	criticalPSI.MemoryPSIFullAvg10 = new(0.0)
+
+	cases := []struct {
+		name   string
+		sample policy.Sample
+		reason string
+	}{
+		{name: "critical available memory keeps memory-critical", sample: lowMemory, reason: "memory-critical"},
+		{name: "critical PSI keeps memory-psi", sample: criticalPSI, reason: "memory-psi"},
+	}
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			assessment := policy.ResourceAssessment(
+				[]policy.Sample{testCase.sample}, swapWarningPolicy(12288),
+			)
+			if assessment.State != policy.StateCritical || assessment.Reason != testCase.reason {
+				t.Fatalf("state %q reason %q, want critical %q",
+					assessment.State, assessment.Reason, testCase.reason)
+			}
+		})
+	}
+}
+
+// TestApplyCoordinationThresholdsCarriesTheSwapWarning proves the
+// v0.14.0 swap warning level reaches the resolved policy, and that the resolved
+// policy assesses the swap warning it carries.
+func TestApplyCoordinationThresholdsCarriesTheSwapWarning(t *testing.T) {
+	applied := policy.ApplyCoordinationThresholds(swapAssessmentPolicy(), policy.MemoryPolicy{}, 0, 12288)
+	if applied.SwapUsedWarningMiB != 12288 {
+		t.Fatalf("knobs were not carried: swap warning %d", applied.SwapUsedWarningMiB)
+	}
+
+	assessment := policy.ResourceAssessment([]policy.Sample{swapWarningHost(12289 * policy.MiB)}, applied)
+	if assessment.State != policy.StateWarning || assessment.Reason != "memory-swap" {
+		t.Fatalf("resolved policy assessed state %q reason %q, want warning memory-swap",
+			assessment.State, assessment.Reason)
+	}
 }

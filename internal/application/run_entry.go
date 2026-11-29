@@ -217,6 +217,7 @@ func (application RunEntryServices) executePrepared(ctx context.Context, options
 	}
 	resolution.Policy = policy.ApplyCoordinationThresholds(
 		resolution.Policy, configuration.Coordination.MemoryPolicy, configuration.Coordination.SwapUsedMaxMultiple,
+		configuration.Coordination.SwapUsedWarningMiB,
 	)
 	if resolution.Reason != policy.ReasonNone {
 		_, _ = fmt.Fprintf(

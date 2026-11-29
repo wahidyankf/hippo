@@ -199,6 +199,7 @@ type Driver struct {
 	threeHarnessProfiles     bool
 	resolution               policy.Resolution
 	thresholds               thresholdScenario
+	keys                     coordinationKeyScenario
 	automaticPlan            guard.ReservationPlan
 	automaticPlanError       error
 	cpuSample                policy.Sample
@@ -1770,7 +1771,10 @@ func (driver *Driver) lastingWarningChild() error {
 // ephemeral warning grace, which the policy shortens so the shed it triggers
 // is observable without waiting the compiled ten seconds.
 func (driver *Driver) observeLastingWarning() error {
-	resourcePolicy := fastBehaviourPolicy()
+	resourcePolicy := policy.ApplyCoordinationThresholds(
+		fastBehaviourPolicy(), driver.thresholds.memory, driver.thresholds.swapMultiple,
+		driver.keys.swapUsedWarningMiB,
+	)
 	resourcePolicy.EphemeralWarningGrace = 3 * time.Millisecond
 	completed := filepath.Join(driver.leaseRoot, "completed")
 	err := driver.runGuardedShellUnder(
@@ -1793,6 +1797,23 @@ func (driver *Driver) requireWarningShed() error {
 	}
 	if !strings.Contains(driver.errorOutput, "HIPPO shedding ephemeral child after memory-warning.") {
 		return fmt.Errorf("shed was not attributed to memory warning: stderr=%q", driver.errorOutput)
+	}
+
+	return nil
+}
+
+// requireSwapWarningShed holds the shed to the swap warning that outlasted its
+// grace. requireShed proves the guard's pressure-shed reason and, through the
+// command-line boundary regression, the public exit 124 naming
+// hippo.limit.pressure-shed. The guard's own exit is not that status, so this
+// binding adds the attribution: its message names memory-swap as the cause,
+// never a critical or memory-warning reading.
+func (driver *Driver) requireSwapWarningShed() error {
+	if err := driver.requireShed(); err != nil {
+		return err
+	}
+	if !strings.Contains(driver.errorOutput, "HIPPO shedding ephemeral child after memory-swap.") {
+		return fmt.Errorf("shed was not attributed to memory-swap: stderr=%q", driver.errorOutput)
 	}
 
 	return nil

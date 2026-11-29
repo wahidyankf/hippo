@@ -134,6 +134,15 @@ Feature: Guarded process execution
     When the guard observes warning past the ephemeral grace
     Then the guard sheds its child after memory warning and exits with code 124 naming hippo.limit.pressure-shed
 
+  # Exemption(e2e): requires synthetic lasting swap warning and a shortened warning grace while controlling the child process lifecycle; alternative-proof: test:integration
+  @e2e-exempt
+  Scenario: A swap warning that outlasts the ephemeral grace sheds eligible work
+    Given an admitted ephemeral child encounters lasting memory-swap warning
+    And coordination.swapUsedWarningMiB is 12288
+    And swap in use is 12289 MiB
+    When the guard observes warning past the ephemeral grace
+    Then the guard sheds its child after memory-swap and exits with code 124 naming hippo.limit.pressure-shed
+
   # Exemption(e2e): requires synthetic warning growth while controlling the child process lifecycle; alternative-proof: test:integration
   @e2e-exempt
   Scenario: Worsening warning sheds degraded work

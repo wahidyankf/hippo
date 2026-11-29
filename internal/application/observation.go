@@ -244,6 +244,7 @@ func (services ObservationServices) ObserveSnapshot(ctx context.Context, request
 	}
 	resolution.Policy = policy.ApplyCoordinationThresholds(
 		resolution.Policy, configuration.Coordination.MemoryPolicy, configuration.Coordination.SwapUsedMaxMultiple,
+		configuration.Coordination.SwapUsedWarningMiB,
 	)
 
 	resolution, assessment, decisionError := decideStatus(resolution, first.Sample, second.Sample)
