@@ -22,7 +22,8 @@ A convention chooses a path. It does not authorize anyone to walk it; see
 - [GitHub polling](github-polling.md) — three minutes between checks, never a watch.
 - [Integration path](integration-path.md) — trunk-based development through pull requests.
 - [Language](language.md) — English, in every artifact.
-- [Last-resort questions](last-resort-questions.md) — exhaust the repository before asking.
+- [Last-resort questions](last-resort-questions.md) — exhaust the repository before asking, and hand over only the steps
+  the user must take.
 - [Markdown links](markdown-links.md) — every internal link resolves.
 - [Markdown line length](markdown-line-length.md) — 120 characters per line, tables and code included.
 - [Markdown visualizations](markdown-visualizations.md) — ASCII diagrams, with the meaning also in prose.
