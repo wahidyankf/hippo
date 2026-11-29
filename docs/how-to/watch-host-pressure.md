@@ -40,8 +40,8 @@ A busy host produces a trail:
 2026-01-02T03:05:10Z state=warning reason=memory-psi profile=constrained swap=idle
 ```
 
-The `reason` field names the specific evidence that moved the state — memory, PSI, disk, swap, CPU, or compressor —
-which is usually the fastest way to identify what is actually saturated.
+The `reason` field names one piece of evidence that moved the state — memory, PSI, disk, swap, CPU, or compressor. When
+two signals reach the same state, it names only the earlier one, so a second saturated signal can go unnamed.
 
 ## Feed a machine consumer
 
@@ -120,10 +120,11 @@ as usual. See [swap gate](../reference/resource-policy.md#swap-gate).
 ## Read a swap-in-use warning
 
 On a machine with `coordination.swapUsedWarningMiB` set, `watch`, `status`, and `monitor` report the reason
-`memory-swap` while readable swap in use is strictly above the declared value and no other `warning` candidate names the
-reason first. The state is an ordinary `warning` either way, so admission waits and a running ephemeral child is shed
-after its grace. A machine whose swap use is exactly at the value, or unreadable, does not report it. The key needs
-v0.14.0 or later on every binary; see [the configuration reference](../reference/configuration.md#swap-in-use-warning).
+`memory-swap` while readable swap in use is strictly above the declared value, unless an earlier `warning` candidate
+names the reason: `disk-warning`, `memory-warning` or `memory-psi`, or `swap-warning`. The state is an ordinary
+`warning` either way, so admission waits and a running ephemeral child is shed after its grace. A machine whose swap use
+is exactly at the value, or unreadable, does not report it. The key needs v0.14.0 or later on every binary; see
+[the configuration reference](../reference/configuration.md#swap-in-use-warning).
 
 ## Related
 
