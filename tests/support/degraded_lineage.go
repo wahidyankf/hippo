@@ -143,6 +143,7 @@ func (driver *Driver) resolveProfile(requested policy.ProfileName, taskClass pol
 	// legacy thresholds.
 	resolution.Policy = policy.ApplyCoordinationThresholds(
 		resolution.Policy, driver.thresholds.memory, driver.thresholds.swapMultiple,
+		driver.keys.swapUsedWarningMiB,
 	)
 
 	return resolution, nil

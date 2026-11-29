@@ -7,7 +7,26 @@ never rebuilt or replaced.
 Entries are reconstructed from the repository's own history. For the complete commit list of any release, see its
 [comparison on GitHub](https://github.com/wahidyankf/hippo/releases).
 
-## [v0.13.4] — Unreleased
+## [v0.14.0] — 2026-11-29
+
+### Added
+
+- An optional `coordination.swapUsedWarningMiB` setting, schema 3 only and off unless a file names it. While readable
+  swap in use is strictly above `swapUsedWarningMiB` MiB, the resource state is at least `warning`, with reason
+  `memory-swap` unless an earlier `warning` candidate names it, so admission waits for `normal` and a running ephemeral
+  child is shed after the ephemeral grace with exit `124` naming `hippo.limit.pressure-shed`. Swap in use exactly at the
+  value, an unreadable swap reading, and an absent key do not fire it, and a value below `1` is refused at load with
+  exit `125` naming `hippo.config.unreadable`. A file that omits the key loads and behaves exactly as before. An older
+  binary refuses a file that declares it with exit `125` and `json: unknown field "swapUsedWarningMiB"`, so repin every
+  consumer to `v0.14.0` or later before adding it, and delete the key to roll back. HIPPO ships no production value:
+  derive it from host sampler data.
+
+### Fixed
+
+- The configuration reference and the tier how-to named `v0.12.0` as the release every binary needs before the
+  `memoryPolicy` and `swapUsedMaxMultiple` keys are added. Those keys came with `v0.13.0`, and the text now says so.
+
+## [v0.13.4] — 2026-11-08
 
 ### Fixed
 
@@ -18,7 +37,7 @@ Entries are reconstructed from the repository's own history. For the complete co
   under the swap threshold still rejects. The 2 GiB available-memory floor, memory pressure, compressor, CPU, health,
   and routed checks are unchanged, and so are exit statuses, error codes, the summary schema, and configuration.
 
-## [v0.13.3] — Unreleased
+## [v0.13.3] — 2026-11-07
 
 ### Fixed
 
@@ -32,7 +51,7 @@ Entries are reconstructed from the repository's own history. For the complete co
   summary schema, and configuration. A release rejected only for swap-outs under the old threshold may now pass its
   other checks.
 
-## [v0.13.2] — Unreleased
+## [v0.13.2] — 2026-11-07
 
 ### Fixed
 

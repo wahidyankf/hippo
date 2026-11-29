@@ -84,6 +84,7 @@ type coordinationFile struct {
 	CountSwap            *bool                      `json:"countSwap,omitempty"`
 	MemoryPolicy         *memoryPolicyFile          `json:"memoryPolicy,omitempty"`
 	SwapUsedMaxMultiple  *float64                   `json:"swapUsedMaxMultiple,omitempty"`
+	SwapUsedWarningMiB   *int64                     `json:"swapUsedWarningMiB,omitempty"`
 }
 
 type memoryPolicyFile struct {
@@ -167,6 +168,11 @@ func adaptiveCoordination(decoded file, result Coordination, configured *coordin
 		return Coordination{}, thresholdError
 	}
 	result.MemoryPolicy, result.SwapUsedMaxMultiple = memory, multiple
+	warningMiB, warningError := swapWarningSetting(configured)
+	if warningError != nil {
+		return Coordination{}, warningError
+	}
+	result.SwapUsedWarningMiB = warningMiB
 	if configured.MaxCPU <= 0 || configured.MaxMemoryMiB <= 0 || configured.BaseActiveOwners <= 0 ||
 		configured.MaxActiveOwners <= 0 {
 		return Coordination{}, errors.New("schema 3 requires positive pool and owner limits")
@@ -228,6 +234,23 @@ func countSwapSetting(configured *coordinationFile) bool {
 	return configured.CountSwap != nil && *configured.CountSwap
 }
 
+// swapWarningSetting reads coordination.swapUsedWarningMiB. An absent key is off,
+// and a named level must be at least one MiB. It must also convert to bytes, so
+// the swap rule's comparison cannot overflow.
+func swapWarningSetting(configured *coordinationFile) (int64, error) {
+	if configured.SwapUsedWarningMiB == nil {
+		return 0, nil
+	}
+	if *configured.SwapUsedWarningMiB < 1 {
+		return 0, errors.New("schema 3 swap used warning must be positive")
+	}
+	if _, err := policy.MiBToBytes(*configured.SwapUsedWarningMiB); err != nil {
+		return 0, err
+	}
+
+	return *configured.SwapUsedWarningMiB, nil
+}
+
 // nonAdaptiveCoordination is the coordination a file below schema 3 carries:
 // reservation defaults, with every schema-3 policy key refused where it is
 // decoded, as an unreadable configuration, rather than loading and silently
@@ -241,6 +264,9 @@ func nonAdaptiveCoordination(configured *coordinationFile, result Coordination) 
 	}
 	if configured.SwapUsedMaxMultiple != nil {
 		return Coordination{}, errors.New("swapUsedMaxMultiple requires schema 3")
+	}
+	if configured.SwapUsedWarningMiB != nil {
+		return Coordination{}, errors.New("swapUsedWarningMiB requires schema 3")
 	}
 
 	return result, nil

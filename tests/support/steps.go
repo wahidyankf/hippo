@@ -53,6 +53,7 @@ func (driver *Driver) Bindings() []contract.StepBinding {
 		driver.ledgerCapacityBindings(),
 		driver.swapCountingBindings(),
 		driver.thresholdBindings(),
+		driver.coordinationKeyBindings(),
 	)
 }
 
@@ -655,6 +656,7 @@ func (driver *Driver) executionBindings() []contract.StepBinding {
 		step(`^an admitted ephemeral child encounters lasting memory warning$`, driver.lastingWarningChild),
 		step(`^the guard observes warning past the ephemeral grace$`, driver.observeLastingWarning),
 		step(`^the guard sheds its child after memory warning and exits with code 124 naming hippo\.limit\.pressure-shed$`, driver.requireWarningShed),
+		step(`^the guard sheds its child after memory-swap and exits with code 124 naming hippo\.limit\.pressure-shed$`, driver.requireSwapWarningShed),
 		step(`^an admitted degraded ephemeral child encounters growing compressor pressure$`, driver.degradedGrowthChild),
 		step(`^the guard observes warning through the grace$`, driver.observeDegradedWarning),
 		step(`^the degraded child starts and is terminated with exit 124 naming hippo\.limit\.pressure-shed$`, driver.requireDegradedShed),

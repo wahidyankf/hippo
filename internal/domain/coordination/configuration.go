@@ -33,4 +33,7 @@ type Configuration struct {
 	// waived. Zero or negative means the setting was absent, and the legacy
 	// swap rules apply.
 	SwapUsedMaxMultiple float64
+	// SwapUsedWarningMiB is coordination.swapUsedWarningMiB: the swap in use, in
+	// MiB, above which the host is a warning. Zero means the setting was absent.
+	SwapUsedWarningMiB int64
 }

@@ -106,7 +106,10 @@ type Policy struct {
 	// SwapUsedMaxMultiple is the optional per-machine swap gate: while readable
 	// swap in use fits within this multiple of physical memory, the byte-based
 	// swap reasons are waived. Zero or negative keeps the legacy swap rules.
-	SwapUsedMaxMultiple            float64
+	SwapUsedMaxMultiple float64
+	// SwapUsedWarningMiB is the optional swap-in-use level, in MiB, above which
+	// the host is a warning. Zero means the setting was absent.
+	SwapUsedWarningMiB             int64
 	DiskWarningBytes               int64
 	DiskCriticalBytes              int64
 	TrendWindow                    time.Duration
@@ -171,15 +174,16 @@ type MemoryPolicy struct {
 }
 
 // ApplyCoordinationThresholds returns base with the coordination admission
-// knobs applied: the RAM-proportional memory thresholds and the per-machine
-// swap gate. Zero values leave the legacy fixed thresholds in force, so a
-// coordination without either knob resolves the policy it always did.
-func ApplyCoordinationThresholds(base Policy, memory MemoryPolicy, swapUsedMaxMultiple float64) Policy {
+// knobs applied: the RAM-proportional memory thresholds, the per-machine swap
+// gate, and the swap-in-use warning level. Zero values leave the legacy behaviour
+// in force, so a coordination without either knob resolves the policy it always did.
+func ApplyCoordinationThresholds(base Policy, memory MemoryPolicy, swapUsedMaxMultiple float64, swapUsedWarningMiB int64) Policy {
 	base.WarningMemoryPercent = memory.WarningPercent
 	base.CriticalMemoryPercent = memory.CriticalPercent
 	base.WarningMemoryFloorBytes = memory.WarningFloorBytes
 	base.CriticalMemoryFloorBytes = memory.CriticalFloorBytes
 	base.SwapUsedMaxMultiple = swapUsedMaxMultiple
+	base.SwapUsedWarningMiB = swapUsedWarningMiB
 
 	return base
 }
@@ -436,6 +440,10 @@ func ResourceAssessment(samples []Sample, policy Policy) Assessment { //nolint:c
 	} else if swapRateAssessed && current.SwapState != swapUnavailableState && result.SwapOutWindowBytes >= float64(policy.SwapOutWarningBytes) {
 		result.SwapState = "stressed"
 		candidates = append(candidates, candidate{reason: "swap-warning", state: StateWarning})
+	}
+
+	if swapAboveWarning(current, policy) {
+		candidates = append(candidates, candidate{reason: "memory-swap", state: StateWarning})
 	}
 
 	if current.CompressorPayloadBytes != nil &&

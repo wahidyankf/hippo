@@ -29,6 +29,10 @@ var memoryPolicySettings = map[string]string{
 // schema 3 may carry.
 const schemaTwoCountSwapDocument = `{"schemaVersion":2,"coordination":{"countSwap":true}}`
 
+// schemaTwoSwapUsedWarningConfigFile is a schema-2 file that names swapUsedWarningMiB,
+// which only schema 3 may carry.
+const schemaTwoSwapUsedWarningConfigFile = `{"schemaVersion":2,"coordination":{"swapUsedWarningMiB":12288}}`
+
 // customProfileDocument is a schema-2 file whose custom profile lowers the
 // immutable memory reserve floor below 128 MiB.
 const customProfileDocument = `{"schemaVersion":2,"defaultProfile":"custom","profiles":{"custom":{"extends":"balanced","memoryReserveMinMiB":64}}}`
@@ -40,10 +44,15 @@ func (driver *Driver) configAddBindings() []contract.StepBinding {
 		}),
 		step(`^a schema three configuration whose memoryPolicy sets (warningPercent 0|criticalPercent 101|warningFloorMiB -1)$`, driver.stageMemoryPolicy),
 		step(`^a schema three configuration whose swapUsedMaxMultiple is (0|-1)$`, driver.stageSwapUsedMaxMultiple),
+		step(`^a schema two configuration file that names swapUsedWarningMiB$`, func() error {
+			return driver.stageTierDocument(schemaTwoSwapUsedWarningConfigFile)
+		}),
+		step(`^a schema three configuration whose swapUsedWarningMiB is (0|-1)$`, driver.stageSwapUsedWarningMiB),
 		step(`^a configuration whose custom profile sets memoryReserveMinMiB to 64$`, func() error {
 			return driver.stageTierDocument(customProfileDocument)
 		}),
 		step(`^JSON status is requested with that configuration file$`, driver.statusWithStagedConfiguration),
+		step(`^it exits 125 naming hippo\.config\.unreadable with "([^"]+)"$`, driver.requireConfigRefusalDetail),
 		step(`^a schema three configuration without (a pool limit|an owner limit|the promotion gate|the heavy tier)$`, driver.stageSchemaThreeWithout),
 	}
 }
@@ -63,6 +72,23 @@ func (driver *Driver) stageMemoryPolicy(setting string) error {
 // named value.
 func (driver *Driver) stageSwapUsedMaxMultiple(value string) error {
 	return driver.stageTierDocument(insertBeforeTiers(tierDocument(""), `"swapUsedMaxMultiple":`+value+`,`))
+}
+
+// stageSwapUsedWarningMiB writes a valid schema-3 file whose swap warning level is
+// the named value.
+func (driver *Driver) stageSwapUsedWarningMiB(value string) error {
+	return driver.stageTierDocument(insertBeforeTiers(tierDocument(""), `"swapUsedWarningMiB":`+value+`,`))
+}
+
+// requireConfigRefusalDetail holds a refused configuration to its code and to the
+// detail the refusal names, so a refusal for some other defect cannot pass.
+func (driver *Driver) requireConfigRefusalDetail(detail string) error {
+	if driver.exitCode != 125 || !strings.Contains(driver.errorOutput, "hippo: [hippo.config.unreadable]") ||
+		!strings.Contains(driver.errorOutput, detail) {
+		return fmt.Errorf("exit=%d stderr=%q, want 125 naming hippo.config.unreadable with %q", driver.exitCode, driver.errorOutput, detail)
+	}
+
+	return nil
 }
 
 // insertBeforeTiers places fragment in the coordination object, before its tiers.

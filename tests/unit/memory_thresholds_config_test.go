@@ -101,3 +101,59 @@ func TestMemoryPolicyConfigurationIsSchemaThreeOnly(t *testing.T) {
 		t.Fatal("schema two accepted a meaningless swapUsedMaxMultiple")
 	}
 }
+
+// TestSwapWarningConfigurationIsSchemaThreeOnly proves the swap warning level loads
+// from a schema-3 block into the coordination configuration, refuses a level below
+// one, and is refused outside schema 3.
+func TestSwapWarningConfigurationIsSchemaThreeOnly(t *testing.T) {
+	loadCoordination := func(setting string) (resourceconfig.Result, error) {
+		document := strings.Replace(veryHeavyPool, `"coordination":{`, `"coordination":{`+setting+",", 1) + "}}}"
+
+		return resourceconfig.Load(writeConfig(t, document), true)
+	}
+
+	t.Run("swap warning loads and is carried", func(t *testing.T) {
+		loaded, err := loadCoordination(`"swapUsedWarningMiB":12288`)
+		if err != nil {
+			t.Fatalf("valid swap warning refused: %v", err)
+		}
+		if loaded.Coordination.SwapUsedWarningMiB != 12288 {
+			t.Fatalf("swap warning = %d, want 12288", loaded.Coordination.SwapUsedWarningMiB)
+		}
+	})
+
+	t.Run("absent key keeps zero value", func(t *testing.T) {
+		plain, err := resourceconfig.Load(writeConfig(t, veryHeavyPool+"}}}"), true)
+		if err != nil {
+			t.Fatalf("file without the new keys refused: %v", err)
+		}
+		if plain.Coordination.SwapUsedWarningMiB != 0 {
+			t.Fatalf("absent key = %d, want zero", plain.Coordination.SwapUsedWarningMiB)
+		}
+	})
+
+	cases := []struct {
+		name    string
+		setting string
+		message string
+	}{
+		{"swap warning zero", `"swapUsedWarningMiB":0`, "must be positive"},
+		{"swap warning negative", `"swapUsedWarningMiB":-1`, "must be positive"},
+	}
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			if _, err := loadCoordination(testCase.setting); err == nil ||
+				!strings.Contains(err.Error(), testCase.message) {
+				t.Fatalf("error = %v, want %q", err, testCase.message)
+			}
+		})
+	}
+
+	t.Run("schema two refuses swapUsedWarningMiB", func(t *testing.T) {
+		schemaTwoWarning := `{"schemaVersion":2,"coordination":{"swapUsedWarningMiB":12288}}`
+		if _, err := resourceconfig.Load(writeConfig(t, schemaTwoWarning), true); err == nil ||
+			!strings.Contains(err.Error(), "requires schema 3") {
+			t.Fatalf("schema two swapUsedWarningMiB error = %v, want the schema-three refusal", err)
+		}
+	})
+}

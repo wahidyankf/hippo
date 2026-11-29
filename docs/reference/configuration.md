@@ -245,7 +245,7 @@ positive when present. Pressure levels, PSI bands, compressor failure, OOM count
 in force, and swap in use above the allowance is still reported as `swap-over-allowance`. See
 [swap gate](resource-policy.md#swap-gate).
 
-**Rollout order.** Every binary that reads the file must be `v0.12.0` or later before either key is added. An older
+**Rollout order.** Every binary that reads the file must be `v0.13.0` or later before either key is added. An older
 binary refuses the whole file on every command that loads configuration: a v0.11.0 binary exits `125` with
 `json: unknown field "memoryPolicy"`. Repin every consumer first, check each with `hippo version --json`, then add the
 keys to that machine's file. Rollback is deleting the keys. A file that omits them loads and behaves as before.
@@ -253,6 +253,36 @@ keys to that machine's file. Rollback is deleting the keys. A file that omits th
 **Calibration.** HIPPO ships no production percents or floors beyond the legacy fixed thresholds, and the values above
 are examples only, not recommendations. Derive every percent and the multiple from host sampler data before relying on
 them, and record the follow-up that does so.
+
+## Swap-in-use warning
+
+One optional key of a schema-3 file makes a machine report `warning` when swap is deep, which the legacy rules do not
+do. It is absent by default, and a file that omits it behaves exactly as before. A schema-2 file that names it is
+refused at load with exit `125`, naming `hippo.config.unreadable` and `requires schema 3`.
+
+```json
+"coordination": {
+  "swapUsedWarningMiB": 12288
+}
+```
+
+`coordination.swapUsedWarningMiB` is an integer count of MiB. While readable swap in use is strictly above it, the
+resource state is at least `warning` with reason `memory-swap`. Swap in use exactly at the value does not fire, and swap
+that cannot be read never fires. A value below `1` is refused at load with exit `125`, naming `hippo.config.unreadable`
+and "must be positive". The candidate joins the other memory candidates, and the most severe one wins, so a `critical`
+reading stays `critical`. Among candidates of equal severity the earlier one names the reason, so `memory-swap` is the
+reported reason only when no other `warning` candidate, such as `memory-warning` or `swap-warning`, is present; the
+state is `warning` either way. Because the state is `warning`, admission waits for `normal` and a running ephemeral
+child is shed after the ephemeral grace with exit `124`, naming `hippo.limit.pressure-shed`. See
+[resource policy](resource-policy.md#swap-in-use-warning).
+
+**Rollout order.** Every binary that reads the file must be `v0.14.0` or later before the key is added. An older binary
+refuses the whole file on every command that loads configuration: a v0.13.4 binary exits `125` with
+`json: unknown field "swapUsedWarningMiB"`. Repin every consumer first, check each with `hippo version --json`, then add
+the key to that machine's file. Rollback is deleting the key. A file that omits it loads and behaves as before.
+
+**Calibration.** The `12288` above is an example, not a recommendation. Derive the value from the machine's own sampler
+history before relying on it.
 
 ## `profiles`
 
