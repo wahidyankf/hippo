@@ -12,13 +12,14 @@ Entries are reconstructed from the repository's own history. For the complete co
 ### Added
 
 - An optional `coordination.swapUsedWarningMiB` setting, schema 3 only and off unless a file names it. While readable
-  swap in use is strictly above `swapUsedWarningMiB` MiB, the resource state is at least `warning` with reason
-  `memory-swap`, so admission waits for `normal` and a running ephemeral child is shed after the ephemeral grace with
-  exit `124` naming `hippo.limit.pressure-shed`. Swap in use exactly at the value, an unreadable swap reading, and an
-  absent key do not fire it, and a value below `1` is refused at load with exit `125` naming `hippo.config.unreadable`.
-  A file that omits the key loads and behaves exactly as before. An older binary refuses a file that declares it with
-  exit `125` and `json: unknown field "swapUsedWarningMiB"`, so repin every consumer to `v0.14.0` or later before adding
-  it, and delete the key to roll back. HIPPO ships no production value: derive it from host sampler data.
+  swap in use is strictly above `swapUsedWarningMiB` MiB, the resource state is at least `warning`, with reason
+  `memory-swap` unless an earlier `warning` candidate names it, so admission waits for `normal` and a running ephemeral
+  child is shed after the ephemeral grace with exit `124` naming `hippo.limit.pressure-shed`. Swap in use exactly at the
+  value, an unreadable swap reading, and an absent key do not fire it, and a value below `1` is refused at load with
+  exit `125` naming `hippo.config.unreadable`. A file that omits the key loads and behaves exactly as before. An older
+  binary refuses a file that declares it with exit `125` and `json: unknown field "swapUsedWarningMiB"`, so repin every
+  consumer to `v0.14.0` or later before adding it, and delete the key to roll back. HIPPO ships no production value:
+  derive it from host sampler data.
 
 ### Fixed
 

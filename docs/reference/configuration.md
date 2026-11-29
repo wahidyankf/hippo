@@ -270,8 +270,10 @@ refused at load with exit `125`, naming `hippo.config.unreadable` and `requires 
 resource state is at least `warning` with reason `memory-swap`. Swap in use exactly at the value does not fire, and swap
 that cannot be read never fires. A value below `1` is refused at load with exit `125`, naming `hippo.config.unreadable`
 and "must be positive". The candidate joins the other memory candidates, and the most severe one wins, so a `critical`
-reading stays `critical`. Because the state is `warning`, admission waits for `normal` and a running ephemeral child is
-shed after the ephemeral grace with exit `124`, naming `hippo.limit.pressure-shed`. See
+reading stays `critical`. Among candidates of equal severity the earlier one names the reason, so `memory-swap` is the
+reported reason only when no other `warning` candidate, such as `memory-warning` or `swap-warning`, is present; the
+state is `warning` either way. Because the state is `warning`, admission waits for `normal` and a running ephemeral
+child is shed after the ephemeral grace with exit `124`, naming `hippo.limit.pressure-shed`. See
 [resource policy](resource-policy.md#swap-in-use-warning).
 
 **Rollout order.** Every binary that reads the file must be `v0.14.0` or later before the key is added. An older binary

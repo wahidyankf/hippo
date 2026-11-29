@@ -206,9 +206,12 @@ With `coordination.swapUsedWarningMiB` set on a schema-3 host, readable swap in 
 
 The state is an ordinary `warning`, so the existing machinery applies: admission needs `normal`, and a running
 `ephemeral` child is shed after its grace, as
-[host pressure remains authoritative](#host-pressure-remains-authoritative) describes. The reason `memory-swap` is a
-free string and not an exit-code reason. The swap gate and the swap allowance are separate: they waive and count swap,
-and this key only raises a state. See the [configuration reference](configuration.md#swap-in-use-warning).
+[host pressure remains authoritative](#host-pressure-remains-authoritative) describes. On macOS the existing degraded
+admission window for a stable `warning` does not look at this candidate and behaves as it did for any other warning.
+Among equal-severity candidates the earlier one names the reason, so `memory-swap` is reported only when no other
+`warning` candidate is present. The reason `memory-swap` is a free string and not an exit-code reason. The swap gate and
+the swap allowance are separate: they waive and count swap, and this key only raises a state. See the
+[configuration reference](configuration.md#swap-in-use-warning).
 
 ## Reservation capacity
 
