@@ -476,7 +476,7 @@ func TestFloorPortLeaseIdentityLiveMatrix(t *testing.T) {
 		}
 		owner := &leaseOwner{
 			SchemaVersion: 1, PID: os.Getpid(), Token: floorToken,
-			IdentityDevice: info.Dev, IdentityInode: info.Ino,
+			IdentityDevice: floorIdentityDevice(t, &info), IdentityInode: info.Ino,
 		}
 		live, err := portLeaseIdentityLive(system.Production, dir, owner)
 		if err != nil || !live {
@@ -498,7 +498,7 @@ func TestFloorPortLeaseIdentityLiveMatrix(t *testing.T) {
 		host.Files.FlockErr = errors.New("floor: flock refused")
 		owner := &leaseOwner{
 			SchemaVersion: 1, PID: os.Getpid(), Token: floorToken,
-			IdentityDevice: info.Dev, IdentityInode: info.Ino,
+			IdentityDevice: floorIdentityDevice(t, &info), IdentityInode: info.Ino,
 		}
 		if _, err := portLeaseIdentityLive(port, dir, owner); err == nil {
 			t.Fatal("portLeaseIdentityLive with a failing flock = nil, want error")

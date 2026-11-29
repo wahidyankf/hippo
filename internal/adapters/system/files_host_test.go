@@ -67,11 +67,19 @@ func TestProductionDirectoryReadsRefuseAMissingEntry(t *testing.T) {
 	}
 }
 
+// shortDirectory returns an empty test directory whose child paths fit a unix socket address. Darwin limits sun_path to
+// 104 bytes, and t.TempDir sits under TMPDIR, which is long there, so TMPDIR is pointed at /tmp for this test.
+func shortDirectory(t *testing.T) string {
+	t.Helper()
+	t.Setenv("TMPDIR", "/tmp")
+	return t.TempDir()
+}
+
 // TestProductionDirectoryStatDescribesEveryFileKind proves one stat reports
 // the name, size, mode, modification time, directory flag, and system value
 // for each file kind the status layer distinguishes.
 func TestProductionDirectoryStatDescribesEveryFileKind(t *testing.T) {
-	root := t.TempDir()
+	root := shortDirectory(t)
 	regular := filepath.Join(root, "regular")
 	if err := os.WriteFile(regular, []byte("x"), 0o600); err != nil {
 		t.Fatal(err)

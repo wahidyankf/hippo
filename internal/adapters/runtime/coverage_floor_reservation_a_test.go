@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
 
 	"github.com/wahidyankf/hippo/internal/adapters/system"
@@ -47,6 +48,17 @@ func floorWriteLedger(t *testing.T, root string, ledger reservationLedger) {
 
 func floorEmptyLedger() reservationLedger {
 	return reservationLedger{SchemaVersion: reservationLedgerSchemaVersion, Capacity: ReservationVector{CPU: 8, MemoryBytes: 8 * 1024 * 1024 * 1024}, NextSequence: 3}
+}
+
+// floorIdentityDevice returns the device of a stat result as an owner records it. Stat_t.Dev is uint64 on Linux and
+// int32 on darwin, so it goes through filesystemIdentifier, the same conversion production code uses.
+func floorIdentityDevice(t *testing.T, info *syscall.Stat_t) uint64 {
+	t.Helper()
+	device, err := filesystemIdentifier(info.Dev)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return device
 }
 
 func floorWriteMarker(t *testing.T, root, mode string) {

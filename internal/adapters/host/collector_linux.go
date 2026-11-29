@@ -5,11 +5,20 @@ package host
 import (
 	"context"
 	"fmt"
+	"os"
 	"path/filepath"
 	"time"
 
 	"github.com/wahidyankf/hippo/internal/policy"
 )
+
+func (collector SystemCollector) pageSize() int64 {
+	if collector.PageSize == nil {
+		return int64(os.Getpagesize())
+	}
+
+	return int64(collector.PageSize())
+}
 
 func readOptionalFiles(ctx context.Context, read ContextFileReader, paths ...string) ([][]byte, error) {
 	values := make([][]byte, len(paths))

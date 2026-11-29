@@ -41,14 +41,6 @@ type SystemCollector struct {
 	CPUCount        func() int
 }
 
-func (collector SystemCollector) pageSize() int64 {
-	if collector.PageSize == nil {
-		return int64(os.Getpagesize())
-	}
-
-	return int64(collector.PageSize())
-}
-
 func (collector SystemCollector) cpuCount() int {
 	if collector.CPUCount == nil {
 		return runtime.NumCPU()
