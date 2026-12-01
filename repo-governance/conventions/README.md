@@ -36,6 +36,8 @@ A convention chooses a path. It does not authorize anyone to walk it; see
 - [Plans](plans.md) — the lifecycle, documents, workflows and validation a formal plan follows.
 - [Plan specification changes](plan-specification-changes.md) — how a plan states its specification work in advance.
 - [Plans modules](plans/README.md) — the ordered modules of the plans convention.
+- [Production data access](production-data-access.md) — an agent never connects to a production data store; it hands a
+  human the query to run.
 - [Public repository data safety](public-repository-data-safety.md) — what may never be committed.
 - [Pull request body](pull-request-body.md) — what a reviewer is owed.
 - [Pull request boundaries](pull-request-boundaries.md) — one delivery boundary per pull request.
