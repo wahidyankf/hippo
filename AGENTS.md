@@ -4,8 +4,7 @@ This file indexes the rules in [`repo-governance/`](repo-governance/README.md); 
 
 Follow [Language](repo-governance/conventions/language.md) for artifacts and English replies.
 
-New here? Start with the [vision](repo-governance/vision/README.md) and
-[related repositories](docs/README.md#project-context).
+Start with the [vision](repo-governance/vision/README.md) and [related repositories](docs/README.md#project-context).
 
 ## The Product
 
@@ -18,8 +17,8 @@ Exit statuses, `hippo.area.reason` error codes, evidence readers, and configurat
 ## Plans
 
 Plans are working records under [`plans/`](plans/README.md), never architecture: the
-[plans convention](repo-governance/conventions/plans.md), the
-[local rules](repo-governance/conventions/plan-lifecycle.md) layered on it, and
+[plans convention](repo-governance/conventions/plans.md), its
+[local rules](repo-governance/conventions/plan-lifecycle.md), and
 [specification changes](repo-governance/conventions/plan-specification-changes.md).
 
 Every workflow, skill, and agent that grooms, writes, executes, or reviews a plan:
@@ -53,7 +52,7 @@ done: [software quality enforcement](repo-governance/development/software-qualit
 
 [Minimal sufficiency](repo-governance/principles/minimal-sufficiency.md) governs the size of a change;
 [code clarity](repo-governance/development/code-clarity.md) governs its shape;
-[dependency selection](repo-governance/development/dependency-selection.md) governs what it may depend on.
+[dependency selection](repo-governance/development/dependency-selection.md) governs its dependencies.
 
 Go and shell stack standards, and every local deviation: the
 [repository adapter](repo-governance/development/quality/stacks/repository-adapter.md).
@@ -79,8 +78,8 @@ a sibling `*-worktrees/` path—per [worktree location](repo-governance/conventi
 Committing and pushing need [authorization](repo-governance/conventions/commit-authorization.md). Never commit what
 [data safety](repo-governance/conventions/public-repository-data-safety.md) prohibits. A
 [leak review](repo-governance/workflows/quality/pr-leak-review.md) by the `leak-reviewer` agent precedes every push and
-every merge. Follow [push hooks](repo-governance/conventions/push-hook-verification.md). Never destroy work or history
-without [approval for that one command](repo-governance/conventions/no-destructive-git-operations.md), except bounded
+merge. Follow [push hooks](repo-governance/conventions/push-hook-verification.md). Never destroy work or history without
+[approval for that one command](repo-governance/conventions/no-destructive-git-operations.md), except bounded
 [sync](repo-governance/conventions/no-destructive-git-operations/001-authorized-task-branch-sync.md) of an owned task
 branch. Keep the [working tree](repo-governance/conventions/working-tree.md) clean; poll GitHub
 [no faster than three minutes](repo-governance/conventions/github-polling.md).
@@ -97,7 +96,8 @@ One canonical instruction body, expressed per harness:
 ## Working Here
 
 Keep [task state in the repository](repo-governance/conventions/task-tracking.md). Run at most
-[three delegated agents at once](repo-governance/conventions/delegated-agent-concurrency.md).
+[three delegated agents at once](repo-governance/conventions/delegated-agent-concurrency.md). Agents never touch
+[production data](repo-governance/conventions/production-data-access.md).
 [Exhaust the repository before asking](repo-governance/conventions/last-resort-questions.md). Diagrams are rendered
 [Mermaid](repo-governance/conventions/markdown-visualizations.md). Markdown
 [fits 120 columns](repo-governance/conventions/markdown-line-length.md), and every internal
