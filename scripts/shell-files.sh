@@ -11,4 +11,4 @@ cd "$repo_root"
 
 tracked=$(git ls-files -- '*.sh')
 printf '%s\n' "$tracked" hippo rhino ferret \
-	.husky/commit-msg .husky/pre-commit .husky/pre-push | LC_ALL=C sort -u
+	.husky/commit-msg .husky/post-checkout .husky/post-merge .husky/pre-commit .husky/pre-push | LC_ALL=C sort -u

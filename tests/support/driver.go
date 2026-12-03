@@ -3150,17 +3150,9 @@ func (driver *Driver) inspectDocumentationGate() error {
 		return err
 	}
 
-	claudeCatalog, err := read(".claude", "agents", "catalog.json")
-	if err != nil {
-		return err
-	}
-
-	codexCatalog, err := read(".codex", "agents", "catalog.json")
-	if err != nil {
-		return err
-	}
-
-	opencodeCatalog, err := read(".opencode", "agents", "catalog.json")
+	// Agent adapters are generated on each machine and ignored, so a fresh clone
+	// holds none. The tracked canonical definition is what each profile projects.
+	planMaker, err := read("agents", "plan-maker.md")
 	if err != nil {
 		return err
 	}
@@ -3184,9 +3176,8 @@ func (driver *Driver) inspectDocumentationGate() error {
 		strings.Count(harness, "\n    - id: codex\n") == 1 &&
 		strings.Count(harness, "\n    - id: opencode\n") == 1 &&
 		containsAll(harness, ".claude/agents/{name}.md", ".codex/agents/{name}.toml", ".opencode/agents/{name}.md") &&
-		containsAll(claudeCatalog, "plan-maker") &&
-		containsAll(codexCatalog, "plan-maker") &&
-		containsAll(opencodeCatalog, "plan-maker")
+		containsAll(harness, "\n  agents-root: agents\n", "\n  machine-local:\n") &&
+		containsAll(planMaker, "\nname: plan-maker\n")
 
 	return nil
 }

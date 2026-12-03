@@ -14,7 +14,7 @@ for file in "$@"; do
 	*.md | *.json | *.yaml | *.yml)
 		prettier --write --ignore-unknown "$file"
 		;;
-	*.sh | hippo | .husky/commit-msg | .husky/pre-commit | .husky/pre-push)
+	*.sh | hippo | .husky/commit-msg | .husky/post-checkout | .husky/post-merge | .husky/pre-commit | .husky/pre-push)
 		go tool shfmt -w "$file"
 		;;
 	*) ;;

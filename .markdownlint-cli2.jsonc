@@ -26,5 +26,12 @@
     "plans/done/**",
     "specs/fixtures/**",
     "CHANGELOG.md",
+    // Generated machine-local agent adapters; Rhino owns their bytes.
+    ".claude/agents/**",
+    ".codex/agents/**",
+    ".opencode/agents/**",
+    ".commandcode/agents/**",
+    ".agents/agents/**",
+    ".pi/agents/**",
   ],
 }

@@ -7,11 +7,11 @@ lives in exactly one document in this tree, and every document is reached by fol
 
 An instruction file that holds every rule is read once and skimmed thereafter. The rules that matter most are the ones a
 reader is least likely to reach, because they are the ones furthest down. Word budgets exist to make that failure
-visible — [`repo-config.yml`](../../repo-config.yml) fails the gate at 650 words for the index and 750 for any document
+visible — [`repo-config.yml`](../../repo-config.yml) fails the gate at 1000 words for the index and for any document
 here.
 
 The budget is not a suggestion to write tersely. It is a structural claim: a document that cannot say what it means in
-750 words is describing more than one thing, and splitting it gives each part a reader who wants it.
+1000 words is describing more than one thing, and splitting it gives each part a reader who wants it.
 
 ## Requirements
 

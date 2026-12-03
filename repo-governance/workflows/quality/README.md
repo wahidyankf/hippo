@@ -15,7 +15,6 @@ Every quality gate with its propagation, and every single-pass review.
   asserts.
 - [Harness parity verification](harness-parity-verification.md) — the read-only audit of the coding-harness contract.
 - [Harness propagation](harness-propagation.md) — the `harness` family's writer, and every canonical change.
-- [Harness propagation modules](harness-propagation/README.md) — the canonical change procedure.
 - [Harness quality gate](harness-quality-gate.md) — judges the harness bindings for upstream drift.
 - [Plan propagation](plan-propagation.md) — the `plan` family's writer, inside one plan folder.
 - [Plan quality gate](plan-quality-gate.md) — judges a complete plan draft for what structural validation cannot reach.

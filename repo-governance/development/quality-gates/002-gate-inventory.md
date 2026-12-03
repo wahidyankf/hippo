@@ -9,6 +9,7 @@ in `repo-config.yml`, listed under the surface it runs on. Scope follows rule C7
 | Entry               | Surface    | Scope      | Kind       | What it checks              | Why on this surface       |
 | ------------------- | ---------- | ---------- | ---------- | --------------------------- | ------------------------- |
 | format-staged       | pre-commit | per file   | formatting | formatters on staged files  | C6: rewrites and restages |
+| staged-environment  | pre-commit | global     | structure  | forbidden paths in index    | C6: refuse before commit  |
 | commit-message      | commit-msg | per commit | lint       | Conventional Commits format | C10: lint at commit time  |
 | public-safety-range | pre-push   | global     | leak       | leak scan of pushed commits | C11: leaks leave on push  |
 
@@ -21,21 +22,23 @@ in `repo-config.yml`, listed under the surface it runs on. Scope follows rule C7
 | public-safety-message   | global     | leak        | leak scan of commit messages   | C11: messages in range    |
 | public-safety-tests     | global     | unit        | scanner regression cases       | isolated checkout needed  |
 | format-staged           | per file   | formatting  | formatter replay, verify clean | C8: replays the hook      |
+| staged-environment      | global     | structure   | forbidden paths in the index   | C8: replays the hook      |
 | commit-message          | per commit | lint        | Conventional Commits format    | C10: lint, second run     |
 | shell-lint              | global     | lint        | ShellCheck on every shell file | C6: a hook may not lint   |
 | remote-dispatch-refusal | global     | structure   | remote dispatch refusal text   | C6: a document check      |
+| remote-dispatch-tests   | global     | unit        | that check's regression cases  | C2: tests a wired check   |
 | quick                   | global     | unit        | lint, NilAway, unit, coverage  | C6: tests never in a hook |
 | markdown-line-length    | global     | document    | Markdown lines, 120 columns    | C6: a document check      |
 | repo-config             | global     | structure   | repo-config.yml schema         | C6: a configuration check |
 | word-budget             | global     | document    | word limits of governed files  | C6: a document check      |
 | quality-gates           | global     | structure   | quality-gate headings          | C6: a document check      |
 | directory-map           | global     | structure   | README listings, mapped trees  | C7: moves orphan entries  |
-| harness-adapters        | global     | parity      | canon adapters, shell tests    | C7: one source feeds all  |
+| harness-adapters        | global     | parity      | committed adapters, examples   | C7: one source feeds all  |
 | internal-links          | global     | document    | Markdown links resolve in repo | C7: a deleted target      |
 | mermaid                 | global     | document    | Mermaid label and colour rules | C23: diagram validator    |
 | worktree-layout         | global     | structure   | worktree dir, .gitignore       | C6: a repository check    |
 | format-check            | global     | formatting  | Prettier, Go fmt, shfmt        | C8: the formatter replay  |
-| hook-transport-tests    | global     | unit        | hook and guard tests           | C6: tests of the hooks    |
+| hook-transport-tests    | global     | unit        | hook, guard, generation, Pi    | C6: tests of the hooks    |
 | architecture-tests      | global     | unit        | architecture checks, go test   | C12: a unit-level Go test |
 | contract-tests          | global     | unit        | contract package, with -race   | C12: a unit-level Go test |
 | artifact-tests          | global     | structure   | release and artifact policy    | C6: a repository check    |

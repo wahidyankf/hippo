@@ -196,7 +196,7 @@ HIPPO has no OSE-specific defaults; consumers supply commands, paths, ports, and
 Source contributors need Go 1.26.1 and Node.js 24.
 
 ```sh
-npm ci                     # installs locked tooling and Git hooks
+npm ci                     # installs locked tooling and Git hooks, and generates agent adapters
 npm run test:quick         # lint, unit tests, coverage, behavior adapters
 npm run test:integration   # integration suites
 npm run test:e2e           # end-to-end suites
@@ -207,13 +207,12 @@ sibling `*-worktrees` directories are forbidden. Direct pushes are refused for e
 `Quality gate`, is defined in `.github/workflows/`.
 
 ShellCheck and documentation gates are in neither script: they run under [RHINO](https://github.com/wahidyankf/rhino) on
-pull request, while pre-push runs only the leak scan; RHINO is pinned by tag and SHA-256 in `rhino.lock`;
-`repo-config.yml` supplies the lifecycle and three native harness projections. Regenerate those projections only with
-`./rhino harness adapters generate` and prove them with `./rhino harness adapters validate`. RHINO guards its own builds
-with a pinned `./hippo`.
+pull request, while pre-push runs only the leak scan. RHINO is pinned in `rhino.lock`, and `repo-config.yml` declares
+the gates and harness profiles. Agent adapters are
+[machine-local](repo-governance/conventions/coding-harness-contract/001-machine-local-adapters.md):
+`./rhino harness adapters generate --local` creates them.
 
-Everything else — the coverage floor, the exemption boundaries, where a worktree may live, how a release is cut — is in
-`repo-governance/`.
+Everything else is in `repo-governance/`.
 
 ## 📄 License
 

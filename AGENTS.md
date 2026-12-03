@@ -89,9 +89,16 @@ Releases: [release cut](repo-governance/workflows/maintenance/release-cut.md).
 ## Harnesses
 
 One canonical instruction body, expressed per harness:
-[coding harness contract](repo-governance/conventions/coding-harness-contract.md). Changing it follows
+[coding harness contract](repo-governance/conventions/coding-harness-contract.md). Agent adapters are generated on each
+machine; if they are missing, run `./rhino harness adapters generate --local`. Changing it follows
 [the change workflow](repo-governance/workflows/quality/harness-propagation.md) and
 [parity verification](repo-governance/workflows/quality/harness-parity-verification.md).
+
+## Local Context
+
+When a task needs a path outside this checkout or another machine, run `./rhino context list` per
+[use local context](repo-governance/workflows/maintenance/use-local-context.md) instead of guessing. Local files and
+agent adapters stay untracked, per [value homes](repo-governance/conventions/structure/value-homes.md).
 
 ## Working Here
 

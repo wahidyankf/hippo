@@ -1,7 +1,7 @@
 # Skills
 
-Canonical skill definitions. Codex and OpenCode read these natively; Claude Code reads a generated wrapper under
-`.claude/skills/` that routes back here. Edit a skill here and run `./rhino harness adapters generate`.
+Canonical skill definitions. Codex and OpenCode read these natively; Claude Code reads a generated, committed wrapper
+under `.claude/skills/` that routes back here. Edit a skill here and run `./rhino harness adapters generate`.
 
 ## Planning
 

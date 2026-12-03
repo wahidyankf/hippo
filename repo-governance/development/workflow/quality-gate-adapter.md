@@ -71,7 +71,7 @@ operation here states its own bound.
 - **Rules propagation.** It stops at this repository's boundary, as the governance README records. It records no sibling
   obligation, and a catalog proposal is recorded for the owner, never delivered by the run.
 - **Harness propagation.** It keeps its earlier automatic trigger, every canonical change, as its
-  [Canonical Change](../../workflows/quality/harness-propagation/001-canonical-change.md) module.
+  [Canonical Changes](../../workflows/quality/harness-propagation.md#canonical-changes) section.
 - **Release cut.** A docs row where the binary breaks the documented contract is fixed in code before the tag.
 - **Upstream tool defects.** A bug-fix plan executes after any plan gate verdict, since every verdict is advisory.
 - **Shape.** Adopted workflows drop front matter, as every workflow here does, while these standards keep it. A table
