@@ -10,6 +10,8 @@ A convention chooses a path. It does not authorize anyone to walk it; see
 
 - [Bug reports](bug-reports.md) — the duplicate search and fields a report carries, and its route to a fix.
 - [Coding harness contract](coding-harness-contract.md) — one canonical instruction body, expressed per harness.
+- [Coding harness contract modules](coding-harness-contract/README.md) — machine-local adapters, generation hooks, and
+  the Pi extension.
 - [Command-line interface](command-line-interface.md) — the two-layer contract a command-line tool presents to its
   callers.
 - [Command-line interface modules](command-line-interface/README.md) — the ordered modules of that contract.
@@ -47,7 +49,8 @@ A convention chooses a path. It does not authorize anyone to walk it; see
 - [Push hook verification](push-hook-verification.md) — fix the cause; bypass only through the worktree-to-PR exception.
 - [Push hook verification modules](push-hook-verification/README.md) — the one-push capacity exception and its evidence.
 - [Rules](rules.md) — how a rule is written and where it lives.
-- [Structure](structure/README.md) — where each kind of adopted catalog artifact lives.
+- [Structure](structure/README.md) — where each kind of adopted catalog artifact lives, and what a local override may
+  change.
 - [SWE agent procedures](swe-agent-procedures/README.md) — the procedure sections moved out of three `swe-*` agent
   definitions to fit their word budget.
 - [SWE delegation](swe-delegation.md) — every change to code or declarative configuration goes to the fitting `swe-*`

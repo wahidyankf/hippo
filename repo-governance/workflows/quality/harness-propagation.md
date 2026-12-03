@@ -17,8 +17,8 @@ conventions, and the adapters the generator regenerates from them. A generated a
 
 ## Row Verification
 
-A row closes when the committed binding now agrees with the row's cited upstream fact, the adapters were regenerated
-with the repository's generator, and the repository's parity check and Markdown gates exit 0. Each ledger row ends
+A row closes when the declared binding now agrees with the row's cited upstream fact, the adapters were regenerated with
+the repository's generator, and the repository's parity check and Markdown gates exit 0. Each ledger row ends
 `resolved`, `not-resolved`, `not-applicable`, or `needs-decision`, with evidence.
 
 ## Family Rules
@@ -48,13 +48,50 @@ restriction, or excludes a path to reach a clean result.
 ### Canonical Changes
 
 This writer keeps the trigger it already had here: adding, changing, renaming, or removing a canonical rule, skill,
-agent, or adapter enters it automatically, with no ledger, and follows
-[Canonical Change](harness-propagation/001-canonical-change.md).
+agent, or adapter enters it automatically, with no ledger, and follows these steps. The contract itself is
+[coding harness contract](../../conventions/coding-harness-contract.md).
+
+#### 1. Change the Canon First
+
+`AGENTS.md`, `.agents/skills/<name>/SKILL.md`, or `agents/<name>.md`. Never an adapter first — an adapter edited ahead
+of the canon is a divergence that the validator will report as the adapter's fault.
+
+#### 2. Prove the Divergence
+
+Run `./rhino harness adapters validate` and read the finding. A change to a skill or the instruction body shows in the
+committed adapters. An agent change shows no finding, because agent adapters are machine-local: compare the generated
+file before and after generation instead. A change that produces neither changed nothing a harness expresses, or the
+harness that should express it is not declared.
+
+Capture that output. It is the RED — see [red green refactor](red-green-refactor.md).
+
+#### 3. Update Every Adapter
+
+Run `./rhino harness adapters generate`, which renders every declared harness. Commit the changed instruction and skill
+adapters in the same change; never commit an agent adapter.
+
+#### 4. Prove Parity
+
+Run the validator again. It must report the committed adapters clean; the generated catalog and provenance artifacts
+carry the source digests that distinguish "nothing changed" from "nothing was checked".
+
+Then weaken one thing deliberately and confirm the validator reports it. A parity check that passes whatever the
+adapters say is not a check. See [harness parity verification](harness-parity-verification.md).
+
+#### 5. Adding or Removing a Harness
+
+A new harness is a `repo-config.yml` change landed together with its ignore entries, guard entries, and override
+example. Declaring a committed adapter family without its adapters, or adapters without the declaration, both fail —
+deliberately, because a half-declared roster reconciles against nothing and says it is clean.
+
+Establish a harness's real surface from current vendor documentation before declaring it. A path that was correct when a
+sibling repository adopted it may not be correct now.
 
 ### Exit
 
 Outputs: `status` (`enum`: `no-change`, `landed`, `partial`, `input-changed`) and the ledger, each row with its status
-and evidence. The caller commits the repairs with the regenerated adapters. A rerun on unchanged inputs changes nothing.
+and evidence. The caller commits the repairs with the regenerated committed adapters; machine-local ones are regenerated
+and never committed. A rerun on unchanged inputs changes nothing.
 
 ## Example Usage
 
@@ -66,7 +103,3 @@ Run harness-propagation with the ledger the harness quality gate froze for subje
 
 - [Harness Quality Gate](harness-quality-gate.md) researches upstream drift and hands its blocking rows here.
 - [Harness Parity Verification](harness-parity-verification.md) owns parity between bindings and their source.
-
-## Modules
-
-1. [Canonical Change](harness-propagation/001-canonical-change.md)

@@ -31,7 +31,7 @@ The checker reports none of these properties. The pipeline on the exact head run
 | Shell lint                            | the shell linter          | `scripts/shell-lint.sh`                   |
 | Internal links                        | the link validator        | `./rhino md internal-link validate`       |
 | Word budgets                          | the word-budget validator | `./rhino governance word-budget validate` |
-| Adapters match their source           | the adapter validator     | `./rhino harness adapters validate`       |
+| Committed adapters match their source | the adapter validator     | `./rhino harness adapters validate`       |
 | Commit messages                       | the commit-message checks | `scripts/check-commit-message.sh`         |
 | Secrets and private references        | the outbound leak screen  | `scripts/public-safety/check.sh`          |
 

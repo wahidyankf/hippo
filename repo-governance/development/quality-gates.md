@@ -6,7 +6,8 @@ every gate under `gates.entries`. Hooks and workflows only call a surface, `./rh
 
 ## Surfaces
 
-- **`pre-commit`**: `format-staged` formats the staged files and restages them.
+- **`pre-commit`**: `format-staged` formats the staged files and restages them, then `staged-environment` refuses a
+  forbidden path anywhere in the Git index.
 - **`commit-msg`**: `commit-message` checks the Conventional Commits format.
 - **`pre-push`**: `public-safety-range` scans the pushed commits for leaks. No test, lint, or document check runs here.
 - **`pull-request`**: every other check, in parallel jobs of
@@ -15,8 +16,8 @@ every gate under `gates.entries`. Hooks and workflows only call a surface, `./rh
   [main-test](../../.github/workflows/main-test.yml).
 - **`scheduled`** and **`manual`**: no registry gates. The nightly loaded-host run is a workflow.
 
-`npm ci` installs the hooks through `prepare`. Unrun hooks mean unverified pushes:
-[integration path](../conventions/integration-path.md).
+`npm ci` installs the hooks through `prepare`, which also generates this machine's agent adapters. Unrun hooks mean
+unverified pushes: [integration path](../conventions/integration-path.md).
 
 ## Targets
 
@@ -46,9 +47,9 @@ requires. "Open" names what the repository does not meet yet.
 - **001 Registry and Dispatch (C1 to C5): adapted, open.** `repo-config.yml` is the one registry, and
   `gate wiring validate` (W01 to W07) checks it. Open: no check fails when `npm ci` has not installed the hooks (C3),
   and no run is made with the network denied (C5).
-- **002 Surface Placement (C6, C8 to C11): adapted.** The local lists are `pre-commit: format-staged`,
-  `commit-msg: commit-message`, and `pre-push: public-safety-range`. The pull-request gate replays those checks and
-  holds the rest.
+- **002 Surface Placement (C6, C8 to C11): adapted.** The local lists are
+  `pre-commit: format-staged, staged-environment`, `commit-msg: commit-message`, and `pre-push: public-safety-range`.
+  The pull-request gate replays those checks and holds the rest.
 - **003 Pull-Request Scope (C7): adapted.** The repository is one Go module, so every check runs at global scope. A slow
   check is split into parallel jobs, never narrowed.
 - **004 Test Levels and Targets (C12, C14, C17, C18, C21): adapted, open.** The four targets exist. Open: unit tests are

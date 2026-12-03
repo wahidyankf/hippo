@@ -89,7 +89,8 @@ Releases: [release cut](repo-governance/workflows/maintenance/release-cut.md).
 ## Harnesses
 
 One canonical instruction body, expressed per harness:
-[coding harness contract](repo-governance/conventions/coding-harness-contract.md). Changing it follows
+[coding harness contract](repo-governance/conventions/coding-harness-contract.md). Agent adapters are generated on each
+machine; if they are missing, run `./rhino harness adapters generate --local`. Changing it follows
 [the change workflow](repo-governance/workflows/quality/harness-propagation.md) and
 [parity verification](repo-governance/workflows/quality/harness-parity-verification.md).
 

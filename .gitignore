@@ -3,8 +3,29 @@
 *.swp
 .idea/
 .vscode/
-.env
-.env.*
+
+# Every path .agents/agent-policy.json protects, in any letter case, so that a
+# search which follows ignore rules returns none of them. Only the example
+# template is committable. Never re-include a protected path in a nested ignore
+# file.
+.[Ee][Nn][Vv]*
+!.env.example
+[Ss][Ee][Cc][Rr][Ee][Tt][Ss]
+[Cc][Rr][Ee][Dd][Ee][Nn][Tt][Ii][Aa][Ll][Ss]
+
+# Machine-local customization. The `*.local.yml` files hold one person's models and
+# agent context; only their `*.local.example.yml` examples are tracked. Agent
+# adapters are generated on each machine with `./rhino harness adapters generate`;
+# skill adapters and CLAUDE.md stay tracked. `.agents/agents/` holds only
+# generated adapters, because the canonical definitions are in `agents/`.
+*.local.yml
+.claude/agents/
+.codex/agents/
+.opencode/agents/
+.commandcode/agents/
+.pi/agents/
+.agents/agents/
+.rhino-adapter-transaction-*
 
 # Local development and agent artifacts
 /local-tmp/

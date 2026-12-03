@@ -31,7 +31,7 @@ The checker reports none of these properties. The entry and exit checks run thei
 | Directory maps                      | the map validator          | `./rhino governance directory-map validate` |
 | Word budgets                        | the word-budget validator  | `./rhino governance word-budget validate`   |
 | Gate and propagation structure      | the quality-gate validator | `./rhino governance quality-gates validate` |
-| Harness adapters match their source | the adapter validator      | `./rhino harness adapters validate`         |
+| Committed adapters match source     | the adapter validator      | `./rhino harness adapters validate`         |
 
 A property no tool of its own owns leaves the table and becomes judgeable.
 

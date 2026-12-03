@@ -137,8 +137,10 @@ jobs:
           ./rhino gate run --surface pull-request \
             --entry public-safety-tree --entry public-safety-range \
             --entry public-safety-message --entry public-safety-tests \
-            --entry format-staged --entry commit-message --entry shell-lint \
-            --entry remote-dispatch-refusal --entry markdown-line-length \
+            --entry format-staged --entry staged-environment \
+            --entry commit-message --entry shell-lint \
+            --entry remote-dispatch-refusal \
+            --entry markdown-line-length \
             --entry repo-config --entry word-budget --entry quality-gates \
             --entry directory-map --entry harness-adapters --entry internal-links \
             --entry mermaid --entry worktree-layout --entry format-check \

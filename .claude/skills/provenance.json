@@ -100,7 +100,7 @@
     {
       "id": "instruction",
       "path": "AGENTS.md",
-      "digest": "22ab8cb1d071d8a1a6097427f5f5eda2b0717d451b2fe353d7692ad7a5f054a7"
+      "digest": "f45c7df8ffd5b31aed056841627191596067f73e19b8ebf0cb83ee996c660b2e"
     },
     {
       "id": "agent/ci-checker",

@@ -15,6 +15,35 @@ if git ls-files --error-unmatch hippo.local.json >/dev/null 2>&1; then
 	exit 1
 fi
 
+# Machine-local customization stays on its machine: the override, the agent
+# context, every generated agent adapter, the generator's transaction folders,
+# and every path the agent policy protects.
+for ignored in repo-config.local.yml agent-context.local.yml nested/agent-context.local.yml .claude/agents/example.md .codex/agents/example.toml .opencode/agents/example.md .commandcode/agents/example.md .agents/agents/example/AGENT.md .agents/agents/catalog.json .pi/agents/example.md .rhino-adapter-transaction-example/file .ENV secrets/token apps/web/Credentials/key; do
+	git check-ignore --quiet "$ignored" || {
+		echo "$ignored must be ignored" >&2
+		exit 1
+	}
+done
+
+# Their made-up examples and the committed adapters must remain publishable.
+for tracked in repo-config.local.example.yml CLAUDE.md .claude/skills/catalog.json .agents/agent-policy.json; do
+	git check-ignore --quiet "$tracked" && {
+		echo "$tracked must remain committable" >&2
+		exit 1
+	}
+	test -f "$tracked" || {
+		echo "$tracked is missing" >&2
+		exit 1
+	}
+done
+
+tracked_local=$(git ls-files '*.local.yml' '.claude/agents/**' '.codex/agents/**' '.opencode/agents/**' '.commandcode/agents/**' '.agents/agents/**' '.pi/agents/**')
+if [ -n "$tracked_local" ]; then
+	echo "machine-local files are tracked:" >&2
+	echo "$tracked_local" >&2
+	exit 1
+fi
+
 # Conversely, source, specs, examples, and enforcement must remain publishable.
 for tracked in go.mod go.sum package.json package-lock.json commitlint.config.cjs hippo hippo.local.json.example .husky/commit-msg .husky/pre-commit .husky/pre-push specs/behaviours/README.md scripts/format-check.sh scripts/test-integration.sh scripts/test-quick.sh scripts/build-release.sh; do
 	git check-ignore --quiet "$tracked" && {

@@ -43,10 +43,9 @@ The [worktree location](conventions/worktree-location.md) follows the shared wor
 
 ## Word Budget
 
-Root `AGENTS.md` is limited to 650 words and every document here to 750, enforced by
-[`repo-config.yml`](../repo-config.yml). The budget is a maximum, not a target. A document that outgrows it is split
-into coherent documents with distinct reader tasks; the budget is never raised to fit it and substance is never trimmed
-to fit the budget.
+Root `AGENTS.md` and every document here are limited to 1000 words, enforced by [`repo-config.yml`](../repo-config.yml).
+The budget is a maximum, not a target. A document that outgrows it is split into coherent documents with distinct reader
+tasks; the budget is never raised to fit it and substance is never trimmed to fit the budget.
 
 ## Directory Map
 

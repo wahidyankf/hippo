@@ -7,7 +7,7 @@
     "node": ">=24"
   },
   "scripts": {
-    "prepare": "husky",
+    "prepare": "husky && bash scripts/generate-local-adapters.sh",
     "format:check": "./scripts/format-check.sh",
     "test:quick": "./scripts/test-quick.sh",
     "test:integration": "./scripts/test-integration.sh",

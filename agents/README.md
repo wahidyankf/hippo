@@ -9,8 +9,8 @@ when_to_use: >-
 # Agents
 
 Canonical agent definitions. Each declares its identity, its tier, the capabilities it needs, the constraints it keeps,
-and nothing about any particular harness. The per-harness wrappers under `.claude/`, `.codex/`, and `.opencode/` are
-generated from these only by `./rhino harness adapters generate` and are never edited in place; see the
+and nothing about any particular harness. The per-harness wrappers are generated from these on each machine by
+`./rhino harness adapters generate`, are ignored by Git, and are never edited in place; see the
 [coding harness contract](../repo-governance/conventions/coding-harness-contract.md).
 
 ## Planning
