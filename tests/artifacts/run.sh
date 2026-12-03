@@ -26,7 +26,7 @@ for ignored in repo-config.local.yml agent-context.local.yml nested/agent-contex
 done
 
 # Their made-up examples and the committed adapters must remain publishable.
-for tracked in repo-config.local.example.yml CLAUDE.md .claude/skills/catalog.json .agents/agent-policy.json; do
+for tracked in repo-config.local.example.yml agent-context.local.example.yml CLAUDE.md .claude/skills/catalog.json .agents/agent-policy.json; do
 	git check-ignore --quiet "$tracked" && {
 		echo "$tracked must remain committable" >&2
 		exit 1

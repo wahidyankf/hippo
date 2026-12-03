@@ -9,8 +9,8 @@ What stays out of history, and why each entry is there.
 - **Coverage output.** `coverage/`. It is a measurement of one run on one machine.
 - **Machine-local configuration.** `hippo.local.json` and anything like it. It names a workstation; the tracked
   `hippo.local.json.example` is the shape without the machine.
-- **Machine-local customization.** Every `*.local.yml`, such as `repo-config.local.yml`. Only its example is tracked;
-  see [local configuration](structure/local-configuration.md).
+- **Machine-local customization.** Every `*.local.yml`, such as `repo-config.local.yml` and `agent-context.local.yml`.
+  Only their examples are tracked; see [value homes](structure/value-homes.md).
 - **Generated agent adapters.** The agent folders under `.claude/`, `.codex/`, `.opencode/`, `.commandcode/`,
   `.agents/`, and `.pi/`, and the generator's transaction folders; see
   [machine-local adapters](coding-harness-contract/001-machine-local-adapters.md). Instruction and skill adapters stay

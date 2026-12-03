@@ -26,6 +26,7 @@ in `repo-config.yml`, listed under the surface it runs on. Scope follows rule C7
 | commit-message          | per commit | lint        | Conventional Commits format    | C10: lint, second run     |
 | shell-lint              | global     | lint        | ShellCheck on every shell file | C6: a hook may not lint   |
 | remote-dispatch-refusal | global     | structure   | remote dispatch refusal text   | C6: a document check      |
+| remote-dispatch-tests   | global     | unit        | that check's regression cases  | C2: tests a wired check   |
 | quick                   | global     | unit        | lint, NilAway, unit, coverage  | C6: tests never in a hook |
 | markdown-line-length    | global     | document    | Markdown lines, 120 columns    | C6: a document check      |
 | repo-config             | global     | structure   | repo-config.yml schema         | C6: a configuration check |

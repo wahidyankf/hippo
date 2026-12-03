@@ -139,7 +139,7 @@ jobs:
             --entry public-safety-message --entry public-safety-tests \
             --entry format-staged --entry staged-environment \
             --entry commit-message --entry shell-lint \
-            --entry remote-dispatch-refusal \
+            --entry remote-dispatch-refusal --entry remote-dispatch-tests \
             --entry markdown-line-length \
             --entry repo-config --entry word-budget --entry quality-gates \
             --entry directory-map --entry harness-adapters --entry internal-links \

@@ -94,6 +94,12 @@ machine; if they are missing, run `./rhino harness adapters generate --local`. C
 [the change workflow](repo-governance/workflows/quality/harness-propagation.md) and
 [parity verification](repo-governance/workflows/quality/harness-parity-verification.md).
 
+## Local Context
+
+When a task needs a path outside this checkout or another machine, run `./rhino context list` per
+[use local context](repo-governance/workflows/maintenance/use-local-context.md) instead of guessing. Local files and
+agent adapters stay untracked, per [value homes](repo-governance/conventions/structure/value-homes.md).
+
 ## Working Here
 
 Keep [task state in the repository](repo-governance/conventions/task-tracking.md). Run at most

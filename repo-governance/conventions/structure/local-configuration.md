@@ -50,5 +50,5 @@ HIPPO's own machine file, `hippo.local.json`, keeps the same shape under the pro
 
 ## Enforcement
 
-The staged-path guard refuses a local file that the Git index holds. The adapter validator refuses a tracked override
-file, and a missing or invalid example. The closed key set keeps an override from loosening policy.
+The staged-path guard refuses a local file that the Git index holds. The adapter validator refuses a tracked override or
+context file, and a missing or invalid example. The closed key set keeps an override from loosening policy.

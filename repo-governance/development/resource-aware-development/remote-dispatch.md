@@ -1,11 +1,24 @@
 # Remote Dispatch
 
-Explicit copy of `ose-rules` `origin/main` `48f2085` (`004-remote-dispatch.md`), re-based: HIPPO cannot guard HIPPO; the
+Explicit copy of `ose-rules` commit `43d7a58` (`004-remote-dispatch.md`), re-based: HIPPO cannot guard HIPPO; the
 precondition is recorded pressure, never HIPPO state. RD-B2..B3 and RD-B6..B7 unchanged; RD-B4 and RD-B5 adopted
-verbatim from the same head.
+verbatim from `48f2085`.
 
-- Readable `REMOTE_DISPATCH_HOME` governs; targets come from it only. Otherwise dispatch must not happen: record a
-  refusal, start nothing on any target. (RD-A2, gated by `remote-dispatch-refusal`.)
+## Targets
+
+- Targets come only from the `machines` that `./rhino context list` prints on this machine, per
+  [agent context](../../conventions/structure/local-agent-context.md). Never guess a host or an alias, and never read
+  the local file directly. Choose by `when_to_use`, connect with the entry's `ssh` alias, and work under its `path`.
+  (RD-A1, unenforced by decision: which listing governed a past dispatch is judged from evidence kept on the machine.)
+- Dispatch must not happen when the listing prints `context: none` or `machines: none`, or when `context list` exits
+  non-zero because the file is invalid or the command is unavailable. Record a refusal and start no session, worktree,
+  artifact, or compute on any target. (RD-A2, gated by `remote-dispatch-refusal`: this rule must keep each case.)
+- Never dispatch to this machine, which the listing reports as `self`. Where it reports no `self`, confirm the target's
+  hostname differs before the first remote step. (RD-A3, unenforced by decision: only a live listing and target say
+  which entry is this machine.)
+
+## Lifecycle
+
 - Dispatch only under recorded measured local pressure: the operator records load average relative to CPU count and/or
   free disk below the pressure mark, values recorded not guessed, placeholder thresholds. (RD-B1, re-based K2=A.)
 - A fresh target query must read normal before remote work. One HIPPO boundary, placed on the target host, never local.
@@ -21,12 +34,12 @@ verbatim from the same head.
   evidence rather than silence; delete a record only once nothing it lists remains. (RD-B5, unenforced by decision: a
   record's agreement with the target needs the target's own listing, which no shape check proves.)
 - Confidentiality adds nothing: [data safety](../../conventions/public-repository-data-safety.md) binds every committed
-  artifact. (RD-C, covered.)
+  artifact, and no listed name, path, host, or note enters one. (RD-C, covered.)
 
 ## Enforcement
 
 RD-A2 is gated; RD-B1 is re-based (K2=A); RD-C is covered; every other statement above is unenforced by decision, with
 its reason beside it.
 
-Adapted from the catalog Enforcement sentence at `48f2085`, which names only RD-A2. RD-B1 and RD-C are named here
-because this copy re-bases RD-B1 and covers RD-C, so "unenforced by decision" does not describe them.
+Adapted from the catalog Enforcement sentence, which names only RD-A2. RD-B1 and RD-C are named here because this copy
+re-bases RD-B1 and covers RD-C, so "unenforced by decision" does not describe them.

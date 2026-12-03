@@ -545,6 +545,10 @@ harness:
           description: description
         tier-fields: { model: model, effort-suffix: ":" }
         effort-values: ["off", minimal, low, medium, high, xhigh, max]
+# Where this machine's own agent context lives. The file is never committed.
+context:
+  file: agent-context.local.yml
+  example: agent-context.local.example.yml
 environment:
   # What the pre-commit and pull-request guard refuses anywhere in the Git index.
   # An ignore entry does not stop `git add --force`. `allowed` takes exact paths
@@ -812,6 +816,14 @@ gates:
       run-on:
         pull-request:
           reason: "C6: a check outside the local hooks' allowed lists runs at pull-request only."
+    - id: remote-dispatch-tests
+      type: check
+      command:
+        executable: bash
+        args: [{ literal: scripts/check-remote-dispatch-refusal.test.sh }]
+      run-on:
+        pull-request:
+          reason: "C2 and C6: the regression test of the remote-dispatch check runs at pull-request, where that check is wired."
     - id: quick
       type: check
       command:

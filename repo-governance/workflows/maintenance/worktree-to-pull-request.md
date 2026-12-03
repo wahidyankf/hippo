@@ -14,7 +14,7 @@ Below the repository location, never in a sibling `*-worktrees/` directory — s
 [worktree location](../../conventions/worktree-location.md). `npm ci` activates the hooks; skip it and the branch pushes
 unverified. It also generates this machine's
 [agent adapters](../../conventions/coding-harness-contract/002-adapter-generation-hooks.md), and a linked worktree reads
-the primary checkout's local override.
+the primary checkout's local override and agent context.
 
 One worktree per plan or task, reused for every delivery unit that work produces.
 
