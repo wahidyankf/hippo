@@ -58,8 +58,8 @@ needs no reason, because this convention names it.
 
 Name an agent whose declared `tier` matches the workload when dispatching a plan unit or other work, never an agent that
 inherits the caller's model by default. A unit mixing execution with judgement runs under
-[`plan-leg-executor`](../../agents/plan-leg-executor.md); each judgement step — review, leak review, quality gate —
-goes to a separate agent of the fitting tier.
+[`plan-leg-executor`](../../agents/plan-leg-executor.md); each judgement step — review, leak review, quality gate — goes
+to a separate agent of the fitting tier.
 
 Reason: a general-purpose agent runs on the caller's model, so cost and quality follow the session, not the work. A
 named agent carries a tier the repository maps to a model and review compares with the work, per Portable Tiers.
