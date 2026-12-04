@@ -4,8 +4,9 @@ Adapted from the `ose-rules` standard Pi Policy Extension at `43d7a58`. Observed
 relying on a newer release.
 
 [`.pi/extensions/agent-policy.js`](../../../.pi/extensions/agent-policy.js) sends every model tool call to the
-repository policy endpoint that the other harness hooks use. It adds no second policy: protected paths and the resource
-boundary stay in the endpoint. This checkout pins no `hippo.lock`, so the endpoint requires no boundary here.
+repository policy endpoint, the same one any other tracked policy hook invokes. It adds no second policy: protected
+paths and the resource boundary stay in the endpoint. This checkout pins no `hippo.lock`, so the endpoint requires no
+boundary here.
 
 ## What It Refuses
 
