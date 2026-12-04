@@ -952,7 +952,7 @@ gates:
         executable: bash
         args:
           - literal: -c
-          - literal: "unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_COMMON_DIR GIT_NAMESPACE GIT_PREFIX && bash .commandcode/hooks/agent-policy-selector.test.sh && bash .commandcode/hooks/git-fixture-isolation.test.sh && bash .muse/hooks/run-policy-hook.test.sh && bash scripts/check-tracked-paths.test.sh && bash scripts/generate-local-adapters.test.sh && bash scripts/pi-agent-policy.test.sh && exec bash scripts/agent-hippo-guard.test.sh"
+          - literal: "unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_COMMON_DIR GIT_NAMESPACE GIT_PREFIX && bash .commandcode/hooks/agent-policy-selector.test.sh && bash .commandcode/hooks/git-fixture-isolation.test.sh && bash .muse/hooks/run-policy-hook.test.sh && bash scripts/check-tracked-paths.test.sh && bash scripts/generate-local-adapters.test.sh && bash scripts/opencode-agent-policy.test.sh && bash scripts/pi-agent-policy.test.sh && exec bash scripts/agent-hippo-guard.test.sh"
       run-on:
         pull-request:
           reason: "C6: a check outside the local hooks' allowed lists runs at pull-request only."

@@ -12,4 +12,6 @@ when_to_use: Use when locating canonical definitions or the repository-owned too
   as project subagents only by Muse. Their `model:` and `effort:` pins come from the `muse` profile's tier mapping, or
   from this machine's local override, never from authored content.
 - [`agent-policy.json`](agent-policy.json) declares protected and permitted paths for the repository-owned
-  [`agent-policy-hook.sh`](../scripts/agent-policy-hook.sh). Security and resource obligations remain in governance.
+  [`agent-policy-hook.sh`](../scripts/agent-policy-hook.sh), and OpenCode through
+  [`.opencode/plugins/agent-policy.ts`](../.opencode/plugins/agent-policy.ts). Security and resource obligations remain
+  in governance.
