@@ -32,9 +32,9 @@ Agent adapters are machine-local because each carries a model and effort that a 
 Where a harness translates a capability into its own vocabulary — a tool list or permission map — the translation is
 declared in configuration and checked. A denial weakened in an adapter is a finding, not a local preference. A profile
 that cannot give a grant declares it unsupported: Pi has no web tool, so agents that need `network` are not rendered for
-Pi, and each run names them. Codex 0.161 retains its existing guards; Serena and new destination routing are deferred.
-Its [release role loader][role] omits MCP overrides, and native shell hooks omit the requested working directory. No
-role-local MCP capability enforcement is claimed.
+Pi, and each run names them. Serena and new destination routing are deferred for Codex 0.161. Its [release role
+loader][role] omits MCP overrides, and native shell hooks omit the requested working directory. No role-local MCP
+capability enforcement is claimed.
 
 [role]: https://github.com/openai/codex/blob/979011409de0a60b52f179721948e65531d26144/codex-rs/core/src/agent/role.rs
 
@@ -57,10 +57,10 @@ Native policy bindings invoke [`scripts/agent-policy-hook.sh`](../../scripts/age
 checkout. Claude Code, OpenCode, Command Code, and Muse cross-repository operations use neutral destination routing;
 Muse converts decisions to exit statuses. Pi sends every tool call to the same endpoint through its
 [extension](coding-harness-contract/003-pi-policy-extension.md). OpenCode Serena registration is deferred; Claude Code
-and Command Code retain semantic integration. Codex retains its existing guards; new routing and Serena are deferred.
-Protected-path data lives in [`.agents/agent-policy.json`](../../.agents/agent-policy.json); semantic indexing
-exclusions live in the tracked [Serena project config](../../.serena/project.yml). Shared MCP and capture integrations
-remain user-global.
+and Command Code retain semantic integration. A document states that a harness binding invokes the policy only where a
+hook, plugin, or extension tracked in this repository does so. Protected-path data lives in
+[`.agents/agent-policy.json`](../../.agents/agent-policy.json); semantic indexing exclusions live in the tracked
+[Serena project config](../../.serena/project.yml). Shared MCP and capture integrations remain user-global.
 
 ## Modules
 
