@@ -23,7 +23,8 @@ Required before **every** repository change. The rule is
 ## Then
 
 Write the scenario. Run the adapters and watch it be reported undefined. Bind it. Run again and watch it **fail at an
-executing adapter** — `tests/bdd` resolves bindings and does not execute, so a green there is not a red anywhere.
+executing adapter** — `TestFeatureCompliance` resolves bindings and does not execute, so a green there is not a red
+anywhere.
 
 Only then write the code.
 

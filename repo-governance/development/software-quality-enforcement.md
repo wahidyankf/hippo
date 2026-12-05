@@ -13,10 +13,10 @@ A change is not done when it compiles. It is done when the gates that would have
 
 ## Documentation Hygiene
 
-The pinned RHINO release answers six independent questions: the configuration parses, word budgets hold, directory maps
-match the tree, internal links resolve, Mermaid diagrams meet the label and colour rules, and the harness adapter tree
-matches the canon. All six are declared gates on the `pull-request` surface, beside `markdown-line-length`, which holds
-every Markdown line to 120 characters.
+The pinned RHINO release answers eight independent questions: the configuration parses, word budgets hold, quality-gate
+structure holds, directory maps match the tree, internal links resolve, Mermaid diagrams meet the label and colour
+rules, committed harness adapters match the canon, and gate wiring matches the registry. All eight are declared gates on
+the `pull-request` surface, beside `markdown-line-length`, which holds every Markdown line to 120 characters.
 
 What it enforces lives in [`repo-config.yml`](../../repo-config.yml), not in the tool. **Change the declaration, never
 the tool** — a repository that edits its validator to pass is a repository whose validator means nothing.
