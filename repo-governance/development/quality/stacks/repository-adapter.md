@@ -85,9 +85,9 @@ Grouped by the source that leaves the choice open; each entry reads decision: ch
   - context parameter: deviation: `noctx` disabled — host probes and supervised process groups have no request context
     to propagate
 - `shell-scripts.md`
-  - interpreter: deviation: POSIX `sh` with `set -eu`; Bash only in the adopted scanner, the pinned-tool wrappers
-    `rhino`, `ferret`, and `scripts/shellcheck.sh`, and the gate scripts `format-staged.sh` and
-    `check-commit-message.sh` — the bootstrap wrappers run before any toolchain on macOS and Linux; both stay as adopted
+  - interpreter: deviation: POSIX `sh` with `set -eu`; Bash only in the adopted scanner, the pinned-tool wrapper `rhino`
+    and `scripts/shellcheck.sh`, and the gate scripts `format-staged.sh` and `check-commit-message.sh` — the bootstrap
+    wrappers run before any toolchain on macOS and Linux; both stay as adopted
 - `shell-standards.md`
   - static analysis: the `shell-lint` gate in [quality gates](../../quality-gates.md) — one file list keeps the analyser
     and the formatter from drifting; the pin keeps a green result meaning the same on every machine
@@ -101,9 +101,9 @@ Grouped by the source that leaves the choice open; each entry reads decision: ch
 
 - [hippo](../../../../README.md) — the CLI and `cmd/hippo-conformance`, one module; the root README names its commands.
 - [public-safety](../../../../scripts/public-safety/README.md) — the adopted outbound scanner and its case suite.
-- repo-scripts — `scripts/`, `tests/artifacts/`, the `./hippo`, `./rhino`, and `./ferret` wrappers, and the Git hooks.
-  It has no README: [quality gates](../../quality-gates.md) names the commands, `tests/artifacts/run.sh` and the
-  behaviour corpus test it, and it carries no coverage, per Meaningful Coverage.
+- repo-scripts — `scripts/`, `tests/artifacts/`, the `./hippo` and `./rhino` wrappers, and the Git hooks. It has no
+  README: [quality gates](../../quality-gates.md) names the commands, `tests/artifacts/run.sh` and the behaviour corpus
+  test it, and it carries no coverage, per Meaningful Coverage.
 
 ## Version Sources
 

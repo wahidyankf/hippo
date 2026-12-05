@@ -10,5 +10,5 @@ repo_root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$repo_root"
 
 tracked=$(git ls-files -- '*.sh')
-printf '%s\n' "$tracked" hippo rhino ferret \
+printf '%s\n' "$tracked" hippo rhino \
 	.husky/commit-msg .husky/post-checkout .husky/post-merge .husky/pre-commit .husky/pre-push | LC_ALL=C sort -u

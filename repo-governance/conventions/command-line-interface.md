@@ -56,7 +56,6 @@ A tool that starts other programs additionally owes the supervisor statuses. One
 6. [Errors and Diagnostics](command-line-interface/006-errors-and-diagnostics.md)
 7. [Terminal and Environment](command-line-interface/007-terminal-and-environment.md)
 8. [Help and Discovery](command-line-interface/008-help-and-discovery.md)
-9. [FERRET Capture Here](command-line-interface/009-ferret-capture-here.md)
 
 ## What This Convention Does Not Decide
 
@@ -73,12 +72,12 @@ Each module names the defaults it has to correct.
 The convention asks each adopter to record which of its own tools sits at which tier. `hippo` is a product surface a
 person and a gate both call directly, so it meets the full bar; everything else here is at the floor:
 
-| Surface                                   | Tier     | Why                                                       |
-| ----------------------------------------- | -------- | --------------------------------------------------------- |
-| `hippo`, built here                       | Full bar | A product surface a person and a gate both call directly  |
-| `./rhino` and `./ferret`                  | Floor    | Shell-invoked wrappers; each `exec`s the tool it installs |
-| `.husky/{commit-msg,pre-commit,pre-push}` | Floor    | Git invokes them and branches on what they return         |
-| `scripts/*.sh`                            | Floor    | Shipped scripts a gate or a hook calls                    |
+| Surface                                   | Tier     | Why                                                      |
+| ----------------------------------------- | -------- | -------------------------------------------------------- |
+| `hippo`, built here                       | Full bar | A product surface a person and a gate both call directly |
+| `./rhino`                                 | Floor    | Shell-invoked wrapper; it `exec`s the tool it installs   |
+| `.husky/{commit-msg,pre-commit,pre-push}` | Floor    | Git invokes them and branches on what they return        |
+| `scripts/*.sh`                            | Floor    | Shipped scripts a gate or a hook calls                   |
 
-`hippo` starts the command it guards, so it additionally owes the supervisor statuses `126` and `127`. The wrappers
-start the tool they install and return `125` when they refuse; no other surface here starts another program.
+`hippo` starts the command it guards, so it additionally owes the supervisor statuses `126` and `127`. The wrapper
+starts the tool it installs and returns `125` when it refuses; no other surface here starts another program.

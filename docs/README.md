@@ -53,8 +53,8 @@ HIPPO is one of the eight **`ose-projects`** repositories — the repositories
 repository's role, then how it relates to HIPPO:
 
 - **[`hippo`](https://github.com/wahidyankf/hippo)** — resource coordination. This repository.
-- [`ose-public`](https://github.com/wahidyankf/ose-public) — the OSE product platform and research. Upstream consumption
-  both ways: it pins HIPPO releases, and HIPPO's contributor gates pin its FERRET release.
+- [`ose-public`](https://github.com/wahidyankf/ose-public) — the OSE product platform and research. Upstream
+  consumption: it pins HIPPO releases.
 - [`ose-private`](https://github.com/wahidyankf/ose-private) (Private) — authorized operations. Upstream consumption: it
   pins HIPPO releases.
 - [`rhino`](https://github.com/wahidyankf/rhino) — repository hygiene. Upstream consumption both ways: HIPPO's
