@@ -12,8 +12,8 @@ registration uses `failClosed`, a 30-second timeout and no repository FERRET cap
   checks.
 - [Git fixture isolation regression](git-fixture-isolation.test.sh) — Checks native Git-local environment purge,
   physical fixture ownership, and unchanged disposable parent config, index and HEAD. The
-  [quick suite](../../scripts/test-quick.sh) runs it once after the selector regression without recursively invoking the
-  full driver.
+  [`hook-transport-tests` gate](../../repo-config.yml) runs it once after the selector regression without recursively
+  invoking the full driver.
 
 The existing native check runs the regression. Passing synthetic checks does not prove installed CLI discovery or live
 enforcement. Global capture and approval configuration are separate workstation sources.

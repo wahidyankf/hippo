@@ -28,7 +28,8 @@ A convention chooses a path. It does not authorize anyone to walk it; see
   the user must take.
 - [Markdown links](markdown-links.md) — every internal link resolves.
 - [Markdown line length](markdown-line-length.md) — 120 characters per line, tables and code included.
-- [Markdown visualizations](markdown-visualizations.md) — ASCII diagrams, with the meaning also in prose.
+- [Markdown visualizations](markdown-visualizations.md) — Mermaid preferred over ASCII art, with the meaning also in
+  prose.
 - [No destructive Git operations](no-destructive-git-operations.md) — approval for any Git command that destroys work or
   history, outside bounded owned-task sync.
 - [Authorized task sync modules](no-destructive-git-operations/README.md) — bounded owned-branch sync and its proofs.
