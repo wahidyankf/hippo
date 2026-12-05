@@ -168,7 +168,7 @@ jobs:
           set -eu
           git fetch --no-tags origin "${BASE_REF}"
           changed=$(git diff --name-only FETCH_HEAD...HEAD -- \
-            rhino rhino.lock ferret.lock shellcheck.lock '.github/workflows/pr-quality-gate.yml')
+            rhino rhino.lock shellcheck.lock '.github/workflows/pr-quality-gate.yml')
           if [ -n "${changed}" ]; then
             echo "changed=true" >> "${GITHUB_OUTPUT}"
           else

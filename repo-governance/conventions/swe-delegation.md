@@ -48,8 +48,7 @@ make the change. The fixer then confirms the change landed.
 The main thread may do coding work itself only:
 
 1. **A harness with no subagent support,** where no agent can be dispatched.
-2. **A tool repin** of a pinned upstream tool, such as HIPPO, RHINO, or FERRET, in a repository that holds no
-   `swe-releaser`.
+2. **A tool repin** of a pinned upstream tool, such as HIPPO or RHINO, in a repository that holds no `swe-releaser`.
 
 A session that uses an exception says so in its report. The harness exception gives its reason. The repin exception
 needs no reason, because this convention names it.
