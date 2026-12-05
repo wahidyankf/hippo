@@ -24,9 +24,8 @@ every condition below holds. This is the only standing exception to the rule abo
 HIPPO-congestion-only pre-authorization: a hook whose contract the pull-request gate mirrors does not need to run
 locally first, because the gate refuses the head when the hook would have.
 
-- The branch is a task-owned worktree branch whose only route to `main` is its pull request. Direct pushes to `main`
-  stay outside this exception: explicit per-instance authorization still applies, strongly discouraged except for manual
-  override.
+- The branch is a task-owned worktree branch whose only route to `main` is its pull request. A direct push to `main` is
+  never permitted: no authorization and no exception allows one.
 - No reported finding is skipped: a hook that ran and reported a violation is fixed at its cause. The public-safety
   screens have no bypass — the tracked-tree screen and the per-commit range screen (`scripts/public-safety/check.sh`)
   both exit `0`, and the push [leak review](../workflows/quality/pr-leak-review/002-push-review.md) reports no finding.
