@@ -53,6 +53,8 @@ func integrationReservationPlan(cpu int, memory int64) guard.ReservationPlan {
 }
 
 func TestCompiledReservationRejectsHIPPOConcurrencyMappingBeforeChild(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	binary := filepath.Join(root, "hippo")
 	build := exec.Command("go", "build", "-o", binary, "./cmd/hippo")
@@ -86,6 +88,8 @@ func TestCompiledReservationRejectsHIPPOConcurrencyMappingBeforeChild(t *testing
 }
 
 func TestReservationRecoversOwnerWhosePIDWasReused(t *testing.T) {
+	t.Parallel()
+
 	if os.Getenv("HIPPO_STALE_RESERVATION_HELPER") == "1" {
 		root := os.Getenv("HIPPO_STALE_RESERVATION_ROOT")
 		session, err := runtimewiring.AcquireReservation(
@@ -145,6 +149,8 @@ func TestReservationRecoversOwnerWhosePIDWasReused(t *testing.T) {
 }
 
 func TestOnlyOneConcurrentOwnerWinsTheLastVectorSlot(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	owner, err := runtimewiring.AcquireReservation(
 		context.Background(), root, "", policy.TaskService, "balanced", "",
@@ -202,6 +208,8 @@ func TestOnlyOneConcurrentOwnerWinsTheLastVectorSlot(t *testing.T) {
 }
 
 func TestConcurrentVictimSelectionAndReleaseKeepsLedgerConsistent(t *testing.T) {
+	t.Parallel()
+
 	for iteration := range 20 {
 		root := t.TempDir()
 		service, err := runtimewiring.AcquireReservation(
@@ -254,7 +262,9 @@ func TestConcurrentVictimSelectionAndReleaseKeepsLedgerConsistent(t *testing.T) 
 	}
 }
 
-func TestConcurrentVictimSelectorsCannotCascadeBeforeOwnedRelease(t *testing.T) { //nolint:gocognit // The race regression keeps both selectors, owner observation, and post-release election in one lifecycle.
+func TestConcurrentVictimSelectorsCannotCascadeBeforeOwnedRelease(t *testing.T) {
+	t.Parallel()
+	//nolint:gocognit // The race regression keeps both selectors, owner observation, and post-release election in one lifecycle.
 	for iteration := range 25 {
 		root := t.TempDir()
 		service, err := runtimewiring.AcquireReservation(
@@ -339,6 +349,7 @@ func TestConcurrentVictimSelectorsCannotCascadeBeforeOwnedRelease(t *testing.T) 
 	}
 }
 
+//nolint:paralleltest // The test installs or sends process-wide signals that a parallel test would receive.
 func TestRemoteObservationTreatsReleasedOwnerAsCompleteWithoutSignaling(t *testing.T) {
 	root := t.TempDir()
 	session, err := runtimewiring.AcquireReservation(
@@ -378,6 +389,7 @@ func TestRemoteObservationTreatsReleasedOwnerAsCompleteWithoutSignaling(t *testi
 	}
 }
 
+//nolint:paralleltest // The test installs or sends process-wide signals that a parallel test would receive.
 func TestRemoteSelectorNeverSignalsUnresponsiveOwner(t *testing.T) {
 	root := t.TempDir()
 	session, err := runtimewiring.AcquireReservation(

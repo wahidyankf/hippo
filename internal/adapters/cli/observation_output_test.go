@@ -56,7 +56,7 @@ func TestStatusTextReportsAWriterThatRefusesAnOwnerRow(t *testing.T) {
 	if err != nil || owner == nil {
 		t.Fatalf("acquire exclusive owner: session=%v error=%v", owner != nil, err)
 	}
-	defer func() { _ = guard.ReleaseSession(root, owner) }()
+	t.Cleanup(func() { _ = guard.ReleaseSession(root, owner) })
 
 	now := time.Date(2026, 9, 26, 8, 0, 0, 0, time.UTC)
 	stderr := &bytes.Buffer{}

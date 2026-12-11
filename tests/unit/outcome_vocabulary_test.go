@@ -15,6 +15,8 @@ import (
 // outcome added on one side only is one a consumer either cannot look up or
 // cannot receive.
 func TestPublishedOutcomesMatchTheOutcomeList(t *testing.T) {
+	t.Parallel()
+
 	document, err := os.ReadFile(filepath.Join("..", "..", "docs", "reference", "json-schemas.md"))
 	if err != nil {
 		t.Fatal(err)

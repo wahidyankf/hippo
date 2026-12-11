@@ -39,6 +39,8 @@ func displayContractRead(t *testing.T, root, token string) application.DisplayAn
 }
 
 func TestDisplayRepositoryStrictBoundedRecords(t *testing.T) {
+	t.Parallel()
+
 	valid := fmt.Sprintf(`{"schemaVersion":1,"runId":%q,"label":"check-docs"}`, displayContractToken)
 	cases := []struct {
 		name, data string
@@ -62,6 +64,8 @@ func TestDisplayRepositoryStrictBoundedRecords(t *testing.T) {
 	}
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			root := t.TempDir()
 			if err := os.Mkdir(filepath.Join(root, "run-display"), 0o700); err != nil {
 				t.Fatal(err)
@@ -78,6 +82,8 @@ func TestDisplayRepositoryStrictBoundedRecords(t *testing.T) {
 }
 
 func TestDisplayRepositoryMissingAndNonTokenRowsRemainAdvisory(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	if annotation := displayContractRead(t, root, displayContractToken); annotation.Availability != application.DisplayMissing {
 		t.Fatalf("old row invented a label: %+v", annotation)
@@ -95,6 +101,8 @@ func TestDisplayRepositoryMissingAndNonTokenRowsRemainAdvisory(t *testing.T) {
 }
 
 func TestDisplayRepositoryNeverFollowsSidecarOrDirectoryLinks(t *testing.T) {
+	t.Parallel()
+
 	for _, directoryLink := range []bool{false, true} {
 		root, outside := t.TempDir(), t.TempDir()
 		label := displayContractLabel(t, "outside-context")
@@ -135,8 +143,12 @@ func TestDisplayRepositoryNeverFollowsSidecarOrDirectoryLinks(t *testing.T) {
 }
 
 func TestDisplayRepositoryRejectsNonRegularWithoutBlocking(t *testing.T) {
+	t.Parallel()
+
 	for _, kind := range []string{"directory", "fifo"} {
 		t.Run(kind, func(t *testing.T) {
+			t.Parallel()
+
 			root := t.TempDir()
 			if err := os.Mkdir(filepath.Join(root, "run-display"), 0o700); err != nil {
 				t.Fatal(err)
@@ -159,6 +171,8 @@ func TestDisplayRepositoryRejectsNonRegularWithoutBlocking(t *testing.T) {
 }
 
 func TestDisplayRepositoryPrivateAtomicPublicationAndOwnedRemoval(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	label := displayContractLabel(t, "check-docs")
 	if err := runtimeadapter.WriteDisplay(root, displayContractToken, label); err != nil {
@@ -202,6 +216,8 @@ func TestDisplayRepositoryPrivateAtomicPublicationAndOwnedRemoval(t *testing.T) 
 }
 
 func TestDisplayRepositoryExpiredTemporariesRequireProtocolNameAndAge(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	label := displayContractLabel(t, "check-docs")
 	if err := runtimeadapter.WriteDisplay(root, displayContractToken, label); err != nil {
@@ -239,6 +255,8 @@ func TestDisplayRepositoryExpiredTemporariesRequireProtocolNameAndAge(t *testing
 }
 
 func TestDisplayRepositoryConcurrentReadersSeeOnlyCompleteAtomicRecords(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	first := displayContractLabel(t, "first-context")
 	second := displayContractLabel(t, strings.Repeat("z", 64))

@@ -14,10 +14,14 @@ import (
 )
 
 func TestAdmissionContractDeadlineAndCancellation(t *testing.T) {
+	t.Parallel()
+
 	for _, reservation := range []bool{false, true} {
 		for _, receiptFails := range []bool{false, true} {
 			for _, cancelled := range []bool{false, true} {
 				t.Run(admissionCaseName(reservation, receiptFails, cancelled), func(t *testing.T) {
+					t.Parallel()
+
 					checkAdmissionContractDeadlineAndCancellation(t, reservation, receiptFails, cancelled)
 				})
 			}
@@ -40,8 +44,12 @@ func admissionCaseName(reservation, receiptFails, cancelled bool) string {
 }
 
 func TestAdmissionContractAttemptAndBeginErrors(t *testing.T) {
+	t.Parallel()
+
 	for _, stage := range []string{"begin", "attempt", "admitted"} {
 		t.Run(stage, func(t *testing.T) {
+			t.Parallel()
+
 			fixture := newRunContractFixture()
 			fixture.begin = func(context.Context, application.RunConfig) (application.Admission, error) {
 				if stage == "begin" {
@@ -75,8 +83,13 @@ func TestAdmissionContractAttemptAndBeginErrors(t *testing.T) {
 }
 
 func TestAdmissionContractHeartbeatAndPause(t *testing.T) {
+	t.Parallel()
+
 	for _, target := range []string{"callback", "stderr", "silent"} {
-		t.Run(target, func(t *testing.T) { checkAdmissionContractHeartbeatAndPause(t, target) })
+		t.Run(target, func(t *testing.T) {
+			t.Parallel()
+			checkAdmissionContractHeartbeatAndPause(t, target)
+		})
 	}
 }
 

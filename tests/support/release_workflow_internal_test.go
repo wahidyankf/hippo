@@ -8,6 +8,8 @@ import "testing"
 
 // TestReleaseWorkflowPeelsAnnotatedAndLightweightTags covers the removed scenario "Release workflow peels annotated and
 // lightweight tags".
+//
+//nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 func TestReleaseWorkflowPeelsAnnotatedAndLightweightTags(t *testing.T) {
 	if err := requireV04ReleaseTagPeeling(t.TempDir()); err != nil {
 		t.Fatal(err)
@@ -16,6 +18,8 @@ func TestReleaseWorkflowPeelsAnnotatedAndLightweightTags(t *testing.T) {
 
 // TestReleaseWorkflowRequiresPeeledTagToEqualEventCommit covers the removed scenario "Release workflow requires the
 // peeled tag to equal the event commit".
+//
+//nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 func TestReleaseWorkflowRequiresPeeledTagToEqualEventCommit(t *testing.T) {
 	if err := requireV04ReleaseEventCommitMismatch(t.TempDir()); err != nil {
 		t.Fatal(err)
@@ -24,6 +28,8 @@ func TestReleaseWorkflowRequiresPeeledTagToEqualEventCommit(t *testing.T) {
 
 // TestReleaseWorkflowRequiresOriginMainAncestry covers the removed scenario "Release workflow requires origin main
 // ancestry".
+//
+//nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 func TestReleaseWorkflowRequiresOriginMainAncestry(t *testing.T) {
 	if err := requireV04ReleaseMainReachability(t.TempDir()); err != nil {
 		t.Fatal(err)
@@ -32,6 +38,8 @@ func TestReleaseWorkflowRequiresOriginMainAncestry(t *testing.T) {
 
 // TestReleaseWorkflowAddsNoActionsStorage covers the removed scenario "Release workflow adds no Actions storage".
 func TestReleaseWorkflowAddsNoActionsStorage(t *testing.T) {
+	t.Parallel()
+
 	if err := requireV04ReleaseStorageNeutrality(""); err != nil {
 		t.Fatal(err)
 	}
@@ -40,6 +48,8 @@ func TestReleaseWorkflowAddsNoActionsStorage(t *testing.T) {
 // TestReleaseWorkflowsDisableImplicitGoModuleCaching covers the removed scenario "Release workflows disable implicit Go
 // module caching".
 func TestReleaseWorkflowsDisableImplicitGoModuleCaching(t *testing.T) {
+	t.Parallel()
+
 	if err := requireV04ReleaseCacheDisabled(""); err != nil {
 		t.Fatal(err)
 	}
@@ -48,6 +58,8 @@ func TestReleaseWorkflowsDisableImplicitGoModuleCaching(t *testing.T) {
 // TestCIValidatesAssetsAgainstExactBuildCommit covers the removed scenario "CI validates assets against the exact build
 // commit".
 func TestCIValidatesAssetsAgainstExactBuildCommit(t *testing.T) {
+	t.Parallel()
+
 	if err := requireV04CIValidatorCommit(""); err != nil {
 		t.Fatal(err)
 	}
@@ -56,6 +68,8 @@ func TestCIValidatesAssetsAgainstExactBuildCommit(t *testing.T) {
 // TestReleaseWorkflowRequiresPassingPostMergeRun covers the removed scenario "Release workflow requires a passing
 // post-merge run for the tagged commit".
 func TestReleaseWorkflowRequiresPassingPostMergeRun(t *testing.T) {
+	t.Parallel()
+
 	if err := requireV04ReleasePostMergeTestGate(""); err != nil {
 		t.Fatal(err)
 	}

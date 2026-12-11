@@ -23,6 +23,8 @@ func (environment unavailableConformance) Open(context.Context, string) (applica
 }
 
 func TestConformancePropagatesEnvironmentOpenFailure(t *testing.T) {
+	t.Parallel()
+
 	failure := errors.New("manifest unavailable")
 	service := application.ConformanceService{Environment: unavailableConformance{failure: failure}}
 	if err := service.Run(context.Background(), "manifest.json", nil); !errors.Is(err, failure) {
@@ -146,6 +148,8 @@ func conformanceService(session *fakeConformanceSession) application.Conformance
 }
 
 func TestConformanceApplicationOwnsPhaseOrderAndConcurrentConsumers(t *testing.T) {
+	t.Parallel()
+
 	session := &fakeConformanceSession{manifest: application.ConformanceManifest{Consumers: []application.ConformanceConsumer{conformanceConsumer("a"), conformanceConsumer("b")}, CoordinationChecks: []application.ConformanceCheck{{Consumer: "a", Command: application.ConformanceCommand{Arguments: []string{"coordination"}}}}}}
 	arrivals := make(chan struct{}, 2)
 	released := make(chan struct{})
@@ -189,8 +193,10 @@ func TestConformanceApplicationOwnsPhaseOrderAndConcurrentConsumers(t *testing.T
 }
 
 func TestConformanceApplicationReconcilesAfterCancellationWithBoundedFreshContext(t *testing.T) {
+	t.Parallel()
+
 	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	t.Cleanup(cancel)
 	session := &fakeConformanceSession{manifest: application.ConformanceManifest{Consumers: []application.ConformanceConsumer{conformanceConsumer("a")}}}
 	snapshots := 0
 	session.snapshot = func(snapshotContext context.Context, _ string) (application.ConformanceCheckoutState, error) {
@@ -222,6 +228,8 @@ func TestConformanceApplicationReconcilesAfterCancellationWithBoundedFreshContex
 }
 
 func TestConformanceApplicationOwnsDeferralRetryAndFixtureLifetime(t *testing.T) {
+	t.Parallel()
+
 	consumer := conformanceConsumer("a")
 	consumer.DeferralRetryProbe = application.ConformanceCommand{Arguments: []string{"consumer-retry"}}
 	fixture := &fakeConformanceFixture{}
@@ -262,6 +270,8 @@ func (failure conformanceExitError) ConformanceFailure() (string, int, bool) {
 }
 
 func TestConformanceApplicationRequiresReceiptForCapacitySkip(t *testing.T) {
+	t.Parallel()
+
 	for _, row := range []struct {
 		name        string
 		verified    bool
@@ -275,6 +285,8 @@ func TestConformanceApplicationRequiresReceiptForCapacitySkip(t *testing.T) {
 		{"protocol mismatch", true, 125, "hippo: [hippo.limit.capacity-deferred]", true},
 	} {
 		t.Run(row.name, func(t *testing.T) {
+			t.Parallel()
+
 			session := &fakeConformanceSession{manifest: application.ConformanceManifest{Consumers: []application.ConformanceConsumer{conformanceConsumer("a")}, CoordinationChecks: []application.ConformanceCheck{{Consumer: "a", Command: application.ConformanceCommand{Arguments: []string{"capacity"}}, AllowCapacitySkip: true}}}, receiptVerified: row.verified}
 			session.execute = func(_ context.Context, _ string, command application.ConformanceCommand, _ string, output io.Writer) error {
 				if command.Arguments[0] == "capacity" {
@@ -296,6 +308,8 @@ func TestConformanceApplicationRequiresReceiptForCapacitySkip(t *testing.T) {
 }
 
 func TestConformanceApplicationFailurePathsPreserveReconciliation(t *testing.T) {
+	t.Parallel()
+
 	failure := errors.New("injected failure")
 	rows := []struct {
 		name      string
@@ -377,6 +391,8 @@ func TestConformanceApplicationFailurePathsPreserveReconciliation(t *testing.T) 
 	}
 	for _, row := range rows {
 		t.Run(row.name, func(t *testing.T) {
+			t.Parallel()
+
 			session := &fakeConformanceSession{manifest: application.ConformanceManifest{Consumers: []application.ConformanceConsumer{conformanceConsumer("a")}, CoordinationChecks: []application.ConformanceCheck{{Consumer: "a", Command: application.ConformanceCommand{Arguments: []string{"capacity"}}, AllowCapacitySkip: true}}}, fixture: &fakeConformanceFixture{}}
 			service := conformanceService(session)
 			row.configure(session, &service)
@@ -392,6 +408,8 @@ func TestConformanceApplicationFailurePathsPreserveReconciliation(t *testing.T) 
 }
 
 func TestConformanceCapacitySkipRejectsAmbiguousErrorShapes(t *testing.T) {
+	t.Parallel()
+
 	failure := conformanceExitError{category: "exited", exit: 124}
 	diagnostic := []byte("hippo: [hippo.limit.capacity-deferred]")
 	for _, err := range []error{nil, errors.New("unknown"), fmt.Errorf("wrapped: %w", failure), errors.Join(failure, errors.New("integrity")), conformanceExitError{category: "exited", exit: 124, cause: true}} {
@@ -408,6 +426,8 @@ func (failingConformanceWriter) Write([]byte) (int, error) {
 }
 
 func TestConformanceApplicationReportsOutputFailures(t *testing.T) {
+	t.Parallel()
+
 	session := &fakeConformanceSession{manifest: application.ConformanceManifest{Consumers: []application.ConformanceConsumer{conformanceConsumer("a")}}}
 	if err := conformanceService(session).Run(context.Background(), "manifest", failingConformanceWriter{}); err == nil || !strings.Contains(err.Error(), "output unavailable") {
 		t.Fatalf("lost output failure: %v", err)
@@ -415,6 +435,8 @@ func TestConformanceApplicationReportsOutputFailures(t *testing.T) {
 }
 
 func TestConformanceApplicationDefaultClockAndWaitCancel(t *testing.T) {
+	t.Parallel()
+
 	consumer := conformanceConsumer("a")
 	consumer.DeferralRetryProbe = application.ConformanceCommand{Arguments: []string{"probe"}}
 	session := &fakeConformanceSession{manifest: application.ConformanceManifest{Consumers: []application.ConformanceConsumer{consumer}}, fixture: &fakeConformanceFixture{}}
@@ -436,6 +458,8 @@ func TestConformanceApplicationDefaultClockAndWaitCancel(t *testing.T) {
 }
 
 func TestConformanceApplicationPreservesBareBinaryFailureCategory(t *testing.T) {
+	t.Parallel()
+
 	session := &fakeConformanceSession{manifest: application.ConformanceManifest{Consumers: []application.ConformanceConsumer{conformanceConsumer("a")}}, binaryError: errors.New("HIPPO binary identity changed during conformance")}
 	err := conformanceService(session).Run(context.Background(), "manifest", nil)
 	if err == nil || strings.Contains(err.Error(), "consumer") || !strings.Contains(err.Error(), "HIPPO binary identity changed") {
@@ -449,6 +473,8 @@ func TestConformanceApplicationPreservesBareBinaryFailureCategory(t *testing.T) 
 }
 
 func TestConformanceApplicationPreservesCoordinationBinaryFailureCategory(t *testing.T) {
+	t.Parallel()
+
 	session := &fakeConformanceSession{manifest: application.ConformanceManifest{Consumers: []application.ConformanceConsumer{conformanceConsumer("a")}, CoordinationChecks: []application.ConformanceCheck{{Consumer: "a", Command: application.ConformanceCommand{Arguments: []string{"coordination"}}}}}}
 	verifications := 0
 	session.binaryVerify = func() error {

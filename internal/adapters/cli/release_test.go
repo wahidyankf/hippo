@@ -10,6 +10,8 @@ import (
 )
 
 func TestReleaseMonitorReportsMissingOrInvalidFlagsAsUsageErrors(t *testing.T) {
+	t.Parallel()
+
 	// A flag the caller left out or gave an unusable value is a usage mistake,
 	// not HIPPO failing to supervise anything: it exits 2 naming
 	// hippo.args.invalid before any sample is taken.
@@ -26,6 +28,8 @@ func TestReleaseMonitorReportsMissingOrInvalidFlagsAsUsageErrors(t *testing.T) {
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
 			root := t.TempDir()
 			stderr := &bytes.Buffer{}
 			application := wiredApplication(Application{

@@ -12,6 +12,8 @@ import (
 // TestStatusTextNamesTheSwapAllowanceOnlyWhileCountingIsOn proves the text status
 // line keeps its shape while counting is off, and gains one token while it is on.
 func TestStatusTextNamesTheSwapAllowanceOnlyWhileCountingIsOn(t *testing.T) {
+	t.Parallel()
+
 	var off bytes.Buffer
 	if _, err := renderStatus(&off, false, application.StatusView{}); err != nil {
 		t.Fatal(err)

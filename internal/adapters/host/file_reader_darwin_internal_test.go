@@ -15,6 +15,8 @@ import (
 )
 
 func TestDarwinFIFOCommandHasFixedPrivateBoundary(t *testing.T) {
+	t.Parallel()
+
 	var output bytes.Buffer
 	command := newDarwinFIFOCommand(t.Context(), "/absolute/evidence", &output)
 	if command.Path != "/bin/cat" || !reflect.DeepEqual(command.Args, []string{"/bin/cat", "--", "/absolute/evidence"}) || command.Stdout != &output || command.Stderr != io.Discard || command.Stdin != nil || len(command.ExtraFiles) != 0 || command.Env != nil || command.Cancel == nil {
@@ -45,6 +47,8 @@ func writeWhenReaderOpens(path string, payload []byte, stop <-chan struct{}) err
 // TestDarwinFIFOReadsWhatTheWriterSends proves the fixed reader command returns every byte a writer puts into a real
 // named pipe, and that the writer finishes with no error.
 func TestDarwinFIFOReadsWhatTheWriterSends(t *testing.T) {
+	t.Parallel()
+
 	path := filepath.Join(t.TempDir(), "evidence")
 	if err := syscall.Mkfifo(path, 0o600); err != nil {
 		t.Fatal(err)

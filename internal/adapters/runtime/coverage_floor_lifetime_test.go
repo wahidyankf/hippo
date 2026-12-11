@@ -12,6 +12,7 @@ import (
 	"time"
 )
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestFloorStartSupervisedLifetimeReportsSecondPipeFailure(t *testing.T) {
 	_, port := floorDoublesSystem()
 	calls := 0
@@ -82,11 +83,13 @@ func floorLaunchChild(
 	return report, code
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestFloorRunLifetimeLauncherMatrix(t *testing.T) { //nolint:gocognit // One re-exec matrix covers every launcher exit through the same pipe harness.
 	truePath, err := exec.LookPath("true")
 	if err != nil {
 		t.Skipf("true executable unavailable: %v", err)
 	}
+	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	t.Run("success", func(t *testing.T) {
 		reportReader, reportWriter, err := os.Pipe()
 		if err != nil {
@@ -112,6 +115,7 @@ func TestFloorRunLifetimeLauncherMatrix(t *testing.T) { //nolint:gocognit // One
 			t.Fatalf("launcher handshake = %+v, want a payload process group", handshake)
 		}
 	})
+	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	t.Run("capability mismatch", func(t *testing.T) {
 		reportReader, reportWriter, err := os.Pipe()
 		if err != nil {
@@ -133,6 +137,7 @@ func TestFloorRunLifetimeLauncherMatrix(t *testing.T) { //nolint:gocognit // One
 			t.Fatalf("launcher report %q, want the capability failure", report)
 		}
 	})
+	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	t.Run("payload start failure", func(t *testing.T) {
 		reportReader, reportWriter, err := os.Pipe()
 		if err != nil {
@@ -153,6 +158,7 @@ func TestFloorRunLifetimeLauncherMatrix(t *testing.T) { //nolint:gocognit // One
 			t.Fatalf("launcher with a missing payload = %d, want 1 (report %q)", code, report)
 		}
 	})
+	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	t.Run("report write failure", func(t *testing.T) {
 		reportReader, reportWriter, err := os.Pipe()
 		if err != nil {
@@ -205,6 +211,7 @@ func floorLauncherReport(t *testing.T, reader *os.File) string {
 	return string(data)
 }
 
+//nolint:paralleltest // The test installs or sends process-wide signals that a parallel test would receive.
 func TestFloorRunLifetimeLauncherFilesRefusesNil(t *testing.T) {
 	if code := runLifetimeLauncherFiles(nil, nil, t.TempDir(), "true", nil); code != 1 {
 		t.Fatalf("launcher files(nil, nil) = %d, want 1", code)
@@ -233,11 +240,13 @@ func TestFloorRunLifetimeLauncherFilesRefusesNil(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test sets a process environment variable, which a parallel test may not do.
 func TestFloorRunLifetimeLauncherFilesMatrix(t *testing.T) { //nolint:gocognit // One files matrix covers every launcher exit through the same pipe harness.
 	truePath, err := exec.LookPath("true")
 	if err != nil {
 		t.Skipf("true executable unavailable: %v", err)
 	}
+	//nolint:paralleltest // Each case sets a process environment variable, which a parallel test may not do.
 	t.Run("success", func(t *testing.T) {
 		reportReader, reportWriter, err := os.Pipe()
 		if err != nil {
@@ -264,6 +273,7 @@ func TestFloorRunLifetimeLauncherFilesMatrix(t *testing.T) { //nolint:gocognit /
 			t.Fatalf("launcher handshake = %+v, want a payload process group", handshake)
 		}
 	})
+	//nolint:paralleltest // Each case sets a process environment variable, which a parallel test may not do.
 	t.Run("capability mismatch", func(t *testing.T) {
 		reportReader, reportWriter, err := os.Pipe()
 		if err != nil {
@@ -286,6 +296,7 @@ func TestFloorRunLifetimeLauncherFilesMatrix(t *testing.T) { //nolint:gocognit /
 			t.Fatalf("launcher report %q, want the capability failure", report)
 		}
 	})
+	//nolint:paralleltest // Each case sets a process environment variable, which a parallel test may not do.
 	t.Run("payload start failure", func(t *testing.T) {
 		reportReader, reportWriter, err := os.Pipe()
 		if err != nil {
@@ -305,6 +316,7 @@ func TestFloorRunLifetimeLauncherFilesMatrix(t *testing.T) { //nolint:gocognit /
 			t.Fatalf("launcher files with a missing payload = %d, want 1 (report %q)", code, report)
 		}
 	})
+	//nolint:paralleltest // Each case sets a process environment variable, which a parallel test may not do.
 	t.Run("report write failure", func(t *testing.T) {
 		reportReader, reportWriter, err := os.Pipe()
 		if err != nil {
@@ -327,6 +339,7 @@ func TestFloorRunLifetimeLauncherFilesMatrix(t *testing.T) { //nolint:gocognit /
 	})
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestFloorStartSupervisedLifetimeReportsExecutableFailure(t *testing.T) {
 	host, port := floorDoublesSystem()
 	host.Runner.ExecutableErr = errors.New("floor: executable refused")
@@ -337,6 +350,7 @@ func TestFloorStartSupervisedLifetimeReportsExecutableFailure(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestFloorStartSupervisedLifetimeReportsCapabilityWriteFailure(t *testing.T) {
 	host, port := floorDoublesSystem()
 	host.Random.Bytes = []byte("0123456789abcdef")
@@ -360,6 +374,7 @@ func TestFloorStartSupervisedLifetimeReportsCapabilityWriteFailure(t *testing.T)
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestFloorStartSupervisedLifetimeReportsLauncherFailure(t *testing.T) {
 	host, port := floorDoublesSystem()
 	host.Random.Bytes = []byte("0123456789abcdef")

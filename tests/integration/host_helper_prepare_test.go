@@ -12,6 +12,7 @@ import (
 	"time"
 )
 
+//nolint:paralleltest // The test installs or sends process-wide signals that a parallel test would receive.
 func TestPublicHostHelperPreparationExternalTestDependencyBoundary(t *testing.T) {
 	prepare, err := filepath.Abs("../support/hostprobe/prepare.sh")
 	if err != nil {
@@ -21,6 +22,7 @@ func TestPublicHostHelperPreparationExternalTestDependencyBoundary(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
+	//nolint:paralleltest // Each case installs or sends process-wide signals that a parallel test would receive.
 	for _, test := range []struct {
 		name         string
 		foreign      bool

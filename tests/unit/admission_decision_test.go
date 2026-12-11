@@ -71,6 +71,8 @@ func admissionInput(
 }
 
 func TestAnUnsetAdmissionPathAndWindowAreTheZeroValues(t *testing.T) {
+	t.Parallel()
+
 	var path policy.AdmissionPath
 	var window policy.EvidenceWindow
 	if path != policy.AdmissionUnset || window != policy.WindowUnset {
@@ -79,6 +81,8 @@ func TestAnUnsetAdmissionPathAndWindowAreTheZeroValues(t *testing.T) {
 }
 
 func TestEveryAdmissionPathIsDecidedUnderBothWindows(t *testing.T) {
+	t.Parallel()
+
 	stableWarning := warningAdmissionSamples()
 	rows := []struct {
 		name       string
@@ -179,6 +183,8 @@ func TestEveryAdmissionPathIsDecidedUnderBothWindows(t *testing.T) {
 
 	for _, row := range rows {
 		t.Run(row.name, func(t *testing.T) {
+			t.Parallel()
+
 			path, err := policy.DecideAdmission(admissionInput(row.resolution, row.class, row.samples, policy.DefaultPolicy(), row.window))
 			if err != nil || path != row.want {
 				t.Errorf("path = %d (%v), want %d", path, err, row.want)
@@ -188,6 +194,8 @@ func TestEveryAdmissionPathIsDecidedUnderBothWindows(t *testing.T) {
 }
 
 func TestAResolutionThatAlreadyStopsDecidesItsOwnPathUnderBothWindows(t *testing.T) {
+	t.Parallel()
+
 	for _, window := range []policy.EvidenceWindow{policy.WindowSnapshot, policy.WindowSampling} {
 		for _, row := range []struct {
 			decision policy.Decision
@@ -208,6 +216,8 @@ func TestAResolutionThatAlreadyStopsDecidesItsOwnPathUnderBothWindows(t *testing
 }
 
 func TestAReplanResolutionOutranksABlockedDisk(t *testing.T) {
+	t.Parallel()
+
 	resolution := admissionResolution(policy.LineageBalanced)
 	resolution.Decision = policy.DecisionReplan
 	input := admissionInput(
@@ -219,6 +229,8 @@ func TestAReplanResolutionOutranksABlockedDisk(t *testing.T) {
 }
 
 func TestAWaitingResolutionStillMeetsItsSamples(t *testing.T) {
+	t.Parallel()
+
 	// No resolution is produced at wait, but the decision is not the resolution's to make, so the samples decide.
 	resolution := admissionResolution(policy.LineageBalanced)
 	resolution.Decision = policy.DecisionWait
@@ -229,6 +241,8 @@ func TestAWaitingResolutionStillMeetsItsSamples(t *testing.T) {
 }
 
 func TestAnUnsetOrUnknownWindowIsRefused(t *testing.T) {
+	t.Parallel()
+
 	for _, window := range []policy.EvidenceWindow{policy.WindowUnset, policy.EvidenceWindow(200)} {
 		input := admissionInput(
 			admissionResolution(policy.LineageBalanced), policy.TaskEphemeral, admissionHealthySamples(3), policy.DefaultPolicy(), window,
@@ -240,6 +254,8 @@ func TestAnUnsetOrUnknownWindowIsRefused(t *testing.T) {
 }
 
 func TestTheInputsPolicyAloneDecidesAdmission(t *testing.T) {
+	t.Parallel()
+
 	// A host with 12 GiB available is normal at the default 9 GiB admission floor and a warning at 16 GiB.
 	strict := policy.DefaultPolicy()
 	strict.AdmissionMemoryBytes = 16 * policy.GiB
@@ -261,6 +277,8 @@ func TestTheInputsPolicyAloneDecidesAdmission(t *testing.T) {
 		{"sampling: a zero resolution policy does not apply", policy.WindowSampling, policy.Policy{}, lenient, policy.AdmissionNormal},
 	} {
 		t.Run(row.name, func(t *testing.T) {
+			t.Parallel()
+
 			resolution := admissionResolution(policy.LineageBalanced)
 			resolution.Policy = row.carried
 			input := admissionInput(resolution, policy.TaskEphemeral, healthy, row.input, row.window)
@@ -272,6 +290,8 @@ func TestTheInputsPolicyAloneDecidesAdmission(t *testing.T) {
 }
 
 func TestTheInputsPolicyAloneDecidesTheStableWarning(t *testing.T) {
+	t.Parallel()
+
 	stableWarning := warningAdmissionSamples()
 	noWarningFloor := policy.DefaultPolicy()
 	noWarningFloor.WarningAdmissionMemoryBytes = 0
@@ -299,6 +319,8 @@ func TestTheInputsPolicyAloneDecidesTheStableWarning(t *testing.T) {
 }
 
 func TestOnlyAnEphemeralChildOfTheBalancedLineageIsSparedAStableWarning(t *testing.T) {
+	t.Parallel()
+
 	stableWarning := warningAdmissionSamples()
 	rows := []struct {
 		name    string
@@ -330,6 +352,8 @@ func TestOnlyAnEphemeralChildOfTheBalancedLineageIsSparedAStableWarning(t *testi
 }
 
 func TestDegradedAdmissionIsExactlyAStableWarningThatIsSpared(t *testing.T) {
+	t.Parallel()
+
 	// The sampling window's degraded path and the supervision loop's exemption share one rule: whenever a
 	// stable warning is spared and the host is not already normal, the decision is degraded, and never otherwise.
 	stableWarning := warningAdmissionSamples()

@@ -23,7 +23,7 @@ func TestSignalContextCancelsWithTheSignalThatArrives(t *testing.T) {
 
 	host := systemtest.NewHost(time.Time{})
 	ctx, stop := SignalContext(context.Background(), host.Port().Signals)
-	defer stop()
+	t.Cleanup(stop)
 
 	host.Signals.Deliver(syscall.SIGTERM)
 	select {

@@ -22,11 +22,14 @@ func validFloorPlan() ReservationPlan {
 }
 
 func TestFloorRememberSessionNilIsNil(t *testing.T) {
+	t.Parallel()
+
 	if got := NewEngine().rememberSession(nil); got != nil {
 		t.Fatalf("rememberSession(nil) = %+v, want nil", got)
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestFloorBeginAdmissionRefusesCancelledContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
@@ -35,6 +38,7 @@ func TestFloorBeginAdmissionRefusesCancelledContext(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestFloorBeginAdmissionRefusesNegativeWait(t *testing.T) {
 	config := application.RunConfig{}
 	config.Policy.LeaseWait = -time.Second
@@ -43,6 +47,7 @@ func TestFloorBeginAdmissionRefusesNegativeWait(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestFloorBeginAdmissionDefaultsClock(t *testing.T) {
 	admission, err := NewEngine().BeginAdmission(context.Background(), application.RunConfig{
 		EvidenceRoot: t.TempDir(),
@@ -55,6 +60,7 @@ func TestFloorBeginAdmissionDefaultsClock(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestFloorBeginAdmissionRefusesUnwritableExclusiveRoot(t *testing.T) {
 	marker, err := os.CreateTemp(t.TempDir(), "root-*")
 	if err != nil {
@@ -68,6 +74,7 @@ func TestFloorBeginAdmissionRefusesUnwritableExclusiveRoot(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestFloorBeginAdmissionReportsInheritedLockFailure(t *testing.T) {
 	root := t.TempDir()
 	if err := os.Mkdir(filepath.Join(root, "coordination.lock"), 0o750); err != nil {
@@ -84,6 +91,7 @@ func TestFloorBeginAdmissionReportsInheritedLockFailure(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestFloorInheritedAdmissionReportsLedgerFailure(t *testing.T) {
 	root := t.TempDir()
 	if err := os.Mkdir(filepath.Join(root, "reservations.json"), 0o750); err != nil {
@@ -101,12 +109,15 @@ func TestFloorInheritedAdmissionReportsLedgerFailure(t *testing.T) {
 }
 
 func TestFloorReceiptWithoutReservationPolicyIsNil(t *testing.T) {
+	t.Parallel()
+
 	state := &admissionState{config: application.RunConfig{}}
 	if err := state.receipt("refused", time.Now()); err != nil {
 		t.Fatalf("receipt without a reservation policy = %v, want nil", err)
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestFloorAdmissionCloseTwiceKeepsClosed(t *testing.T) {
 	state := &admissionState{}
 	state.close()
@@ -116,6 +127,7 @@ func TestFloorAdmissionCloseTwiceKeepsClosed(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestFloorEngineNilLeasesAreNoOps(t *testing.T) {
 	engine := NewEngine()
 	config := application.RunConfig{}
@@ -133,6 +145,7 @@ func TestFloorEngineNilLeasesAreNoOps(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestFloorEngineStartRefusesUnknownLease(t *testing.T) {
 	_, err := NewEngine().Start(context.Background(), application.RunConfig{}, &application.Lease{Token: "missing"}, nil)
 	if err == nil {
@@ -140,6 +153,7 @@ func TestFloorEngineStartRefusesUnknownLease(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestFloorEngineStopRefusesUnknownWorkload(t *testing.T) {
 	_, err := NewEngine().Stop(application.RunConfig{}, &application.Workload{ID: "missing"})
 	if err == nil {
@@ -147,6 +161,7 @@ func TestFloorEngineStopRefusesUnknownWorkload(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestFloorEngineActivateRefusesUnknownWorkload(t *testing.T) {
 	err := NewEngine().Activate(application.RunConfig{}, &application.Lease{Token: "x"}, &application.Workload{ID: "missing"})
 	if err == nil {
@@ -154,6 +169,7 @@ func TestFloorEngineActivateRefusesUnknownWorkload(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestFloorSnapshotWithoutRootReturnsTotals(t *testing.T) {
 	totals, err := NewEngine().Snapshot(context.Background(), "", "exclusive")
 	if err != nil {
@@ -164,6 +180,7 @@ func TestFloorSnapshotWithoutRootReturnsTotals(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestFloorSnapshotReportsMarkerFailure(t *testing.T) {
 	root := t.TempDir()
 	if err := os.WriteFile(filepath.Join(root, "coordination-mode.json"), []byte("["), 0o600); err != nil {
@@ -174,6 +191,7 @@ func TestFloorSnapshotReportsMarkerFailure(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestFloorSelectVictimEmergencyTakesThePort(t *testing.T) {
 	_, _, err := NewEngine().SelectVictim(t.TempDir(), ShedCausePressure, true)
 	if err != nil {
@@ -181,6 +199,7 @@ func TestFloorSelectVictimEmergencyTakesThePort(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestFloorSelectVictimStandardTakesThePort(t *testing.T) {
 	_, _, err := NewEngine().SelectVictim(t.TempDir(), ShedCausePressure, false)
 	if err != nil {
@@ -189,12 +208,16 @@ func TestFloorSelectVictimStandardTakesThePort(t *testing.T) {
 }
 
 func TestFloorBeginPortRefusesInvalidRequest(t *testing.T) {
+	t.Parallel()
+
 	if _, err := NewEngine().BeginPort(application.RunConfig{LeasePort: 0}); err == nil {
 		t.Fatal("BeginPort with port 0 = nil, want error")
 	}
 }
 
 func TestFloorBeginPortRefusesUnwritableRoot(t *testing.T) {
+	t.Parallel()
+
 	marker, err := os.CreateTemp(t.TempDir(), "root-*")
 	if err != nil {
 		t.Fatal(err)
@@ -209,6 +232,7 @@ func TestFloorBeginPortRefusesUnwritableRoot(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestFloorBeginAdmissionRefusesUnwritableReservationRoot(t *testing.T) {
 	marker, err := os.CreateTemp(t.TempDir(), "root-*")
 	if err != nil {

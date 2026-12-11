@@ -17,6 +17,8 @@ import (
 )
 
 func TestExecuteDoesNotStartWithPreCancelledContext(t *testing.T) {
+	t.Parallel()
+
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	var starts atomic.Int32
@@ -38,6 +40,8 @@ func TestExecuteDoesNotStartWithPreCancelledContext(t *testing.T) {
 }
 
 func TestCleanCapacitySkipRequiresNeverStartedDiagnostic(t *testing.T) {
+	t.Parallel()
+
 	exit := &commandError{category: "exited", exitCode: 124}
 	if cleanCapacitySkip(exit, nil, true) {
 		t.Fatal("bare exit 124 was accepted as a capacity skip")
@@ -57,6 +61,8 @@ func TestCleanCapacitySkipRequiresNeverStartedDiagnostic(t *testing.T) {
 }
 
 func TestCleanCapacitySkipMatchesWhatHippoEmits(t *testing.T) {
+	t.Parallel()
+
 	// The exact stderr a v0.8 guard writes for a capacity deferral: its own
 	// progress line, then the closed reason the exit-status contract names.
 	// Pinned as literal bytes so the skip cannot drift from the binary again.
@@ -76,6 +82,8 @@ func TestCleanCapacitySkipMatchesWhatHippoEmits(t *testing.T) {
 }
 
 func TestNewNeverStartedReceiptRequiresANewValidReceipt(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	receipts := filepath.Join(root, "receipts")
 	if err := os.Mkdir(receipts, 0o700); err != nil {
@@ -106,6 +114,8 @@ func TestNewNeverStartedReceiptRequiresANewValidReceipt(t *testing.T) {
 }
 
 func TestExecuteBoundsPostKillReapFailure(t *testing.T) {
+	t.Parallel()
+
 	ctx, cancel := context.WithCancel(context.Background())
 	waitRelease := make(chan struct{})
 	runtime := commandRuntime{
@@ -143,6 +153,8 @@ func TestExecuteBoundsPostKillReapFailure(t *testing.T) {
 }
 
 func TestExecuteReportsForceStopSignalFailure(t *testing.T) {
+	t.Parallel()
+
 	ctx, cancel := context.WithCancel(context.Background())
 	waitRelease := make(chan struct{})
 	signalCount := 0
@@ -175,6 +187,8 @@ func TestExecuteReportsForceStopSignalFailure(t *testing.T) {
 }
 
 func TestExecuteObservesLiveGroupAfterKillFailureAndLeaderReap(t *testing.T) {
+	t.Parallel()
+
 	ctx, cancel := context.WithCancel(context.Background())
 	waitRelease := make(chan struct{})
 	signalCount := 0
@@ -212,6 +226,8 @@ func TestExecuteObservesLiveGroupAfterKillFailureAndLeaderReap(t *testing.T) {
 }
 
 func TestExecuteReturnsAfterTermReap(t *testing.T) {
+	t.Parallel()
+
 	ctx, cancel := context.WithCancel(context.Background())
 	waitRelease := make(chan struct{})
 	signalCount := 0
@@ -239,6 +255,7 @@ func TestExecuteReturnsAfterTermReap(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test installs or sends process-wide signals that a parallel test would receive.
 func TestSignalProcessGroupAcceptsAnExitedButUnreapedGroup(t *testing.T) {
 	// Darwin answers EPERM for every signal aimed at a process group whose
 	// members have exited but have not been reaped yet, because no member is
@@ -273,6 +290,8 @@ func TestSignalProcessGroupAcceptsAnExitedButUnreapedGroup(t *testing.T) {
 }
 
 func TestCommandGroupRetirementToleratesDelayedReaping(t *testing.T) {
+	t.Parallel()
+
 	// After SIGKILL the only remaining delay is the operating system reaping the
 	// group, which a loaded host stretches well past the grace a cooperating
 	// child is given. Retirement must wait for that reaping instead of calling a
@@ -291,6 +310,8 @@ func TestCommandGroupRetirementToleratesDelayedReaping(t *testing.T) {
 }
 
 func TestDeferralFixtureReleaseErrorsRemainPrivate(t *testing.T) {
+	t.Parallel()
+
 	sentinel := "private-deferral-root-sentinel"
 	fixture := &deferralFixture{host: system.Production, root: filepath.Join(t.TempDir(), sentinel)}
 	err := fixture.Release()

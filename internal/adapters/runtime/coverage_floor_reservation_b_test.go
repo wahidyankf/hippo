@@ -13,7 +13,10 @@ import (
 )
 
 func TestFloorReconcileReservationLedgerMatrix(t *testing.T) {
+	t.Parallel()
+
 	_, port := floorDoublesSystem()
+	//nolint:paralleltest // Each case shares one in-memory host double, whose records are not synchronised, with the other cases.
 	t.Run("unverifiable identity", func(t *testing.T) {
 		root := t.TempDir()
 		locked := filepath.Join(root, "reservation-identities", floorToken+".lock")
@@ -34,6 +37,8 @@ func TestFloorReconcileReservationLedgerMatrix(t *testing.T) {
 		}
 	})
 	t.Run("stale write failure", func(t *testing.T) {
+		t.Parallel()
+
 		root := t.TempDir()
 		if err := os.Mkdir(reservationLedgerPath(root), 0o750); err != nil {
 			t.Fatal(err)
@@ -53,6 +58,8 @@ func TestFloorReconcileReservationLedgerMatrix(t *testing.T) {
 		}
 	})
 	t.Run("stale removal failure", func(t *testing.T) {
+		t.Parallel()
+
 		root := t.TempDir()
 		floorWriteLedger(t, root, floorEmptyLedger())
 		if err := os.WriteFile(filepath.Join(root, "owner-metadata"), []byte("x"), 0o600); err != nil {
@@ -72,7 +79,10 @@ func TestFloorReconcileReservationLedgerMatrix(t *testing.T) {
 }
 
 func TestFloorEnsureReservationCoordinationMatrix(t *testing.T) {
+	t.Parallel()
+
 	_, port := floorDoublesSystem()
+	//nolint:paralleltest // Each case shares one in-memory host double, whose records are not synchronised, with the other cases.
 	t.Run("unreadable marker", func(t *testing.T) {
 		marker, err := os.CreateTemp(t.TempDir(), "root-*")
 		if err != nil {
@@ -83,6 +93,7 @@ func TestFloorEnsureReservationCoordinationMatrix(t *testing.T) {
 			t.Fatal("ensureReservationCoordination under a file = nil, want error")
 		}
 	})
+	//nolint:paralleltest // Each case shares one in-memory host double, whose records are not synchronised, with the other cases.
 	t.Run("looping heavy lock", func(t *testing.T) {
 		root := t.TempDir()
 		if err := os.Symlink("heavy.lock", filepath.Join(root, "heavy.lock")); err != nil {
@@ -95,6 +106,8 @@ func TestFloorEnsureReservationCoordinationMatrix(t *testing.T) {
 }
 
 func TestFloorInheritedReservationWithoutCandidate(t *testing.T) {
+	t.Parallel()
+
 	_, port := floorDoublesSystem()
 	if session, err := inheritedReservation(port, t.TempDir(), "", floorEmptyLedger()); session != nil || err != nil {
 		t.Fatalf("inheritedReservation without a candidate = %v, %v, want nil, nil", session, err)
@@ -102,6 +115,8 @@ func TestFloorInheritedReservationWithoutCandidate(t *testing.T) {
 }
 
 func TestFloorInheritedReservationReportsUnverifiableIdentity(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	locked := filepath.Join(root, "reservation-identities", floorToken+".lock")
 	if err := os.MkdirAll(filepath.Dir(locked), 0o750); err != nil {
@@ -124,8 +139,12 @@ func TestFloorInheritedReservationReportsUnverifiableIdentity(t *testing.T) {
 }
 
 func TestFloorNeverStartedAtCoordinationLockMatrix(t *testing.T) {
+	t.Parallel()
+
 	now := time.Now()
 	t.Run("foreign error passes through", func(t *testing.T) {
+		t.Parallel()
+
 		boom := errors.New("floor: foreign lock error")
 		if err := neverStartedAtCoordinationLock(
 			system.Production, t.TempDir(), floorToken, ReservationMetadata{}, "ephemeral", now, boom,
@@ -134,6 +153,8 @@ func TestFloorNeverStartedAtCoordinationLockMatrix(t *testing.T) {
 		}
 	})
 	t.Run("cancelled admission with a refused receipt", func(t *testing.T) {
+		t.Parallel()
+
 		marker, err := os.CreateTemp(t.TempDir(), "root-*")
 		if err != nil {
 			t.Fatal(err)
@@ -149,11 +170,13 @@ func TestFloorNeverStartedAtCoordinationLockMatrix(t *testing.T) {
 	})
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestFloorRetainReservationWaiterUntilCleanupNilIsNoOp(t *testing.T) {
 	_, port := floorDoublesSystem()
 	retainReservationWaiterUntilCleanup(port, t.TempDir(), floorToken, nil)
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestFloorRetainReservationWaiterUntilCleanupRetries(t *testing.T) {
 	root := t.TempDir()
 	floorWriteLedger(t, root, floorEmptyLedger())
@@ -181,7 +204,9 @@ func TestFloorRetainReservationWaiterUntilCleanupRetries(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestFloorRemoveReservationWaiterMatrix(t *testing.T) {
+	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	t.Run("lock failure", func(t *testing.T) {
 		marker, err := os.CreateTemp(t.TempDir(), "root-*")
 		if err != nil {
@@ -194,6 +219,7 @@ func TestFloorRemoveReservationWaiterMatrix(t *testing.T) {
 			t.Fatal("removeReservationWaiterWithAdvisories under a file = nil, want error")
 		}
 	})
+	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	t.Run("ledger failure", func(t *testing.T) {
 		root := t.TempDir()
 		if err := os.Mkdir(reservationLedgerPath(root), 0o750); err != nil {
@@ -207,12 +233,15 @@ func TestFloorRemoveReservationWaiterMatrix(t *testing.T) {
 	})
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestFloorActivateReservationMatrix(t *testing.T) {
+	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	t.Run("nil session is nil", func(t *testing.T) {
 		if err := ActivateReservation(t.TempDir(), nil, 1); err != nil {
 			t.Fatalf("ActivateReservation(nil) = %v, want nil", err)
 		}
 	})
+	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	t.Run("lock failure", func(t *testing.T) {
 		marker, err := os.CreateTemp(t.TempDir(), "root-*")
 		if err != nil {
@@ -223,6 +252,7 @@ func TestFloorActivateReservationMatrix(t *testing.T) {
 			t.Fatal("ActivateReservation under a file = nil, want error")
 		}
 	})
+	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	t.Run("ledger failure", func(t *testing.T) {
 		root := t.TempDir()
 		if err := os.Mkdir(reservationLedgerPath(root), 0o750); err != nil {
@@ -232,6 +262,7 @@ func TestFloorActivateReservationMatrix(t *testing.T) {
 			t.Fatal("ActivateReservation with a directory ledger = nil, want error")
 		}
 	})
+	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	t.Run("disappeared owner", func(t *testing.T) {
 		root := t.TempDir()
 		floorWriteLedger(t, root, floorEmptyLedger())
@@ -242,6 +273,8 @@ func TestFloorActivateReservationMatrix(t *testing.T) {
 }
 
 func TestFloorReleaseReservationIdentityNilIsNil(t *testing.T) {
+	t.Parallel()
+
 	if err := releaseReservationIdentity(t.TempDir(), nil); err != nil {
 		t.Fatalf("releaseReservationIdentity(nil) = %v, want nil", err)
 	}
@@ -250,7 +283,9 @@ func TestFloorReleaseReservationIdentityNilIsNil(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestFloorRetainReleaseForReconciliationMatrix(t *testing.T) {
+	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	t.Run("unretainable identity", func(t *testing.T) {
 		closed, err := os.CreateTemp(t.TempDir(), "identity-*.lock")
 		if err != nil {
@@ -270,6 +305,7 @@ func TestFloorRetainReleaseForReconciliationMatrix(t *testing.T) {
 			t.Fatal("retainReleaseForReconciliation with a closed identity = nil, want error")
 		}
 	})
+	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	t.Run("deferred cleanup wraps the deferral", func(t *testing.T) {
 		root := t.TempDir()
 		if err := os.MkdirAll(filepath.Join(root, "reservation-identities"), 0o750); err != nil {
@@ -324,6 +360,7 @@ func TestFloorRetainReleaseForReconciliationMatrix(t *testing.T) {
 	})
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestFloorReleaseReservationContextNilIsNil(t *testing.T) {
 	if err := releaseReservationContext(system.Production, context.Background(), t.TempDir(), nil, true); err != nil {
 		t.Fatalf("releaseReservationContext(nil) = %v, want nil", err)
@@ -331,7 +368,10 @@ func TestFloorReleaseReservationContextNilIsNil(t *testing.T) {
 }
 
 func TestFloorReleaseReservationOwnershipLockedMatrix(t *testing.T) {
+	t.Parallel()
+
 	_, port := floorDoublesSystem()
+	//nolint:paralleltest // Each case shares one in-memory host double, whose records are not synchronised, with the other cases.
 	t.Run("unreadable ledger", func(t *testing.T) {
 		root := t.TempDir()
 		if err := os.Mkdir(reservationLedgerPath(root), 0o750); err != nil {
@@ -341,6 +381,7 @@ func TestFloorReleaseReservationOwnershipLockedMatrix(t *testing.T) {
 			t.Fatal("releaseReservationOwnershipLocked with a directory ledger = nil, want error")
 		}
 	})
+	//nolint:paralleltest // Each case shares one in-memory host double, whose records are not synchronised, with the other cases.
 	t.Run("unwritable ledger", func(t *testing.T) {
 		root := t.TempDir()
 		owner := floorReservationOwner(t, root, floorToken, 1)
@@ -357,6 +398,8 @@ func TestFloorReleaseReservationOwnershipLockedMatrix(t *testing.T) {
 		}
 	})
 	t.Run("unreadable marker is joined", func(t *testing.T) {
+		t.Parallel()
+
 		root := t.TempDir()
 		owner := floorReservationOwner(t, root, floorToken, 1)
 		ledger := floorEmptyLedger()

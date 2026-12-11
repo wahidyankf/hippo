@@ -14,7 +14,10 @@ import (
 // These actual shell preparation controls replace archive/hash/platform tools
 // with recording stand-ins. They prove refusal and orchestration, never release
 // provenance. A real checksum-authenticated archive remains separate evidence.
+//
+//nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 func TestBDDGateOldReleasePreparationChecksEveryHostAndRefusal(t *testing.T) {
+	//nolint:paralleltest // Each case writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 	for _, row := range []struct {
 		name, system, architecture, failure string
 		want                                int

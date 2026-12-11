@@ -11,6 +11,8 @@ import (
 )
 
 func TestVectorFitRejectsInvalidAccountingWithoutOverflow(t *testing.T) {
+	t.Parallel()
+
 	capacity := coordination.ReservationVector{CPU: 4, MemoryBytes: 4 * policy.GiB}
 	unit := coordination.ReservationVector{CPU: 1, MemoryBytes: policy.GiB}
 	cases := []struct {
@@ -32,6 +34,8 @@ func TestVectorFitRejectsInvalidAccountingWithoutOverflow(t *testing.T) {
 	}
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			if coordination.VectorFits(test.used, test.requested, test.capacity) {
 				t.Fatal("invalid accounting was declared to fit")
 			}
@@ -54,6 +58,8 @@ func overflowingOwners() []coordination.ReservationOwner {
 }
 
 func TestOverflowedOwnersCannotProduceTotalsOrAdmission(t *testing.T) {
+	t.Parallel()
+
 	owners := overflowingOwners()
 	total, err := coordination.SumOwners(owners)
 	if err == nil || total != (coordination.ReservationVector{}) {
@@ -69,8 +75,12 @@ func TestOverflowedOwnersCannotProduceTotalsOrAdmission(t *testing.T) {
 }
 
 func TestCapacityUpdatePreservesEpochWhenOwnersOrWaitersCannotFit(t *testing.T) {
+	t.Parallel()
+
 	for _, reason := range []string{"owner overflow", "pending waiter", "active owner"} {
 		t.Run(reason, func(t *testing.T) {
+			t.Parallel()
+
 			ledger := validCoordinationLedger()
 			capacity := coordination.ReservationVector{CPU: 2, MemoryBytes: 2 * policy.GiB}
 			switch reason {
@@ -93,6 +103,8 @@ func TestCapacityUpdatePreservesEpochWhenOwnersOrWaitersCannotFit(t *testing.T) 
 // larger pool could hold can never be admitted. Enqueue must refuse it and leave
 // the ledger valid, instead of writing a waiter that poisons the shared root.
 func TestEnqueueRefusesAWaiterThatCannotFitTheShrunkPool(t *testing.T) {
+	t.Parallel()
+
 	ledger := validCoordinationLedger()
 	ledger.Waiters = nil
 	if !coordination.UpdateCapacity(&ledger, coordination.ReservationVector{CPU: 8, MemoryBytes: 8 * policy.GiB}) {
@@ -116,6 +128,8 @@ func TestEnqueueRefusesAWaiterThatCannotFitTheShrunkPool(t *testing.T) {
 }
 
 func TestSharedOwnerLimitKeepsTheConservativeLiveMinimum(t *testing.T) {
+	t.Parallel()
+
 	for _, supplied := range []int{-1, 0, coordination.MaximumOwners + 1} {
 		if got := coordination.NormalizedOwnerLimit(supplied); got != coordination.MaximumOwners {
 			t.Errorf("unspecified owner limit %d normalized to %d", supplied, got)
@@ -132,6 +146,8 @@ func TestSharedOwnerLimitKeepsTheConservativeLiveMinimum(t *testing.T) {
 }
 
 func TestInvalidVictimCauseLeavesAllOwnersUntouched(t *testing.T) {
+	t.Parallel()
+
 	ledger := validCoordinationLedger()
 	before := copyCoordinationLedger(ledger)
 	victim, selected, err := coordination.ElectVictim(&ledger, coordination.ShedCauseNone, true)

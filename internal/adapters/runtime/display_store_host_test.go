@@ -67,6 +67,8 @@ func redDirInfo(t *testing.T, host *systemtest.Host) fs.FileInfo {
 }
 
 func TestOpenDisplayDirectoryReportsARootFailure(t *testing.T) {
+	t.Parallel()
+
 	port := redDisplayHost().Port()
 	port.Files.OpenDirectory = func(string) (system.Directory, error) { return nil, errRed }
 	if _, err := openDisplayDirectory(port, redRoot, false); !errors.Is(err, errRed) {
@@ -75,6 +77,8 @@ func TestOpenDisplayDirectoryReportsARootFailure(t *testing.T) {
 }
 
 func TestOpenDisplayDirectoryReportsACreationFailure(t *testing.T) {
+	t.Parallel()
+
 	host := redHost()
 	redDirs(host, redRoot)
 	port := host.Port()
@@ -85,6 +89,8 @@ func TestOpenDisplayDirectoryReportsACreationFailure(t *testing.T) {
 }
 
 func TestOpenDisplayDirectoryTolerantlyReusesAnExistingDirectory(t *testing.T) {
+	t.Parallel()
+
 	host := redDisplayHost()
 	dir, err := openDisplayDirectory(host.Port(), redRoot, true)
 	if err != nil {
@@ -96,6 +102,8 @@ func TestOpenDisplayDirectoryTolerantlyReusesAnExistingDirectory(t *testing.T) {
 }
 
 func TestOpenDisplayDirectoryReportsAFailedOpenOfTheDisplayDirectory(t *testing.T) {
+	t.Parallel()
+
 	host := redDisplayHost()
 	port := host.Port()
 	redWrapOpenDirectory(&port, redDirFaults{only: "run-display", openDir: errRed})
@@ -105,6 +113,8 @@ func TestOpenDisplayDirectoryReportsAFailedOpenOfTheDisplayDirectory(t *testing.
 }
 
 func TestOpenDisplayDirectoryReportsAFailedChmodOfANewDirectory(t *testing.T) {
+	t.Parallel()
+
 	host := redDisplayHost()
 	port := host.Port()
 	redWrapOpenDirectory(&port, redDirFaults{chmod: errRed})
@@ -114,6 +124,8 @@ func TestOpenDisplayDirectoryReportsAFailedChmodOfANewDirectory(t *testing.T) {
 }
 
 func TestReadDisplayTreatsAMissingFileAsMissing(t *testing.T) {
+	t.Parallel()
+
 	host := redDisplayHost()
 	dir := redOpenDisplay(t, host, redDirFaults{})
 	if got := readDisplay(dir, redToken); got.Availability != application.DisplayMissing {
@@ -122,6 +134,8 @@ func TestReadDisplayTreatsAMissingFileAsMissing(t *testing.T) {
 }
 
 func TestReadDisplayReportsAnOpenFailureAsUnreadable(t *testing.T) {
+	t.Parallel()
+
 	host := redDisplayHost()
 	dir := redOpenDisplay(t, host, redDirFaults{openFile: errRed})
 	if got := readDisplay(dir, redToken); got.Availability != application.DisplayUnreadable {
@@ -130,6 +144,8 @@ func TestReadDisplayReportsAnOpenFailureAsUnreadable(t *testing.T) {
 }
 
 func TestReadDisplayRefusesAFileThatCannotBeStatted(t *testing.T) {
+	t.Parallel()
+
 	host := redDisplayHost()
 	host.Files.Contents[redDisplayDir+"/"+redToken+".json"] = redDisplayRecord(t, redToken, "build")
 	dir := redOpenDisplay(t, host, redDirFaults{file: redFileFaults{stat: errRed}})
@@ -139,6 +155,8 @@ func TestReadDisplayRefusesAFileThatCannotBeStatted(t *testing.T) {
 }
 
 func TestReadDisplayRefusesAFileThatIsNotRegular(t *testing.T) {
+	t.Parallel()
+
 	host := redDisplayHost()
 	host.Files.Contents[redDisplayDir+"/"+redToken+".json"] = redDisplayRecord(t, redToken, "build")
 	dir := redOpenDisplay(t, host, redDirFaults{file: redFileFaults{info: redDirInfo(t, host)}})
@@ -148,6 +166,8 @@ func TestReadDisplayRefusesAFileThatIsNotRegular(t *testing.T) {
 }
 
 func TestReadDisplayReportsAReadFailureAsUnreadable(t *testing.T) {
+	t.Parallel()
+
 	host := redDisplayHost()
 	host.Files.Contents[redDisplayDir+"/"+redToken+".json"] = redDisplayRecord(t, redToken, "build")
 	dir := redOpenDisplay(t, host, redDirFaults{file: redFileFaults{read: errRed}})
@@ -157,6 +177,8 @@ func TestReadDisplayReportsAReadFailureAsUnreadable(t *testing.T) {
 }
 
 func TestReadDisplayReportsACloseFailureAsUnreadable(t *testing.T) {
+	t.Parallel()
+
 	host := redDisplayHost()
 	host.Files.Contents[redDisplayDir+"/"+redToken+".json"] = redDisplayRecord(t, redToken, "build")
 	dir := redOpenDisplay(t, host, redDirFaults{file: redFileFaults{closeErr: errRed}})
@@ -166,6 +188,8 @@ func TestReadDisplayReportsACloseFailureAsUnreadable(t *testing.T) {
 }
 
 func TestReadDisplayRefusesAnOversizeAnnotation(t *testing.T) {
+	t.Parallel()
+
 	host := redDisplayHost()
 	host.Files.Contents[redDisplayDir+"/"+redToken+".json"] = bytes.Repeat([]byte(" "), maximumDisplayBytes+1)
 	dir := redOpenDisplay(t, host, redDirFaults{})
@@ -175,6 +199,8 @@ func TestReadDisplayRefusesAnOversizeAnnotation(t *testing.T) {
 }
 
 func TestReadDisplayReadsAValidAnnotation(t *testing.T) {
+	t.Parallel()
+
 	host := redDisplayHost()
 	host.Files.Contents[redDisplayDir+"/"+redToken+".json"] = redDisplayRecord(t, redToken, "build")
 	dir := redOpenDisplay(t, host, redDirFaults{})
@@ -185,6 +211,8 @@ func TestReadDisplayReadsAValidAnnotation(t *testing.T) {
 }
 
 func TestDecodeDisplayClassifiesEveryRecordShape(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name string
 		data string
@@ -206,6 +234,8 @@ func TestDecodeDisplayClassifiesEveryRecordShape(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			data := strings.ReplaceAll(test.data, "TOKEN", redToken)
 			if got := decodeDisplay([]byte(data), redToken); got.Availability != test.want {
 				t.Fatalf("availability = %v, want %v", got.Availability, test.want)
@@ -215,6 +245,8 @@ func TestDecodeDisplayClassifiesEveryRecordShape(t *testing.T) {
 }
 
 func TestReadDisplaysStopsWhenTheContextIsCancelled(t *testing.T) {
+	t.Parallel()
+
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	_, err := readDisplays(redDisplayHost().Port(), ctx, redRoot, []string{redToken})
@@ -224,6 +256,8 @@ func TestReadDisplaysStopsWhenTheContextIsCancelled(t *testing.T) {
 }
 
 func TestReadDisplaysRefusesAMalformedRunIdentifier(t *testing.T) {
+	t.Parallel()
+
 	result, err := readDisplays(redDisplayHost().Port(), context.Background(), redRoot, []string{"../escape"})
 	if err != nil || result["../escape"].Availability != application.DisplayInvalid {
 		t.Fatalf("malformed identifier result = %+v with %v, want invalid", result, err)
@@ -231,6 +265,8 @@ func TestReadDisplaysRefusesAMalformedRunIdentifier(t *testing.T) {
 }
 
 func TestReadDisplaysReportsAnAbsentDirectoryAsMissing(t *testing.T) {
+	t.Parallel()
+
 	result, err := readDisplays(redHost().Port(), context.Background(), redRoot, []string{redToken})
 	if err != nil || result[redToken].Availability != application.DisplayMissing {
 		t.Fatalf("absent directory result = %+v with %v, want missing", result, err)
@@ -238,6 +274,8 @@ func TestReadDisplaysReportsAnAbsentDirectoryAsMissing(t *testing.T) {
 }
 
 func TestReadDisplaysReportsAnUnopenableDirectoryAsUnreadable(t *testing.T) {
+	t.Parallel()
+
 	port := redDisplayHost().Port()
 	port.Files.OpenDirectory = func(string) (system.Directory, error) { return nil, errRed }
 	result, err := readDisplays(port, context.Background(), redRoot, []string{redToken})
@@ -247,6 +285,8 @@ func TestReadDisplaysReportsAnUnopenableDirectoryAsUnreadable(t *testing.T) {
 }
 
 func TestReadDisplaysReadsEachPublishedAnnotation(t *testing.T) {
+	t.Parallel()
+
 	host := redDisplayHost()
 	host.Files.Contents[redDisplayDir+"/"+redToken+".json"] = redDisplayRecord(t, redToken, "build")
 	result, err := readDisplays(host.Port(), context.Background(), redRoot, []string{redToken})
@@ -256,6 +296,8 @@ func TestReadDisplaysReadsEachPublishedAnnotation(t *testing.T) {
 }
 
 func TestWriteDisplayRefusesAMalformedRunIdentifier(t *testing.T) {
+	t.Parallel()
+
 	label, _ := identity.ParseDisplayLabel("build")
 	if err := writeDisplay(redDisplayHost().Port(), redRoot, "../escape", label); err == nil {
 		t.Fatal("a malformed run identifier was written")
@@ -263,12 +305,16 @@ func TestWriteDisplayRefusesAMalformedRunIdentifier(t *testing.T) {
 }
 
 func TestWriteDisplayRefusesAnEmptyLabel(t *testing.T) {
+	t.Parallel()
+
 	if err := writeDisplay(redDisplayHost().Port(), redRoot, redToken, identity.DisplayLabel{}); err == nil {
 		t.Fatal("an empty label was written")
 	}
 }
 
 func TestWriteDisplayReportsADirectoryFailure(t *testing.T) {
+	t.Parallel()
+
 	label, _ := identity.ParseDisplayLabel("build")
 	port := redDisplayHost().Port()
 	port.Files.OpenDirectory = func(string) (system.Directory, error) { return nil, errRed }
@@ -278,6 +324,8 @@ func TestWriteDisplayReportsADirectoryFailure(t *testing.T) {
 }
 
 func TestWriteDisplayReportsAFailedRandomSource(t *testing.T) {
+	t.Parallel()
+
 	label, _ := identity.ParseDisplayLabel("build")
 	port := redDisplayHost().Port()
 	port.Random.Read = func([]byte) (int, error) { return 0, errRed }
@@ -287,6 +335,8 @@ func TestWriteDisplayReportsAFailedRandomSource(t *testing.T) {
 }
 
 func TestWriteDisplayReportsATemporaryCreationFailure(t *testing.T) {
+	t.Parallel()
+
 	label, _ := identity.ParseDisplayLabel("build")
 	port := redDisplayHost().Port()
 	redWrapOpenDirectory(&port, redDirFaults{openFile: errRed})
@@ -296,6 +346,8 @@ func TestWriteDisplayReportsATemporaryCreationFailure(t *testing.T) {
 }
 
 func TestWriteDisplayReportsAFailureAndRemovesItsTemporary(t *testing.T) {
+	t.Parallel()
+
 	label, _ := identity.ParseDisplayLabel("build")
 	host := redDisplayHost()
 	port := host.Port()
@@ -309,6 +361,8 @@ func TestWriteDisplayReportsAFailureAndRemovesItsTemporary(t *testing.T) {
 }
 
 func TestWriteDisplayReportsAWriteFailure(t *testing.T) {
+	t.Parallel()
+
 	label, _ := identity.ParseDisplayLabel("build")
 	port := redDisplayHost().Port()
 	redWrapOpenDirectory(&port, redDirFaults{file: redFileFaults{writeFrom: 1}})
@@ -318,6 +372,8 @@ func TestWriteDisplayReportsAWriteFailure(t *testing.T) {
 }
 
 func TestWriteDisplayReportsASyncFailure(t *testing.T) {
+	t.Parallel()
+
 	label, _ := identity.ParseDisplayLabel("build")
 	port := redDisplayHost().Port()
 	redWrapOpenDirectory(&port, redDirFaults{file: redFileFaults{sync: errRed}})
@@ -327,6 +383,8 @@ func TestWriteDisplayReportsASyncFailure(t *testing.T) {
 }
 
 func TestWriteDisplayReportsACloseFailure(t *testing.T) {
+	t.Parallel()
+
 	label, _ := identity.ParseDisplayLabel("build")
 	port := redDisplayHost().Port()
 	redWrapOpenDirectory(&port, redDirFaults{file: redFileFaults{closeErr: errRed}})
@@ -336,6 +394,8 @@ func TestWriteDisplayReportsACloseFailure(t *testing.T) {
 }
 
 func TestWriteDisplayJoinsATemporaryRemovalFailure(t *testing.T) {
+	t.Parallel()
+
 	label, _ := identity.ParseDisplayLabel("build")
 	port := redDisplayHost().Port()
 	removeErr := errors.New("temporary removal refused")
@@ -347,6 +407,8 @@ func TestWriteDisplayJoinsATemporaryRemovalFailure(t *testing.T) {
 }
 
 func TestWriteDisplayReportsARenameFailure(t *testing.T) {
+	t.Parallel()
+
 	label, _ := identity.ParseDisplayLabel("build")
 	port := redDisplayHost().Port()
 	redWrapOpenDirectory(&port, redDirFaults{rename: errRed})
@@ -356,6 +418,8 @@ func TestWriteDisplayReportsARenameFailure(t *testing.T) {
 }
 
 func TestWriteDisplayPublishesTheAnnotation(t *testing.T) {
+	t.Parallel()
+
 	label, _ := identity.ParseDisplayLabel("build")
 	host := redDisplayHost()
 	if err := writeDisplay(host.Port(), redRoot, redToken, label); err != nil {
@@ -368,18 +432,24 @@ func TestWriteDisplayPublishesTheAnnotation(t *testing.T) {
 }
 
 func TestRemoveDisplayRefusesAMalformedRunIdentifier(t *testing.T) {
+	t.Parallel()
+
 	if err := removeDisplay(redDisplayHost().Port(), redRoot, "../escape"); err == nil {
 		t.Fatal("a malformed run identifier was removed")
 	}
 }
 
 func TestRemoveDisplayIgnoresAnAbsentRoot(t *testing.T) {
+	t.Parallel()
+
 	if err := removeDisplay(redHost().Port(), redRoot, redToken); err != nil {
 		t.Fatalf("absent root removal error = %v", err)
 	}
 }
 
 func TestRemoveDisplayReportsAnOpenFailure(t *testing.T) {
+	t.Parallel()
+
 	port := redDisplayHost().Port()
 	port.Files.OpenDirectory = func(string) (system.Directory, error) { return nil, errRed }
 	if err := removeDisplay(port, redRoot, redToken); !errors.Is(err, errRed) {
@@ -388,6 +458,8 @@ func TestRemoveDisplayReportsAnOpenFailure(t *testing.T) {
 }
 
 func TestRemoveDisplayRemovesOnlyTheOwnedAnnotation(t *testing.T) {
+	t.Parallel()
+
 	host := redDisplayHost()
 	owned := redDisplayDir + "/" + redToken + ".json"
 	other := redDisplayDir + "/" + redOtherToken + ".json"
@@ -405,6 +477,8 @@ func TestRemoveDisplayRemovesOnlyTheOwnedAnnotation(t *testing.T) {
 }
 
 func TestRemoveDisplayAtIgnoresAnAbsentEntry(t *testing.T) {
+	t.Parallel()
+
 	host := redDisplayHost()
 	if err := removeDisplayAt(redOpenDisplay(t, host, redDirFaults{}), redToken+".json"); err != nil {
 		t.Fatalf("absent entry removal error = %v", err)
@@ -412,6 +486,8 @@ func TestRemoveDisplayAtIgnoresAnAbsentEntry(t *testing.T) {
 }
 
 func TestRemoveDisplayAtReportsAStatFailure(t *testing.T) {
+	t.Parallel()
+
 	host := redDisplayHost()
 	dir := redOpenDisplay(t, host, redDirFaults{stat: func(string, redStatFunc) (fs.FileInfo, error) { return nil, errRed }})
 	if err := removeDisplayAt(dir, redToken+".json"); !errors.Is(err, errRed) {
@@ -420,6 +496,8 @@ func TestRemoveDisplayAtReportsAStatFailure(t *testing.T) {
 }
 
 func TestRemoveDisplayAtRefusesANonRegularEntry(t *testing.T) {
+	t.Parallel()
+
 	host := redDisplayHost()
 	dir := redOpenDisplay(t, host, redDirFaults{stat: func(string, redStatFunc) (fs.FileInfo, error) {
 		return redDirInfo(t, host), nil
@@ -430,6 +508,8 @@ func TestRemoveDisplayAtRefusesANonRegularEntry(t *testing.T) {
 }
 
 func TestRemoveDisplayAtIgnoresAnEntryThatVanishedBeforeRemoval(t *testing.T) {
+	t.Parallel()
+
 	host := redDisplayHost()
 	host.Files.Contents[redDisplayDir+"/"+redToken+".json"] = redDisplayRecord(t, redToken, "build")
 	dir := redOpenDisplay(t, host, redDirFaults{remove: fs.ErrNotExist})
@@ -439,6 +519,8 @@ func TestRemoveDisplayAtIgnoresAnEntryThatVanishedBeforeRemoval(t *testing.T) {
 }
 
 func TestRemoveDisplayAtReportsARemovalFailure(t *testing.T) {
+	t.Parallel()
+
 	host := redDisplayHost()
 	host.Files.Contents[redDisplayDir+"/"+redToken+".json"] = redDisplayRecord(t, redToken, "build")
 	dir := redOpenDisplay(t, host, redDirFaults{remove: errRed})
@@ -448,6 +530,8 @@ func TestRemoveDisplayAtReportsARemovalFailure(t *testing.T) {
 }
 
 func TestDisplayTokensReturnsNoTokensWhenTheRootIsMissing(t *testing.T) {
+	t.Parallel()
+
 	tokens, err := displayTokens(redHost().Port(), redRoot)
 	if err != nil || tokens == nil || len(tokens) != 0 {
 		t.Fatalf("missing root tokens = %#v with %v, want an empty list", tokens, err)
@@ -455,6 +539,8 @@ func TestDisplayTokensReturnsNoTokensWhenTheRootIsMissing(t *testing.T) {
 }
 
 func TestDisplayTokensReportsAnOpenFailure(t *testing.T) {
+	t.Parallel()
+
 	port := redDisplayHost().Port()
 	port.Files.OpenDirectory = func(string) (system.Directory, error) { return nil, errRed }
 	if _, err := displayTokens(port, redRoot); !errors.Is(err, errRed) {
@@ -463,6 +549,8 @@ func TestDisplayTokensReportsAnOpenFailure(t *testing.T) {
 }
 
 func TestDisplayTokensReportsAListingFailure(t *testing.T) {
+	t.Parallel()
+
 	port := redDisplayHost().Port()
 	redWrapOpenDirectory(&port, redDirFaults{readDir: errRed})
 	if _, err := displayTokens(port, redRoot); !errors.Is(err, errRed) {
@@ -471,6 +559,8 @@ func TestDisplayTokensReportsAListingFailure(t *testing.T) {
 }
 
 func TestDisplayTokensListsOnlyValidRegularAnnotations(t *testing.T) {
+	t.Parallel()
+
 	host := redDisplayHost()
 	host.Files.Contents[redDisplayDir+"/"+redToken+".json"] = redDisplayRecord(t, redToken, "build")
 	host.Files.Contents[redDisplayDir+"/"+redOtherToken+".json"] = []byte("{")
@@ -484,12 +574,16 @@ func TestDisplayTokensListsOnlyValidRegularAnnotations(t *testing.T) {
 }
 
 func TestPruneDisplayIgnoresAnAbsentRoot(t *testing.T) {
+	t.Parallel()
+
 	if err := pruneDisplay(redHost().Port(), redRoot, nil, redStart); err != nil {
 		t.Fatalf("absent root prune error = %v", err)
 	}
 }
 
 func TestPruneDisplayReportsAnOpenFailure(t *testing.T) {
+	t.Parallel()
+
 	port := redDisplayHost().Port()
 	port.Files.OpenDirectory = func(string) (system.Directory, error) { return nil, errRed }
 	if err := pruneDisplay(port, redRoot, nil, redStart); !errors.Is(err, errRed) {
@@ -498,12 +592,16 @@ func TestPruneDisplayReportsAnOpenFailure(t *testing.T) {
 }
 
 func TestPruneDisplayRefusesAMalformedStaleIdentifier(t *testing.T) {
+	t.Parallel()
+
 	if err := pruneDisplay(redDisplayHost().Port(), redRoot, []string{"../escape"}, redStart); err == nil {
 		t.Fatal("a malformed stale identifier was pruned")
 	}
 }
 
 func TestPruneDisplayRemovesProvenStaleAnnotations(t *testing.T) {
+	t.Parallel()
+
 	host := redDisplayHost()
 	annotation := redDisplayDir + "/" + redToken + ".json"
 	host.Files.Contents[annotation] = redDisplayRecord(t, redToken, "build")
@@ -516,6 +614,8 @@ func TestPruneDisplayRemovesProvenStaleAnnotations(t *testing.T) {
 }
 
 func TestPruneDisplayReportsAListingFailure(t *testing.T) {
+	t.Parallel()
+
 	port := redDisplayHost().Port()
 	redWrapOpenDirectory(&port, redDirFaults{readDir: errRed})
 	if err := pruneDisplay(port, redRoot, nil, redStart); !errors.Is(err, errRed) {
@@ -524,6 +624,8 @@ func TestPruneDisplayReportsAListingFailure(t *testing.T) {
 }
 
 func TestPruneDisplaySkipsATemporaryThatVanishedAfterListing(t *testing.T) {
+	t.Parallel()
+
 	host := redDisplayHost()
 	host.Files.Contents[redDisplayDir+"/"+redTempName] = []byte("x")
 	port := host.Port()
@@ -540,6 +642,8 @@ func TestPruneDisplaySkipsATemporaryThatVanishedAfterListing(t *testing.T) {
 }
 
 func TestPruneDisplayReportsAFailedTemporaryStat(t *testing.T) {
+	t.Parallel()
+
 	host := redDisplayHost()
 	host.Files.Contents[redDisplayDir+"/"+redTempName] = []byte("x")
 	port := host.Port()
@@ -556,6 +660,8 @@ func TestPruneDisplayReportsAFailedTemporaryStat(t *testing.T) {
 }
 
 func TestPruneDisplaySkipsATemporaryThatIsNoLongerRegular(t *testing.T) {
+	t.Parallel()
+
 	host := redDisplayHost()
 	host.Files.Contents[redDisplayDir+"/"+redTempName] = []byte("x")
 	port := host.Port()
@@ -575,6 +681,8 @@ func TestPruneDisplaySkipsATemporaryThatIsNoLongerRegular(t *testing.T) {
 }
 
 func TestPruneDisplayRemovesOnlyExpiredTemporaries(t *testing.T) {
+	t.Parallel()
+
 	host := redDisplayHost()
 	fresh := redDisplayDir + "/.run-display-" + redToken + "-fedcba9876543210.tmp"
 	redPlace(host, redDisplayDir+"/"+redTempName, []byte("x"), redStart.Add(-2*time.Hour))
@@ -591,6 +699,8 @@ func TestPruneDisplayRemovesOnlyExpiredTemporaries(t *testing.T) {
 }
 
 func TestPruneDisplayReportsAFailedTemporaryRemoval(t *testing.T) {
+	t.Parallel()
+
 	host := redDisplayHost()
 	redPlace(host, redDisplayDir+"/"+redTempName, []byte("x"), redStart.Add(-2*time.Hour))
 	port := host.Port()
@@ -601,6 +711,8 @@ func TestPruneDisplayReportsAFailedTemporaryRemoval(t *testing.T) {
 }
 
 func TestDisplayTemporaryRecognizesOnlyWellFormedNames(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name string
 		want bool

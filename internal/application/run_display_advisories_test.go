@@ -27,6 +27,8 @@ func (writer *refusedAdvisoryWriter) Write([]byte) (int, error) {
 }
 
 func TestDisplayAdvisoriesHealthyAndZeroValueAreSilent(t *testing.T) {
+	t.Parallel()
+
 	var advisories application.DisplayAdvisories
 	var output bytes.Buffer
 	advisories.Report(&output)
@@ -39,8 +41,12 @@ func TestDisplayAdvisoriesHealthyAndZeroValueAreSilent(t *testing.T) {
 }
 
 func TestDisplayAdvisoriesClassifyAndReportEachOperationOnce(t *testing.T) {
+	t.Parallel()
+
 	for _, operation := range []string{"publication", "removal", "both"} {
 		t.Run(operation, func(t *testing.T) {
+			t.Parallel()
+
 			var advisories application.DisplayAdvisories
 			var output bytes.Buffer
 			want := ""
@@ -71,6 +77,8 @@ func TestDisplayAdvisoriesClassifyAndReportEachOperationOnce(t *testing.T) {
 }
 
 func TestDisplayAdvisoriesLaterOperationRemainsReportable(t *testing.T) {
+	t.Parallel()
+
 	var advisories application.DisplayAdvisories
 	var output bytes.Buffer
 	advisories.RecordPublication(opaqueDisplayError{})
@@ -87,6 +95,8 @@ func TestDisplayAdvisoriesLaterOperationRemainsReportable(t *testing.T) {
 }
 
 func TestDisplayAdvisoriesFailedWriterIsBestEffortAndNeverRetried(t *testing.T) {
+	t.Parallel()
+
 	var advisories application.DisplayAdvisories
 	writer := &refusedAdvisoryWriter{}
 	advisories.RecordPublication(opaqueDisplayError{})
@@ -104,6 +114,8 @@ func TestDisplayAdvisoriesFailedWriterIsBestEffortAndNeverRetried(t *testing.T) 
 }
 
 func TestDisplayAdvisoriesRetainOnlyPrivateBooleanOperationState(t *testing.T) {
+	t.Parallel()
+
 	var advisories application.DisplayAdvisories
 	advisories.RecordPublication(errors.New("/private/root owner-label secret-argument\x1b[31m"))
 	advisories.RecordRemoval(errors.New("/private/raw-removal-error"))

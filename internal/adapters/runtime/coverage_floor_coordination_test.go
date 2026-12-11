@@ -27,6 +27,8 @@ func writeFloorMarker(t *testing.T, root, content string) {
 }
 
 func TestFloorReadCoordinationMarkerMatrix(t *testing.T) {
+	t.Parallel()
+
 	cases := map[string]struct {
 		content     string
 		wantPresent bool
@@ -55,6 +57,8 @@ func TestFloorReadCoordinationMarkerMatrix(t *testing.T) {
 	}
 	for name, kase := range cases {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
 			root := t.TempDir()
 			if kase.useFileRoot {
 				marker, err := os.CreateTemp(t.TempDir(), "root-*")
@@ -81,6 +85,8 @@ func TestFloorReadCoordinationMarkerMatrix(t *testing.T) {
 }
 
 func TestFloorWriteCoordinationMarkerRefusesFileRoot(t *testing.T) {
+	t.Parallel()
+
 	marker, err := os.CreateTemp(t.TempDir(), "root-*")
 	if err != nil {
 		t.Fatal(err)
@@ -92,6 +98,8 @@ func TestFloorWriteCoordinationMarkerRefusesFileRoot(t *testing.T) {
 }
 
 func TestFloorEnsureExclusiveCoordinationReportsUnreadableMarker(t *testing.T) {
+	t.Parallel()
+
 	marker, err := os.CreateTemp(t.TempDir(), "root-*")
 	if err != nil {
 		t.Fatal(err)
@@ -102,6 +110,7 @@ func TestFloorEnsureExclusiveCoordinationReportsUnreadableMarker(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestFloorCoordinationProcessGateRefusesClosedFile(t *testing.T) {
 	file, err := os.CreateTemp(t.TempDir(), "gate-*.lock")
 	if err != nil {
@@ -122,6 +131,7 @@ func floorHeldLock(t *testing.T, root string) {
 	t.Cleanup(func() { _ = releaseCoordinationLock(system.Production, first) })
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestFloorCoordinationGateRefusesContendedWait(t *testing.T) {
 	root := t.TempDir()
 	floorHeldLock(t, root)
@@ -132,6 +142,7 @@ func TestFloorCoordinationGateRefusesContendedWait(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestFloorCoordinationGateTimesOutOnContention(t *testing.T) {
 	root := t.TempDir()
 	floorHeldLock(t, root)
@@ -142,6 +153,7 @@ func TestFloorCoordinationGateTimesOutOnContention(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestFloorCoordinationGateHonoursCancellation(t *testing.T) {
 	root := t.TempDir()
 	floorHeldLock(t, root)
@@ -163,6 +175,7 @@ func floorOpenLock(t *testing.T, root string) *os.File {
 	return file
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestFloorAcquireCoordinationLockReportsFlockContention(t *testing.T) {
 	host, port := floorDoublesSystem()
 	host.Files.FlockErr = syscall.EWOULDBLOCK
@@ -171,6 +184,7 @@ func TestFloorAcquireCoordinationLockReportsFlockContention(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestFloorAcquireCoordinationLockReportsFlockFailure(t *testing.T) {
 	host, port := floorDoublesSystem()
 	boom := errors.New("floor: flock refused")
@@ -180,6 +194,7 @@ func TestFloorAcquireCoordinationLockReportsFlockFailure(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestFloorAcquireCoordinationLockHonoursCancellation(t *testing.T) {
 	host, port := floorDoublesSystem()
 	host.Files.FlockErr = syscall.EWOULDBLOCK

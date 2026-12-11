@@ -8,12 +8,14 @@ import (
 	"github.com/wahidyankf/hippo/internal/adapters/system"
 )
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestFloorSelectPressureVictimRefusesInvalidCause(t *testing.T) {
 	if _, _, err := SelectPressureVictim(t.TempDir(), ShedCauseNone); err == nil {
 		t.Fatal("SelectPressureVictim without a cause = nil, want error")
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestFloorSelectPressureVictimReportsLedgerWriteFailure(t *testing.T) {
 	root := t.TempDir()
 	identity, err := openReservationIdentity(system.Production, root, floorToken)

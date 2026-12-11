@@ -8,6 +8,7 @@ import (
 	"testing"
 )
 
+//nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 func TestHexagonalEveryPackageWithTestsExecutesInAGate(t *testing.T) {
 	driver := &Driver{}
 	if err := driver.inspectGatePackages(); err != nil {
@@ -19,6 +20,8 @@ func TestHexagonalEveryPackageWithTestsExecutesInAGate(t *testing.T) {
 }
 
 func TestHexagonalEveryDomainLeafIsInMeasuredCoverage(t *testing.T) {
+	t.Parallel()
+
 	script := lintWiringDriver(t).lintCommand
 	joined := strings.ReplaceAll(script, "\\\n", " ")
 	coverage, threshold := "", ""

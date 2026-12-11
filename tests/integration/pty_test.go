@@ -16,6 +16,8 @@ import (
 )
 
 func TestInteractiveChildOwnsControllingTerminal(t *testing.T) {
+	t.Parallel()
+
 	if os.Getenv("HIPPO_PTY_HELPER") == "1" {
 		return
 	}
@@ -29,6 +31,8 @@ func TestInteractiveChildOwnsControllingTerminal(t *testing.T) {
 }
 
 func TestInteractiveChildRestoresTerminalOnEveryExitPath(t *testing.T) {
+	t.Parallel()
+
 	if os.Getenv("HIPPO_PTY_HELPER") == "1" {
 		return
 	}
@@ -37,7 +41,10 @@ func TestInteractiveChildRestoresTerminalOnEveryExitPath(t *testing.T) {
 		t.Skip("script utility is unavailable")
 	}
 	for _, mode := range []string{"failure", "cancel", "forced-stop"} {
-		t.Run(mode, func(t *testing.T) { runHIPPOPTYCase(t, scriptPath, mode) })
+		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
+			runHIPPOPTYCase(t, scriptPath, mode)
+		})
 	}
 }
 
@@ -98,6 +105,8 @@ func runHIPPOPTYCase(t *testing.T, scriptPath, mode string) {
 }
 
 func TestHIPPOPTYHelper(t *testing.T) {
+	t.Parallel()
+
 	if os.Getenv("HIPPO_PTY_HELPER") != "1" {
 		return
 	}
@@ -143,7 +152,7 @@ func TestHIPPOPTYHelper(t *testing.T) {
 		integrationSample(base.Add(2 * time.Millisecond)),
 	}}
 	ctx, cancel := context.WithTimeout(context.Background(), livenessLimit)
-	defer cancel()
+	t.Cleanup(cancel)
 	if mode == "cancel" || mode == "forced-stop" {
 		go func() {
 			ticker := time.NewTicker(time.Millisecond)

@@ -37,6 +37,7 @@ func TestMain(m *testing.M) {
 	os.Exit(support.RunCompiled(m))
 }
 
+//nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 func TestRunIsolatedRemovesInheritedCoordination(t *testing.T) {
 	inheritedRoot := t.TempDir()
 	report := runIsolationProbe(t, map[string]string{
@@ -68,6 +69,7 @@ func TestRunIsolatedRemovesInheritedCoordination(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 func TestRunIsolatedKeepsHarnessInputs(t *testing.T) {
 	inputs := map[string]string{
 		"HIPPO_BIN":                         "/fixture/bin/hippo",
@@ -93,6 +95,7 @@ func TestRunIsolatedKeepsHarnessInputs(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 func TestRunIsolatedLeavesMarkedHelpersUnchanged(t *testing.T) {
 	parentRoot := t.TempDir()
 	helper := map[string]string{
@@ -117,6 +120,8 @@ func TestRunIsolatedLeavesMarkedHelpersUnchanged(t *testing.T) {
 // when a parent test asks for a report, and writes every HIPPO_ variable it can
 // see, one per line, after RunIsolated has prepared the process.
 func TestIsolationProbe(t *testing.T) {
+	t.Parallel()
+
 	output := os.Getenv(probeOutputVariable)
 	if output == "" {
 		t.Skip("runs only as a re-executed probe")

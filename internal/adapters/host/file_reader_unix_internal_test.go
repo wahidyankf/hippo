@@ -16,6 +16,8 @@ import (
 // TestReadUnixFileContextReadsARegularFileThroughPoll proves the real descriptor path returns a regular file's bytes.
 // It runs the kernel open, poll, read, and close that the controlled operations above replace.
 func TestReadUnixFileContextReadsARegularFileThroughPoll(t *testing.T) {
+	t.Parallel()
+
 	path := filepath.Join(t.TempDir(), "evidence")
 	payload := []byte("kernel evidence\n")
 	if err := os.WriteFile(path, payload, 0o600); err != nil {
@@ -40,6 +42,8 @@ func controlledFileOperations() fileReadOperations {
 }
 
 func TestContextFileReaderAlreadyCancelledAcquiresNothing(t *testing.T) {
+	t.Parallel()
+
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	operations := controlledFileOperations()
@@ -52,6 +56,8 @@ func TestContextFileReaderAlreadyCancelledAcquiresNothing(t *testing.T) {
 }
 
 func TestContextFileReaderOwnsFlagsBytesAndOneClose(t *testing.T) {
+	t.Parallel()
+
 	operations := controlledFileOperations()
 	opens, reads, closes := 0, 0, 0
 	operations.open = func(path string, flags int) (int, error) {
@@ -91,6 +97,8 @@ func TestContextFileReaderOwnsFlagsBytesAndOneClose(t *testing.T) {
 }
 
 func TestContextFileReaderRetryOwnership(t *testing.T) {
+	t.Parallel()
+
 	operations := controlledFileOperations()
 	opens, polls, reads, closes := 0, 0, 0, 0
 	var firstBuffer *byte
@@ -140,8 +148,12 @@ func TestContextFileReaderRetryOwnership(t *testing.T) {
 }
 
 func TestContextFileReaderErrorsRetainIdentityAndClose(t *testing.T) {
+	t.Parallel()
+
 	for _, phase := range []string{"open", "poll", "read", "close"} {
 		t.Run(phase, func(t *testing.T) {
+			t.Parallel()
+
 			operations := controlledFileOperations()
 			closes := 0
 			operations.close = func(int) error {
@@ -216,8 +228,12 @@ func cancellationFileOperations(phase string, cancel context.CancelFunc, reads, 
 }
 
 func TestContextFileReaderCancellationWinsAndJoinsCloseFailure(t *testing.T) {
+	t.Parallel()
+
 	for _, phase := range []string{"open failure", "successful open", "poll", "read", "EOF", "close"} {
 		t.Run(phase, func(t *testing.T) {
+			t.Parallel()
+
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
 			closes, reads := 0, 0
@@ -240,8 +256,10 @@ func TestContextFileReaderCancellationWinsAndJoinsCloseFailure(t *testing.T) {
 }
 
 func TestContextFileReaderDiscardsPreviouslyReadBytesOnCancellation(t *testing.T) {
+	t.Parallel()
+
 	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
+	t.Cleanup(cancel)
 	operations := controlledFileOperations()
 	reads, polls, closes := 0, 0, 0
 	operations.poll = func(int, int) (bool, error) {
@@ -261,8 +279,10 @@ func TestContextFileReaderDiscardsPreviouslyReadBytesOnCancellation(t *testing.T
 }
 
 func TestContextFileReaderDeadlineBoundsPoll(t *testing.T) {
+	t.Parallel()
+
 	ctx, cancel := context.WithDeadline(t.Context(), time.Now().Add(5*time.Millisecond))
-	defer cancel()
+	t.Cleanup(cancel)
 	operations := controlledFileOperations()
 	operations.poll = func(_, timeout int) (bool, error) {
 		if timeout < 0 || timeout > 5 {
@@ -278,8 +298,12 @@ func TestContextFileReaderDeadlineBoundsPoll(t *testing.T) {
 }
 
 func TestContextFileReaderSelectionPreservesLegacyCompatibility(t *testing.T) {
+	t.Parallel()
+
 	for _, explicitContext := range []bool{false, true} {
 		t.Run(map[bool]string{false: "legacy", true: "context precedence"}[explicitContext], func(t *testing.T) {
+			t.Parallel()
+
 			legacyCalls, contextCalls := 0, 0
 			collector := SystemCollector{ReadFile: func(path string) ([]byte, error) { legacyCalls++; return []byte(path), nil }}
 			if explicitContext {
@@ -298,7 +322,7 @@ func TestContextFileReaderSelectionPreservesLegacyCompatibility(t *testing.T) {
 		})
 	}
 	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
+	t.Cleanup(cancel)
 	collector := SystemCollector{ReadFile: func(string) ([]byte, error) { cancel(); return []byte("discard"), nil }}
 	data, err := collector.contextFileReader()(ctx, "/evidence")
 	if data != nil || !errors.Is(err, context.Canceled) {
@@ -323,6 +347,8 @@ const (
 )
 
 func TestContextFileReaderPollMaskClassification(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name    string
 		events  int16
@@ -364,6 +390,8 @@ func TestContextFileReaderPollMaskClassification(t *testing.T) {
 	}
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			ready, err := classifyFilePoll(test.events)
 			if ready != test.ready || (err != nil) != test.failure {
 				t.Fatalf("mask=%#x ready=%t error=%v; want ready=%t failure=%t", test.events, ready, err, test.ready, test.failure)
@@ -376,6 +404,8 @@ func TestContextFileReaderPollMaskClassification(t *testing.T) {
 }
 
 func TestContextFileReaderMixedPollReadinessDrainsBeforeClose(t *testing.T) {
+	t.Parallel()
+
 	masks := []struct {
 		name   string
 		events int16
@@ -390,6 +420,8 @@ func TestContextFileReaderMixedPollReadinessDrainsBeforeClose(t *testing.T) {
 		for _, failure := range []bool{false, true} {
 			outcome := map[bool]string{false: "bytes then true EOF", true: "genuine read failure"}[failure]
 			t.Run(mask.name+"/"+outcome, func(t *testing.T) {
+				t.Parallel()
+
 				operations := controlledFileOperations()
 				polls, reads, closes := 0, 0, 0
 				operations.poll = func(int, int) (bool, error) {
@@ -424,6 +456,8 @@ func TestContextFileReaderMixedPollReadinessDrainsBeforeClose(t *testing.T) {
 }
 
 func TestContextFileReaderFatalPollMasksNeverReadAndCloseOnce(t *testing.T) {
+	t.Parallel()
+
 	for _, events := range []int16{testPollError, testPollError | testPollPriority, testPollInvalid | testPollInput | testPollHangup | testPollError | testPollPriority} {
 		operations := controlledFileOperations()
 		reads, closes := 0, 0

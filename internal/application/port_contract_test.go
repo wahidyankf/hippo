@@ -26,6 +26,8 @@ func (fixture *portContractFixture) BeginPort(application.RunConfig) (applicatio
 }
 
 func TestPortContractBoundedAcquisition(t *testing.T) {
+	t.Parallel()
+
 	lease := &application.PortLease{ID: "owned"}
 	for _, test := range []struct {
 		name       string
@@ -43,6 +45,8 @@ func TestPortContractBoundedAcquisition(t *testing.T) {
 		{name: "bounded-exhaustion", results: []application.PortResult{{Retry: true}, {Retry: true}}, failures: []error{nil, nil}, attempts: 2, errorText: "port 4321 could not be leased"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			fixture := &portContractFixture{beginError: test.beginError, results: test.results, errors: test.failures}
 			actual, err := (application.RunServices{Ports: fixture}).AcquirePort(application.RunConfig{LeasePort: 4321})
 			if actual != test.want || fixture.attempts != test.attempts {

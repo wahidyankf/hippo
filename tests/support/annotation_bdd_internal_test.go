@@ -9,6 +9,8 @@ import (
 )
 
 func TestAnnotationExclusiveSchemaRejectsDrift(t *testing.T) {
+	t.Parallel()
+
 	owner := runtimeadapter.NewExclusiveSessionRecord(7, annotationBDDToken, policy.TaskEphemeral, 13, 17)
 	session, err := owner.Encode()
 	if err != nil {
@@ -39,6 +41,8 @@ func TestAnnotationExclusiveSchemaRejectsDrift(t *testing.T) {
 		{name: "marker annotation field added", marker: true, field: "label", value: `"build-web"`},
 	} {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			data := session
 			if test.marker {
 				data = marker

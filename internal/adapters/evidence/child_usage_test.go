@@ -16,6 +16,8 @@ import (
 // the history back. The compacted archive must still carry both child usage
 // scalars.
 func TestCompactionKeepsChildUsage(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	now := time.Now().UTC()
 	cpu, wall := 0.9, 1.2

@@ -17,6 +17,8 @@ import (
 )
 
 func TestCommandIndexRequiresExactProductionQuery(t *testing.T) {
+	t.Parallel()
+
 	for index, command := range hostprobe.Commands() {
 		request := hostprobe.Request{Name: command[0], Arguments: slices.Clone(command[1:])}
 		if hostprobe.CommandIndex(request) != index {
@@ -82,8 +84,12 @@ type refusingOutput struct{}
 func (refusingOutput) Write([]byte) (int, error) { return 0, io.ErrClosedPipe }
 
 func TestClientRealConnectionRequiresOutputAckAndCommit(t *testing.T) {
+	t.Parallel()
+
 	for _, variant := range []string{"committed", "malformed", "refused", "wrong-commit", "missing-commit", "write-failure"} {
 		t.Run(variant, func(t *testing.T) {
+			t.Parallel()
+
 			listener, err := net.Listen("tcp4", "127.0.0.1:0")
 			if err != nil {
 				t.Fatal(err)
@@ -136,6 +142,8 @@ func (connection closeFailureConnection) Close() error {
 }
 
 func TestClientRetainsProtocolAndCloseFailure(t *testing.T) {
+	t.Parallel()
+
 	client, server := net.Pipe()
 	if err := server.SetDeadline(time.Now().Add(3 * time.Second)); err != nil {
 		t.Fatal(err)

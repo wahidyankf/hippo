@@ -10,6 +10,8 @@ import (
 )
 
 func TestStatusContractPublishedCodesHaveDeclaredStatusesAndRetryAdvice(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		code      status.Code
 		exit      int
@@ -51,6 +53,7 @@ func TestStatusContractPublishedCodesHaveDeclaredStatusesAndRetryAdvice(t *testi
 			t.Fatalf("published code missing semantic expectation: %s", code)
 		}
 	}
+	//nolint:paralleltest // The cases above record seen codes for the check after them, so they stay serial.
 	for _, code := range []status.Code{"", "hippo.future.reason"} {
 		if status.Known(code) || status.Status(code) != status.CallerError || status.Retryable(code) {
 			t.Fatalf("unknown code=%q known=%t exit=%d retryable=%t", code, status.Known(code), status.Status(code), status.Retryable(code))
@@ -59,6 +62,8 @@ func TestStatusContractPublishedCodesHaveDeclaredStatusesAndRetryAdvice(t *testi
 }
 
 func TestStatusContractFailurePreservesStructuredFieldsAndHumanDescription(t *testing.T) {
+	t.Parallel()
+
 	failure := status.Fail(status.CodeLimitCapacityDeferred, "capacity needs %d more CPU units", 2)
 	failure.Field = "--reserve-cpu"
 	want := "hippo: [hippo.limit.capacity-deferred] capacity needs 2 more CPU units"
@@ -77,6 +82,8 @@ func TestStatusContractFailurePreservesStructuredFieldsAndHumanDescription(t *te
 }
 
 func TestStatusContractInterruptionNamesAndShellStatuses(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name         string
 		interruption status.Interruption
@@ -90,6 +97,8 @@ func TestStatusContractInterruptionNamesAndShellStatuses(t *testing.T) {
 	}
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			if test.interruption.Error() != test.description || test.interruption.Status() != test.exit {
 				t.Fatalf("description=%q status=%d", test.interruption.Error(), test.interruption.Status())
 			}
@@ -105,6 +114,8 @@ func TestStatusContractInterruptionNamesAndShellStatuses(t *testing.T) {
 }
 
 func TestStatusContractOrdinaryContextCancellationIsNotASignal(t *testing.T) {
+	t.Parallel()
+
 	if actual, ok := status.Interrupted(context.Background()); ok || actual != (status.Interruption{}) {
 		t.Fatalf("active context interruption=%+v found=%t", actual, ok)
 	}
@@ -114,7 +125,7 @@ func TestStatusContractOrdinaryContextCancellationIsNotASignal(t *testing.T) {
 		t.Fatalf("ordinary cancellation=%+v found=%t", actual, ok)
 	}
 	ctx, cancelCause := context.WithCancelCause(context.Background())
-	defer cancelCause(nil)
+	t.Cleanup(func() { cancelCause(nil) })
 	cancelCause(status.Fail(status.CodeSupervisionFailed, "probe failed"))
 	if actual, ok := status.Interrupted(ctx); ok || actual != (status.Interruption{}) {
 		t.Fatalf("classified failure misread as signal=%+v found=%t", actual, ok)

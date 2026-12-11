@@ -794,6 +794,8 @@ func applies(entry assertion) bool {
 }
 
 func TestCommandLineInterfaceContract(t *testing.T) {
+	t.Parallel()
+
 	root := moduleRoot(t)
 	binary := filepath.Join(t.TempDir(), "hippo")
 	build := exec.Command("go", "build", "-o", binary, "./cmd/hippo")
@@ -895,6 +897,8 @@ func TestCommandLineInterfaceContract(t *testing.T) {
 // documentation, so a meaning that drifted from docs/reference/exit-codes.md
 // would teach every such caller something the binary no longer does.
 func TestHelpExitBlockAgreesWithTheReference(t *testing.T) {
+	t.Parallel()
+
 	root := moduleRoot(t)
 	binary := filepath.Join(t.TempDir(), "hippo")
 	build := exec.Command("go", "build", "-o", binary, "./cmd/hippo")

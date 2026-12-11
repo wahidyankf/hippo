@@ -13,6 +13,8 @@ import (
 // TestSwapAllowanceEntersThePlannedPoolOnly proves the pool grows by the
 // allowance, and that a tier which needs the allowance replans without it.
 func TestSwapAllowanceEntersThePlannedPoolOnly(t *testing.T) {
+	t.Parallel()
+
 	host := swapHost(7618*policy.MiB, 4*policy.GiB, 8*policy.GiB, 0)
 	host.AvailableParallelism = 9
 	settings := reservationPolicy()
@@ -63,6 +65,8 @@ func TestSwapAllowanceEntersThePlannedPoolOnly(t *testing.T) {
 // TestSwapCountingConfigurationIsSchemaThreeOnly proves countSwap is a boolean
 // that only a schema-3 file may carry.
 func TestSwapCountingConfigurationIsSchemaThreeOnly(t *testing.T) {
+	t.Parallel()
+
 	loadWith := func(countSwap string) (resourceconfig.Result, error) {
 		document := strings.Replace(veryHeavyPool, `"coordination":{`, `"coordination":{"countSwap":`+countSwap+`,`, 1) + "}}}"
 

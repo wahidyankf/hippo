@@ -30,6 +30,8 @@ func redMonitor() application.MonitorConfig {
 }
 
 func TestOpenReleaseOutputStreamRejectsAnUnencodableSample(t *testing.T) {
+	t.Parallel()
+
 	output, root, err := openReleaseOutput(redHost().Port(), application.MonitorConfig{RawOutput: &bytes.Buffer{}})
 	if err != nil || root != "" {
 		t.Fatalf("stream output opened with root %q and %v", root, err)
@@ -40,6 +42,8 @@ func TestOpenReleaseOutputStreamRejectsAnUnencodableSample(t *testing.T) {
 }
 
 func TestOpenReleaseOutputStreamReportsAShortWrite(t *testing.T) {
+	t.Parallel()
+
 	output, _, err := openReleaseOutput(redHost().Port(), application.MonitorConfig{RawOutput: redShortWriter{}})
 	if err != nil {
 		t.Fatal(err)
@@ -50,6 +54,8 @@ func TestOpenReleaseOutputStreamReportsAShortWrite(t *testing.T) {
 }
 
 func TestOpenReleaseOutputReportsACleanupFailure(t *testing.T) {
+	t.Parallel()
+
 	port := redHost().Port()
 	port.Files.MkdirAll = func(string, fs.FileMode) error { return errRed }
 	if _, _, err := openReleaseOutput(port, redMonitor()); !errors.Is(err, errRed) {
@@ -58,6 +64,8 @@ func TestOpenReleaseOutputReportsACleanupFailure(t *testing.T) {
 }
 
 func TestOpenReleaseOutputOpensAFileOwnedByTheHost(t *testing.T) {
+	t.Parallel()
+
 	host := redHost()
 	output, root, err := openReleaseOutput(host.Port(), redMonitor())
 	if err != nil || root != redRoot+"/release" {
@@ -75,6 +83,8 @@ func TestOpenReleaseOutputOpensAFileOwnedByTheHost(t *testing.T) {
 }
 
 func TestWriteReleaseSummaryRequiresSamples(t *testing.T) {
+	t.Parallel()
+
 	err := writeReleaseSummary(redHost().Port(), redRoot+"/summary.json", nil, policy.ReleaseSummary{})
 	if err == nil {
 		t.Fatal("a summary without samples was written")
@@ -82,6 +92,8 @@ func TestWriteReleaseSummaryRequiresSamples(t *testing.T) {
 }
 
 func TestWriteReleaseSummaryRejectsAnUnencodableDestinationSummary(t *testing.T) {
+	t.Parallel()
+
 	summary := policy.ReleaseSummary{SampleCount: 1, CPUUtilizationP95Percent: math.NaN()}
 	if err := writeReleaseSummary(redHost().Port(), redRoot+"/summary.json", &bytes.Buffer{}, summary); err == nil {
 		t.Fatal("an unencodable summary was written to the destination")
@@ -89,6 +101,8 @@ func TestWriteReleaseSummaryRejectsAnUnencodableDestinationSummary(t *testing.T)
 }
 
 func TestWriteReleaseSummaryReportsAShortDestinationWrite(t *testing.T) {
+	t.Parallel()
+
 	summary := policy.ReleaseSummary{SampleCount: 1}
 	if err := writeReleaseSummary(redHost().Port(), redRoot+"/summary.json", redShortWriter{}, summary); !errors.Is(err, io.ErrShortWrite) {
 		t.Fatalf("short write error = %v, want io.ErrShortWrite", err)
@@ -96,6 +110,8 @@ func TestWriteReleaseSummaryReportsAShortDestinationWrite(t *testing.T) {
 }
 
 func TestWriteReleaseSummaryRejectsAnUnencodableFileSummary(t *testing.T) {
+	t.Parallel()
+
 	summary := policy.ReleaseSummary{SampleCount: 1, CPUUtilizationP95Percent: math.NaN()}
 	if err := writeReleaseSummary(redHost().Port(), redRoot+"/summary.json", nil, summary); err == nil {
 		t.Fatal("an unencodable summary was written to a file")
@@ -103,6 +119,8 @@ func TestWriteReleaseSummaryRejectsAnUnencodableFileSummary(t *testing.T) {
 }
 
 func TestWriteReleaseSummaryReportsAnExistingOrRefusedFile(t *testing.T) {
+	t.Parallel()
+
 	port := redHost().Port()
 	port.Files.OpenFile = func(string, int, fs.FileMode) (system.File, error) { return nil, errRed }
 	summary := policy.ReleaseSummary{SampleCount: 1}
@@ -112,6 +130,8 @@ func TestWriteReleaseSummaryReportsAnExistingOrRefusedFile(t *testing.T) {
 }
 
 func TestWriteReleaseSummaryStoresTheSummaryOnce(t *testing.T) {
+	t.Parallel()
+
 	host := redHost()
 	summary := policy.ReleaseSummary{SampleCount: 1}
 	path := redRoot + "/summary.json"
@@ -127,6 +147,8 @@ func TestWriteReleaseSummaryStoresTheSummaryOnce(t *testing.T) {
 }
 
 func TestReadReleaseSummaryReportsAReadFailure(t *testing.T) {
+	t.Parallel()
+
 	port := redHost().Port()
 	port.Files.ReadFile = func(string) ([]byte, error) { return nil, errRed }
 	if _, err := readReleaseSummary(port, redRoot+"/summary.json"); !errors.Is(err, errRed) {
@@ -135,6 +157,8 @@ func TestReadReleaseSummaryReportsAReadFailure(t *testing.T) {
 }
 
 func TestReadReleaseSummaryReadsTheStoredBytes(t *testing.T) {
+	t.Parallel()
+
 	host := redHost()
 	host.Files.Contents[redRoot+"/summary.json"] = []byte("{}")
 	data, err := readReleaseSummary(host.Port(), redRoot+"/summary.json")
@@ -144,6 +168,8 @@ func TestReadReleaseSummaryReadsTheStoredBytes(t *testing.T) {
 }
 
 func TestCleanupReleaseRejectsAnEmptyRoot(t *testing.T) {
+	t.Parallel()
+
 	if err := cleanupRelease(redHost().Port(), "", redStart); err == nil {
 		t.Fatal("an empty release root was cleaned")
 	}

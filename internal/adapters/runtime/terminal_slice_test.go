@@ -32,6 +32,7 @@ func terminalSliceFile(t *testing.T) *os.File {
 	return file
 }
 
+//nolint:paralleltest // The test moves the controlling terminal's foreground group, which every test shares.
 func TestPrepareTerminalForegroundLocksTheMatchingGroup(t *testing.T) {
 	host, port := terminalSliceSystem()
 	file := terminalSliceFile(t)
@@ -43,6 +44,7 @@ func TestPrepareTerminalForegroundLocksTheMatchingGroup(t *testing.T) {
 	t.Cleanup(func() { _ = terminal.restore(port) })
 }
 
+//nolint:paralleltest // The test moves the controlling terminal's foreground group, which every test shares.
 func TestPrepareTerminalForegroundRefusesAGroupMismatch(t *testing.T) {
 	host, port := terminalSliceSystem()
 	file := terminalSliceFile(t)
@@ -54,6 +56,7 @@ func TestPrepareTerminalForegroundRefusesAGroupMismatch(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test moves the controlling terminal's foreground group, which every test shares.
 func TestPrepareTerminalForegroundReportsDoubleFailure(t *testing.T) {
 	host, port := terminalSliceSystem()
 	host.Terminal.Groups[terminalSliceFile(t).Name()] = 7
@@ -66,6 +69,8 @@ func TestPrepareTerminalForegroundReportsDoubleFailure(t *testing.T) {
 }
 
 func TestPrepareTerminalForegroundRefusesANonFile(t *testing.T) {
+	t.Parallel()
+
 	_, port := terminalSliceSystem()
 	if terminal := prepareTerminalForeground(port, "not-a-file"); terminal.locked {
 		t.Fatal("non-file stdin locked, want unlocked")
@@ -73,6 +78,8 @@ func TestPrepareTerminalForegroundRefusesANonFile(t *testing.T) {
 }
 
 func TestTerminalConfigurePlacesTheChildInTheForeground(t *testing.T) {
+	t.Parallel()
+
 	file := terminalSliceFile(t)
 	terminal := &terminalForeground{file: file, originalGroup: 7, locked: true}
 	attributes := &syscall.SysProcAttr{}
@@ -88,6 +95,7 @@ func TestTerminalConfigurePlacesTheChildInTheForeground(t *testing.T) {
 	(&terminalForeground{}).configure(&syscall.SysProcAttr{})
 }
 
+//nolint:paralleltest // The test moves the controlling terminal's foreground group, which every test shares.
 func TestTerminalRestoreReleasesTheLockAndTheGroup(t *testing.T) {
 	host, port := terminalSliceSystem()
 	file := terminalSliceFile(t)
@@ -111,6 +119,7 @@ func TestTerminalRestoreReleasesTheLockAndTheGroup(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test moves the controlling terminal's foreground group, which every test shares.
 func TestTerminalRestoreKeepsAnIgnoredSignalAlone(t *testing.T) {
 	host, port := terminalSliceSystem()
 	host.Signals.Ignored = []os.Signal{syscall.SIGTTOU}
@@ -128,6 +137,7 @@ func TestTerminalRestoreKeepsAnIgnoredSignalAlone(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test moves the controlling terminal's foreground group, which every test shares.
 func TestTerminalRestoreReportsDoubleFailure(t *testing.T) {
 	host, port := terminalSliceSystem()
 	host.Terminal.SetErr = errTerminalSliceBoom
@@ -142,6 +152,7 @@ func TestTerminalRestoreReportsDoubleFailure(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test moves the controlling terminal's foreground group, which every test shares.
 func TestTerminalRestoreWithoutALockIsANoOp(t *testing.T) {
 	host, port := terminalSliceSystem()
 	if err := (&terminalForeground{}).restore(port); err != nil {

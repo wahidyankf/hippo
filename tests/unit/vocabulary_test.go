@@ -16,6 +16,8 @@ import (
 // status the code returns. A code added on one side only is a code a caller
 // either cannot look up or cannot receive.
 func TestPublishedVocabularyMatchesTheCodeTable(t *testing.T) {
+	t.Parallel()
+
 	document, err := os.ReadFile(filepath.Join("..", "..", "docs", "reference", "exit-codes.md"))
 	if err != nil {
 		t.Fatal(err)
@@ -51,6 +53,8 @@ func TestPublishedVocabularyMatchesTheCodeTable(t *testing.T) {
 // can clear without the caller changing anything. The table behind it lists every code, false ones included, so a
 // new code needs a decision; this test is the decision a flipped or newly added true entry must justify.
 func TestRetryableMarksOnlyTheCodesWhoseConditionLiftsOnItsOwn(t *testing.T) {
+	t.Parallel()
+
 	retryable := []status.Code{status.CodeLimitCapacityDeferred, status.CodeLimitPressureShed}
 	for _, code := range status.All {
 		if got, want := status.Retryable(code), slices.Contains(retryable, code); got != want {

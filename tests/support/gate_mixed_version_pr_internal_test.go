@@ -18,6 +18,8 @@ var mixedVersionLeafSelectors = []string{mixedVersionVeryHeavySelector}
 // the v0.10.0 compatibility leaf. The main workflow still runs the same
 // selector through tests/e2e/run.sh after merge, so the pull request gate
 // never replaces that run.
+//
+//nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 func TestPullRequestVeryHeavyLeafRunsExactlyOnceWithCandidate(t *testing.T) {
 	calls, code := recordBDDGate(t, "tests/e2e/mixed-version.sh", "")
 	if code != 0 {
@@ -47,6 +49,7 @@ func TestPullRequestVeryHeavyLeafRunsExactlyOnceWithCandidate(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 func TestPullRequestVeryHeavyLeafFailureStopsAndCleansCandidate(t *testing.T) {
 	calls, code := recordBDDGate(t, "tests/e2e/mixed-version.sh", "test:"+mixedVersionVeryHeavySelector)
 	if code != 73 || len(calls) == 0 || bddGateFlag(calls[len(calls)-1], "-run") != mixedVersionVeryHeavySelector {
@@ -61,6 +64,8 @@ func TestPullRequestVeryHeavyLeafFailureStopsAndCleansCandidate(t *testing.T) {
 // The pull request gate runs no mixed-version job: the v0.10.0 compatibility leaf is an end-to-end layer (D20), and the
 // pull-request workflow must not run it or the full suite per pull request.
 func TestPullRequestGateRunsNoMixedVersionLeaf(t *testing.T) {
+	t.Parallel()
+
 	root, err := toolRoot()
 	if err != nil {
 		t.Fatal(err)

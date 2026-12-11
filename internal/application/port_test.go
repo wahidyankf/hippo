@@ -23,6 +23,8 @@ func (fixture *portFixture) BeginPort(application.RunConfig) (application.PortAd
 }
 
 func TestPortApplicationOwnsStaleRetry(t *testing.T) {
+	t.Parallel()
+
 	fixture := &portFixture{}
 	services := application.RunServices{Ports: fixture}
 	lease, err := services.AcquirePort(application.RunConfig{LeasePort: 3000})

@@ -8,6 +8,8 @@ import (
 )
 
 func TestOutcomeContractInvalidMembersRemainDiagnosticValues(t *testing.T) {
+	t.Parallel()
+
 	for _, test := range []struct {
 		outcome evidence.Outcome
 		want    string
@@ -33,11 +35,15 @@ func TestOutcomeContractInvalidMembersRemainDiagnosticValues(t *testing.T) {
 }
 
 func TestOutcomeContractRecordedBudgetKeepsKnownUnknownAndClearedStates(t *testing.T) {
+	t.Parallel()
+
 	for _, test := range []struct {
 		text string
 		want evidence.BudgetOutcome
 	}{{"admitted", evidence.BudgetOutcomeAdmitted}, {"future-budget", evidence.BudgetOutcomeUnknown}, {"", evidence.BudgetOutcomeUnset}} {
 		t.Run(test.text, func(t *testing.T) {
+			t.Parallel()
+
 			recorded := evidence.RecordedBudget(evidence.BudgetOutcomeAdmitted)
 			if err := recorded.UnmarshalText([]byte(test.text)); err != nil {
 				t.Fatal(err)

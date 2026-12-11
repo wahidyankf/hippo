@@ -15,6 +15,8 @@ import (
 // TaskClasses must be decided here rather than admitted for being a member: the map must name every member, as the
 // exhaustive linter requires of a map keyed by an enumerated type, and a member it leaves out fails the test.
 func TestAReservationHoldsExactlyTheClassesThatReserve(t *testing.T) {
+	t.Parallel()
+
 	reserves := map[policy.TaskClass]bool{
 		policy.TaskEphemeral:     true,
 		policy.TaskService:       true,

@@ -9,6 +9,7 @@ import (
 	"github.com/wahidyankf/hippo/internal/adapters/system"
 )
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestFloorReservationStatusReportsLockFailure(t *testing.T) {
 	root := t.TempDir()
 	floorWriteMarker(t, root, "reservation")
@@ -20,6 +21,7 @@ func TestFloorReservationStatusReportsLockFailure(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestFloorReservationStatusReportsLedgerFailure(t *testing.T) {
 	root := t.TempDir()
 	floorWriteMarker(t, root, "reservation")
@@ -31,6 +33,7 @@ func TestFloorReservationStatusReportsLedgerFailure(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestFloorReservationStatusReportsWaitingOverflow(t *testing.T) {
 	root := t.TempDir()
 	floorWriteMarker(t, root, "reservation")

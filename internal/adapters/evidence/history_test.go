@@ -230,6 +230,8 @@ func TestHistoryListsAnUnknownOutcomeAsRecordedAndNeverPromotesOnIt(t *testing.T
 }
 
 func TestAggregationKeepsACancelledRunApartFromADeferral(t *testing.T) {
+	t.Parallel()
+
 	// A cancellation, a failed admission, and a capacity deferral never
 	// started anything, but they are different events, and aggregating the
 	// oldest day must not merge them or the aggregate would report one as
@@ -339,6 +341,8 @@ func TestHistoryClassFilterSelectsOnlyAKnownClass(t *testing.T) {
 }
 
 func TestAggregationKeepsAClassItHasNoMemberForApartAndAsRecorded(t *testing.T) {
+	t.Parallel()
+
 	rows := domain.AggregateHistoryRows([]Summary{
 		{Source: "repo", TaskClass: policy.RecordedClass("batch"), ResourceTier: "light", Outcome: Recorded(OutcomePassed)},
 		{Source: "repo", TaskClass: policy.RecordedClass("batch"), ResourceTier: "light", Outcome: Recorded(OutcomePassed)},

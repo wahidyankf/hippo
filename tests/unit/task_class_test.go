@@ -57,6 +57,8 @@ func declaredTaskClasses(t *testing.T) []policy.TaskClass {
 // iota to derive it from, so a class declared and not listed would be refused at
 // decode and absent from the history filter; this test is what fails instead.
 func TestTaskClassesListsEveryDeclaredClass(t *testing.T) {
+	t.Parallel()
+
 	declared := declaredTaskClasses(t)
 	if len(declared) == 0 {
 		t.Fatal("internal/policy declares no task class")
@@ -72,6 +74,8 @@ func TestTaskClassesListsEveryDeclaredClass(t *testing.T) {
 }
 
 func TestTaskClassDecodesOnlyItsMembers(t *testing.T) {
+	t.Parallel()
+
 	for _, class := range policy.TaskClasses() {
 		var decoded policy.TaskClass
 		if err := json.Unmarshal([]byte(strconv.Quote(string(class))), &decoded); err != nil || decoded != class {
@@ -94,6 +98,8 @@ var classTexts = []string{"ephemeral", "service", "transactional", "release", ""
 // membership rule: the strict parse accepts exactly the texts the tolerant
 // reader reads with a member, and the tolerant reader keeps every text as it was.
 func TestStrictAndTolerantReadersAgreeOnWhatIsAMember(t *testing.T) {
+	t.Parallel()
+
 	for _, text := range classTexts {
 		parsed, parseError := policy.ParseTaskClass(text)
 		var recorded policy.RecordedTaskClass
@@ -117,6 +123,8 @@ func TestStrictAndTolerantReadersAgreeOnWhatIsAMember(t *testing.T) {
 }
 
 func TestRecordedTaskClassKeepsItsTextThroughJSON(t *testing.T) {
+	t.Parallel()
+
 	type row struct {
 		Class policy.RecordedTaskClass `json:"class,omitzero"`
 	}

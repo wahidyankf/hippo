@@ -84,6 +84,7 @@ func writeVersionFixture(t *testing.T, version, commit string) string {
 func TestE2EBinaryRunsATestStampedBuild(t *testing.T) {
 	t.Setenv("HIPPO_E2E_TEMP_PARENT", publicCandidateAliasParent(t))
 
+	//nolint:paralleltest // Each case writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 	for _, row := range []struct{ name, inherited string }{
 		{"no binary", ""},
 		{"an unstamped build", writeVersionFixture(t, "dev", "unknown")},

@@ -9,7 +9,10 @@ import (
 
 // Reuse the existing recording archive controls. These run the actual new
 // preparation script, proving routing/refusal rather than official provenance.
+//
+//nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 func TestBDDGateV085PreparationChecksHostsAndIndependentProvenance(t *testing.T) {
+	//nolint:paralleltest // Each case writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 	for _, row := range []struct {
 		name, system, architecture, failure string
 		want                                int

@@ -8,6 +8,8 @@ import (
 )
 
 func TestJudgeReservationIdentity(t *testing.T) {
+	t.Parallel()
+
 	present := func(device, inode uint64) coordination.ReservationIdentityEvidence {
 		return coordination.ReservationIdentityEvidence{Present: true, Device: device, Inode: inode}
 	}
@@ -38,6 +40,8 @@ func TestJudgeReservationIdentity(t *testing.T) {
 	}
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			if got := coordination.JudgeReservationIdentity(test.expectedDevice, test.expectedInode, test.lock, test.anchor); got != test.want {
 				t.Fatalf("judgement=%v, want %v", got, test.want)
 			}
@@ -46,6 +50,8 @@ func TestJudgeReservationIdentity(t *testing.T) {
 }
 
 func TestIncompleteIdentityCauseCarriesNoIdentity(t *testing.T) {
+	t.Parallel()
+
 	cause := coordination.IncompleteReservationIdentityCause
 	if cause == "" {
 		t.Fatal("incomplete identity cause is empty")

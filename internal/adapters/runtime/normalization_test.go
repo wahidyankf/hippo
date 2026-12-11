@@ -13,6 +13,8 @@ import (
 )
 
 func TestNormalizePreservesAdmissionControls(t *testing.T) {
+	t.Parallel()
+
 	ctx := t.Context()
 	pauseError := errors.New("caller paused admission")
 	wait := coordination.ReservationWaitStatus{RunID: "queued-run", Position: 2, Remaining: 3 * time.Second}
@@ -53,6 +55,8 @@ func TestNormalizePreservesAdmissionControls(t *testing.T) {
 }
 
 func TestNormalizeRetainsRuntimeDefaultsAndOutput(t *testing.T) {
+	t.Parallel()
+
 	defaults := runtimeadapter.NewEngine().Normalize(application.RunConfig{})
 	if defaults.ChildStdin == nil || defaults.ChildStdout == nil || defaults.ChildStderr == nil || defaults.Stderr == nil {
 		t.Fatal("normalization omitted default process streams")

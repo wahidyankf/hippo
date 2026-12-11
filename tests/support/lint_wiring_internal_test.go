@@ -28,6 +28,8 @@ func lintWiringDriver(t *testing.T) *Driver {
 }
 
 func TestLintWiringStepsPassOnTheCommittedFiles(t *testing.T) {
+	t.Parallel()
+
 	driver := lintWiringDriver(t)
 
 	if err := driver.requireNilnessAndExhaustiveMaps(); err != nil {
@@ -40,6 +42,8 @@ func TestLintWiringStepsPassOnTheCommittedFiles(t *testing.T) {
 }
 
 func TestLintWiringStepsRejectAPromiseOnlyMentioned(t *testing.T) {
+	t.Parallel()
+
 	const (
 		nilness       = "        - nilness\n"
 		checkKey      = "      check:\n"
@@ -69,6 +73,8 @@ func TestLintWiringStepsRejectAPromiseOnlyMentioned(t *testing.T) {
 		{"nilaway piped", "command", nilawayLine, nilawayLine + " | cat", nilawayStep},
 	} {
 		t.Run(mutation.name, func(t *testing.T) {
+			t.Parallel()
+
 			driver := lintWiringDriver(t)
 
 			switch mutation.target {

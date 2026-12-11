@@ -36,6 +36,8 @@ func fixturePackageDirectory(t *testing.T, root string) string {
 }
 
 func TestRepositoryRootAtPrefersNearestContainedWorktree(t *testing.T) {
+	t.Parallel()
+
 	const module = "github.com/wahidyankf/hippo"
 	primary := filepath.Join(t.TempDir(), "primary")
 	worktree := filepath.Join(primary, "worktrees", "task")
@@ -48,6 +50,8 @@ func TestRepositoryRootAtPrefersNearestContainedWorktree(t *testing.T) {
 }
 
 func TestRepositoryRootAtRejectsNearestForeignModule(t *testing.T) {
+	t.Parallel()
+
 	primary := filepath.Join(t.TempDir(), "primary")
 	foreign := filepath.Join(primary, "nested", "foreign")
 	fixtureHIPPORepository(t, primary, "github.com/wahidyankf/hippo", true)
@@ -59,6 +63,8 @@ func TestRepositoryRootAtRejectsNearestForeignModule(t *testing.T) {
 }
 
 func TestRepositoryRootAtRejectsMissingCanonicalSpecs(t *testing.T) {
+	t.Parallel()
+
 	primary := filepath.Join(t.TempDir(), "primary")
 	worktree := filepath.Join(primary, "worktrees", "without-specs")
 	fixtureHIPPORepository(t, primary, "github.com/wahidyankf/hippo", true)

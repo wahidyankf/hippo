@@ -65,6 +65,7 @@ func floorPollForRemoval(t *testing.T, paths ...string) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestFloorRescueMonitorRetriesContestedIdentity(t *testing.T) {
 	root := t.TempDir()
 	floorRescueOwnerLedger(t, root)

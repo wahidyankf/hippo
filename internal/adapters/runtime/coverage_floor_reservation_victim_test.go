@@ -8,6 +8,7 @@ import (
 	"github.com/wahidyankf/hippo/internal/adapters/system"
 )
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestFloorReservationVictimPresentReportsLockFailure(t *testing.T) {
 	marker, err := os.CreateTemp(t.TempDir(), "root-*")
 	if err != nil {
@@ -22,6 +23,7 @@ func TestFloorReservationVictimPresentReportsLockFailure(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestFloorReservationVictimPresentConfirmsLiveVictim(t *testing.T) {
 	root := t.TempDir()
 	identity, err := openReservationIdentity(system.Production, root, floorToken)

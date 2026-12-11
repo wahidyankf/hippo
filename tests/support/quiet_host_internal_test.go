@@ -14,6 +14,8 @@ import (
 // The e2e fixtures rely on the collector resolving its probes through PATH. If
 // it stopped doing so, those scenarios would silently sample the live runner
 // again, so this pins the evidence the collector reads through the probes.
+//
+//nolint:paralleltest // The test sets a process environment variable, which a parallel test may not do.
 func TestQuietHostProbesDecideCollectedEvidence(t *testing.T) {
 	if runtime.GOOS != darwinPlatform {
 		t.Skip("only the darwin collector resolves its host probes through PATH")
@@ -48,6 +50,8 @@ func TestQuietHostProbesDecideCollectedEvidence(t *testing.T) {
 // evidence beneath the root the fixture publishes. This pins what the
 // collector reads there: an idle CPU on every sample, ample memory, no memory
 // pressure, and idle swap.
+//
+//nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 func TestQuietLinuxHostDecidesCollectedEvidence(t *testing.T) {
 	if runtime.GOOS != linuxPlatform {
 		t.Skip("only the Linux collector reads the fixed evidence root")

@@ -9,6 +9,8 @@ import (
 )
 
 func TestReleaseSummaryValidationPreservesLegacyAndRejectsMissingEvidence(t *testing.T) {
+	t.Parallel()
+
 	healthy := policy.ReleaseSummary{SchemaVersion: 3, SampleCount: 1, AvailableParallelism: 12, AvailableNonCompressedEstimateMinBytes: 13 * policy.GiB, MemoryPressureLevelMax: 1, CompressorAvailableAll: true, CPUUtilizationP95Percent: 10}
 	cases := []struct {
 		name      string
@@ -25,6 +27,8 @@ func TestReleaseSummaryValidationPreservesLegacyAndRejectsMissingEvidence(t *tes
 	}
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			summary := healthy
 			test.mutate(&summary)
 			err := evidence.ValidateReleaseSummary(summary)
@@ -39,6 +43,8 @@ func TestReleaseSummaryValidationPreservesLegacyAndRejectsMissingEvidence(t *tes
 }
 
 func TestReleaseAccumulatorPreservesCompleteSessionAndMissingObservations(t *testing.T) {
+	t.Parallel()
+
 	accumulator := evidence.NewReleaseAccumulator()
 	if empty := accumulator.Result(); empty.SampleCount != 0 || empty.SchemaVersion != 5 {
 		t.Fatalf("empty summary=%+v", empty)

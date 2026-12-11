@@ -11,6 +11,8 @@ import (
 )
 
 func TestIdentityContractDecodeRefusesMalformedAndAmbiguousJSON(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name, data string
 		contains   string
@@ -34,6 +36,8 @@ func TestIdentityContractDecodeRefusesMalformedAndAmbiguousJSON(t *testing.T) {
 	}
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			got, err := identity.Decode([]byte(test.data))
 			if err == nil || !reflect.DeepEqual(got, identity.Value{}) {
 				t.Fatalf("malformed document value=%+v error=%v", got, err)
@@ -46,6 +50,8 @@ func TestIdentityContractDecodeRefusesMalformedAndAmbiguousJSON(t *testing.T) {
 }
 
 func TestIdentityContractDecodeAndResolveOwnIndependentMergedValues(t *testing.T) {
+	t.Parallel()
+
 	data := []byte(`{"schemaVersion":1,"source":"repo","tags":{"group":"local","role":"old"}}`)
 	decoded, err := identity.Decode(data)
 	if err != nil || decoded.SchemaVersion != identity.SchemaVersion || decoded.Source != "repo" || decoded.Tags["group"] != "local" {
@@ -71,6 +77,8 @@ func TestIdentityContractDecodeAndResolveOwnIndependentMergedValues(t *testing.T
 }
 
 func TestIdentityContractValidateEnforcesPrivacyAndSizeBounds(t *testing.T) {
+	t.Parallel()
+
 	many := map[string]string{}
 	for index := range identity.MaximumTags + 1 {
 		many[fmt.Sprintf("tag%d", index)] = "valid"
@@ -96,6 +104,8 @@ func TestIdentityContractValidateEnforcesPrivacyAndSizeBounds(t *testing.T) {
 	}
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			err := identity.Validate(test.value)
 			if err == nil || !strings.Contains(err.Error(), test.contains) {
 				t.Fatalf("error=%v, want %q", err, test.contains)
@@ -116,6 +126,8 @@ func TestIdentityContractValidateEnforcesPrivacyAndSizeBounds(t *testing.T) {
 }
 
 func TestIdentityContractOverridesAndResolutionFailuresKeepTheirMeaning(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name     string
 		data     string
@@ -134,6 +146,8 @@ func TestIdentityContractOverridesAndResolutionFailuresKeepTheirMeaning(t *testi
 	}
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			got, err := identity.Resolve([]byte(test.data), test.present, test.source, test.tags)
 			if err == nil || !strings.Contains(err.Error(), test.contains) || !reflect.DeepEqual(got, identity.Value{}) {
 				t.Fatalf("value=%+v error=%v", got, err)

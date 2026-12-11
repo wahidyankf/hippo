@@ -212,8 +212,12 @@ func darwinSampleRows() []darwinRow {
 }
 
 func TestCollectDarwinFromCannedProbes(t *testing.T) {
+	t.Parallel()
+
 	for _, test := range darwinRows() {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			machine := systemtest.NewHost(time.Unix(0, 0))
 			machine.Disk.CPUs = 4
 			port := machine.Port()

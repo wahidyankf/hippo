@@ -12,6 +12,8 @@ import (
 
 // This exact entry emits only collector output. Ordinary unmarked tests do
 // nothing; marked success exits naturally without testing progress on stdout.
+//
+//nolint:paralleltest // The test is a child-process entry point that ends its own process.
 func TestBDDPublicTUIHostProbeHelper(_ *testing.T) {
 	if os.Getenv(hostprobe.HelperEnvironment) != "1" {
 		return

@@ -41,6 +41,8 @@ func thresholdPolicy() policy.Policy {
 // percent is warning, below the critical percent is critical, floors lift the
 // percent, and an absent percent keeps the legacy bound.
 func TestMemoryThresholdsReplaceLegacyBounds(t *testing.T) {
+	t.Parallel()
+
 	withWarning := func(percent, floorMiB float64) policy.Policy {
 		assessment := thresholdPolicy()
 		assessment.WarningMemoryPercent = percent
@@ -135,6 +137,8 @@ func TestMemoryThresholdsReplaceLegacyBounds(t *testing.T) {
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
 			if got := policy.MemoryState(testCase.sample(), testCase.policy()); got != testCase.state {
 				t.Fatalf("state = %q, want %q", got, testCase.state)
 			}
@@ -151,6 +155,8 @@ func TestMemoryThresholdsReplaceLegacyBounds(t *testing.T) {
 // with the legacy floor, fails under the percent, and passes again once the
 // floor drops below the percent.
 func TestWarningAdmissionReadsTheProportionalWarning(t *testing.T) {
+	t.Parallel()
+
 	baseline := warningAdmissionSamples()
 	if !policy.WarningAdmissionReady(baseline, policy.DefaultPolicy()) {
 		t.Fatal("stable Darwin warning was refused without knobs")
@@ -181,6 +187,8 @@ func TestWarningAdmissionReadsTheProportionalWarning(t *testing.T) {
 // without knobs resolves the policy it always did, and a coordination with
 // knobs carries them onto the resolved policy.
 func TestApplyCoordinationThresholdsIsIdentityWhenAbsent(t *testing.T) {
+	t.Parallel()
+
 	base := thresholdPolicy()
 	if got := policy.ApplyCoordinationThresholds(base, policy.MemoryPolicy{}, 0, 0); got != base {
 		t.Fatal("absent knobs changed the resolved policy")
@@ -326,8 +334,12 @@ func swapGateCases() []swapGateCase {
 // the gate excuses swap-out pressure within its multiple, holds above it, and
 // never touches PSI, pressure levels, compressor failure, or advisories.
 func TestSwapGateWaivesOnlyTheByteBasedSwapReasons(t *testing.T) {
+	t.Parallel()
+
 	for _, testCase := range swapGateCases() {
 		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
 			samples := testCase.sample()
 			for index := range samples {
 				samples[index] = policy.WithSwapAllowance(samples[index], testCase.counting)
@@ -384,6 +396,8 @@ func swapWarningPolicy(warningMiB int64) policy.Policy {
 // of coordination.swapUsedWarningMiB: one MiB above the value warns, exactly the
 // value is normal, and an absent key or unreadable swap never warns.
 func TestSwapWarningFiresStrictlyAboveTheDeclaredMiB(t *testing.T) {
+	t.Parallel()
+
 	unreadable := func() policy.Sample {
 		sample := swapWarningHost(0)
 		sample.SwapUsedBytes = nil
@@ -420,6 +434,8 @@ func TestSwapWarningFiresStrictlyAboveTheDeclaredMiB(t *testing.T) {
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
 			assessment := policy.ResourceAssessment(
 				[]policy.Sample{testCase.sample()}, swapWarningPolicy(testCase.warning),
 			)
@@ -435,6 +451,8 @@ func TestSwapWarningFiresStrictlyAboveTheDeclaredMiB(t *testing.T) {
 // candidate list at warning severity: a critical memory state keeps its own
 // reason when swap in use is also above the declared value.
 func TestSwapWarningNeverDowngradesACriticalState(t *testing.T) {
+	t.Parallel()
+
 	lowMemory := swapWarningHost(12289 * policy.MiB)
 	lowMemory.AvailableMemoryBytes = new(256 * policy.MiB)
 
@@ -452,6 +470,8 @@ func TestSwapWarningNeverDowngradesACriticalState(t *testing.T) {
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
 			assessment := policy.ResourceAssessment(
 				[]policy.Sample{testCase.sample}, swapWarningPolicy(12288),
 			)
@@ -467,6 +487,8 @@ func TestSwapWarningNeverDowngradesACriticalState(t *testing.T) {
 // v0.14.0 swap warning level reaches the resolved policy, and that the resolved
 // policy assesses the swap warning it carries.
 func TestApplyCoordinationThresholdsCarriesTheSwapWarning(t *testing.T) {
+	t.Parallel()
+
 	applied := policy.ApplyCoordinationThresholds(swapAssessmentPolicy(), policy.MemoryPolicy{}, 0, 12288)
 	if applied.SwapUsedWarningMiB != 12288 {
 		t.Fatalf("knobs were not carried: swap warning %d", applied.SwapUsedWarningMiB)

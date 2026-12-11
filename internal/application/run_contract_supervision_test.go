@@ -33,6 +33,8 @@ func postlaunchContractReading(fixture *runContractFixture, modify func(*policy.
 }
 
 func TestRunContractSelectedOwnerStopsBeforeNewSample(t *testing.T) {
+	t.Parallel()
+
 	for _, test := range []struct {
 		name    string
 		class   policy.TaskClass
@@ -44,6 +46,8 @@ func TestRunContractSelectedOwnerStopsBeforeNewSample(t *testing.T) {
 		{"transactional", policy.TaskTransactional, coordination.ShedCausePressure, evidence.OutcomeEmergencySafetyStop},
 	} {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			fixture := newRunContractFixture()
 			tickRunContract(fixture)
 			fixture.selected = true
@@ -65,6 +69,8 @@ func TestRunContractSelectedOwnerStopsBeforeNewSample(t *testing.T) {
 }
 
 func TestRunContractActivationFailureNeverClaimsDeferral(t *testing.T) {
+	t.Parallel()
+
 	for _, contention := range []bool{false, true} {
 		fixture := newRunContractFixture()
 		fixture.initialDone = false
@@ -87,28 +93,48 @@ func TestRunContractActivationFailureNeverClaimsDeferral(t *testing.T) {
 }
 
 func TestRunContractPostlaunchReadAndWriteFailures(t *testing.T) {
+	t.Parallel()
+
 	for _, stage := range []string{"selection", "collect", "typed-collect", "append", "peak", "collect-cancelled", "collect-cancelled-stop-error"} {
-		t.Run(stage, func(t *testing.T) { checkRunContractPostlaunchReadAndWriteFailures(t, stage) })
+		t.Run(stage, func(t *testing.T) {
+			t.Parallel()
+			checkRunContractPostlaunchReadAndWriteFailures(t, stage)
+		})
 	}
 }
 
 func TestRunContractSampleRetentionAndContendedMetadata(t *testing.T) {
+	t.Parallel()
+
 	for _, mode := range []string{"compatibility", "reservation-contention", "reservation-cancelled-peak", "transactional"} {
-		t.Run(mode, func(t *testing.T) { checkRunContractSampleRetentionAndContendedMetadata(t, mode) })
+		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
+			checkRunContractSampleRetentionAndContendedMetadata(t, mode)
+		})
 	}
 }
 
 func TestRunContractPressureAndStorageStops(t *testing.T) {
+	t.Parallel()
+
 	for _, mode := range []string{"compatibility-critical", "service-warning", "compatibility-storage", "reservation-self", "reservation-emergency", "reservation-fallback-emergency", "victim-error", "remote-error", "no-victim", "victim-contention", "remote-retired"} {
-		t.Run(mode, func(t *testing.T) { checkRunContractPressureAndStorageStops(t, mode) })
+		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
+			checkRunContractPressureAndStorageStops(t, mode)
+		})
 	}
 }
 
 type runContractContextKey struct{}
 
 func TestRunContractVictimCleanupPreservesValuesAndBounds(t *testing.T) {
+	t.Parallel()
+
 	for _, stage := range []string{"retired", "observe-error", "wait-error", "two-observations"} {
-		t.Run(stage, func(t *testing.T) { checkRunContractVictimCleanupPreservesValuesAndBounds(t, stage) })
+		t.Run(stage, func(t *testing.T) {
+			t.Parallel()
+			checkRunContractVictimCleanupPreservesValuesAndBounds(t, stage)
+		})
 	}
 }
 

@@ -17,6 +17,8 @@ func engineSliceSystem() (*systemtest.Host, system.System) {
 }
 
 func TestDefaultRunEnvironmentTakesStreamsFromThePort(t *testing.T) {
+	t.Parallel()
+
 	host, port := engineSliceSystem()
 	host.Environment.Temp = "/fake-tmp"
 	host.Environment.Values["CI"] = "true"
@@ -39,6 +41,8 @@ func TestDefaultRunEnvironmentTakesStreamsFromThePort(t *testing.T) {
 }
 
 func TestDefaultRunEnvironmentKeepsCallerValues(t *testing.T) {
+	t.Parallel()
+
 	_, port := engineSliceSystem()
 	input := &callerReader{}
 	output := &callerWriter{}
@@ -66,6 +70,8 @@ type callerWriter struct{}
 func (*callerWriter) Write(data []byte) (int, error) { return len(data), nil }
 
 func TestRunClockNowReadsTheDouble(t *testing.T) {
+	t.Parallel()
+
 	host, port := engineSliceSystem()
 	clock := RunClock{System: &port}
 	if got := clock.Now(); !got.Equal(host.Clock.Current) {
@@ -74,6 +80,8 @@ func TestRunClockNowReadsTheDouble(t *testing.T) {
 }
 
 func TestRunClockZeroValueKeepsProductionTime(t *testing.T) {
+	t.Parallel()
+
 	before := time.Now()
 	got := RunClock{}.Now()
 	after := time.Now()
@@ -82,6 +90,7 @@ func TestRunClockZeroValueKeepsProductionTime(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestRunClockWaitPreservesThePauseSeam(t *testing.T) {
 	_, port := engineSliceSystem()
 	clock := RunClock{System: &port}
@@ -97,6 +106,7 @@ func TestRunClockWaitPreservesThePauseSeam(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestRunClockTickerBindsTheDouble(t *testing.T) {
 	host, port := engineSliceSystem()
 	clock := RunClock{System: &port}
@@ -116,6 +126,8 @@ func TestRunClockTickerBindsTheDouble(t *testing.T) {
 }
 
 func TestDescribeHeavyReportsNoLiveOwnerForAnEmptyRoot(t *testing.T) {
+	t.Parallel()
+
 	engine := &Engine{}
 	if got := engine.DescribeHeavy(t.TempDir()); got != "the heavy-work lease reports no live owner" {
 		t.Fatalf("heavy description = %q, want the empty-root report", got)

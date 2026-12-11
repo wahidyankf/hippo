@@ -30,6 +30,8 @@ func filesSliceMetadata() ReservationMetadata {
 }
 
 func TestWriteReservationMetadataRoundTrip(t *testing.T) {
+	t.Parallel()
+
 	_, port := filesSliceSystem()
 	registered := time.Unix(1700000000, 0).UTC()
 	deadline := registered.Add(time.Hour)
@@ -54,6 +56,8 @@ func TestWriteReservationMetadataRoundTrip(t *testing.T) {
 }
 
 func TestWriteReservationMetadataRejectsInvalidToken(t *testing.T) {
+	t.Parallel()
+
 	_, port := filesSliceSystem()
 	err := writeReservationMetadata(
 		port, "/root", "../escape", filesSliceMetadata(),
@@ -65,6 +69,8 @@ func TestWriteReservationMetadataRejectsInvalidToken(t *testing.T) {
 }
 
 func TestWriteReservationMetadataOverwritesExisting(t *testing.T) {
+	t.Parallel()
+
 	_, port := filesSliceSystem()
 	now := time.Unix(1700000000, 0).UTC()
 	if err := writeReservationMetadata(
@@ -88,6 +94,8 @@ func TestWriteReservationMetadataOverwritesExisting(t *testing.T) {
 }
 
 func TestReadReservationMetadataAbsent(t *testing.T) {
+	t.Parallel()
+
 	_, port := filesSliceSystem()
 	_, present, err := readReservationMetadata(port, "/root", filesSliceToken)
 	if err != nil || present {
@@ -96,6 +104,8 @@ func TestReadReservationMetadataAbsent(t *testing.T) {
 }
 
 func TestRemoveReservationMetadata(t *testing.T) {
+	t.Parallel()
+
 	_, port := filesSliceSystem()
 	now := time.Unix(1700000000, 0).UTC()
 	if err := writeReservationMetadata(
@@ -113,6 +123,8 @@ func TestRemoveReservationMetadata(t *testing.T) {
 }
 
 func TestPruneReservationMetadataKeepsLiveRemovesDead(t *testing.T) {
+	t.Parallel()
+
 	_, port := filesSliceSystem()
 	now := time.Unix(1700000000, 0).UTC()
 	for _, token := range []string{filesSliceToken, filesSliceDead} {
@@ -138,6 +150,8 @@ func TestPruneReservationMetadataKeepsLiveRemovesDead(t *testing.T) {
 }
 
 func TestReservationEntryReadsMetadata(t *testing.T) {
+	t.Parallel()
+
 	_, port := filesSliceSystem()
 	now := time.Unix(1700000000, 0).UTC()
 	if err := writeReservationMetadata(
@@ -168,6 +182,8 @@ func TestReservationEntryReadsMetadata(t *testing.T) {
 }
 
 func TestWriteSafetyReceiptSkipsEmptySource(t *testing.T) {
+	t.Parallel()
+
 	host, port := filesSliceSystem()
 	now := time.Unix(1700000000, 0).UTC()
 	if err := writeSafetyReceipt(
@@ -182,6 +198,8 @@ func TestWriteSafetyReceiptSkipsEmptySource(t *testing.T) {
 }
 
 func TestWriteSafetyReceiptRoundTrip(t *testing.T) {
+	t.Parallel()
+
 	host, port := filesSliceSystem()
 	now := time.Unix(1700000000, 0).UTC()
 	if err := writeSafetyReceipt(
@@ -207,6 +225,8 @@ func TestWriteSafetyReceiptRoundTrip(t *testing.T) {
 }
 
 func TestDisplayRegularPath(t *testing.T) {
+	t.Parallel()
+
 	host, port := filesSliceSystem()
 	present, err := displayRegularPath(port, "/root/missing.json")
 	if err != nil || present {
@@ -225,6 +245,8 @@ func TestDisplayRegularPath(t *testing.T) {
 }
 
 func TestReadDisplayCensusRecord(t *testing.T) {
+	t.Parallel()
+
 	host, port := filesSliceSystem()
 	var decoded struct {
 		Name string `json:"name"`
@@ -249,6 +271,8 @@ func TestReadDisplayCensusRecord(t *testing.T) {
 }
 
 func TestDisplayDirectoryEntries(t *testing.T) {
+	t.Parallel()
+
 	host, port := filesSliceSystem()
 	entries, err := displayDirectoryEntries(port, "/root/missing")
 	if err != nil || len(entries) != 0 {
@@ -267,6 +291,8 @@ func TestDisplayDirectoryEntries(t *testing.T) {
 }
 
 func TestLiveExclusiveSessionOwnersWithoutDirectory(t *testing.T) {
+	t.Parallel()
+
 	_, port := filesSliceSystem()
 	owners, err := liveExclusiveSessionOwners(port, "/root")
 	if err != nil || len(owners) != 0 {
@@ -275,6 +301,8 @@ func TestLiveExclusiveSessionOwnersWithoutDirectory(t *testing.T) {
 }
 
 func TestLiveExclusiveHeavyOwnerAbsent(t *testing.T) {
+	t.Parallel()
+
 	_, port := filesSliceSystem()
 	_, live, err := liveExclusiveHeavyOwner(port, "/root")
 	if err != nil || live {

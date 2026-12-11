@@ -17,6 +17,8 @@ func historyContractSummary() evidence.Summary {
 }
 
 func TestHistoryContractAggregationPreservesRepresentedRunsAndSafetyMetrics(t *testing.T) {
+	t.Parallel()
+
 	first := historyContractSummary()
 	second := historyContractSummary()
 	second.RunID = "run-two"
@@ -69,6 +71,8 @@ func assertHistoryContractAggregateIdentity(t *testing.T, actual, source evidenc
 }
 
 func TestHistoryContractAggregationSeparatesEveryIdentityDimension(t *testing.T) {
+	t.Parallel()
+
 	rows := make([]evidence.Summary, 0, 7)
 	rows = append(rows, historyContractSummary())
 	for _, dimension := range []string{"source", "tag-value", "tag-key", "class", "tier", "outcome"} {
@@ -105,6 +109,8 @@ func TestHistoryContractAggregationSeparatesEveryIdentityDimension(t *testing.T)
 }
 
 func TestHistoryContractAggregationKeepsUnavailableMetricsUnknown(t *testing.T) {
+	t.Parallel()
+
 	row := historyContractSummary()
 	row.AvailableNonCompressedEstimateMinBytes = nil
 	row.MemoryPressureLevelMax = nil
@@ -120,9 +126,13 @@ func TestHistoryContractAggregationKeepsUnavailableMetricsUnknown(t *testing.T) 
 }
 
 func TestHistoryContractSummaryTimeUsesOnlyValidEvidenceOrInjectedFallback(t *testing.T) {
+	t.Parallel()
+
 	fallback := time.Unix(123, 0).UTC()
 	for _, text := range []string{"", "invalid", "2026-10-01T03:00:00.123Z"} {
 		t.Run(text, func(t *testing.T) {
+			t.Parallel()
+
 			summary := evidence.Summary{FinishedAt: text}
 			actual := evidence.SummaryTime(summary, fallback)
 			want := fallback
@@ -137,6 +147,8 @@ func TestHistoryContractSummaryTimeUsesOnlyValidEvidenceOrInjectedFallback(t *te
 }
 
 func TestHistoryContractQueryRequiresEveryRequestedFilter(t *testing.T) {
+	t.Parallel()
+
 	row := historyContractSummary()
 	now := time.Date(2026, time.October, 2, 1, 0, 0, 0, time.UTC)
 	for _, test := range []struct {
@@ -160,6 +172,7 @@ func TestHistoryContractQueryRequiresEveryRequestedFilter(t *testing.T) {
 			}
 		})
 	}
+	//nolint:paralleltest // This loop changes row, which the cases above read; those cases stay serial so they see it unchanged.
 	for _, text := range []string{"", "invalid"} {
 		row.FinishedAt = text
 		if evidence.MatchesQuery(row, evidence.Query{Since: time.Hour, Now: now}) {
@@ -169,6 +182,8 @@ func TestHistoryContractQueryRequiresEveryRequestedFilter(t *testing.T) {
 }
 
 func TestHistoryContractFutureRecordedWordsSurviveUnfilteredQueries(t *testing.T) {
+	t.Parallel()
+
 	var row evidence.Summary
 	if err := json.Unmarshal([]byte(`{"schemaVersion":5,"source":"hippo","taskClass":"future-class","outcome":"future-outcome","budgetOutcome":"future-budget"}`), &row); err != nil {
 		t.Fatal(err)
@@ -188,8 +203,12 @@ func promotionContractCriteria() evidence.PromotionCriteria {
 }
 
 func TestHistoryContractPromotionRequiresRawPassedHealthySummaries(t *testing.T) {
+	t.Parallel()
+
 	for _, condition := range []string{"healthy", "unknown-pressure", "failed", "unknown-outcome", "aggregate", "missing-memory", "low-memory", "pressure", "cpu", "swap"} {
 		t.Run(condition, func(t *testing.T) {
+			t.Parallel()
+
 			row := historyContractSummary()
 			want := condition == "healthy" || condition == "unknown-pressure"
 			switch condition {
@@ -225,8 +244,12 @@ func TestHistoryContractPromotionRequiresRawPassedHealthySummaries(t *testing.T)
 }
 
 func TestHistoryContractPromotionUsesOnlyNewestRawOverlapsAndDistinctSources(t *testing.T) {
+	t.Parallel()
+
 	for _, scenario := range []string{"insufficient-overlap", "unhealthy-recent", "unlabeled-sources", "duplicate-source", "healthy-newest"} {
 		t.Run(scenario, func(t *testing.T) {
+			t.Parallel()
+
 			rows, want := promotionContractRows(scenario)
 			actual, err := evidence.EvaluatePromotion(rows, promotionContractCriteria())
 			if err != nil || actual != want {

@@ -51,6 +51,8 @@ func readOwnerDocument(t *testing.T, path string) map[string]any {
 }
 
 func TestHeavyLeaseLifecycleAndInheritance(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	session, err := runtimewiring.AcquireSession(context.Background(), root, "", "ephemeral", time.Second)
 	if err != nil || session == nil || session.Inherited {
@@ -82,6 +84,8 @@ func TestHeavyLeaseLifecycleAndInheritance(t *testing.T) {
 }
 
 func TestCoordinationModeLifecycleAcrossConcurrentServices(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	const owners = 12
 
@@ -154,6 +158,8 @@ func TestCoordinationModeLifecycleAcrossConcurrentServices(t *testing.T) {
 }
 
 func TestCoordinationMarkerRejectsIncompatibleOrMalformedState(t *testing.T) {
+	t.Parallel()
+
 	testCases := []struct {
 		name             string
 		marker           string
@@ -169,6 +175,8 @@ func TestCoordinationMarkerRejectsIncompatibleOrMalformedState(t *testing.T) {
 
 	for _, testCase := range testCases {
 		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
 			root := t.TempDir()
 			markerPath := filepath.Join(root, "coordination-mode.json")
 			if err := os.WriteFile(markerPath, []byte(testCase.marker), 0o600); err != nil {
@@ -195,6 +203,8 @@ func TestCoordinationMarkerRejectsIncompatibleOrMalformedState(t *testing.T) {
 }
 
 func TestReservationCoordinationRejectsEveryCompatibilityClassAsProtocolMismatch(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	marker := []byte("{\"schemaVersion\":1,\"mode\":\"reservation\"}\n")
 	markerPath := filepath.Join(root, "coordination-mode.json")
@@ -204,6 +214,8 @@ func TestReservationCoordinationRejectsEveryCompatibilityClassAsProtocolMismatch
 
 	for _, class := range []policy.TaskClass{policy.TaskEphemeral, policy.TaskTransactional, policy.TaskService} {
 		t.Run(string(class), func(t *testing.T) {
+			t.Parallel()
+
 			session, err := runtimewiring.AcquireSession(context.Background(), root, "", class, 0)
 			if err == nil || session != nil {
 				t.Fatalf("reservation coordination admitted %s: session=%+v error=%v", class, session, err)
@@ -227,6 +239,8 @@ func TestReservationCoordinationRejectsEveryCompatibilityClassAsProtocolMismatch
 }
 
 func TestMalformedHeavyLeaseRemainsFailClosed(t *testing.T) {
+	t.Parallel()
+
 	testCases := []struct {
 		name             string
 		owner            string
@@ -238,6 +252,8 @@ func TestMalformedHeavyLeaseRemainsFailClosed(t *testing.T) {
 
 	for _, testCase := range testCases {
 		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
 			root := t.TempDir()
 			heavyPath := filepath.Join(root, "heavy.lock")
 			if err := os.Mkdir(heavyPath, 0o700); err != nil {
@@ -274,6 +290,8 @@ func TestMalformedHeavyLeaseRemainsFailClosed(t *testing.T) {
 }
 
 func TestHeavyLeaseRejectsInvalidReleaseAndReclaimsStaleOwner(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	lock := filepath.Join(root, "heavy.lock")
 	if err := os.Mkdir(lock, 0o700); err != nil {
@@ -315,6 +333,8 @@ func TestHeavyLeaseRejectsInvalidReleaseAndReclaimsStaleOwner(t *testing.T) {
 }
 
 func TestPortLeaseLifecycleValidationAndStaleRecovery(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	if _, err := runtimewiring.AcquirePortLease(root, 10, "owner", 20, 30); err == nil {
 		t.Fatal("out-of-range port accepted")
@@ -372,6 +392,8 @@ func TestPortLeaseLifecycleValidationAndStaleRecovery(t *testing.T) {
 }
 
 func TestEvidenceLifecycleSummaryAndCleanup(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	now := time.Unix(2_000_000, 0)
 	if err := evidence.Cleanup(root, now); err != nil {
@@ -474,6 +496,8 @@ func TestEvidenceLifecycleSummaryAndCleanup(t *testing.T) {
 }
 
 func TestEvidenceCleanupPreservesCoordinationProtocolFiles(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	now := time.Unix(2_000_000, 0)
 	coordinationLock := filepath.Join(root, "coordination.lock")
@@ -507,6 +531,8 @@ func TestEvidenceCleanupPreservesCoordinationProtocolFiles(t *testing.T) {
 }
 
 func TestEvidenceCleanupBoundsAtomicTemporaryRetentionWithoutApplyingTheInactiveCap(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	now := time.Unix(2_000_000, 0)
 	fresh := filepath.Join(root, ".coordination-mode-fresh.tmp")
@@ -546,6 +572,8 @@ func TestEvidenceCleanupBoundsAtomicTemporaryRetentionWithoutApplyingTheInactive
 }
 
 func TestServiceSessionsDoNotHoldTheHeavyLease(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	service, err := runtimewiring.AcquireSession(context.Background(), root, "", "service", time.Second)
 	if err != nil || service == nil {
@@ -587,6 +615,8 @@ func TestServiceSessionsDoNotHoldTheHeavyLease(t *testing.T) {
 }
 
 func TestHeavyLeaseDeferralDescribesItsHolder(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	holder, err := runtimewiring.AcquireSession(context.Background(), root, "", "ephemeral", time.Second)
 	if err != nil || holder == nil {
@@ -614,6 +644,8 @@ func TestHeavyLeaseDeferralDescribesItsHolder(t *testing.T) {
 }
 
 func TestDescribeHeavyLeaseReportsNullOwnerDocumentAsUnverifiable(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	owner := filepath.Join(root, "heavy.lock", "owner.json")
 	if err := os.MkdirAll(filepath.Dir(owner), 0o700); err != nil {
@@ -630,6 +662,8 @@ func TestDescribeHeavyLeaseReportsNullOwnerDocumentAsUnverifiable(t *testing.T) 
 }
 
 func TestDescribeHeavyLeaseReportsEmptyOwnerDocumentAsUnverifiable(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	owner := filepath.Join(root, "heavy.lock", "owner.json")
 	if err := os.MkdirAll(filepath.Dir(owner), 0o700); err != nil {
@@ -648,8 +682,12 @@ func TestDescribeHeavyLeaseReportsEmptyOwnerDocumentAsUnverifiable(t *testing.T)
 // A lease record whose class this version has no member for is read, not refused, so that a record a later version
 // wrote can still be described; whether the record is acceptable is decided afterwards and stays decided.
 func TestExclusiveStatusKeepsRefusingASessionRecordWhoseClassHasNoMember(t *testing.T) {
+	t.Parallel()
+
 	for name, class := range map[string]any{"batch": "batch", "empty": "", "absent": nil} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
 			root := t.TempDir()
 			session, err := runtimewiring.AcquireSession(context.Background(), root, "", policy.TaskService, time.Second)
 			if err != nil || session == nil {
@@ -681,6 +719,8 @@ func TestExclusiveStatusKeepsRefusingASessionRecordWhoseClassHasNoMember(t *test
 }
 
 func TestHeavyLeaseDescriptionKeepsTheClassTheOwnerRecorded(t *testing.T) {
+	t.Parallel()
+
 	for name, test := range map[string]struct {
 		class any
 		want  string
@@ -691,6 +731,8 @@ func TestHeavyLeaseDescriptionKeepsTheClassTheOwnerRecorded(t *testing.T) {
 		"a member":               {"service", "(class service)"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
 			root := t.TempDir()
 			owner := map[string]any{"schemaVersion": 1, "pid": os.Getpid()}
 			if test.class != nil {

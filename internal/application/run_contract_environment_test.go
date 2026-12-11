@@ -15,12 +15,19 @@ import (
 )
 
 func TestRunContractRejectsInvalidInputsBeforeEffects(t *testing.T) {
+	t.Parallel()
+
 	for _, stage := range []string{"cancelled", "command", "executable", "class", "sample", "termination", "admission", "lease", "collector", "environment", "reservation-environment"} {
-		t.Run(stage, func(t *testing.T) { checkRunContractRejectsInvalidInputsBeforeEffects(t, stage) })
+		t.Run(stage, func(t *testing.T) {
+			t.Parallel()
+			checkRunContractRejectsInvalidInputsBeforeEffects(t, stage)
+		})
 	}
 }
 
 func TestRunContractDefaultPolicyAndDiskPath(t *testing.T) {
+	t.Parallel()
+
 	fixture := newRunContractFixture()
 	config := fixture.settings()
 	config.Policy = policy.Policy{}
@@ -33,8 +40,12 @@ func TestRunContractDefaultPolicyAndDiskPath(t *testing.T) {
 }
 
 func TestRunContractEnvironmentNamesAndDuplicateKeys(t *testing.T) {
+	t.Parallel()
+
 	for _, name := range []string{"", "9COUNT", "COUNT-", "COUNTé", "HIPPO_CONCURRENCY"} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
 			_, err := application.NormalizeConcurrencyEnvironment([]string{name})
 			assertRunContractFailure(t, err, status.CodeArgsInvalid)
 		})
@@ -57,6 +68,8 @@ func TestRunContractEnvironmentNamesAndDuplicateKeys(t *testing.T) {
 }
 
 func TestRunContractResolvedAndReservationEnvironment(t *testing.T) {
+	t.Parallel()
+
 	resolution := policy.Resolution{ResolvedProfile: "balanced", Concurrency: 4}
 	for _, force := range []bool{false, true} {
 		environment := application.ResolvedEnvironment([]string{"JOBS=2"}, resolution, force, []string{"JOBS", "WORKERS"})
@@ -76,6 +89,8 @@ func TestRunContractResolvedAndReservationEnvironment(t *testing.T) {
 	allocation := coordination.ReservationVector{CPU: 3, MemoryBytes: policy.GiB}
 	for _, value := range []string{"", "1", "3", "9", "0", "-1", "all"} {
 		t.Run(value, func(t *testing.T) {
+			t.Parallel()
+
 			environment, err := application.ReservationEnvironment([]string{"JOBS=" + value}, resolution, allocation, []string{"JOBS", "WORKERS"})
 			invalid := value == "0" || value == "-1" || value == "all"
 			if invalid {
@@ -101,6 +116,8 @@ func TestRunContractResolvedAndReservationEnvironment(t *testing.T) {
 }
 
 func TestRunContractOutcomeAndFailurePromotion(t *testing.T) {
+	t.Parallel()
+
 	for _, outcome := range []evidence.Outcome{evidence.OutcomeUnset, evidence.OutcomePassed, evidence.OutcomeTaskFailed, evidence.OutcomeCapacityDeferred} {
 		actual, err := application.FinalOutcome(outcome)
 		if outcome == evidence.OutcomeUnset {
@@ -115,6 +132,8 @@ func TestRunContractOutcomeAndFailurePromotion(t *testing.T) {
 }
 
 func TestRunContractReleaseFailurePromotion(t *testing.T) {
+	t.Parallel()
+
 	for _, reason := range []policy.Reason{policy.ReasonNone, policy.ReasonStorageBlocked, policy.ReasonCapacityDeferred, policy.ReasonReplanRequired, policy.ReasonPressureShed} {
 		var own error
 		if reason != policy.ReasonNone {
@@ -139,6 +158,8 @@ func TestRunContractReleaseFailurePromotion(t *testing.T) {
 }
 
 func TestRunContractFinalizeFailurePromotion(t *testing.T) {
+	t.Parallel()
+
 	fixture := newRunContractFixture()
 	fixture.refused = true
 	for _, launched := range []bool{false, true} {

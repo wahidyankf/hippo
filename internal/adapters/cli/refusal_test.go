@@ -153,6 +153,8 @@ func TestRunNamesARefusedEvidenceRootBeforeLaunch(t *testing.T) {
 }
 
 func TestARefusedReceiptOutranksTheSignalThatStoppedAQueuedRun(t *testing.T) {
+	t.Parallel()
+
 	// The never-started receipt is what a caller reads before requeueing. If
 	// the evidence root refuses it, hippo failed at something the caller relies
 	// on, and saying only that the run was interrupted would hide that.
@@ -177,7 +179,7 @@ func TestARefusedReceiptOutranksTheSignalThatStoppedAQueuedRun(t *testing.T) {
 
 	now := time.Date(2026, 9, 26, 8, 0, 0, 0, time.UTC)
 	ctx, interrupt := context.WithCancelCause(context.Background())
-	defer interrupt(nil)
+	t.Cleanup(func() { interrupt(nil) })
 	stderr := &bytes.Buffer{}
 	application := wiredApplication(Application{
 		Stdout: &bytes.Buffer{}, Stderr: stderr, Environment: []string{"HIPPO_ROOT=" + root},
@@ -269,6 +271,8 @@ func TestAHostUnreadableDuringAdmissionIsSummarizedAsAdmissionFailed(t *testing.
 }
 
 func TestARefusedReceiptDuringAdmissionIsSummarizedAsAdmissionFailed(t *testing.T) {
+	t.Parallel()
+
 	// A signal stops the sampling run, and the evidence root then refuses its
 	// never-started receipt. The refusal outranks the signal in the exit
 	// status, and the summary must say the same thing.
@@ -276,7 +280,7 @@ func TestARefusedReceiptDuringAdmissionIsSummarizedAsAdmissionFailed(t *testing.
 	readOnlyDirectory(t, filepath.Join(root, "receipts"))
 	now := time.Date(2026, 9, 26, 8, 0, 0, 0, time.UTC)
 	ctx, interrupt := context.WithCancelCause(context.Background())
-	defer interrupt(nil)
+	t.Cleanup(func() { interrupt(nil) })
 	stderr := &bytes.Buffer{}
 	application := wiredApplication(Application{
 		Stdout: &bytes.Buffer{}, Stderr: stderr, Environment: []string{"HIPPO_ROOT=" + root},

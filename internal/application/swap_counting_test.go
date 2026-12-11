@@ -36,6 +36,8 @@ func swapCountingReading() policy.Reading {
 }
 
 func TestWithSwapCountingLeavesTheReadingAloneWhenOff(t *testing.T) {
+	t.Parallel()
+
 	inner := &fakeSwapCollector{reading: swapCountingReading()}
 	reading, err := WithSwapCounting(inner, false).Collect(context.Background(), nil, ".")
 	if err != nil {
@@ -50,6 +52,8 @@ func TestWithSwapCountingLeavesTheReadingAloneWhenOff(t *testing.T) {
 }
 
 func TestWithSwapCountingAttachesTheAllowanceToEachSample(t *testing.T) {
+	t.Parallel()
+
 	inner := &fakeSwapCollector{reading: swapCountingReading()}
 	reading, err := WithSwapCounting(inner, true).Collect(context.Background(), nil, ".")
 	if err != nil {
@@ -64,6 +68,8 @@ func TestWithSwapCountingAttachesTheAllowanceToEachSample(t *testing.T) {
 }
 
 func TestWithSwapCountingPassesCollectionErrorsThrough(t *testing.T) {
+	t.Parallel()
+
 	failure := errors.New("host unreadable")
 	inner := &fakeSwapCollector{err: failure}
 	if _, err := WithSwapCounting(inner, true).Collect(context.Background(), nil, "."); !errors.Is(err, failure) {
@@ -72,6 +78,8 @@ func TestWithSwapCountingPassesCollectionErrorsThrough(t *testing.T) {
 }
 
 func TestSwapAllowanceNoticeIsWrittenOncePerRun(t *testing.T) {
+	t.Parallel()
+
 	var stderr bytes.Buffer
 	var notice swapAllowanceNotice
 	within := policy.Assessment{State: policy.StateNormal, Reason: "normal"}
@@ -89,6 +97,8 @@ func TestSwapAllowanceNoticeIsWrittenOncePerRun(t *testing.T) {
 }
 
 func TestObservationSamplesKeepTheSwapAllowance(t *testing.T) {
+	t.Parallel()
+
 	sample := swapCountingReading().Sample
 	sample.SwapAllowanceBytes = new(4 * policy.GiB)
 	clone := cloneObservationSample(sample)

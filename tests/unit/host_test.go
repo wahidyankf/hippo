@@ -19,6 +19,8 @@ import (
 )
 
 func TestMacOSMetricParsers(t *testing.T) {
+	t.Parallel()
+
 	if value := host.ParseAvailableEstimate("System-wide memory free percentage: 65%", 32*policy.GiB); value == nil ||
 		*value != 20*policy.GiB+policy.GiB*8/10 {
 		t.Fatalf("unexpected estimate %v", value)
@@ -64,6 +66,8 @@ func TestMacOSMetricParsers(t *testing.T) {
 }
 
 func TestCPUParsersAndEvidenceRoot(t *testing.T) {
+	t.Parallel()
+
 	if value := host.CPUUtilization(policy.CPUState{10, 0, 10, 70, 10}, policy.CPUState{20, 0, 20, 140, 20}); value == nil || *value != 30 {
 		t.Fatalf("unexpected CPU %v", value)
 	}
@@ -96,6 +100,8 @@ func refusedHostProbe(path string) error {
 }
 
 func TestUnreadableHostEvidenceNamesItsReason(t *testing.T) {
+	t.Parallel()
+
 	// A host hippo cannot read leaves it nothing to admit against. That is its
 	// own published reason, not a supervision failure, and a caller's stop that
 	// cut a probe short is not an unreadable host.
@@ -134,6 +140,8 @@ func TestUnreadableHostEvidenceNamesItsReason(t *testing.T) {
 }
 
 func TestRootedFileReaderReadsKernelPathsBeneathItsRoot(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(root, "proc"), 0o700); err != nil {
 		t.Fatal(err)
@@ -155,6 +163,8 @@ func TestRootedFileReaderReadsKernelPathsBeneathItsRoot(t *testing.T) {
 }
 
 func TestCgroupAvailableMemoryExcludesInactiveFileCache(t *testing.T) {
+	t.Parallel()
+
 	// The kernel reclaims the inactive file list first, so it is not usage:
 	// the cgroup's working set is memory.current less inactive_file, the
 	// figure the kubelet's node-pressure eviction uses.

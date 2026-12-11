@@ -108,6 +108,8 @@ func observationServices(fixture *observationFixture) application.ObservationSer
 }
 
 func TestObservationOwnsTwoSamplesPromotionAndAtomicSnapshot(t *testing.T) {
+	t.Parallel()
+
 	fixture := newObservationFixture()
 	view, code, err := observationServices(fixture).Observe(context.Background(), application.StatusRequest{DiskPath: "disk", Source: "hippo"})
 	if err != nil || code != 0 {
@@ -123,9 +125,11 @@ func TestObservationOwnsTwoSamplesPromotionAndAtomicSnapshot(t *testing.T) {
 }
 
 func TestObservationWatchOwnsRepeatedObservationAndChangeProjection(t *testing.T) {
+	t.Parallel()
+
 	fixture := newObservationFixture()
 	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	t.Cleanup(cancel)
 	fixture.cancel = cancel
 	fixture.cancelAt = 4
 	projected, emitted := 0, 0
@@ -139,6 +143,8 @@ func TestObservationWatchOwnsRepeatedObservationAndChangeProjection(t *testing.T
 }
 
 func TestObservationHistoryOwnsQueryValidationAndEmptyAnswer(t *testing.T) {
+	t.Parallel()
+
 	fixture := newObservationFixture()
 	result, code, err := observationServices(fixture).History(application.HistoryFlags{Since: "30d", Source: "hippo", ClassFlag: "ephemeral", Tier: "standard", OutcomeFlag: "passed", Tags: []string{"role=test"}})
 	if err != nil || code != 1 {
@@ -150,6 +156,8 @@ func TestObservationHistoryOwnsQueryValidationAndEmptyAnswer(t *testing.T) {
 }
 
 func TestObservationMonitorOwnsTicksAndSuppressesUnchangedTransitions(t *testing.T) {
+	t.Parallel()
+
 	fixture := newObservationFixture()
 	warning := fixture.sample
 	pressure := 2
@@ -158,7 +166,7 @@ func TestObservationMonitorOwnsTicksAndSuppressesUnchangedTransitions(t *testing
 	fixture.ticks <- fixture.now
 	fixture.ticks <- fixture.now
 	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	t.Cleanup(cancel)
 	states := []policy.State{}
 	code, err := observationServices(fixture).Monitor(ctx, application.MonitorRequest{Interval: time.Second}, func(value application.MonitorTransition) error {
 		states = append(states, value.State)
@@ -176,6 +184,8 @@ func TestObservationMonitorOwnsTicksAndSuppressesUnchangedTransitions(t *testing
 }
 
 func TestObservationFailuresStopBeforeLaterCapabilities(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name  string
 		code  int
@@ -189,6 +199,8 @@ func TestObservationFailuresStopBeforeLaterCapabilities(t *testing.T) {
 	}
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			fixture := newObservationFixture()
 			fixture.failureAt = test.name
 			fixture.failure = io.ErrUnexpectedEOF
@@ -204,6 +216,8 @@ func TestObservationFailuresStopBeforeLaterCapabilities(t *testing.T) {
 }
 
 func TestObservationRefusesInvalidFiltersBeforeAnyEffects(t *testing.T) {
+	t.Parallel()
+
 	fixture := newObservationFixture()
 	_, _, err := observationServices(fixture).Observe(context.Background(), application.StatusRequest{Tags: []string{"invalid"}})
 	failure, classified := errors.AsType[status.Failure](err)
@@ -219,6 +233,8 @@ func TestObservationRefusesInvalidFiltersBeforeAnyEffects(t *testing.T) {
 }
 
 func TestObservationSnapshotProtocolFailureKeepsReason(t *testing.T) {
+	t.Parallel()
+
 	fixture := newObservationFixture()
 	fixture.failureAt = "snapshot"
 	fixture.failure = coordination.ErrCoordinationProtocolMismatch

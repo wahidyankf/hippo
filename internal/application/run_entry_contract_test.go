@@ -83,8 +83,12 @@ func runEntryContractRequest() application.RunRequest {
 }
 
 func TestRunEntryContractPreparesExactlyOneWorkload(t *testing.T) {
+	t.Parallel()
+
 	for _, mode := range []string{"exclusive-unlabeled", "exclusive-identity-present", "exclusive-tags", "schema2-explicit", "schema2-tier", "schema3-tier"} {
 		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
+
 			fixture := newRunEntryContractFixture()
 			request := runEntryContractRequest()
 			request.WorkingDir = "work"
@@ -144,8 +148,12 @@ func assertRunEntryContractSuccess(t *testing.T, fixture *runEntryContractFixtur
 }
 
 func TestRunEntryContractRefusesBeforeLaunch(t *testing.T) {
+	t.Parallel()
+
 	for _, stage := range []string{"absolute", "root", "load", "schema1-wait", "schema3-wait", "tier-wait", "identity-source", "identity-file", "probe", "profile", "cleanup", "replan", "promotion", "schema3-contention", "schema3-protocol", "schema3-legacy", "negative-cpu", "negative-memory", "exclusive-cpu", "exclusive-memory", "memory-overflow", "schema3-tier-required", "unknown-tier", "oversized-reservation"} {
 		t.Run(stage, func(t *testing.T) {
+			t.Parallel()
+
 			fixture := newRunEntryContractFixture()
 			request := runEntryContractRequest()
 			wantCode, wantFailure, wantReason := setupRunEntryContractRefusal(fixture, &request, stage)

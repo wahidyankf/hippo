@@ -7,6 +7,8 @@ import (
 )
 
 func TestFloorDescribeHeavyLeaseReportsDeadOwner(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	heavyPath := filepath.Join(root, "heavy.lock")
 	if err := os.Mkdir(heavyPath, 0o750); err != nil {
@@ -21,6 +23,8 @@ func TestFloorDescribeHeavyLeaseReportsDeadOwner(t *testing.T) {
 }
 
 func TestFloorHeavyLeaseHeldRefusesMissingSchema(t *testing.T) {
+	t.Parallel()
+
 	_, port := floorDoublesSystem()
 	root := t.TempDir()
 	heavyPath := filepath.Join(root, "heavy.lock")

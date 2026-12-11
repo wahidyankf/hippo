@@ -80,6 +80,7 @@ func identityPathsExist(root, token string) bool {
 	return err == nil
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestReservationIdentityDeviceChangeRetiresDeadOwner(t *testing.T) {
 	root := t.TempDir()
 	owner := acquireDeviceOwnerForTest(t, root)
@@ -106,6 +107,7 @@ func TestReservationIdentityDeviceChangeRetiresDeadOwner(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestReservationIdentityDeviceChangeKeepsLiveOwner(t *testing.T) {
 	root := t.TempDir()
 	owner := acquireDeviceOwnerForTest(t, root)
@@ -210,7 +212,9 @@ func requireDriftClosedForTest(t *testing.T, root, token string, before []byte, 
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestReservationIdentityDeviceChangeIncompleteStaysClosed(t *testing.T) {
+	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	for _, fault := range []string{"missing-lock", "missing-anchor", "replaced-lock", "replaced-anchor", "missing-pair"} {
 		t.Run(fault, func(t *testing.T) {
 			root := t.TempDir()
@@ -328,15 +332,19 @@ func checkDriftedWaiterForTest(t *testing.T, live bool) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestReservationIdentityDeviceChangeWaiter(t *testing.T) {
+	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	t.Run("live", func(t *testing.T) {
 		checkDriftedWaiterForTest(t, true)
 	})
+	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	t.Run("dead", func(t *testing.T) {
 		checkDriftedWaiterForTest(t, false)
 	})
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestReservationIdentityDeviceChangeInheritance(t *testing.T) {
 	root := t.TempDir()
 	owner := acquireDeviceOwnerForTest(t, root)

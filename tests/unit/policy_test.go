@@ -26,6 +26,8 @@ func policySample(at time.Time) policy.Sample {
 }
 
 func TestEssentialReadingsAndMemoryStates(t *testing.T) {
+	t.Parallel()
+
 	healthy := policySample(time.Unix(0, 0))
 	if !policy.EssentialReadingsValid(healthy) || policy.MemoryState(healthy, policy.DefaultPolicy()) != "normal" {
 		t.Fatal("healthy sample rejected")
@@ -71,6 +73,8 @@ func TestEssentialReadingsAndMemoryStates(t *testing.T) {
 }
 
 func TestCPUAdmissionBoundaries(t *testing.T) {
+	t.Parallel()
+
 	sample := policySample(time.Unix(0, 0))
 	sample.CPUUtilizationPercent = new(100 * (1 - 2.0/12))
 	if !policy.CPUAdmissionReady(sample, policy.DefaultPolicy()) {
@@ -104,6 +108,8 @@ func TestCPUAdmissionBoundaries(t *testing.T) {
 }
 
 func TestResourceAssessmentBranches(t *testing.T) {
+	t.Parallel()
+
 	resourcePolicy := policy.DefaultPolicy()
 	base := time.Unix(0, 0)
 	if got := policy.ResourceAssessment(nil, resourcePolicy); got.Reason != "missing-sample" || got.State != "critical" {
@@ -172,6 +178,8 @@ func TestResourceAssessmentBranches(t *testing.T) {
 }
 
 func TestAdmissionPercentileAndReleasePolicies(t *testing.T) {
+	t.Parallel()
+
 	base := time.Unix(0, 0)
 	samples := []policy.Sample{policySample(base), policySample(base.Add(time.Second)), policySample(base.Add(2 * time.Second))}
 	if !policy.AdmissionReady(samples, policy.DefaultPolicy()) {
@@ -283,6 +291,8 @@ func TestAdmissionPercentileAndReleasePolicies(t *testing.T) {
 // TestReleaseCPUCeilingForSmallHosts pins where the release CPU ceiling applies. Above two CPUs it always does. A host
 // with at most two CPUs cannot reserve two whole CPUs, so only healthy schema 4 or later routed evidence replaces it.
 func TestReleaseCPUCeilingForSmallHosts(t *testing.T) {
+	t.Parallel()
+
 	busyTwoCPU := policy.ReleaseSummary{
 		SchemaVersion:                          4,
 		SampleCount:                            3,
@@ -346,6 +356,8 @@ func TestReleaseCPUCeilingForSmallHosts(t *testing.T) {
 // reach 1024 pages and available memory is under 4 GiB. Fewer swap-outs are incidental. A swap-in reads back a page
 // already evicted, so it does not show the release forcing memory out.
 func TestReleaseSwapPressureCountsSwapOutsOnly(t *testing.T) {
+	t.Parallel()
+
 	summary := func(parallelism int, percent float64, swapIns, swapOuts, available int64) policy.ReleaseSummary {
 		return policy.ReleaseSummary{
 			SchemaVersion:                          5,
@@ -388,6 +400,8 @@ func TestReleaseSwapPressureCountsSwapOutsOnly(t *testing.T) {
 // TestReleaseSwapThresholdScalesWithPhysicalMemory pins the swap-out threshold: 4 GiB capped, otherwise 40% of physical
 // memory, and exactly 4 GiB when physical memory is absent or not positive. Boundaries are tested one byte either side.
 func TestReleaseSwapThresholdScalesWithPhysicalMemory(t *testing.T) {
+	t.Parallel()
+
 	host := func(physical, available, swapIns, swapOuts int64) policy.ReleaseSummary {
 		return policy.ReleaseSummary{
 			SchemaVersion:                          5,
@@ -464,6 +478,8 @@ func warningAdmissionSamples() []policy.Sample {
 }
 
 func TestWarningAdmissionRequiresStableDarwinHeadroom(t *testing.T) {
+	t.Parallel()
+
 	resourcePolicy := policy.DefaultPolicy()
 	baseline := warningAdmissionSamples()
 	if !policy.WarningAdmissionReady(baseline, resourcePolicy) {
@@ -525,6 +541,8 @@ var lineageAnswers = []struct {
 }
 
 func TestEachLineageAnswersItsThreeQuestions(t *testing.T) {
+	t.Parallel()
+
 	for _, row := range lineageAnswers {
 		if got := row.lineage.DegradedAdmission(); got != row.degraded {
 			t.Errorf("lineage %d DegradedAdmission() = %v, want %v", row.lineage, got, row.degraded)
@@ -539,6 +557,8 @@ func TestEachLineageAnswersItsThreeQuestions(t *testing.T) {
 }
 
 func TestBuiltinProfilesCarryTheirLineage(t *testing.T) {
+	t.Parallel()
+
 	catalog := policy.BuiltinCatalog()
 	for name, want := range map[policy.ProfileName]policy.Lineage{
 		"balanced":    policy.LineageBalanced,
@@ -566,6 +586,8 @@ func deriveProfile(catalog policy.Catalog, name, parent policy.ProfileName) poli
 }
 
 func TestTheLastResortFloorFollowsTheMinimalLineage(t *testing.T) {
+	t.Parallel()
+
 	catalog := policy.BuiltinCatalog()
 	deriveProfile(catalog, "local-minimal", "minimal")
 	deriveProfile(catalog, "local-minimal-child", "local-minimal")
@@ -610,6 +632,8 @@ func TestTheLastResortFloorFollowsTheMinimalLineage(t *testing.T) {
 }
 
 func TestResolveRefusesAProfileWithNoLineage(t *testing.T) {
+	t.Parallel()
+
 	catalog := policy.BuiltinCatalog()
 	odd := deriveProfile(catalog, "odd", "balanced")
 	odd.Lineage = policy.LineageUnset

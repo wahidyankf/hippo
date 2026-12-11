@@ -52,6 +52,8 @@ func processRows(t *testing.T) []processRow {
 // would reap it and its CPU would travel into the shell's own usage. That
 // happens when a group signal reaches the helper before the shell, which a
 // loaded host makes common. So the helper must never be the shell's child.
+//
+//nolint:paralleltest // The test installs or sends process-wide signals that a parallel test would receive.
 func TestUnreapedRoundHelperIsNotTheShellsChild(t *testing.T) {
 	shell := exec.Command(shellPath, "-c", unreapedRound)
 	shell.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}

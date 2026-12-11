@@ -34,19 +34,28 @@ func TestBDDGateQuickRegistration(t *testing.T) {
 		t.Fatalf("recorded quick script exited %d", code)
 	}
 	t.Run("ordinary tests retain exact exclusions and negatives", func(t *testing.T) {
+		t.Parallel()
+
 		requireBDDGateQuickOrdinary(t, calls)
 	})
 	t.Run("relocated Unit executes once in measured coverage", func(t *testing.T) {
+		t.Parallel()
+
 		requireBDDGateQuickMeasuredUnit(t, calls)
 	})
 	t.Run("static compliance uses composed registry serially", func(t *testing.T) {
+		t.Parallel()
+
 		requireBDDGateQuickCompliance(t, calls)
 	})
 	t.Run("quick authored shell does not dispatch candidate builds or native corpora", func(t *testing.T) {
+		t.Parallel()
+
 		requireBDDGateQuickNoNative(t, calls)
 	})
 }
 
+//nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 func TestBDDGateE2ECandidateRegistration(t *testing.T) {
 	calls, code := recordBDDGate(t, "tests/e2e/run.sh", "")
 	if code != 0 {
@@ -100,7 +109,9 @@ func TestBDDGateE2ECandidateRegistration(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 func TestBDDGateFailuresStopActualScripts(t *testing.T) {
+	//nolint:paralleltest // Each case writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 	for _, row := range []struct{ script, fail string }{
 		{"scripts/test-quick.sh", "test:-run"},
 		{"scripts/test-quick.sh", "tool:golangci-lint"},
@@ -163,14 +174,18 @@ func checkGateFullIntegration(source string) error {
 	return nil
 }
 
+//nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 func TestBDDGateInspectorsRejectNonexecutingRegistrations(t *testing.T) {
 	quick := "go test -count=1 ./cmd/... ./internal/... ./tests/support ./tests/support/hostprobe ./tests/support/oldidentity ./tests/coverage ./tests/bdd -skip '^(TestUnitBehaviours|TestIntegrationBehaviours|TestE2EBehaviours|TestFeatureCompliance)$'\n"
 	integration := "HIPPO_BDD_SUITE=integration go test -count=1 -run '^TestIntegrationBehaviours$' ./tests/bdd\n"
 	e2e := "HIPPO_BDD_SUITE=e2e HIPPO_BIN=\"$temporary_dir/hippo\" \"$go_binary\" test -count=1 -run '^TestE2EBehaviours$' ./tests/bdd\n"
 	state := gateFixtureScripts{quick: quick, full: "go test -count=1 ./tests/integration\n" + integration + "./tests/e2e/run.sh\n", compiled: "public_old_release_prepare \"$tool_dir\" \"$temporary_dir\"\n" + e2e}
 	t.Run("exact ordinary selection oracle", func(t *testing.T) {
+		t.Parallel()
+
 		requireBDDGateOrdinarySelectionOracle(t)
 	})
+	//nolint:paralleltest // Each case writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 	t.Run("supported registration control", func(t *testing.T) {
 		if err := checkGateQuickOrdinary(state.quick); err != nil {
 			t.Error(err)
@@ -182,6 +197,7 @@ func TestBDDGateInspectorsRejectNonexecutingRegistrations(t *testing.T) {
 			t.Error(err)
 		}
 	})
+	//nolint:paralleltest // Each case writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 	for _, row := range []struct{ name, target, from, to string }{
 		{"ordinary exact exclusions removed", "quick", " -skip '^(TestUnitBehaviours|TestIntegrationBehaviours|TestE2EBehaviours|TestFeatureCompliance)$'", ""},
 		{"ordinary exclusions broadened", "quick", "^(TestUnitBehaviours|TestIntegrationBehaviours|TestE2EBehaviours|TestFeatureCompliance)$", "Test"},
@@ -231,6 +247,8 @@ func TestBDDGateInspectorsRejectNonexecutingRegistrations(t *testing.T) {
 }
 
 func TestBDDGateLegacyCorpusEntriesRetired(t *testing.T) {
+	t.Parallel()
+
 	root, err := toolRoot()
 	if err != nil {
 		t.Fatal(err)
@@ -242,6 +260,8 @@ func TestBDDGateLegacyCorpusEntriesRetired(t *testing.T) {
 		{"tests/bdd/compliance_test.go", "TestFeatureCompliance"},
 	} {
 		t.Run(row.name, func(t *testing.T) {
+			t.Parallel()
+
 			file, parseErr := parser.ParseFile(token.NewFileSet(), filepath.Join(root, filepath.FromSlash(row.path)), nil, 0)
 			if errors.Is(parseErr, os.ErrNotExist) && row.name != "TestFeatureCompliance" {
 				return
@@ -665,7 +685,9 @@ func newBDDGateFixture(t *testing.T) (string, *os.Root) {
 	return root, fixtureRoot
 }
 
+//nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 func TestBDDGateLeanHelperPreparedOnceAndSharedBeforeDependentTests(t *testing.T) {
+	//nolint:paralleltest // Each case writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 	for _, script := range testRunningScripts {
 		t.Run(script, func(t *testing.T) {
 			calls, code := recordBDDGate(t, script, "")
@@ -688,6 +710,7 @@ func TestBDDGateLeanHelperPreparedOnceAndSharedBeforeDependentTests(t *testing.T
 	}
 }
 
+//nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 func TestBDDGateLeanHelperBuildFailureStopsBeforeDependentTests(t *testing.T) {
 	for _, script := range testRunningScripts {
 		calls, code := recordBDDGate(t, script, "test:-c")
@@ -704,6 +727,7 @@ func TestBDDGateLeanHelperBuildFailureStopsBeforeDependentTests(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 func TestBDDGateInvalidInheritedHelperRefusesWithoutRebuild(t *testing.T) {
 	for _, inputs := range [][]string{
 		{"HIPPO_PUBLIC_HOST_HELPER=", "HIPPO_PUBLIC_HOST_HELPER_SHA256="},
@@ -720,6 +744,7 @@ func TestBDDGateInvalidInheritedHelperRefusesWithoutRebuild(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 func TestBDDGateLeanHelperClosureRefusesHeavyImports(t *testing.T) {
 	for _, script := range testRunningScripts {
 		calls, code := recordBDDGateInputs(t, script, "", []string{"HIPPO_GATE_HELPER_CLOSURE=github.com/mattn/go-runewidth"})
@@ -741,6 +766,7 @@ func TestBDDGateLeanHelperClosureRefusesHeavyImports(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 func TestBDDGateInheritedHelperDigestMismatchRefusesWithoutRebuild(t *testing.T) {
 	executable := filepath.Join(t.TempDir(), "helper with spaces")
 	if err := os.WriteFile(executable, []byte("#!/bin/sh\nexit 0\n"), 0o700); err != nil {
@@ -759,6 +785,8 @@ func TestBDDGateInheritedHelperDigestMismatchRefusesWithoutRebuild(t *testing.T)
 
 // The helper source is deliberately absent. This drives the actual earliest
 // dot/source refusal before any mktemp acquisition or Go invocation.
+//
+//nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 func TestBDDGateE2EEarlyHelperSourceFailureAcquiresNoTemporaryDirectory(t *testing.T) {
 	owner, err := toolRoot()
 	if err != nil {

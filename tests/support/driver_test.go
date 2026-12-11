@@ -13,6 +13,8 @@ import (
 )
 
 func TestSequenceCollectorRunsBeforeFailureHook(t *testing.T) {
+	t.Parallel()
+
 	var events []string
 	collector := &sequenceCollector{
 		failureFrom: 1,
@@ -40,6 +42,8 @@ func TestSequenceCollectorRunsBeforeFailureHook(t *testing.T) {
 }
 
 func TestSequenceCollectorReturnsReadinessErrorWithinBound(t *testing.T) {
+	t.Parallel()
+
 	missing := filepath.Join(t.TempDir(), "child.pid")
 	collector := &sequenceCollector{
 		failureFrom:   1,

@@ -29,6 +29,8 @@ func retireAfter(exited chan error, delay time.Duration, err error) {
 }
 
 func TestSignalGroupRefusesInvalidGroup(t *testing.T) {
+	t.Parallel()
+
 	_, port := processSliceSystem()
 	if err := signalGroup(port, 0, syscall.SIGTERM); err == nil {
 		t.Fatal("signal group zero = nil, want error")
@@ -36,6 +38,8 @@ func TestSignalGroupRefusesInvalidGroup(t *testing.T) {
 }
 
 func TestSignalGroupTreatsMissingGroupAsStopped(t *testing.T) {
+	t.Parallel()
+
 	host, port := processSliceSystem()
 	if err := signalGroup(port, 4242, syscall.SIGTERM); err != nil {
 		t.Fatalf("signal missing group: %v", err)
@@ -48,6 +52,7 @@ func TestSignalGroupTreatsMissingGroupAsStopped(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestTerminateAndWaitReturnsAnAlreadyExitedChild(t *testing.T) {
 	host, port := processSliceSystem()
 	exited := make(chan error, 1)
@@ -66,6 +71,7 @@ func TestTerminateAndWaitReturnsAnAlreadyExitedChild(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestTerminateAndWaitConfirmsAfterTermination(t *testing.T) {
 	host, port := processSliceSystem()
 	// The double answers every group signal, so the test drives the lifetime
@@ -84,6 +90,7 @@ func TestTerminateAndWaitConfirmsAfterTermination(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestTerminateAndWaitEscalatesToKill(t *testing.T) {
 	host, port := processSliceSystem()
 	host.Processes.Alive[-4242] = true
@@ -102,6 +109,7 @@ func TestTerminateAndWaitEscalatesToKill(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestStopConfiguredLifetimeHonoursTheHook(t *testing.T) {
 	_, port := processSliceSystem()
 	called := 0
@@ -125,6 +133,8 @@ func TestStopConfiguredLifetimeHonoursTheHook(t *testing.T) {
 }
 
 func TestCheckCommandIsRunnable(t *testing.T) {
+	t.Parallel()
+
 	host, port := processSliceSystem()
 	host.Runner.Executables["tool"] = "/bin/tool"
 	host.Files.Contents["/bin/tool"] = []byte("x")
@@ -153,6 +163,8 @@ func TestCheckCommandIsRunnable(t *testing.T) {
 }
 
 func TestExecutableGuardPathUsesTheRunner(t *testing.T) {
+	t.Parallel()
+
 	host, port := processSliceSystem()
 	host.Runner.Self = "/test/hippo"
 	if path := executableGuardPath(port); path != "/test/hippo" {
@@ -160,6 +172,7 @@ func TestExecutableGuardPathUsesTheRunner(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestLaunchConfiguredLifetimeRunsTheStarterHook(t *testing.T) {
 	host, port := processSliceSystem()
 	host.Runner.Executables["tool"] = "/bin/tool"
@@ -188,6 +201,7 @@ func TestLaunchConfiguredLifetimeRunsTheStarterHook(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestLaunchConfiguredLifetimeRefusesAnUnknownCommand(t *testing.T) {
 	_, port := processSliceSystem()
 	config := RunConfig{Command: "missing"}
@@ -197,6 +211,8 @@ func TestLaunchConfiguredLifetimeRefusesAnUnknownCommand(t *testing.T) {
 }
 
 func TestSignalGroupReturnsAnUnclassifiedKillError(t *testing.T) {
+	t.Parallel()
+
 	_, port := processSliceSystem()
 	port.Processes.Kill = func(pid int, signal syscall.Signal) error {
 		if pid != -4242 || signal != syscall.SIGTERM {
@@ -211,12 +227,16 @@ func TestSignalGroupReturnsAnUnclassifiedKillError(t *testing.T) {
 }
 
 func TestWaitStatusCodeFallsBackToOne(t *testing.T) {
+	t.Parallel()
+
 	if code := waitStatusCode(errors.New("boom")); code != 1 {
 		t.Fatalf("wait status code = %d, want one for an unclassified error", code)
 	}
 }
 
 func TestCheckCommandIsRunnableRefusesAnUnclassifiedLookupError(t *testing.T) {
+	t.Parallel()
+
 	_, port := processSliceSystem()
 	port.Runner.LookPath = func(string) (string, error) { return "", errors.New("lookup exploded") }
 	if failure := checkCommandIsRunnable(port, "tool"); failure == nil {
@@ -225,6 +245,8 @@ func TestCheckCommandIsRunnableRefusesAnUnclassifiedLookupError(t *testing.T) {
 }
 
 func TestCheckCommandIsRunnableRefusesAnUnclassifiedStatError(t *testing.T) {
+	t.Parallel()
+
 	host, port := processSliceSystem()
 	host.Runner.Executables["tool"] = "/bin/tool"
 	port.Files.Stat = func(string) (fs.FileInfo, error) { return nil, errors.New("stat exploded") }
@@ -234,6 +256,8 @@ func TestCheckCommandIsRunnableRefusesAnUnclassifiedStatError(t *testing.T) {
 }
 
 func TestExecutableGuardPathFallsBackToEmptyOnRunnerError(t *testing.T) {
+	t.Parallel()
+
 	_, port := processSliceSystem()
 	port.Runner.Executable = func() (string, error) { return "", errors.New("runner exploded") }
 	if path := executableGuardPath(port); path != "" {
@@ -242,6 +266,8 @@ func TestExecutableGuardPathFallsBackToEmptyOnRunnerError(t *testing.T) {
 }
 
 func TestWaitForContext(t *testing.T) {
+	t.Parallel()
+
 	_, port := processSliceSystem()
 	paused := 0
 	pause := func(_ time.Duration) { paused++ }

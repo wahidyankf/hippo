@@ -38,12 +38,15 @@ func shadowLiveHostWithLoadedProbes(t *testing.T) {
 // for, is not about host admission. Admission has to be decided by the
 // scenario's own inputs, so a host short of memory cannot defer it: a runner
 // that did deferred these scenarios on every commit after they were added.
+//
+//nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 func TestInProcessGuardedRunsAreAdmittedWhateverTheHostMemoryState(t *testing.T) {
 	if runtime.GOOS != darwinPlatform {
 		t.Skip("only the darwin collector resolves its host probes through PATH")
 	}
 	shadowLiveHostWithLoadedProbes(t)
 
+	//nolint:paralleltest // Each case writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 	t.Run("a child usage run", func(t *testing.T) {
 		driver := &Driver{mode: contract.Unit}
 		t.Cleanup(driver.cleanup)
@@ -58,6 +61,7 @@ func TestInProcessGuardedRunsAreAdmittedWhateverTheHostMemoryState(t *testing.T)
 		}
 	})
 
+	//nolint:paralleltest // Each case writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 	t.Run("a tier run", func(t *testing.T) {
 		driver := &Driver{mode: contract.Unit}
 		t.Cleanup(driver.cleanup)

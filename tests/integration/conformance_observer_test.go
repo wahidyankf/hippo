@@ -80,6 +80,8 @@ func completedConformancePIDError(path string, runnerError error, output *bytes.
 }
 
 func TestConformancePIDObserverReportsOwnedRunnerExit(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	done := make(chan error, 1)
 	runnerError := errors.New("owned runner exit 17")
@@ -93,6 +95,8 @@ func TestConformancePIDObserverReportsOwnedRunnerExit(t *testing.T) {
 }
 
 func TestConformancePIDObserverDistinguishesLiveDeadline(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	done := make(chan error, 1)
 	output := bytes.NewBufferString("output still being written by the live runner")
@@ -104,6 +108,8 @@ func TestConformancePIDObserverDistinguishesLiveDeadline(t *testing.T) {
 }
 
 func TestConformancePIDObserverKeepsCompletedPID(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	path := filepath.Join(root, "pid")
 	if err := os.WriteFile(path, []byte("12345"), 0o600); err != nil {
@@ -119,6 +125,8 @@ func TestConformancePIDObserverKeepsCompletedPID(t *testing.T) {
 }
 
 func TestConformancePIDObserverBoundsAndRedactsCompletedOutput(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	done := make(chan error, 1)
 	done <- fmt.Errorf("owned runner path %s", root)
@@ -130,6 +138,8 @@ func TestConformancePIDObserverBoundsAndRedactsCompletedOutput(t *testing.T) {
 }
 
 func TestConformancePIDObserverReportsSuccessfulRunnerWithoutPID(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	done := make(chan error, 1)
 	done <- nil
@@ -140,6 +150,8 @@ func TestConformancePIDObserverReportsSuccessfulRunnerWithoutPID(t *testing.T) {
 }
 
 func TestConformancePIDObserverRereadsPublicationBeforeRunnerCompletion(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	path := filepath.Join(root, "pid")
 	done := make(chan error, 1)
@@ -192,6 +204,8 @@ func stopConformanceRunner(control conformanceRunnerControl, terminationGrace, r
 }
 
 func TestConformanceRunnerCleanupGracefulCompletion(t *testing.T) {
+	t.Parallel()
+
 	done := make(chan error, 1)
 	terminated, killed := 0, 0
 	control := conformanceRunnerControl{terminate: func() error { terminated++; done <- nil; return nil }, kill: func() error { killed++; return nil }, done: done}
@@ -202,6 +216,8 @@ func TestConformanceRunnerCleanupGracefulCompletion(t *testing.T) {
 }
 
 func TestConformanceRunnerCleanupPreservesSignalFailure(t *testing.T) {
+	t.Parallel()
+
 	done := make(chan error, 1)
 	terminated, killed := 0, 0
 	cause := errors.New("owned runner signal failed")
@@ -213,6 +229,8 @@ func TestConformanceRunnerCleanupPreservesSignalFailure(t *testing.T) {
 }
 
 func TestConformanceRunnerCleanupForceStopsAfterGrace(t *testing.T) {
+	t.Parallel()
+
 	done := make(chan error, 1)
 	terminated, killed := 0, 0
 	cause := errors.New("owned runner kill failed")
@@ -224,6 +242,8 @@ func TestConformanceRunnerCleanupForceStopsAfterGrace(t *testing.T) {
 }
 
 func TestConformanceRunnerCleanupRefusesUnconfirmedCompletion(t *testing.T) {
+	t.Parallel()
+
 	done := make(chan error, 1)
 	terminated, killed := 0, 0
 	control := conformanceRunnerControl{terminate: func() error { terminated++; return nil }, kill: func() error { killed++; return nil }, done: done}

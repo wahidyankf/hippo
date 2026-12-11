@@ -14,8 +14,10 @@ import (
 	"github.com/wahidyankf/hippo/tests/contract"
 )
 
+//nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 func TestAnnotationUnitCanonicalBindingsReachActualRunAndSharedPolicy(t *testing.T) {
 	requireAnnotationCanonicalFeature(t)
+	//nolint:paralleltest // Each case writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 	for _, operation := range []string{"write", "removal"} {
 		t.Run(operation, func(t *testing.T) { checkAnnotationCanonicalRow(t, operation) })
 	}
@@ -117,9 +119,13 @@ func (writer *annotationMemoryRefusedWriter) Write([]byte) (int, error) {
 }
 
 func TestAnnotationMemoryRunHealthyInheritedMissingAndFailedWriterControls(t *testing.T) {
+	t.Parallel()
+
 	for _, reservation := range []bool{false, true} {
 		for _, control := range []string{"healthy", "inherited", "missing", "failed-writer"} {
 			t.Run(control+"-"+map[bool]string{false: "exclusive", true: "reservation"}[reservation], func(t *testing.T) {
+				t.Parallel()
+
 				checkAnnotationMemoryControl(t, reservation, control)
 			})
 		}
@@ -127,6 +133,8 @@ func TestAnnotationMemoryRunHealthyInheritedMissingAndFailedWriterControls(t *te
 }
 
 func TestAnnotationMemoryRunMatchesHealthyAdmissionAndLifetime(t *testing.T) {
+	t.Parallel()
+
 	for _, reservation := range []bool{false, true} {
 		healthy := newAnnotationMemoryRun("healthy")
 		healthy.run(t.Context(), reservation)

@@ -7,6 +7,8 @@ import (
 )
 
 func TestFloorRemoveExclusiveMarkerIfIdleReportsSessionEnumerationFailure(t *testing.T) {
+	t.Parallel()
+
 	_, port := floorDoublesSystem()
 	root := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(root, "sessions"), 0o750); err != nil {
@@ -21,6 +23,8 @@ func TestFloorRemoveExclusiveMarkerIfIdleReportsSessionEnumerationFailure(t *tes
 }
 
 func TestFloorInheritedSessionFallsBackToLiveHeavyLease(t *testing.T) {
+	t.Parallel()
+
 	host, port := floorDoublesSystem()
 	host.Processes.Alive[os.Getpid()] = true
 	root := t.TempDir()

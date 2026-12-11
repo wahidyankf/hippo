@@ -8,6 +8,8 @@ import (
 )
 
 func TestRoutedProbeFollowsOnlyBoundedRedirects(t *testing.T) {
+	t.Parallel()
+
 	routed := releaseguard.HTTPProbeArguments("https://example.invalid/", true)
 	if !slices.Contains(routed, "--location") || !slices.Contains(routed, "--max-redirs") || !slices.Contains(routed, "3") {
 		t.Fatalf("routed probe does not follow bounded redirects: %v", routed)

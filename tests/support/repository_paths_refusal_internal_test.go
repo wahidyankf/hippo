@@ -38,11 +38,15 @@ func requireNearestRootRefusal(t *testing.T, got string, err error, nearest, out
 }
 
 func TestRepositoryRootAtRefusesMalformedModuleDirectives(t *testing.T) {
+	t.Parallel()
+
 	for _, fixture := range []struct{ name, directive string }{
 		{"missing operand", "module\n"},
 		{"extra operand", "module " + refusalFixtureModule + " unexpected\n"},
 	} {
 		t.Run(fixture.name, func(t *testing.T) {
+			t.Parallel()
+
 			outer, nearest, start := nearestRootRefusalFixture(t, true)
 			writeRootFixtureModule(t, nearest, fixture.directive)
 			got, err := repositoryRootAt(start)
@@ -52,6 +56,8 @@ func TestRepositoryRootAtRefusesMalformedModuleDirectives(t *testing.T) {
 }
 
 func TestRepositoryRootAtRefusesDuplicateModuleDirectives(t *testing.T) {
+	t.Parallel()
+
 	outer, nearest, start := nearestRootRefusalFixture(t, true)
 	writeRootFixtureModule(t, nearest, "module "+refusalFixtureModule+"\nmodule "+refusalFixtureModule+"\n")
 	got, err := repositoryRootAt(start)
@@ -59,6 +65,8 @@ func TestRepositoryRootAtRefusesDuplicateModuleDirectives(t *testing.T) {
 }
 
 func TestRepositoryRootAtRefusesMalformedQuotedModule(t *testing.T) {
+	t.Parallel()
+
 	outer, nearest, start := nearestRootRefusalFixture(t, true)
 	writeRootFixtureModule(t, nearest, `module "github.com/wahidyankf/hippo\q"`+"\n")
 	got, err := repositoryRootAt(start)
@@ -66,12 +74,16 @@ func TestRepositoryRootAtRefusesMalformedQuotedModule(t *testing.T) {
 }
 
 func TestRepositoryRootAtAcceptsQuotedAndCommentedModuleControls(t *testing.T) {
+	t.Parallel()
+
 	for _, fixture := range []struct{ name, directive string }{
 		{"quoted", `module "github.com/wahidyankf/hippo"` + "\n"},
 		{"commented", "// fixture module identity\nmodule\t" + refusalFixtureModule + "\t// identity comment\n"},
 		{"quoted and commented", `module "github.com/wahidyankf/hippo" // identity comment` + "\n"},
 	} {
 		t.Run(fixture.name, func(t *testing.T) {
+			t.Parallel()
+
 			outer, nearest, start := nearestRootRefusalFixture(t, true)
 			writeRootFixtureModule(t, nearest, fixture.directive)
 			got, err := repositoryRootAt(start)
@@ -83,6 +95,8 @@ func TestRepositoryRootAtAcceptsQuotedAndCommentedModuleControls(t *testing.T) {
 }
 
 func TestRepositoryRootAtRefusesNonDirectoryStart(t *testing.T) {
+	t.Parallel()
+
 	outer, nearest, directory := nearestRootRefusalFixture(t, true)
 	start := filepath.Join(directory, "start-file")
 	if err := os.WriteFile(start, []byte("owned start fixture"), 0o600); err != nil {
@@ -93,6 +107,8 @@ func TestRepositoryRootAtRefusesNonDirectoryStart(t *testing.T) {
 }
 
 func TestRepositoryRootAtRefusesNonDirectoryCanonicalCorpus(t *testing.T) {
+	t.Parallel()
+
 	outer, nearest, start := nearestRootRefusalFixture(t, false)
 	if err := os.Mkdir(filepath.Join(nearest, "specs"), 0o700); err != nil {
 		t.Fatal(err)
@@ -106,6 +122,8 @@ func TestRepositoryRootAtRefusesNonDirectoryCanonicalCorpus(t *testing.T) {
 }
 
 func TestRepositoryRootAtRefusesNearestModuleReadFailure(t *testing.T) {
+	t.Parallel()
+
 	outer, nearest, start := nearestRootRefusalFixture(t, true)
 	modulePath := filepath.Join(nearest, "go.mod")
 	if err := os.Remove(modulePath); err != nil {

@@ -14,6 +14,8 @@ import (
 )
 
 func TestReleaseMonitorWritesAndAssessesPrivateEvidence(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	outputPath, summaryPath := filepath.Join(root, "samples.jsonl"), filepath.Join(root, "summary.json")
 	base := time.Now()
@@ -29,7 +31,7 @@ func TestReleaseMonitorWritesAndAssessesPrivateEvidence(t *testing.T) {
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	t.Cleanup(cancel)
 	collector := &integrationCollector{samples: samples, cancel: cancel, cancelAfter: len(samples)}
 
 	err := support.RunReleaseMonitor(ctx, releaseguard.MonitorConfig{
@@ -69,6 +71,8 @@ func TestReleaseMonitorWritesAndAssessesPrivateEvidence(t *testing.T) {
 }
 
 func TestReleaseMonitorRotatesRawEvidenceWithoutTruncatingSummary(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	outputPath := filepath.Join(root, "samples.jsonl")
 	summaryPath := filepath.Join(root, "summary.json")
@@ -78,7 +82,7 @@ func TestReleaseMonitorRotatesRawEvidenceWithoutTruncatingSummary(t *testing.T) 
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	t.Cleanup(cancel)
 
 	collector := &integrationCollector{samples: samples, cancel: cancel, cancelAfter: len(samples)}
 	err := support.RunReleaseMonitor(ctx, releaseguard.MonitorConfig{
@@ -119,6 +123,8 @@ func TestReleaseMonitorRotatesRawEvidenceWithoutTruncatingSummary(t *testing.T) 
 }
 
 func TestReleaseAssessmentRejectsInvalidAndUnhealthyEvidence(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	legacy := filepath.Join(root, "legacy.json")
 	legacyData := []byte(`{"schemaVersion":3,"sampleCount":1,"availableParallelism":12,"availableNonCompressedEstimateMinBytes":13958643712,"memoryPressureLevelMax":1,"compressorAvailableAll":true,"cpuUtilizationP95Percent":10,"healthFailures":0}`)

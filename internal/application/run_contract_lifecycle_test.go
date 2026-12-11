@@ -44,38 +44,65 @@ func assertRunContractFailure(t *testing.T, err error, code status.Code) {
 }
 
 func TestRunContractCompletedLifetime(t *testing.T) {
+	t.Parallel()
+
 	for _, reservation := range []bool{false, true} {
 		for _, failed := range []bool{false, true} {
-			t.Run(admissionCaseName(reservation, false, failed), func(t *testing.T) { checkRunContractCompletedLifetime(t, reservation, failed) })
+			t.Run(admissionCaseName(reservation, false, failed), func(t *testing.T) {
+				t.Parallel()
+				checkRunContractCompletedLifetime(t, reservation, failed)
+			})
 		}
 	}
 }
 
 func TestRunContractInheritedLifetime(t *testing.T) {
+	t.Parallel()
+
 	for _, stage := range []string{"completed", "cancelled", "stop-error", "unconfirmed", "launch-error", "launch-owned-error"} {
-		t.Run(stage, func(t *testing.T) { checkRunContractInheritedLifetime(t, stage) })
+		t.Run(stage, func(t *testing.T) {
+			t.Parallel()
+			checkRunContractInheritedLifetime(t, stage)
+		})
 	}
 }
 
 func TestRunContractCancelledOwnedLifetime(t *testing.T) {
+	t.Parallel()
+
 	for _, stopError := range []error{nil, errRunContract, application.ErrChildRetirementUnconfirmed} {
-		t.Run(admissionCaseName(false, stopError != nil, false), func(t *testing.T) { checkRunContractCancelledOwnedLifetime(t, stopError) })
+		t.Run(admissionCaseName(false, stopError != nil, false), func(t *testing.T) {
+			t.Parallel()
+			checkRunContractCancelledOwnedLifetime(t, stopError)
+		})
 	}
 }
 
 func TestRunContractAdmissionFailures(t *testing.T) {
+	t.Parallel()
+
 	for _, stage := range []string{"collector", "append", "cancel-before-collect", "cancel-during-collect", "cancel-wait", "cancel-receipt-refused", "capacity", "capacity-receipt-refused", "storage", "resolution-cleanup", "replan", "launch", "launch-owned"} {
-		t.Run(stage, func(t *testing.T) { checkRunContractAdmissionFailures(t, stage) })
+		t.Run(stage, func(t *testing.T) {
+			t.Parallel()
+			checkRunContractAdmissionFailures(t, stage)
+		})
 	}
 }
 
 func TestRunContractPrelaunchPortAndEvidenceFailures(t *testing.T) {
+	t.Parallel()
+
 	for _, stage := range []string{"cleanup", "join", "port-refused", "port-error", "port-contention", "open", "snapshot-contention", "snapshot-error", "allocation"} {
-		t.Run(stage, func(t *testing.T) { checkRunContractPrelaunchPortAndEvidenceFailures(t, stage) })
+		t.Run(stage, func(t *testing.T) {
+			t.Parallel()
+			checkRunContractPrelaunchPortAndEvidenceFailures(t, stage)
+		})
 	}
 }
 
 func TestRunContractCoordinationDeferrals(t *testing.T) {
+	t.Parallel()
+
 	for _, test := range []struct {
 		name    string
 		failure error
@@ -88,6 +115,8 @@ func TestRunContractCoordinationDeferrals(t *testing.T) {
 		{"compatibility-exhaustion", nil, policy.ReasonCapacityDeferred},
 	} {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			fixture := newRunContractFixture()
 			config := fixture.settings()
 			config.Policy.LeaseWait = 0
@@ -106,8 +135,13 @@ func TestRunContractCoordinationDeferrals(t *testing.T) {
 }
 
 func TestRunContractFinalizationAndReleaseFailures(t *testing.T) {
+	t.Parallel()
+
 	for _, stage := range []string{"finalize", "cleanup-final", "release", "port-release", "cleanup-deferred", "peak", "peak-contention", "existing-failure"} {
-		t.Run(stage, func(t *testing.T) { checkRunContractFinalizationAndReleaseFailures(t, stage) })
+		t.Run(stage, func(t *testing.T) {
+			t.Parallel()
+			checkRunContractFinalizationAndReleaseFailures(t, stage)
+		})
 	}
 }
 
@@ -460,8 +494,12 @@ func setupRunContractAdmissionFailure(fixture *runContractFixture, config *appli
 }
 
 func TestRunContractDegradedAdmissionKeepsReservationAllocation(t *testing.T) {
+	t.Parallel()
+
 	for _, reservation := range []bool{false, true} {
 		t.Run(admissionCaseName(reservation, false, false), func(t *testing.T) {
+			t.Parallel()
+
 			fixture := newRunContractFixture()
 			config := fixture.settings()
 			config.ReservationPolicy.Enabled = reservation

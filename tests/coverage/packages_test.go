@@ -6,6 +6,8 @@ import (
 )
 
 func TestCoveragePackagesGroupsBlocksByImportPath(t *testing.T) {
+	t.Parallel()
+
 	profile := "mode: set\n" +
 		"module/a/x.go:1.1,2.2 2 1\n" +
 		"module/a/y.go:3.1,4.2 1 0\n" +
@@ -27,6 +29,8 @@ func TestCoveragePackagesGroupsBlocksByImportPath(t *testing.T) {
 }
 
 func TestCoveragePackagesRefusesConflictingBlockStatementCounts(t *testing.T) {
+	t.Parallel()
+
 	profile := "mode: set\nmodule/a/x.go:1.1,2.2 2 1\nmodule/a/x.go:1.1,2.2 3 0\n"
 	if _, err := countPackages(strings.NewReader(profile), map[string]bool{"module/a": true}); err == nil {
 		t.Fatal("conflicting statement counts accepted")
@@ -34,6 +38,8 @@ func TestCoveragePackagesRefusesConflictingBlockStatementCounts(t *testing.T) {
 }
 
 func TestCoveragePercentageOfPackage(t *testing.T) {
+	t.Parallel()
+
 	if got := (statementCoverage{covered: 99, total: 100}).percentage(); got != 99 {
 		t.Fatalf("percentage %v, want 99", got)
 	}

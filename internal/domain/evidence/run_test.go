@@ -10,6 +10,8 @@ import (
 )
 
 func TestRunAggregatePreservesLifetimePeaksAndAllocation(t *testing.T) {
+	t.Parallel()
+
 	accumulator := evidence.NewRunAccumulator("run")
 	accumulator.SetIdentity(coordination.ReservationMetadata{Source: "hippo", Tags: map[string]string{"kind": "test"}, Tier: "light"})
 	accumulator.SetContext(policy.Resolution{RequestedProfile: "balanced", ResolvedProfile: "minimal", FallbackChain: []policy.ProfileName{"balanced", "minimal"}, Concurrency: 2}, "hash")
@@ -54,12 +56,16 @@ func assertLifetimeAllocation(t *testing.T, summary evidence.RunSummary) {
 }
 
 func TestRunAggregateUnavailableAndResetCountersStayUnknownOrZero(t *testing.T) {
+	t.Parallel()
+
 	var absent *evidence.RunAccumulator
 	absent.SetIdentity(coordination.ReservationMetadata{})
 	absent.SetReservationContext(nil, 1, evidence.BudgetOutcomeAdmitted)
 	absent.ObserveReservationOwners(1)
 	for _, name := range []string{"empty", "unavailable", "reset"} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
 			accumulator := evidence.NewRunAccumulator(name)
 			accumulator.SetReservationContext(nil, 2, evidence.BudgetOutcomeAdmitted)
 			if name == "unavailable" {
@@ -82,7 +88,9 @@ func TestRunAggregateUnavailableAndResetCountersStayUnknownOrZero(t *testing.T) 
 	}
 }
 
-func TestSetChildUsageOnNilAccumulatorIsANoOp(_ *testing.T) {
+func TestSetChildUsageOnNilAccumulatorIsANoOp(t *testing.T) {
+	t.Parallel()
+
 	var accumulator *evidence.RunAccumulator
 	accumulator.SetChildUsage(time.Second, time.Second, true)
 	accumulator.ObserveReservationOwners(1)

@@ -10,6 +10,8 @@ import (
 )
 
 func TestVeryHeavyRunsOnlyWhereTheConfigurationDeclaresIt(t *testing.T) {
+	t.Parallel()
+
 	declared := map[string]coordination.ResourceTierPolicy{
 		coordination.ResourceTierLight.String():     {},
 		coordination.ResourceTierStandard.String():  {},
@@ -27,6 +29,8 @@ func TestVeryHeavyRunsOnlyWhereTheConfigurationDeclaresIt(t *testing.T) {
 }
 
 func TestUndeclaredVeryHeavyIsRefusedAsUsageNamingTheTiersTheConfigurationHas(t *testing.T) {
+	t.Parallel()
+
 	// Schema 1, schema 2, and no configuration all carry no declared tiers.
 	err := tierDeclaredConflict(nil, coordination.ResourceTierVeryHeavy.String())
 	if err == nil {

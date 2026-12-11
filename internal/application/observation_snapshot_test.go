@@ -55,6 +55,8 @@ func snapshotServices(fixture *snapshotFixture) application.ObservationServices 
 }
 
 func TestObservationStatusFreezesReusedProviderValues(t *testing.T) {
+	t.Parallel()
+
 	fixture := &snapshotFixture{
 		observationFixture: newObservationFixture(),
 		totals: coordination.ReservationTotals{
@@ -105,6 +107,8 @@ func snapshotLabel(t *testing.T, label string) identity.DisplayLabel {
 }
 
 func TestObservationSnapshotOwnsWorkflowAndFilteredGlobalAccounting(t *testing.T) {
+	t.Parallel()
+
 	vector := coordination.ReservationVector{CPU: 2, MemoryBytes: policy.GiB}
 	fixture := &snapshotFixture{observationFixture: newObservationFixture(), totals: coordination.ReservationTotals{
 		Mode: "reservation", ActiveOwners: 2, WaitingOwners: 3,
@@ -161,9 +165,13 @@ func TestObservationSnapshotOwnsWorkflowAndFilteredGlobalAccounting(t *testing.T
 }
 
 func TestObservationSnapshotAvailabilityAndOptionalTimes(t *testing.T) {
+	t.Parallel()
+
 	vector := coordination.ReservationVector{CPU: 1, MemoryBytes: policy.GiB}
 	for _, mode := range []string{"reservation", "exclusive"} {
 		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
+
 			fixture := &snapshotFixture{observationFixture: newObservationFixture(), totals: coordination.ReservationTotals{Mode: mode, Owners: []coordination.ReservationEntry{{RunID: "legacy", Legacy: true, Requested: vector, Allocated: vector, Minimum: vector, Maximum: vector, RegisteredAt: "2026-10-07T01:00:00Z", Deadline: "invalid"}}}}
 			snapshot, code, err := snapshotServices(fixture).ObserveSnapshot(context.Background(), preparedSnapshotRequest(t, application.StatusRequest{}))
 			if err != nil || code != 0 {
@@ -187,6 +195,8 @@ func TestObservationSnapshotAvailabilityAndOptionalTimes(t *testing.T) {
 }
 
 func TestObservationSnapshotAnnotationFailuresAreSafeAndAdvisory(t *testing.T) {
+	t.Parallel()
+
 	fixture := &snapshotFixture{observationFixture: newObservationFixture(), totals: coordination.ReservationTotals{Mode: "reservation", ActiveOwners: 1, Owners: []coordination.ReservationEntry{{RunID: "owner"}}}, annotationError: errors.New("private annotation read /fixture/private/annotation-read")}
 	services := snapshotServices(fixture)
 	services.Annotations = fixture
@@ -197,6 +207,8 @@ func TestObservationSnapshotAnnotationFailuresAreSafeAndAdvisory(t *testing.T) {
 }
 
 func TestObservationSnapshotReloadsConfigurationAndPreservesStatusSchema(t *testing.T) {
+	t.Parallel()
+
 	fixture := &snapshotFixture{observationFixture: newObservationFixture(), totals: coordination.ReservationTotals{Mode: "reservation", Owners: []coordination.ReservationEntry{{RunID: "owner"}}}}
 	services := snapshotServices(fixture)
 	services.Annotations = fixture
@@ -227,6 +239,8 @@ func TestObservationSnapshotReloadsConfigurationAndPreservesStatusSchema(t *test
 }
 
 func TestPrepareObservationPreservesValidationPrecedenceWithoutEffects(t *testing.T) {
+	t.Parallel()
+
 	for _, test := range []struct {
 		request application.StatusRequest
 		field   string
@@ -243,9 +257,13 @@ func TestPrepareObservationPreservesValidationPrecedenceWithoutEffects(t *testin
 }
 
 func TestObservationSnapshotNormalizesAnnotationAvailability(t *testing.T) {
+	t.Parallel()
+
 	states := []application.DisplayAvailability{application.DisplayUnavailable, application.DisplayAvailable, application.DisplayMissing, application.DisplayInvalid, application.DisplayUnsupported, application.DisplayUnreadable, application.DisplayAvailability(255)}
 	for _, availability := range states {
 		t.Run(availability.String(), func(t *testing.T) {
+			t.Parallel()
+
 			fixture := &snapshotFixture{observationFixture: newObservationFixture(), totals: coordination.ReservationTotals{Mode: "reservation", Owners: []coordination.ReservationEntry{{RunID: "owner"}}}, annotations: map[string]application.DisplayAnnotation{"owner": {Label: snapshotLabel(t, "build-web"), Availability: availability}}}
 			services := snapshotServices(fixture)
 			services.Annotations = fixture
@@ -266,6 +284,8 @@ func TestObservationSnapshotNormalizesAnnotationAvailability(t *testing.T) {
 }
 
 func TestObservationWatchIgnoresDisplayAnnotationChanges(t *testing.T) {
+	t.Parallel()
+
 	fixture := &snapshotFixture{observationFixture: newObservationFixture(), totals: coordination.ReservationTotals{
 		Mode: "reservation", Owners: []coordination.ReservationEntry{{RunID: "owner"}},
 	}}
@@ -273,7 +293,7 @@ func TestObservationWatchIgnoresDisplayAnnotationChanges(t *testing.T) {
 	services := snapshotServices(fixture)
 	services.Annotations = fixture
 	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
+	t.Cleanup(cancel)
 	fixture.cancel, fixture.cancelAt = cancel, 4
 	projected, emitted := 0, 0
 	code, err := services.Watch(ctx, application.StatusRequest{}, time.Second, func(view application.StatusView) ([]byte, error) {
@@ -290,8 +310,12 @@ func TestObservationWatchIgnoresDisplayAnnotationChanges(t *testing.T) {
 }
 
 func TestObservationStatusPreservesNilAndEmptyProviderCollections(t *testing.T) {
+	t.Parallel()
+
 	for _, empty := range []bool{false, true} {
 		t.Run(map[bool]string{false: "nil", true: "empty"}[empty], func(t *testing.T) {
+			t.Parallel()
+
 			fixture := &snapshotFixture{observationFixture: newObservationFixture(), totals: coordination.ReservationTotals{Mode: "reservation"}}
 			fixture.sample.Capabilities = nil
 			if empty {
@@ -320,6 +344,8 @@ func TestObservationStatusPreservesNilAndEmptyProviderCollections(t *testing.T) 
 }
 
 func TestObservationSnapshotOwnsEmptyAndMissingRowTags(t *testing.T) {
+	t.Parallel()
+
 	fixture := &snapshotFixture{observationFixture: newObservationFixture(), totals: coordination.ReservationTotals{Mode: "reservation", Owners: []coordination.ReservationEntry{
 		{RunID: "missing"}, {RunID: "empty", Tags: map[string]string{}},
 	}}}
@@ -337,6 +363,8 @@ func TestObservationSnapshotOwnsEmptyAndMissingRowTags(t *testing.T) {
 }
 
 func TestObservationSnapshotRequestsUniqueIDsWithoutChangingRows(t *testing.T) {
+	t.Parallel()
+
 	fixture := &snapshotFixture{observationFixture: newObservationFixture(), totals: coordination.ReservationTotals{Mode: "reservation", Owners: []coordination.ReservationEntry{{RunID: "shared"}, {RunID: "other"}}, Waiters: []coordination.ReservationEntry{{RunID: "shared", Position: 1}}}, annotations: map[string]application.DisplayAnnotation{"shared": {Availability: application.DisplayAvailable}}}
 	services := snapshotServices(fixture)
 	services.Annotations = fixture

@@ -9,6 +9,8 @@ import (
 )
 
 func TestFIFOCommandAlreadyCancelledStartsNothing(t *testing.T) {
+	t.Parallel()
+
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	operations := fifoCommandOperations{
@@ -23,6 +25,8 @@ func TestFIFOCommandAlreadyCancelledStartsNothing(t *testing.T) {
 }
 
 func TestFIFOCommandAccountsStartWaitAndOutput(t *testing.T) {
+	t.Parallel()
+
 	for _, row := range []struct {
 		name                               string
 		startError, waitError              error
@@ -34,6 +38,8 @@ func TestFIFOCommandAccountsStartWaitAndOutput(t *testing.T) {
 		{"ordinary native reader failure", nil, &exec.ExitError{}, 1, 1, 0},
 	} {
 		t.Run(row.name, func(t *testing.T) {
+			t.Parallel()
+
 			starts, waits, outputs := 0, 0, 0
 			operations := fifoCommandOperations{start: func() error { starts++; return row.startError }, wait: func() error { waits++; return row.waitError }, output: func() []byte { outputs++; return []byte("private bytes") }}
 			data, err := runDarwinFIFOCommand(t.Context(), "/absolute/evidence", operations)
@@ -60,8 +66,12 @@ func TestFIFOCommandAccountsStartWaitAndOutput(t *testing.T) {
 }
 
 func TestFIFOCommandCancellationStillWaitsAndDiscardsOutput(t *testing.T) {
+	t.Parallel()
+
 	for _, when := range []string{"during start", "during EOF wait", "during failed wait"} {
 		t.Run(when, func(t *testing.T) {
+			t.Parallel()
+
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
 			starts, waits, outputs := 0, 0, 0
@@ -95,8 +105,10 @@ func TestFIFOCommandCancellationStillWaitsAndDiscardsOutput(t *testing.T) {
 }
 
 func TestFIFOCommandCancelledStartFailureWaitsForNothing(t *testing.T) {
+	t.Parallel()
+
 	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
+	t.Cleanup(cancel)
 	starts, waits := 0, 0
 	operations := fifoCommandOperations{
 		start: func() error {
@@ -119,6 +131,8 @@ func TestFIFOCommandCancelledStartFailureWaitsForNothing(t *testing.T) {
 }
 
 func TestFIFOContextKillRequiresTerminalNativeStatus(t *testing.T) {
+	t.Parallel()
+
 	for _, err := range []error{syscall.ECHILD, &exec.ExitError{}, errors.New("private copying failure")} {
 		if expectedFIFOContextKill(err) {
 			t.Fatalf("unknown wait/copy failure falsely earned terminal kill proof: %v", err)
@@ -127,6 +141,8 @@ func TestFIFOContextKillRequiresTerminalNativeStatus(t *testing.T) {
 }
 
 func TestFIFOContextKillReadsTheRealWaitStatus(t *testing.T) {
+	t.Parallel()
+
 	// A child that kills itself with SIGKILL earns the terminal proof; one that exits with status 1 does not.
 	killed := exec.Command("/bin/sh", "-c", "kill -KILL $$").Run()
 	exited := exec.Command("/bin/false").Run()

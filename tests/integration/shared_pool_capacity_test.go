@@ -41,6 +41,8 @@ func runCompiledHIPPO(t *testing.T, binary string, environment []string, argumen
 // holds. The request must be deferred and must not leave a ledger that the next
 // command or the owner's release cannot read.
 func TestCompiledClientLargerThanSharedPoolDefersWithoutPoisoningRoot(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	binary := filepath.Join(root, "hippo")
 	// A stamped test build samples the fixed host evidence below instead of the live
@@ -57,7 +59,7 @@ func TestCompiledClientLargerThanSharedPoolDefersWithoutPoisoningRoot(t *testing
 	if err != nil {
 		t.Fatalf("publish the fixed host evidence: %v", err)
 	}
-	defer releaseHost()
+	t.Cleanup(releaseHost)
 	configPath := filepath.Join(root, "hippo.json")
 	if err := os.WriteFile(configPath, []byte(`{"schemaVersion":2,"coordination":{"maxCpu":2,"maxMemoryMiB":1024}}`), 0o600); err != nil {
 		t.Fatal(err)
@@ -73,7 +75,7 @@ func TestCompiledClientLargerThanSharedPoolDefersWithoutPoisoningRoot(t *testing
 	if err != nil || owner == nil {
 		t.Fatalf("smaller client did not hold the shared root: session=%+v error=%v", owner, err)
 	}
-	defer func() { _ = guard.ReleaseReservation(shared, owner) }()
+	t.Cleanup(func() { _ = guard.ReleaseReservation(shared, owner) })
 
 	// The outcome does not depend on the deadline: this minimum cannot fit while the
 	// owner lives, so the request defers at whichever deadline it is given. A short

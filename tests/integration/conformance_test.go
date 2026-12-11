@@ -106,6 +106,8 @@ func writeCompiledConformanceManifest(t *testing.T, path string, manifest confor
 }
 
 func TestCompiledConformanceRejectsReplacedCheckoutDirectory(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	runner := buildConformanceBinary(t, root)
 	manifest, manifestPath := compiledConformanceManifest(t, root, runner)
@@ -137,8 +139,12 @@ func TestCompiledConformanceRejectsReplacedCheckoutDirectory(t *testing.T) {
 }
 
 func TestCompiledConformanceRejectsReplacedSharedRoot(t *testing.T) {
+	t.Parallel()
+
 	for _, replacement := range []string{"directory", "symlink"} {
 		t.Run(replacement, func(t *testing.T) {
+			t.Parallel()
+
 			root := t.TempDir()
 			runner := buildConformanceBinary(t, root)
 			manifest, manifestPath := compiledConformanceManifest(t, root, runner)
@@ -179,6 +185,8 @@ func TestCompiledConformanceRejectsReplacedSharedRoot(t *testing.T) {
 }
 
 func TestCompiledConformanceScrubsCallerReservationEnvironment(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	runner := buildConformanceBinary(t, root)
 	manifest, manifestPath := compiledConformanceManifest(t, root, runner)
@@ -219,6 +227,7 @@ func TestCompiledConformanceScrubsCallerReservationEnvironment(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 func TestCompiledConformancePinsVerifiedBinaryBytes(t *testing.T) {
 	root := t.TempDir()
 	runner := buildConformanceBinary(t, root)
@@ -279,6 +288,7 @@ func TestCompiledConformancePinsVerifiedBinaryBytes(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 func TestCompiledConformanceStartErrorsStayPrivate(t *testing.T) {
 	root := t.TempDir()
 	runner := buildConformanceBinary(t, root)
@@ -304,6 +314,7 @@ func TestCompiledConformanceStartErrorsStayPrivate(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 func TestCompiledConformanceSignalCleansDescendantsAndReconciles(t *testing.T) {
 	root := t.TempDir()
 	runner := buildConformanceBinary(t, root)
@@ -369,6 +380,7 @@ func TestCompiledConformanceSignalCleansDescendantsAndReconciles(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 func TestCompiledConformanceLeaderFirstCancellationRetiresDescendant(t *testing.T) {
 	root := t.TempDir()
 	runner := buildConformanceBinary(t, root)
@@ -415,7 +427,9 @@ func TestCompiledConformanceLeaderFirstCancellationRetiresDescendant(t *testing.
 	}
 }
 
+//nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 func TestCompiledConformanceCompletedLeaderRetiresDescendant(t *testing.T) {
+	//nolint:paralleltest // Each case writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 	for _, fixture := range []struct {
 		name string
 		exit int
@@ -475,6 +489,7 @@ func TestCompiledConformanceCompletedLeaderRetiresDescendant(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 func TestCompiledConformanceRejectsTamperedPinnedBinary(t *testing.T) {
 	root := t.TempDir()
 	runner := buildConformanceBinary(t, root)
@@ -509,6 +524,7 @@ func TestCompiledConformanceRejectsTamperedPinnedBinary(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 func TestCompiledConformanceParallelGateCannotReplacePinnedBinary(t *testing.T) {
 	root := t.TempDir()
 	runner := buildConformanceBinary(t, root)
@@ -552,7 +568,9 @@ func TestCompiledConformanceParallelGateCannotReplacePinnedBinary(t *testing.T) 
 	}
 }
 
+//nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 func TestCompiledConformanceCapacitySkipDoesNotHideIntegrity(t *testing.T) {
+	//nolint:paralleltest // Each case writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 	for _, fixture := range []struct {
 		name           string
 		command        string
@@ -601,6 +619,7 @@ func TestCompiledConformanceCapacitySkipDoesNotHideIntegrity(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 func TestCompiledConformanceProtocolMismatchIsNotCapacitySkip(t *testing.T) {
 	root := t.TempDir()
 	runner := buildConformanceBinary(t, root)
@@ -632,7 +651,10 @@ func TestCompiledConformanceProtocolMismatchIsNotCapacitySkip(t *testing.T) {
 // that had started, so it is never a skip. With a never-started receipt beside
 // it only the reason can refuse it, which is the case that proves the runner
 // reads the reason rather than the status.
+//
+//nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 func TestCompiledConformancePressureShedIsNotCapacitySkip(t *testing.T) {
+	//nolint:paralleltest // Each case writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 	for _, testCase := range []struct {
 		name         string
 		writeReceipt bool
@@ -673,7 +695,9 @@ func TestCompiledConformancePressureShedIsNotCapacitySkip(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 func TestCompiledConformanceCapacitySkipRequiresNewNeverStartedReceipt(t *testing.T) {
+	//nolint:paralleltest // Each case writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 	for _, testCase := range []struct {
 		name         string
 		writeReceipt bool
@@ -710,9 +734,11 @@ func TestCompiledConformanceCapacitySkipRequiresNewNeverStartedReceipt(t *testin
 	}
 }
 
+//nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 func TestCompiledConformanceSetupErrorsStayPrivate(t *testing.T) {
 	buildRoot := t.TempDir()
 	runner := buildConformanceBinary(t, buildRoot)
+	//nolint:paralleltest // Each case shares one in-memory host double, whose records are not synchronised, with the other cases.
 	for _, fixture := range []struct {
 		name     string
 		category string
@@ -780,6 +806,7 @@ func waitForConformancePID(t *testing.T, path string) int {
 	}
 }
 
+//nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 func TestCompiledConformanceCancellationPreventsNextBootstrapStart(t *testing.T) {
 	root := t.TempDir()
 	runner := buildConformanceBinary(t, root)
@@ -812,6 +839,7 @@ func TestCompiledConformanceCancellationPreventsNextBootstrapStart(t *testing.T)
 	}
 }
 
+//nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 func TestConformanceApplicationRunsTwoIdenticalDeferralInvocations(t *testing.T) {
 	root := t.TempDir()
 	// This private admission fixture has exactly the two outcomes the declared

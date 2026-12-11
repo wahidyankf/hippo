@@ -13,6 +13,8 @@ import (
 // build carrying that identity may read Linux evidence from anywhere but the
 // live host.
 func TestOnlyATestBuildReadsFixedLinuxEvidence(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(root, "proc"), 0o700); err != nil {
 		t.Fatal(err)
@@ -32,6 +34,8 @@ func TestOnlyATestBuildReadsFixedLinuxEvidence(t *testing.T) {
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
 			environment := []string{"PATH=/usr/bin:/bin", "HIPPO_TEST_LINUX_EVIDENCE_ROOT=" + testCase.root}
 			application := wiredApplication(Application{Version: testCase.version, Environment: environment}).defaults()
 			collector, isSystem := application.Collector.(host.SystemCollector)

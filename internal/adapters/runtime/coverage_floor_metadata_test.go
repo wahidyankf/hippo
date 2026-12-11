@@ -69,8 +69,12 @@ func floorMetadataValue(token string) reservationMetadataFile {
 }
 
 func TestFloorWriteReservationMetadataMatrix(t *testing.T) {
+	t.Parallel()
+
 	now := time.Unix(1700000000, 0).UTC()
 	t.Run("invalid identity", func(t *testing.T) {
+		t.Parallel()
+
 		_, port := floorDoublesSystem()
 		metadata := ReservationMetadata{Source: "has space!"}
 		err := writeReservationMetadata(
@@ -82,6 +86,8 @@ func TestFloorWriteReservationMetadataMatrix(t *testing.T) {
 		}
 	})
 	t.Run("unwritable directory", func(t *testing.T) {
+		t.Parallel()
+
 		marker, err := os.CreateTemp(t.TempDir(), "root-*")
 		if err != nil {
 			t.Fatal(err)
@@ -96,6 +102,8 @@ func TestFloorWriteReservationMetadataMatrix(t *testing.T) {
 		}
 	})
 	t.Run("uncreatable temporary", func(t *testing.T) {
+		t.Parallel()
+
 		port := system.Production
 		port.Files.CreateTemp = func(string, string) (system.File, error) {
 			return nil, errFloorFileRefused
@@ -109,6 +117,8 @@ func TestFloorWriteReservationMetadataMatrix(t *testing.T) {
 		}
 	})
 	t.Run("chmod failure", func(t *testing.T) {
+		t.Parallel()
+
 		root := t.TempDir()
 		port := floorProductionWithTemp(t, func(file *os.File) system.File {
 			return floorFailChmodFile{file}
@@ -122,6 +132,8 @@ func TestFloorWriteReservationMetadataMatrix(t *testing.T) {
 		}
 	})
 	t.Run("encode failure", func(t *testing.T) {
+		t.Parallel()
+
 		root := t.TempDir()
 		port := floorProductionWithTemp(t, func(file *os.File) system.File {
 			return floorFailWriteFile{file}
@@ -135,6 +147,8 @@ func TestFloorWriteReservationMetadataMatrix(t *testing.T) {
 		}
 	})
 	t.Run("sync failure", func(t *testing.T) {
+		t.Parallel()
+
 		root := t.TempDir()
 		port := floorProductionWithTemp(t, func(file *os.File) system.File {
 			return floorFailSyncFile{file}
@@ -148,6 +162,8 @@ func TestFloorWriteReservationMetadataMatrix(t *testing.T) {
 		}
 	})
 	t.Run("remove failure joins", func(t *testing.T) {
+		t.Parallel()
+
 		root := t.TempDir()
 		port := system.Production
 		port.Files.Remove = func(string) error { return errFloorFileRefused }
@@ -162,13 +178,18 @@ func TestFloorWriteReservationMetadataMatrix(t *testing.T) {
 }
 
 func TestFloorReadReservationMetadataMatrix(t *testing.T) {
+	t.Parallel()
+
 	_, port := floorDoublesSystem()
+	//nolint:paralleltest // Each case shares one in-memory host double, whose records are not synchronised, with the other cases.
 	t.Run("invalid token", func(t *testing.T) {
 		if _, _, err := readReservationMetadata(port, t.TempDir(), "../escape"); err == nil {
 			t.Fatal("readReservationMetadata on an invalid token = nil, want error")
 		}
 	})
 	t.Run("unreadable file", func(t *testing.T) {
+		t.Parallel()
+
 		marker, err := os.CreateTemp(t.TempDir(), "root-*")
 		if err != nil {
 			t.Fatal(err)
@@ -179,6 +200,8 @@ func TestFloorReadReservationMetadataMatrix(t *testing.T) {
 		}
 	})
 	t.Run("undecodable file", func(t *testing.T) {
+		t.Parallel()
+
 		root := t.TempDir()
 		if err := os.MkdirAll(filepath.Join(root, "owner-metadata"), 0o750); err != nil {
 			t.Fatal(err)
@@ -191,6 +214,8 @@ func TestFloorReadReservationMetadataMatrix(t *testing.T) {
 		}
 	})
 	t.Run("mismatched identity", func(t *testing.T) {
+		t.Parallel()
+
 		root := t.TempDir()
 		if err := os.MkdirAll(filepath.Join(root, "owner-metadata"), 0o750); err != nil {
 			t.Fatal(err)
@@ -208,6 +233,8 @@ func TestFloorReadReservationMetadataMatrix(t *testing.T) {
 		}
 	})
 	t.Run("invalid identity", func(t *testing.T) {
+		t.Parallel()
+
 		root := t.TempDir()
 		if err := os.MkdirAll(filepath.Join(root, "owner-metadata"), 0o750); err != nil {
 			t.Fatal(err)
@@ -228,6 +255,8 @@ func TestFloorReadReservationMetadataMatrix(t *testing.T) {
 }
 
 func TestFloorRemoveReservationMetadataInvalidToken(t *testing.T) {
+	t.Parallel()
+
 	_, port := floorDoublesSystem()
 	if err := removeReservationMetadata(port, t.TempDir(), "../escape"); err == nil {
 		t.Fatal("removeReservationMetadata on an invalid token = nil, want error")
@@ -235,6 +264,8 @@ func TestFloorRemoveReservationMetadataInvalidToken(t *testing.T) {
 }
 
 func TestFloorPruneReservationMetadataMatrix(t *testing.T) {
+	t.Parallel()
+
 	ledgerWith := func(tokens ...string) reservationLedger {
 		ledger := floorEmptyLedger()
 		for index, token := range tokens {
@@ -248,6 +279,8 @@ func TestFloorPruneReservationMetadataMatrix(t *testing.T) {
 		return ledger
 	}
 	t.Run("unreadable inventory", func(t *testing.T) {
+		t.Parallel()
+
 		marker, err := os.CreateTemp(t.TempDir(), "root-*")
 		if err != nil {
 			t.Fatal(err)
@@ -258,6 +291,8 @@ func TestFloorPruneReservationMetadataMatrix(t *testing.T) {
 		}
 	})
 	t.Run("skips live and irregular entries", func(t *testing.T) {
+		t.Parallel()
+
 		root := t.TempDir()
 		if err := os.MkdirAll(filepath.Join(root, "owner-metadata"), 0o750); err != nil {
 			t.Fatal(err)
@@ -285,6 +320,8 @@ func TestFloorPruneReservationMetadataMatrix(t *testing.T) {
 		}
 	})
 	t.Run("unremovable entry", func(t *testing.T) {
+		t.Parallel()
+
 		root := t.TempDir()
 		if err := os.MkdirAll(filepath.Join(root, "owner-metadata"), 0o750); err != nil {
 			t.Fatal(err)
@@ -303,9 +340,13 @@ func TestFloorPruneReservationMetadataMatrix(t *testing.T) {
 }
 
 func TestFloorWriteSafetyReceiptMatrix(t *testing.T) {
+	t.Parallel()
+
 	now := time.Unix(1700000000, 0).UTC()
 	metadata := ReservationMetadata{Source: "hippo"}
 	t.Run("unwritable directory", func(t *testing.T) {
+		t.Parallel()
+
 		marker, err := os.CreateTemp(t.TempDir(), "root-*")
 		if err != nil {
 			t.Fatal(err)
@@ -318,6 +359,8 @@ func TestFloorWriteSafetyReceiptMatrix(t *testing.T) {
 		}
 	})
 	t.Run("uncreatable temporary", func(t *testing.T) {
+		t.Parallel()
+
 		port := system.Production
 		port.Files.CreateTemp = func(string, string) (system.File, error) {
 			return nil, errFloorFileRefused
@@ -329,6 +372,8 @@ func TestFloorWriteSafetyReceiptMatrix(t *testing.T) {
 		}
 	})
 	t.Run("chmod failure", func(t *testing.T) {
+		t.Parallel()
+
 		root := t.TempDir()
 		port := floorProductionWithTemp(t, func(file *os.File) system.File {
 			return floorFailChmodFile{file}
@@ -340,6 +385,8 @@ func TestFloorWriteSafetyReceiptMatrix(t *testing.T) {
 		}
 	})
 	t.Run("encode failure", func(t *testing.T) {
+		t.Parallel()
+
 		root := t.TempDir()
 		port := floorProductionWithTemp(t, func(file *os.File) system.File {
 			return floorFailWriteFile{file}
@@ -351,6 +398,8 @@ func TestFloorWriteSafetyReceiptMatrix(t *testing.T) {
 		}
 	})
 	t.Run("sync failure", func(t *testing.T) {
+		t.Parallel()
+
 		root := t.TempDir()
 		port := floorProductionWithTemp(t, func(file *os.File) system.File {
 			return floorFailSyncFile{file}
@@ -362,6 +411,8 @@ func TestFloorWriteSafetyReceiptMatrix(t *testing.T) {
 		}
 	})
 	t.Run("close failure", func(t *testing.T) {
+		t.Parallel()
+
 		root := t.TempDir()
 		port := floorProductionWithTemp(t, func(file *os.File) system.File {
 			return floorFailCloseFile{file}
@@ -373,6 +424,8 @@ func TestFloorWriteSafetyReceiptMatrix(t *testing.T) {
 		}
 	})
 	t.Run("remove failure joins", func(t *testing.T) {
+		t.Parallel()
+
 		root := t.TempDir()
 		port := system.Production
 		port.Files.Remove = func(string) error { return errFloorFileRefused }
@@ -383,6 +436,8 @@ func TestFloorWriteSafetyReceiptMatrix(t *testing.T) {
 		}
 	})
 	t.Run("happy path persists", func(t *testing.T) {
+		t.Parallel()
+
 		root := t.TempDir()
 		if err := writeSafetyReceipt(
 			system.Production, root, floorToken, "never-started", "reason", metadata, "ephemeral", now,

@@ -67,13 +67,19 @@ func floorWriteMarker(t *testing.T, root, mode string) {
 }
 
 func TestFloorOpenReservationIdentityMatrix(t *testing.T) {
+	t.Parallel()
+
 	t.Run("invalid token", func(t *testing.T) {
+		t.Parallel()
+
 		_, port := floorDoublesSystem()
 		if _, err := openReservationIdentity(port, t.TempDir(), "../escape"); err == nil {
 			t.Fatal("openReservationIdentity on an invalid token = nil, want error")
 		}
 	})
 	t.Run("uncreatable directory", func(t *testing.T) {
+		t.Parallel()
+
 		root := t.TempDir()
 		if err := os.WriteFile(filepath.Join(root, "reservation-identities"), []byte("x"), 0o600); err != nil {
 			t.Fatal(err)
@@ -83,6 +89,8 @@ func TestFloorOpenReservationIdentityMatrix(t *testing.T) {
 		}
 	})
 	t.Run("held lock", func(t *testing.T) {
+		t.Parallel()
+
 		host, port := floorDoublesSystem()
 		host.Files.FlockErr = errors.New("floor: identity locked")
 		if _, err := openReservationIdentity(port, t.TempDir(), floorToken); err == nil {
@@ -90,6 +98,8 @@ func TestFloorOpenReservationIdentityMatrix(t *testing.T) {
 		}
 	})
 	t.Run("anchored identity", func(t *testing.T) {
+		t.Parallel()
+
 		root := t.TempDir()
 		if err := os.MkdirAll(filepath.Join(root, "reservation-identities"), 0o750); err != nil {
 			t.Fatal(err)
@@ -108,7 +118,11 @@ func TestFloorOpenReservationIdentityMatrix(t *testing.T) {
 }
 
 func TestFloorObserveReservationIdentityMatrix(t *testing.T) {
+	t.Parallel()
+
 	t.Run("unopenable candidate", func(t *testing.T) {
+		t.Parallel()
+
 		marker, err := os.CreateTemp(t.TempDir(), "root-*")
 		if err != nil {
 			t.Fatal(err)
@@ -119,6 +133,8 @@ func TestFloorObserveReservationIdentityMatrix(t *testing.T) {
 		}
 	})
 	t.Run("missing candidate is absent", func(t *testing.T) {
+		t.Parallel()
+
 		got, file, err := observeReservationIdentity(filepath.Join(t.TempDir(), "missing.lock"))
 		if err != nil || got.Present || file != nil {
 			t.Fatalf("observeReservationIdentity on a missing path = %+v, %v, %v", got, file, err)
@@ -127,13 +143,19 @@ func TestFloorObserveReservationIdentityMatrix(t *testing.T) {
 }
 
 func TestFloorReservationIdentityAliveMatrix(t *testing.T) {
+	t.Parallel()
+
 	t.Run("invalid token", func(t *testing.T) {
+		t.Parallel()
+
 		_, port := floorDoublesSystem()
 		if _, err := reservationIdentityAlive(port, t.TempDir(), "../escape", 0, 0); err == nil {
 			t.Fatal("reservationIdentityAlive on an invalid token = nil, want error")
 		}
 	})
 	t.Run("unreadable anchor", func(t *testing.T) {
+		t.Parallel()
+
 		root := t.TempDir()
 		identity, err := openReservationIdentity(system.Production, root, floorToken)
 		if err != nil {
@@ -156,6 +178,8 @@ func TestFloorReservationIdentityAliveMatrix(t *testing.T) {
 		}
 	})
 	t.Run("missing metadata is an error", func(t *testing.T) {
+		t.Parallel()
+
 		if _, _, err := reservationIdentityMetadata(nil); err == nil {
 			t.Fatal("reservationIdentityMetadata(nil) = nil, want error")
 		}
@@ -163,7 +187,11 @@ func TestFloorReservationIdentityAliveMatrix(t *testing.T) {
 }
 
 func TestFloorConsumeReservationJSONMatrix(t *testing.T) {
+	t.Parallel()
+
 	t.Run("nested object duplicate", func(t *testing.T) {
+		t.Parallel()
+
 		root := t.TempDir()
 		if err := os.WriteFile(reservationLedgerPath(root), []byte(`{"schemaVersion":1,"owners":[{"token":"x","token":"y"}]}`), 0o600); err != nil {
 			t.Fatal(err)
@@ -174,6 +202,8 @@ func TestFloorConsumeReservationJSONMatrix(t *testing.T) {
 		}
 	})
 	t.Run("nested array duplicate", func(t *testing.T) {
+		t.Parallel()
+
 		root := t.TempDir()
 		if err := os.WriteFile(reservationLedgerPath(root), []byte(`[{"a":1,"a":2}]`), 0o600); err != nil {
 			t.Fatal(err)
@@ -184,6 +214,8 @@ func TestFloorConsumeReservationJSONMatrix(t *testing.T) {
 		}
 	})
 	t.Run("trailing value", func(t *testing.T) {
+		t.Parallel()
+
 		root := t.TempDir()
 		if err := os.WriteFile(reservationLedgerPath(root), []byte(`{"schemaVersion":1} {}`), 0o600); err != nil {
 			t.Fatal(err)
@@ -195,8 +227,11 @@ func TestFloorConsumeReservationJSONMatrix(t *testing.T) {
 	})
 }
 
-func TestFloorInitializeMissingReservationLedgerMatrix(t *testing.T) { //nolint:gocognit // One ledger-init matrix covers every unverifiable identity shape in place.
+func TestFloorInitializeMissingReservationLedgerMatrix(t *testing.T) {
+	t.Parallel()
+	//nolint:gocognit // One ledger-init matrix covers every unverifiable identity shape in place.
 	_, port := floorDoublesSystem()
+	//nolint:paralleltest // Each case shares one in-memory host double, whose records are not synchronised, with the other cases.
 	t.Run("unreadable identities", func(t *testing.T) {
 		root := t.TempDir()
 		if err := os.WriteFile(filepath.Join(root, "reservation-identities"), []byte("x"), 0o600); err != nil {
@@ -206,6 +241,7 @@ func TestFloorInitializeMissingReservationLedgerMatrix(t *testing.T) { //nolint:
 			t.Fatal("initializeMissingReservationLedger under a file = nil, want error")
 		}
 	})
+	//nolint:paralleltest // Each case shares one in-memory host double, whose records are not synchronised, with the other cases.
 	t.Run("directory entry", func(t *testing.T) {
 		root := t.TempDir()
 		if err := os.MkdirAll(filepath.Join(root, "reservation-identities", "sub"), 0o750); err != nil {
@@ -215,6 +251,7 @@ func TestFloorInitializeMissingReservationLedgerMatrix(t *testing.T) { //nolint:
 			t.Fatal("initializeMissingReservationLedger with a directory entry = nil, want error")
 		}
 	})
+	//nolint:paralleltest // Each case shares one in-memory host double, whose records are not synchronised, with the other cases.
 	t.Run("invalid name", func(t *testing.T) {
 		root := t.TempDir()
 		if err := os.MkdirAll(filepath.Join(root, "reservation-identities"), 0o750); err != nil {
@@ -227,6 +264,7 @@ func TestFloorInitializeMissingReservationLedgerMatrix(t *testing.T) { //nolint:
 			t.Fatal("initializeMissingReservationLedger with a bad name = nil, want error")
 		}
 	})
+	//nolint:paralleltest // Each case shares one in-memory host double, whose records are not synchronised, with the other cases.
 	t.Run("unknown extension", func(t *testing.T) {
 		root := t.TempDir()
 		if err := os.MkdirAll(filepath.Join(root, "reservation-identities"), 0o750); err != nil {
@@ -239,6 +277,7 @@ func TestFloorInitializeMissingReservationLedgerMatrix(t *testing.T) { //nolint:
 			t.Fatal("initializeMissingReservationLedger with a bad extension = nil, want error")
 		}
 	})
+	//nolint:paralleltest // Each case shares one in-memory host double, whose records are not synchronised, with the other cases.
 	t.Run("incomplete pair", func(t *testing.T) {
 		root := t.TempDir()
 		if err := os.MkdirAll(filepath.Join(root, "reservation-identities"), 0o750); err != nil {
@@ -251,6 +290,7 @@ func TestFloorInitializeMissingReservationLedgerMatrix(t *testing.T) { //nolint:
 			t.Fatal("initializeMissingReservationLedger with a half pair = nil, want error")
 		}
 	})
+	//nolint:paralleltest // Each case shares one in-memory host double, whose records are not synchronised, with the other cases.
 	t.Run("unverifiable identity", func(t *testing.T) {
 		root := t.TempDir()
 		if err := os.MkdirAll(filepath.Join(root, "reservation-identities"), 0o750); err != nil {
@@ -267,6 +307,8 @@ func TestFloorInitializeMissingReservationLedgerMatrix(t *testing.T) { //nolint:
 		}
 	})
 	t.Run("live owner blocks", func(t *testing.T) {
+		t.Parallel()
+
 		root := t.TempDir()
 		identity, err := openReservationIdentity(system.Production, root, floorToken)
 		if err != nil {
@@ -281,6 +323,8 @@ func TestFloorInitializeMissingReservationLedgerMatrix(t *testing.T) { //nolint:
 		}
 	})
 	t.Run("stale removal failure", func(t *testing.T) {
+		t.Parallel()
+
 		root := t.TempDir()
 		if err := os.MkdirAll(filepath.Join(root, "reservation-identities"), 0o750); err != nil {
 			t.Fatal(err)
@@ -301,6 +345,8 @@ func TestFloorInitializeMissingReservationLedgerMatrix(t *testing.T) { //nolint:
 }
 
 func TestFloorReadReservationLedgerRefusesDirectory(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	if err := os.Mkdir(reservationLedgerPath(root), 0o750); err != nil {
 		t.Fatal(err)
@@ -312,6 +358,8 @@ func TestFloorReadReservationLedgerRefusesDirectory(t *testing.T) {
 }
 
 func TestFloorWriteReservationLedgerRefusesUnencodableLedger(t *testing.T) {
+	t.Parallel()
+
 	ledger := floorEmptyLedger()
 	ledger.Owners = []ReservationOwner{{
 		Token: floorToken, PID: os.Getpid(), Class: "ephemeral", Profile: "floor",
@@ -325,6 +373,8 @@ func TestFloorWriteReservationLedgerRefusesUnencodableLedger(t *testing.T) {
 }
 
 func TestFloorWriteReservationLedgerRefusesFileRoot(t *testing.T) {
+	t.Parallel()
+
 	marker, err := os.CreateTemp(t.TempDir(), "root-*")
 	if err != nil {
 		t.Fatal(err)
@@ -336,12 +386,18 @@ func TestFloorWriteReservationLedgerRefusesFileRoot(t *testing.T) {
 }
 
 func TestFloorRemoveReservationIdentityMatrix(t *testing.T) {
+	t.Parallel()
+
 	t.Run("invalid token", func(t *testing.T) {
+		t.Parallel()
+
 		if err := removeReservationIdentity(t.TempDir(), "../escape"); err == nil {
 			t.Fatal("removeReservationIdentity on an invalid token = nil, want error")
 		}
 	})
 	t.Run("unremovable entry", func(t *testing.T) {
+		t.Parallel()
+
 		root := t.TempDir()
 		if err := os.MkdirAll(filepath.Join(root, "reservation-identities"), 0o750); err != nil {
 			t.Fatal(err)
@@ -360,12 +416,16 @@ func TestFloorRemoveReservationIdentityMatrix(t *testing.T) {
 }
 
 func TestFloorReservationIdentityAnchorRefusesBadToken(t *testing.T) {
+	t.Parallel()
+
 	if _, err := reservationIdentityAnchorPath(t.TempDir(), "../escape"); err == nil {
 		t.Fatal("reservationIdentityAnchorPath on an invalid token = nil, want error")
 	}
 }
 
 func TestFloorOpenReservationIdentityRefusesTakenAnchor(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(root, "reservation-identities"), 0o750); err != nil {
 		t.Fatal(err)
@@ -383,6 +443,8 @@ func TestFloorOpenReservationIdentityRefusesTakenAnchor(t *testing.T) {
 }
 
 func TestFloorReservationIdentityMetadataRefusesClosedIdentity(t *testing.T) {
+	t.Parallel()
+
 	identity, err := os.CreateTemp(t.TempDir(), "identity-*.lock")
 	if err != nil {
 		t.Fatal(err)
@@ -400,6 +462,8 @@ func TestFloorReservationIdentityMetadataRefusesClosedIdentity(t *testing.T) {
 }
 
 func TestFloorConsumeReservationJSONRefusesNonStringKey(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	if err := os.WriteFile(reservationLedgerPath(root), []byte(`{{}}`), 0o600); err != nil {
 		t.Fatal(err)
@@ -411,6 +475,8 @@ func TestFloorConsumeReservationJSONRefusesNonStringKey(t *testing.T) {
 }
 
 func TestFloorRemoveReservationIdentityRefusesBadToken(t *testing.T) {
+	t.Parallel()
+
 	if err := removeReservationIdentity(t.TempDir(), "../escape"); err == nil {
 		t.Fatal("removeReservationIdentity on an invalid token = nil, want error")
 	}

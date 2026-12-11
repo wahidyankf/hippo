@@ -17,6 +17,8 @@ import (
 )
 
 func TestRuntimeDisplayOwnedRetirementAndCancellation(t *testing.T) {
+	t.Parallel()
+
 	for _, reservation := range []bool{false, true} {
 		root := t.TempDir()
 		config := displayRegistrationConfig(root, reservation)
@@ -54,6 +56,8 @@ func TestRuntimeDisplayOwnedRetirementAndCancellation(t *testing.T) {
 }
 
 func TestRuntimeDisplayInheritanceNeverOverwritesOrRemovesOwnerContext(t *testing.T) {
+	t.Parallel()
+
 	for _, reservation := range []bool{false, true} {
 		root := t.TempDir()
 		config := displayRegistrationConfig(root, reservation)
@@ -94,8 +98,12 @@ func TestRuntimeDisplayInheritanceNeverOverwritesOrRemovesOwnerContext(t *testin
 }
 
 func TestRuntimeDisplayAdvisoryWriteAndRemovalFaultsPreserveAccounting(t *testing.T) {
+	t.Parallel()
+
 	for _, fault := range []string{"publish", "remove"} {
 		t.Run(fault, func(t *testing.T) {
+			t.Parallel()
+
 			root := t.TempDir()
 			path := filepath.Join(root, "run-display")
 			if fault == "publish" {
@@ -130,6 +138,8 @@ func TestRuntimeDisplayAdvisoryWriteAndRemovalFaultsPreserveAccounting(t *testin
 }
 
 func TestRuntimeDisplayDoesNotExpandStrictMetadataOrStatus(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	config := displayRegistrationConfig(root, true)
 	config.Label = displayContractLabel(t, "display-only")
@@ -198,6 +208,8 @@ func displayIdentityPair(t *testing.T, root string, held bool) {
 }
 
 func TestRuntimeDisplayIdleCensusReachesOldRetirementOrphanWithoutEpoch(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	config := displayRegistrationConfig(root, true)
 	engine := runtimeadapter.NewEngine()
@@ -230,8 +242,12 @@ func TestRuntimeDisplayIdleCensusReachesOldRetirementOrphanWithoutEpoch(t *testi
 }
 
 func TestRuntimeDisplayCensusRequiresUnheldCompleteIdentity(t *testing.T) {
+	t.Parallel()
+
 	for _, state := range []string{"absent", "unheld", "held", "partial", "replaced"} {
 		t.Run(state, func(t *testing.T) {
+			t.Parallel()
+
 			root := displayCensusRoot(t)
 			if state != "absent" {
 				displayIdentityPair(t, root, state == "held")
@@ -262,6 +278,8 @@ func TestRuntimeDisplayCensusRequiresUnheldCompleteIdentity(t *testing.T) {
 }
 
 func TestRuntimeDisplayOrphanPruningRequiresSupportedAnnotation(t *testing.T) {
+	t.Parallel()
+
 	valid := `{"schemaVersion":1,"runId":"` + displayContractToken + `","label":"orphan-context"}`
 	cases := []struct {
 		name, data string
@@ -276,6 +294,8 @@ func TestRuntimeDisplayOrphanPruningRequiresSupportedAnnotation(t *testing.T) {
 	}
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			root := displayCensusRoot(t)
 			path := filepath.Join(root, "run-display", displayContractToken+".json")
 			if err := os.WriteFile(path, []byte(test.data), 0o600); err != nil {
@@ -297,6 +317,8 @@ func TestRuntimeDisplayOrphanPruningRequiresSupportedAnnotation(t *testing.T) {
 }
 
 func TestRuntimeDisplayOwnedRetirementRemovesUnverifiableOwnedAnnotation(t *testing.T) {
+	t.Parallel()
+
 	for _, reservation := range []bool{false, true} {
 		root := t.TempDir()
 		config := displayRegistrationConfig(root, reservation)
@@ -316,6 +338,8 @@ func TestRuntimeDisplayOwnedRetirementRemovesUnverifiableOwnedAnnotation(t *test
 }
 
 func TestRuntimeDisplayOrphanPruningRetainsUnreadableAnnotation(t *testing.T) {
+	t.Parallel()
+
 	root := displayCensusRoot(t)
 	path := filepath.Join(root, "run-display", displayContractToken+".json")
 	if err := os.Remove(path); err != nil {
@@ -337,8 +361,12 @@ func TestRuntimeDisplayOrphanPruningRetainsUnreadableAnnotation(t *testing.T) {
 }
 
 func TestRuntimeDisplayUnknownRegistryBlocksOrphanPruning(t *testing.T) {
+	t.Parallel()
+
 	for _, state := range []string{"unsupported-ledger", "corrupt-ledger", "unsupported-session", "malformed-session", "session-link", "identity-link", "unsupported-marker", "unknown-heavy"} {
 		t.Run(state, func(t *testing.T) {
+			t.Parallel()
+
 			root := displayCensusRoot(t)
 			setupUnknownDisplayRegistry(t, root, state)
 			_, _ = runtimeadapter.NewEngine().Snapshot(t.Context(), root, "exclusive")
@@ -390,6 +418,8 @@ func setupUnknownDisplayRegistry(t *testing.T, root, state string) {
 }
 
 func TestRuntimeDisplayObservationDoesNotInitializeAbsentRoots(t *testing.T) {
+	t.Parallel()
+
 	parent := t.TempDir()
 	for _, root := range []string{parent, filepath.Join(parent, "absent")} {
 		if _, err := runtimeadapter.NewEngine().Snapshot(t.Context(), root, "reservation"); err != nil {
@@ -403,6 +433,8 @@ func TestRuntimeDisplayObservationDoesNotInitializeAbsentRoots(t *testing.T) {
 }
 
 func TestRuntimeDisplayFailedEnqueueRetainsHeldOrphanUntilOwnedClose(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	config := displayRegistrationConfig(root, true)
 	owner := displayRegister(t, runtimeadapter.NewEngine(), config)

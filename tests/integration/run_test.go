@@ -116,6 +116,8 @@ func fastPolicy() policy.Policy {
 }
 
 func TestGuardPreservesChildExitAndWritesEvidence(t *testing.T) {
+	t.Parallel()
+
 	base := time.Now()
 	collector := &integrationCollector{samples: []policy.Sample{
 		integrationSample(base),
@@ -143,6 +145,8 @@ func TestGuardPreservesChildExitAndWritesEvidence(t *testing.T) {
 }
 
 func TestGuardReturnsStorageCodeBeforeStartingChild(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	sample := integrationSample(time.Now())
 	disk := 29 * policy.GiB
@@ -168,6 +172,8 @@ func TestGuardReturnsStorageCodeBeforeStartingChild(t *testing.T) {
 }
 
 func TestReservationCoordinationReturnsProtocolMismatchBeforeChildExecution(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	marker := []byte("{\"schemaVersion\":1,\"mode\":\"reservation\"}\n")
 	if err := os.WriteFile(filepath.Join(root, "coordination-mode.json"), marker, 0o600); err != nil {
@@ -207,13 +213,15 @@ func TestReservationCoordinationReturnsProtocolMismatchBeforeChildExecution(t *t
 }
 
 func TestInheritedGuardRunsDirectlyAndKeepsPortLease(t *testing.T) {
+	t.Parallel()
+
 	root, portRoot := t.TempDir(), t.TempDir()
 	session, err := runtimewiring.AcquireSession(context.Background(), root, "", "ephemeral", time.Second)
 	if err != nil || session == nil {
 		t.Fatalf("acquire session: session=%v error=%v", session != nil, err)
 	}
 
-	defer func() { _ = guard.ReleaseSession(root, session) }()
+	t.Cleanup(func() { _ = guard.ReleaseSession(root, session) })
 
 	code, err := support.RunGuard(context.Background(), guard.RunConfig{
 		Command:       "/bin/sh",
@@ -240,6 +248,8 @@ func TestInheritedGuardRunsDirectlyAndKeepsPortLease(t *testing.T) {
 }
 
 func TestGuardShedsCriticalEphemeralChild(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	base := time.Now()
 	healthy := integrationSample(base)
@@ -271,6 +281,8 @@ func TestGuardShedsCriticalEphemeralChild(t *testing.T) {
 }
 
 func TestGuardInjectsResolvedConcurrencyWithoutOverwritingCaller(t *testing.T) {
+	t.Parallel()
+
 	base := time.Now()
 	collector := &integrationCollector{samples: []policy.Sample{
 		integrationSample(base),
@@ -308,6 +320,8 @@ func TestGuardInjectsResolvedConcurrencyWithoutOverwritingCaller(t *testing.T) {
 }
 
 func TestGuardExportsChildSessionAndBinary(t *testing.T) {
+	t.Parallel()
+
 	base := time.Now()
 	collector := &integrationCollector{samples: []policy.Sample{
 		integrationSample(base),
@@ -336,6 +350,8 @@ func TestGuardExportsChildSessionAndBinary(t *testing.T) {
 }
 
 func TestInterruptedGuardSignalsOnceThenForceStops(t *testing.T) {
+	t.Parallel()
+
 	base := time.Now()
 	collector := &integrationCollector{samples: []policy.Sample{
 		integrationSample(base),
@@ -348,7 +364,7 @@ func TestInterruptedGuardSignalsOnceThenForceStops(t *testing.T) {
 	marker := filepath.Join(childRoot, "terminations")
 	ready := filepath.Join(childRoot, "trap-installed")
 	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	t.Cleanup(cancel)
 
 	// Interrupting on a wall clock does not promise the child is already ignoring
 	// termination: on a loaded host the signal can land after the shell starts but
@@ -375,10 +391,10 @@ func TestInterruptedGuardSignalsOnceThenForceStops(t *testing.T) {
 		}
 		_ = os.WriteFile(release, []byte("r"), 0o600)
 	}()
-	defer func() {
+	t.Cleanup(func() {
 		close(runDone)
 		<-released
-	}()
+	})
 
 	// The child waits without forking. A forked foreground child shares the
 	// payload process group, so one group SIGTERM kills it too and the shell then

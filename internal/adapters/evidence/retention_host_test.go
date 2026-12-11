@@ -12,6 +12,8 @@ import (
 const redInactiveCap = 40 << 20
 
 func TestLivePIDRejectsANonPositiveIdentifierWithoutSignalling(t *testing.T) {
+	t.Parallel()
+
 	host := redHost()
 	if livePID(host.Port(), 0) {
 		t.Fatal("pid zero was reported live")
@@ -22,6 +24,8 @@ func TestLivePIDRejectsANonPositiveIdentifierWithoutSignalling(t *testing.T) {
 }
 
 func TestLivePIDTreatsAPermissionRefusalAsLive(t *testing.T) {
+	t.Parallel()
+
 	port := redHost().Port()
 	port.Processes.Kill = func(int, syscall.Signal) error { return syscall.EPERM }
 	if !livePID(port, 42) {
@@ -30,6 +34,8 @@ func TestLivePIDTreatsAPermissionRefusalAsLive(t *testing.T) {
 }
 
 func TestLivePIDReportsAMissingProcessAsDeadAndALiveOneAsLive(t *testing.T) {
+	t.Parallel()
+
 	host := redHost()
 	if livePID(host.Port(), 42) {
 		t.Fatal("a missing process was reported live")
@@ -41,6 +47,8 @@ func TestLivePIDReportsAMissingProcessAsDeadAndALiveOneAsLive(t *testing.T) {
 }
 
 func TestActivePrefixesSkipsAMarkerThatVanishedAfterListing(t *testing.T) {
+	t.Parallel()
+
 	host := redHost()
 	redDirs(host, redRoot)
 	marker := redRoot + "/run.active.json"
@@ -58,6 +66,8 @@ func TestActivePrefixesSkipsAMarkerThatVanishedAfterListing(t *testing.T) {
 }
 
 func TestActivePrefixesReportsAnUnreadableMarker(t *testing.T) {
+	t.Parallel()
+
 	host := redHost()
 	redDirs(host, redRoot)
 	marker := redRoot + "/run.active.json"
@@ -74,6 +84,8 @@ func TestActivePrefixesReportsAnUnreadableMarker(t *testing.T) {
 }
 
 func TestActivePrefixesKeepsALiveWriterAndRemovesAStaleMarker(t *testing.T) {
+	t.Parallel()
+
 	host := redHost()
 	redDirs(host, redRoot)
 	host.Processes.Alive[5] = true
@@ -95,6 +107,8 @@ func TestActivePrefixesKeepsALiveWriterAndRemovesAStaleMarker(t *testing.T) {
 }
 
 func TestActivePrefixesReportsAFailedRemovalOfAnInvalidMarker(t *testing.T) {
+	t.Parallel()
+
 	host := redHost()
 	redDirs(host, redRoot)
 	host.Files.Contents[redRoot+"/bad.active.json"] = []byte("{")
@@ -110,6 +124,8 @@ func TestActivePrefixesReportsAFailedRemovalOfAnInvalidMarker(t *testing.T) {
 }
 
 func TestCleanupKeepsTheStreamOfALiveWriter(t *testing.T) {
+	t.Parallel()
+
 	host := redCompactionHost()
 	host.Processes.Alive[5] = true
 	host.Files.Contents[redRoot+"/live.active.json"] = []byte(`{"schemaVersion":1,"pid":5}`)
@@ -127,6 +143,8 @@ func TestCleanupKeepsTheStreamOfALiveWriter(t *testing.T) {
 }
 
 func TestCleanupReportsARootListingFailure(t *testing.T) {
+	t.Parallel()
+
 	host := redCompactionHost()
 	port := host.Port()
 	redReadDirFails(&port, redRoot, errRed)
@@ -136,6 +154,8 @@ func TestCleanupReportsARootListingFailure(t *testing.T) {
 }
 
 func TestCleanupReportsAnUnreadableActiveMarker(t *testing.T) {
+	t.Parallel()
+
 	host := redCompactionHost()
 	marker := redRoot + "/run.active.json"
 	host.Files.Contents[marker] = []byte(`{"schemaVersion":1,"pid":5}`)
@@ -147,6 +167,8 @@ func TestCleanupReportsAnUnreadableActiveMarker(t *testing.T) {
 }
 
 func TestCleanupReportsACompactionFailure(t *testing.T) {
+	t.Parallel()
+
 	host := redCompactionHost()
 	redPlace(host, redLooseRun, []byte("{"), redStart)
 	if err := cleanupLocked(host.Port(), redRoot, redStart); err == nil {
@@ -155,6 +177,8 @@ func TestCleanupReportsACompactionFailure(t *testing.T) {
 }
 
 func TestCleanupReportsASecondRootListingFailure(t *testing.T) {
+	t.Parallel()
+
 	host := redCompactionHost()
 	port := host.Port()
 	// The fourth listing of the root is the one cleanup makes after compaction.
@@ -165,6 +189,8 @@ func TestCleanupReportsASecondRootListingFailure(t *testing.T) {
 }
 
 func TestCleanupSkipsAnEntryThatVanishedAfterListing(t *testing.T) {
+	t.Parallel()
+
 	host := redCompactionHost()
 	gone := redRoot + "/gone.txt"
 	redPlace(host, gone, []byte("x"), redStart)
@@ -176,6 +202,8 @@ func TestCleanupSkipsAnEntryThatVanishedAfterListing(t *testing.T) {
 }
 
 func TestCleanupReportsAnEntryInfoFailure(t *testing.T) {
+	t.Parallel()
+
 	host := redCompactionHost()
 	notes := redRoot + "/notes.txt"
 	redPlace(host, notes, []byte("x"), redStart)
@@ -187,6 +215,8 @@ func TestCleanupReportsAnEntryInfoFailure(t *testing.T) {
 }
 
 func TestCleanupReportsAFailedRemovalOfAnExpiredTemporary(t *testing.T) {
+	t.Parallel()
+
 	host := redCompactionHost()
 	temporary := redRoot + "/.summary-1.tmp"
 	redPlace(host, temporary, []byte("x"), redStart.Add(-2*time.Hour))
@@ -198,6 +228,8 @@ func TestCleanupReportsAFailedRemovalOfAnExpiredTemporary(t *testing.T) {
 }
 
 func TestCleanupReportsAFailedRemovalOfAnExpiredFile(t *testing.T) {
+	t.Parallel()
+
 	host := redCompactionHost()
 	expired := redRoot + "/old.txt"
 	redPlace(host, expired, []byte("x"), redStart.Add(-(8 * 24 * time.Hour)))
@@ -209,6 +241,8 @@ func TestCleanupReportsAFailedRemovalOfAnExpiredFile(t *testing.T) {
 }
 
 func TestCleanupKeepsAPreservedFileOverTheInactiveCap(t *testing.T) {
+	t.Parallel()
+
 	host := redCompactionHost()
 	keep := redRoot + "/keep.txt"
 	drop := redRoot + "/drop.txt"
@@ -229,6 +263,8 @@ func TestCleanupKeepsAPreservedFileOverTheInactiveCap(t *testing.T) {
 }
 
 func TestCleanupReportsAFailedRemovalOverTheCap(t *testing.T) {
+	t.Parallel()
+
 	host := redCompactionHost()
 	drop := redRoot + "/drop.txt"
 	redPlace(host, drop, []byte("x"), redStart.Add(-time.Hour))
@@ -241,12 +277,16 @@ func TestCleanupReportsAFailedRemovalOverTheCap(t *testing.T) {
 }
 
 func TestCleanupRejectsAnEmptyRoot(t *testing.T) {
+	t.Parallel()
+
 	if err := cleanup(redHost().Port(), "", redStart); err == nil {
 		t.Fatal("an empty evidence root was cleaned")
 	}
 }
 
 func TestCleanupReportsAFailedRootPermissionChange(t *testing.T) {
+	t.Parallel()
+
 	port := redHost().Port()
 	port.Files.Chmod = func(string, fs.FileMode) error { return errRed }
 	if err := cleanup(port, redRoot, redStart); !errors.Is(err, errRed) {
@@ -255,6 +295,8 @@ func TestCleanupReportsAFailedRootPermissionChange(t *testing.T) {
 }
 
 func TestCleanupReportsAFailedRootCreation(t *testing.T) {
+	t.Parallel()
+
 	port := redHost().Port()
 	port.Files.MkdirAll = func(string, fs.FileMode) error { return errRed }
 	if err := cleanup(port, redRoot, redStart); !errors.Is(err, errRed) {

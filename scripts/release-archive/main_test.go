@@ -77,6 +77,7 @@ func streamingWrite(binary, output string, modified time.Time) (err error) {
 	return compressed.Close()
 }
 
+//nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 func TestWriteMatchesTheBytesTheStreamingCodeWrites(t *testing.T) {
 	directory := t.TempDir()
 	binary := filepath.Join(directory, "hippo")
@@ -107,6 +108,8 @@ func TestWriteMatchesTheBytesTheStreamingCodeWrites(t *testing.T) {
 }
 
 func TestWriteReportsAMissingBinaryWithoutWritingTheArchive(t *testing.T) {
+	t.Parallel()
+
 	host := systemtest.NewHost(time.Time{})
 
 	err := write(host.Port().Files, "build/hippo", time.Unix(0, 0), "dist/hippo.tar.gz")
@@ -119,6 +122,8 @@ func TestWriteReportsAMissingBinaryWithoutWritingTheArchive(t *testing.T) {
 }
 
 func TestWriteReportsAModificationTimeTheTarHeaderCannotHold(t *testing.T) {
+	t.Parallel()
+
 	host := systemtest.NewHost(time.Time{})
 	host.Files.Contents["build/hippo"] = []byte("hippo")
 
@@ -133,6 +138,8 @@ func TestWriteReportsAModificationTimeTheTarHeaderCannotHold(t *testing.T) {
 }
 
 func TestWriteReturnsAFailedArchiveWrite(t *testing.T) {
+	t.Parallel()
+
 	host := systemtest.NewHost(time.Time{})
 	host.Files.Contents["build/hippo"] = []byte("hippo")
 	files := host.Port().Files
@@ -145,6 +152,8 @@ func TestWriteReturnsAFailedArchiveWrite(t *testing.T) {
 }
 
 func TestRunRejectsBadArguments(t *testing.T) {
+	t.Parallel()
+
 	for _, row := range []struct {
 		name      string
 		arguments []string
@@ -155,6 +164,8 @@ func TestRunRejectsBadArguments(t *testing.T) {
 		{"negative mtime", []string{"-binary", "build/hippo", "-mtime", "-1", "-output", "dist/out"}},
 	} {
 		t.Run(row.name, func(t *testing.T) {
+			t.Parallel()
+
 			host := systemtest.NewHost(time.Time{})
 			if err := run(host.Port().Files, row.arguments); err == nil {
 				t.Fatal("run() = nil, want an argument error")
@@ -163,6 +174,7 @@ func TestRunRejectsBadArguments(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestMainWritesTheArchiveAndExitsOnlyOnFailure(t *testing.T) {
 	host := systemtest.NewHost(time.Time{})
 	host.Files.Contents["build/hippo"] = []byte("hippo")

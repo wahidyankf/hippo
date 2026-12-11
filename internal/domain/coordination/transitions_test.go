@@ -8,6 +8,8 @@ import (
 )
 
 func TestFIFOAndVictimTransitions(t *testing.T) {
+	t.Parallel()
+
 	ledger := coordination.Ledger{Capacity: coordination.ReservationVector{CPU: 4, MemoryBytes: 4 * policy.GiB}}
 	for _, id := range []string{"first", "second"} {
 		if err := coordination.Enqueue(&ledger, coordination.Waiter{Token: id, Class: policy.TaskEphemeral, MaxOwners: 2}); err != nil {

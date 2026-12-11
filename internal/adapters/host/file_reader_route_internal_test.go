@@ -22,6 +22,8 @@ func refusedReader(t *testing.T) ContextFileReader {
 }
 
 func TestReadRoutedChoosesTheReaderByFileKind(t *testing.T) {
+	t.Parallel()
+
 	machine := systemtest.NewHost(time.Unix(0, 0))
 	machine.Files.Contents["/evidence/regular"] = []byte("regular")
 	machine.Files.Contents["/evidence/pipe"] = []byte{}
@@ -44,9 +46,13 @@ func TestReadRoutedChoosesTheReaderByFileKind(t *testing.T) {
 }
 
 func TestReadRoutedCancellationWinsOverItsOwnFailures(t *testing.T) {
+	t.Parallel()
+
 	machine := systemtest.NewHost(time.Unix(0, 0))
 
 	t.Run("cancelled before the path is resolved", func(t *testing.T) {
+		t.Parallel()
+
 		ctx, cancel := context.WithCancel(t.Context())
 		cancel()
 		route := fileRoute{
@@ -63,6 +69,7 @@ func TestReadRoutedCancellationWinsOverItsOwnFailures(t *testing.T) {
 		}
 	})
 
+	//nolint:paralleltest // Each case shares one in-memory host double, whose records are not synchronised, with the other cases.
 	t.Run("cancelled while the path is resolved", func(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
@@ -78,6 +85,7 @@ func TestReadRoutedCancellationWinsOverItsOwnFailures(t *testing.T) {
 		}
 	})
 
+	//nolint:paralleltest // Each case shares one in-memory host double, whose records are not synchronised, with the other cases.
 	t.Run("cancelled while the metadata is read", func(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
@@ -98,6 +106,8 @@ func TestReadRoutedCancellationWinsOverItsOwnFailures(t *testing.T) {
 }
 
 func TestReadRoutedReportsPathAndStatFailures(t *testing.T) {
+	t.Parallel()
+
 	machine := systemtest.NewHost(time.Unix(0, 0))
 	absFailure := errors.New("no working directory")
 	route := fileRoute{

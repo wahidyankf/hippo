@@ -25,12 +25,14 @@ import (
 )
 
 func TestStatusExposesLiveExclusiveOwnerWithoutMutation(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	owner, err := runtimewiring.AcquireSession(context.Background(), root, "", policy.TaskEphemeral, time.Second)
 	if err != nil || owner == nil {
 		t.Fatalf("acquire exclusive owner: session=%v error=%v", owner != nil, err)
 	}
-	defer func() { _ = guard.ReleaseSession(root, owner) }()
+	t.Cleanup(func() { _ = guard.ReleaseSession(root, owner) })
 	paths := []string{
 		filepath.Join(root, "coordination-mode.json"),
 		filepath.Join(root, "heavy.lock", "owner.json"),
@@ -75,6 +77,8 @@ func TestStatusExposesLiveExclusiveOwnerWithoutMutation(t *testing.T) {
 }
 
 func TestStatusClassifiesExclusiveCompatibilityState(t *testing.T) {
+	t.Parallel()
+
 	// Both are refusals before anything is started, so both exit 125. What
 	// tells them apart is the reason, which is the layer that exists to carry
 	// exactly this distinction.
@@ -93,6 +97,8 @@ func TestStatusClassifiesExclusiveCompatibilityState(t *testing.T) {
 		},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
 			root := t.TempDir()
 			owner, err := runtimewiring.AcquireSession(context.Background(), root, "", policy.TaskService, time.Second)
 			if err != nil || owner == nil {
@@ -172,6 +178,8 @@ func writeAdaptiveCLIConfig(t *testing.T, root string) string {
 }
 
 func TestSchemaThreeRefusesLiveLegacyOwnerWithProtocolMismatch(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	plan := guard.ReservationPlan{
 		Capacity:  guard.ReservationVector{CPU: 8, MemoryBytes: 16 * policy.GiB},
@@ -184,7 +192,7 @@ func TestSchemaThreeRefusesLiveLegacyOwnerWithProtocolMismatch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = guard.ReleaseReservation(root, owner) }()
+	t.Cleanup(func() { _ = guard.ReleaseReservation(root, owner) })
 
 	workingDirectory := t.TempDir()
 	identityPath := filepath.Join(workingDirectory, "hippo.identity.json")
@@ -219,6 +227,8 @@ func TestSchemaThreeRefusesLiveLegacyOwnerWithProtocolMismatch(t *testing.T) {
 }
 
 func TestStatusReturnsProtocolMismatchForFutureLedger(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	if err := os.WriteFile(filepath.Join(root, "coordination-mode.json"), []byte("{\"schemaVersion\":1,\"mode\":\"reservation\"}\n"), 0o600); err != nil {
 		t.Fatal(err)
@@ -276,6 +286,8 @@ func (collector escalatingCollector) Collect(_ context.Context, previous policy.
 }
 
 func TestPressureShedNamesItsOwnReason(t *testing.T) {
+	t.Parallel()
+
 	// Host pressure that stops a started child is a different event from a
 	// capacity deferral that never started one. Both are limits and return
 	// 124, but the reason is what a consumer branches on, so a shed must not
@@ -306,6 +318,8 @@ func TestPressureShedNamesItsOwnReason(t *testing.T) {
 }
 
 func TestSchemaTwoRejectsATierCombinedWithAnAdmissionWait(t *testing.T) {
+	t.Parallel()
+
 	// A tier carries its own queue deadline. Under schema 2 the wait flag used
 	// to be dropped silently when a tier was given, so the caller waited for the
 	// tier's deadline instead of the one it asked for. Schema 3 already refuses
@@ -357,6 +371,8 @@ type statusProfile struct {
 }
 
 func TestStatusJSONKeepsEachResolutionsV084DecisionAndExitCode(t *testing.T) {
+	t.Parallel()
+
 	now := time.Date(2026, 9, 17, 8, 0, 0, 0, time.UTC)
 	for _, test := range []struct {
 		name      string
@@ -388,6 +404,8 @@ func TestStatusJSONKeepsEachResolutionsV084DecisionAndExitCode(t *testing.T) {
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			sample := stableDevelopmentSample(now)
 			test.sample(&sample)
 			stdout := &bytes.Buffer{}
@@ -420,6 +438,8 @@ func TestStatusJSONKeepsEachResolutionsV084DecisionAndExitCode(t *testing.T) {
 // A coordination mode the configuration does not accept is an unreadable configuration, wherever the document is
 // refused: exit 125 naming hippo.config.unreadable. An empty mode is accepted, as it always was.
 func TestStatusRefusesAnUnknownCoordinationModeAsAnUnreadableConfiguration(t *testing.T) {
+	t.Parallel()
+
 	now := time.Date(2026, 9, 17, 8, 0, 0, 0, time.UTC)
 	for _, test := range []struct {
 		mode    string
@@ -428,6 +448,8 @@ func TestStatusRefusesAnUnknownCoordinationModeAsAnUnreadableConfiguration(t *te
 		{"exclusive", true}, {"batch", true}, {"Reservation", true}, {"", false}, {"reservation", false},
 	} {
 		t.Run(test.mode, func(t *testing.T) {
+			t.Parallel()
+
 			configPath := filepath.Join(t.TempDir(), "hippo.machine.json")
 			document := strings.Replace(adaptiveConfigFixture, `"mode": "reservation"`, `"mode": "`+test.mode+`"`, 1)
 			if err := os.WriteFile(configPath, []byte(document), 0o600); err != nil {
@@ -456,6 +478,8 @@ func TestStatusRefusesAnUnknownCoordinationModeAsAnUnreadableConfiguration(t *te
 }
 
 func TestAResolutionPublishesTheIntegerV084CarriedForItsReason(t *testing.T) {
+	t.Parallel()
+
 	for _, row := range []struct {
 		reason policy.Reason
 		want   string
@@ -473,6 +497,8 @@ func TestAResolutionPublishesTheIntegerV084CarriedForItsReason(t *testing.T) {
 }
 
 func TestStatusDecisionFollowsTheAdmissionPath(t *testing.T) {
+	t.Parallel()
+
 	running := policy.Resolution{Decision: policy.DecisionRun}
 	cleanup := policy.Resolution{Decision: policy.DecisionCleanup, Reason: policy.ReasonStorageBlocked}
 	replan := policy.Resolution{Decision: policy.DecisionReplan, Reason: policy.ReasonReplanRequired}
@@ -493,6 +519,8 @@ func TestStatusDecisionFollowsTheAdmissionPath(t *testing.T) {
 		{"a strict profile that does not fit", replan, policy.AdmissionReplan, statusProfile{Decision: "replan", ExitCode: 78}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			decided, err := app.WithAssessmentDecision(test.resolution, test.path)
 			encoded, encodeError := json.Marshal(decided)
 			var published statusProfile
@@ -504,6 +532,8 @@ func TestStatusDecisionFollowsTheAdmissionPath(t *testing.T) {
 }
 
 func TestStatusRefusesAnUnsetAdmissionPathInsteadOfDefaulting(t *testing.T) {
+	t.Parallel()
+
 	resolution := policy.Resolution{Decision: policy.DecisionRun}
 	decided, err := app.WithAssessmentDecision(resolution, policy.AdmissionUnset)
 	if err == nil || decided.Decision != resolution.Decision || decided.Reason != policy.ReasonNone || decided.Retryable {
@@ -515,6 +545,8 @@ func TestStatusRefusesAnUnsetAdmissionPathInsteadOfDefaulting(t *testing.T) {
 // the three classes run guards pass through, and release, which only the release commands guard, is the caller's
 // mistake, as is any text that names no class.
 func TestRunClassAcceptsOnlyTheClassesRunMayGuard(t *testing.T) {
+	t.Parallel()
+
 	for _, test := range []struct {
 		flag string
 		want policy.TaskClass

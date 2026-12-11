@@ -13,6 +13,8 @@ import (
 // must judge this module's packages only, or every checkout holding a
 // worktree fails the quick gate on packages it never touched.
 func TestPackagesWithTestsLeavesOutNestedModules(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	for _, file := range []string{
 		"go.mod",
@@ -44,6 +46,7 @@ func TestPackagesWithTestsLeavesOutNestedModules(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 func TestGateCommandWordsSeparateQuotedRegexFromShellEffects(t *testing.T) {
 	for _, line := range []string{
 		"go test -skip '^(TestUnitBehaviours|TestFeatureCompliance)$' ./internal/adapters/tui",
@@ -91,6 +94,7 @@ func TestGateCommandWordsSeparateQuotedRegexFromShellEffects(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 func TestGateSerialComplianceRejectsRemovedOrNonexecutingRegistration(t *testing.T) {
 	lines := make([]string, 0, 3)
 	for _, adapter := range []string{"unit", "integration", "e2e"} {
@@ -109,6 +113,7 @@ func TestGateSerialComplianceRejectsRemovedOrNonexecutingRegistration(t *testing
 	}
 }
 
+//nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 func TestGateTestPatternsRejectCompileOnlyAndSkipAll(t *testing.T) {
 	flags := make([]string, 0, 37)
 	flags = append(flags, "-run '^$'", "-test.run=^$", "--test.run=^$", "-skip '.*'", "--test.skip=.*")

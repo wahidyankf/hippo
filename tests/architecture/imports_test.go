@@ -84,6 +84,8 @@ func forbiddenImport(owner, imported string) bool {
 var legacyPackages = []string{"guard", "cli", "config", "host", "evidence", "release", "conformance"}
 
 func TestProductionDependencies(t *testing.T) {
+	t.Parallel()
+
 	root, err := os.OpenRoot(filepath.Join("..", ".."))
 	if err != nil {
 		t.Fatal(err)
@@ -133,6 +135,8 @@ func TestProductionDependencies(t *testing.T) {
 }
 
 func TestFixtureDependencies(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name, owner string
 		forbidden   bool
@@ -147,6 +151,8 @@ func TestFixtureDependencies(t *testing.T) {
 	}
 	for _, fixture := range cases {
 		t.Run(fixture.name, func(t *testing.T) {
+			t.Parallel()
+
 			source, err := os.ReadFile(filepath.Join("testdata", fixture.name+".go.txt"))
 			if err != nil {
 				t.Fatal(err)

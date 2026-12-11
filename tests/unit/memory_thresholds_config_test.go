@@ -12,6 +12,8 @@ import (
 // thresholds and the swap gate load from a schema-3 block, refuse bad values,
 // and are refused outside schema 3 even when spelled to mean nothing.
 func TestMemoryPolicyConfigurationIsSchemaThreeOnly(t *testing.T) {
+	t.Parallel()
+
 	loadThresholds := func(block, multiple string) (resourceconfig.Result, error) {
 		document := strings.Replace(veryHeavyPool, `"coordination":{`, `"coordination":{"memoryPolicy":{`+block+`},"swapUsedMaxMultiple":`+multiple+",", 1) + "}}}"
 
@@ -74,6 +76,8 @@ func TestMemoryPolicyConfigurationIsSchemaThreeOnly(t *testing.T) {
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
 			if _, err := loadThresholds(testCase.block, testCase.multiple); err == nil ||
 				!strings.Contains(err.Error(), testCase.message) {
 				t.Fatalf("error = %v, want %q", err, testCase.message)
@@ -106,6 +110,8 @@ func TestMemoryPolicyConfigurationIsSchemaThreeOnly(t *testing.T) {
 // from a schema-3 block into the coordination configuration, refuses a level below
 // one, and is refused outside schema 3.
 func TestSwapWarningConfigurationIsSchemaThreeOnly(t *testing.T) {
+	t.Parallel()
+
 	loadCoordination := func(setting string) (resourceconfig.Result, error) {
 		document := strings.Replace(veryHeavyPool, `"coordination":{`, `"coordination":{`+setting+",", 1) + "}}}"
 
@@ -113,6 +119,8 @@ func TestSwapWarningConfigurationIsSchemaThreeOnly(t *testing.T) {
 	}
 
 	t.Run("swap warning loads and is carried", func(t *testing.T) {
+		t.Parallel()
+
 		loaded, err := loadCoordination(`"swapUsedWarningMiB":12288`)
 		if err != nil {
 			t.Fatalf("valid swap warning refused: %v", err)
@@ -123,6 +131,8 @@ func TestSwapWarningConfigurationIsSchemaThreeOnly(t *testing.T) {
 	})
 
 	t.Run("absent key keeps zero value", func(t *testing.T) {
+		t.Parallel()
+
 		plain, err := resourceconfig.Load(writeConfig(t, veryHeavyPool+"}}}"), true)
 		if err != nil {
 			t.Fatalf("file without the new keys refused: %v", err)
@@ -142,6 +152,8 @@ func TestSwapWarningConfigurationIsSchemaThreeOnly(t *testing.T) {
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
 			if _, err := loadCoordination(testCase.setting); err == nil ||
 				!strings.Contains(err.Error(), testCase.message) {
 				t.Fatalf("error = %v, want %q", err, testCase.message)
@@ -150,6 +162,8 @@ func TestSwapWarningConfigurationIsSchemaThreeOnly(t *testing.T) {
 	}
 
 	t.Run("schema two refuses swapUsedWarningMiB", func(t *testing.T) {
+		t.Parallel()
+
 		schemaTwoWarning := `{"schemaVersion":2,"coordination":{"swapUsedWarningMiB":12288}}`
 		if _, err := resourceconfig.Load(writeConfig(t, schemaTwoWarning), true); err == nil ||
 			!strings.Contains(err.Error(), "requires schema 3") {

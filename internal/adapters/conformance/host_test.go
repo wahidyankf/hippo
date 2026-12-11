@@ -102,6 +102,8 @@ func redScriptedAfter(fires ...bool) func(time.Duration) <-chan time.Time {
 }
 
 func TestConsumeManifestJSONRejectsTruncatedInput(t *testing.T) {
+	t.Parallel()
+
 	for _, input := range []string{`{"a":`, `{"a":1,`, `{"a":[`, `[{`} {
 		if err := consumeManifestJSON(json.NewDecoder(strings.NewReader(input))); err == nil {
 			t.Fatalf("truncated manifest %q was accepted", input)
@@ -110,18 +112,24 @@ func TestConsumeManifestJSONRejectsTruncatedInput(t *testing.T) {
 }
 
 func TestDecodeManifestRejectsTrailingValue(t *testing.T) {
+	t.Parallel()
+
 	if _, err := decodeManifest([]byte(`{} {}`)); err == nil {
 		t.Fatal("a second JSON value after the manifest was accepted")
 	}
 }
 
 func TestValidateRawManifestRequiresBinaryChecksumAndSharedRoot(t *testing.T) {
+	t.Parallel()
+
 	if err := validateRawManifest(Manifest{SchemaVersion: 1, SharedRoot: redSharedRoot}); err == nil {
 		t.Fatal("a manifest without a binary and checksum was accepted")
 	}
 }
 
 func TestCanonicalPathJoinsRelativeValueToBase(t *testing.T) {
+	t.Parallel()
+
 	host := redHost()
 	host.Files.Dirs["/hippo/base/rel"] = true
 	got, err := canonicalPath(host.Port(), "/hippo/base", "rel", true)
@@ -131,6 +139,8 @@ func TestCanonicalPathJoinsRelativeValueToBase(t *testing.T) {
 }
 
 func TestCanonicalPathReportsWorkingDirectoryFailure(t *testing.T) {
+	t.Parallel()
+
 	port := redHost().Port()
 	port.Environment.Getwd = func() (string, error) { return "", errors.New("working directory removed") }
 	if _, err := canonicalPath(port, "", "relative", true); err == nil {
@@ -139,6 +149,8 @@ func TestCanonicalPathReportsWorkingDirectoryFailure(t *testing.T) {
 }
 
 func TestCanonicalPathReportsStatFailureOnAncestor(t *testing.T) {
+	t.Parallel()
+
 	port := redHost().Port()
 	port.Files.Lstat = func(name string) (fs.FileInfo, error) {
 		if name == "/hippo/missing" {
@@ -153,6 +165,8 @@ func TestCanonicalPathReportsStatFailureOnAncestor(t *testing.T) {
 }
 
 func TestCanonicalPathReportsMissingChainToRoot(t *testing.T) {
+	t.Parallel()
+
 	_, err := canonicalPath(redHost().Port(), "/", "/missing/leaf", false)
 	if !errors.Is(err, fs.ErrNotExist) {
 		t.Fatalf("a path with no existing ancestor returned %v, want not-exist", err)
@@ -160,6 +174,8 @@ func TestCanonicalPathReportsMissingChainToRoot(t *testing.T) {
 }
 
 func TestCanonicalPathReportsUnreadableSymlinkAncestor(t *testing.T) {
+	t.Parallel()
+
 	host := redHost()
 	host.Files.Contents["/hippo/link"] = []byte("/hippo/target")
 	host.Files.Modes["/hippo/link"] = fs.ModeSymlink | 0o777
@@ -169,6 +185,8 @@ func TestCanonicalPathReportsUnreadableSymlinkAncestor(t *testing.T) {
 }
 
 func TestCanonicalizeManifestReportsMissingBinary(t *testing.T) {
+	t.Parallel()
+
 	manifest := Manifest{HIPPOBinary: "/hippo/bin/missing", SharedRoot: redSharedRoot}
 	_, err := canonicalizeManifest(redHost().Port(), manifest, "/hippo")
 	if err == nil || !strings.Contains(err.Error(), "HIPPO binary identity is unavailable") {
@@ -177,6 +195,8 @@ func TestCanonicalizeManifestReportsMissingBinary(t *testing.T) {
 }
 
 func TestCanonicalizeManifestReportsUnavailableSharedRoot(t *testing.T) {
+	t.Parallel()
+
 	host := redHost()
 	host.Files.Contents[redBinaryPath] = []byte("hippo-binary")
 	port := host.Port()
@@ -195,12 +215,16 @@ func TestCanonicalizeManifestReportsUnavailableSharedRoot(t *testing.T) {
 }
 
 func TestValidateManifestRejectsUnsupportedSchema(t *testing.T) {
+	t.Parallel()
+
 	if err := validateManifest(redHost().Port(), Manifest{SchemaVersion: 2}); err == nil {
 		t.Fatal("an unsupported manifest schema was accepted")
 	}
 }
 
 func TestValidateManifestRequiresBinaryFields(t *testing.T) {
+	t.Parallel()
+
 	manifest := Manifest{SchemaVersion: 1, SharedRoot: redSharedRoot, Consumers: redConsumers(4)}
 	if err := validateManifest(redHost().Port(), manifest); err == nil {
 		t.Fatal("a manifest without a binary and checksum was accepted")
@@ -208,6 +232,8 @@ func TestValidateManifestRequiresBinaryFields(t *testing.T) {
 }
 
 func TestValidateManifestRejectsUnavailableCheckouts(t *testing.T) {
+	t.Parallel()
+
 	missing := redHost()
 	missingManifest := redFixture(missing)
 	delete(missing.Files.Dirs, "/hippo/consumer-1")
@@ -225,6 +251,8 @@ func TestValidateManifestRejectsUnavailableCheckouts(t *testing.T) {
 }
 
 func TestValidateManifestRequiresGatePerConsumer(t *testing.T) {
+	t.Parallel()
+
 	host := redHost()
 	manifest := redFixture(host)
 	manifest.Consumers[0].Gates = nil
@@ -234,6 +262,8 @@ func TestValidateManifestRequiresGatePerConsumer(t *testing.T) {
 }
 
 func TestValidateManifestRejectsInvalidCoordinationCheck(t *testing.T) {
+	t.Parallel()
+
 	host := redHost()
 	manifest := redFixture(host)
 	manifest.CoordinationChecks = []Check{{Consumer: "consumer-1"}}
@@ -243,12 +273,16 @@ func TestValidateManifestRejectsInvalidCoordinationCheck(t *testing.T) {
 }
 
 func TestCaptureCheckoutIdentitiesRejectsMissingCheckout(t *testing.T) {
+	t.Parallel()
+
 	if _, err := captureCheckoutIdentities(redHost().Port(), redConsumers(1)); err == nil {
 		t.Fatal("a missing checkout was given an identity")
 	}
 }
 
 func TestCheckoutIdentityTracksTheCapturedDirectory(t *testing.T) {
+	t.Parallel()
+
 	host := redHost()
 	consumer := redConsumers(1)[0]
 	host.Files.Dirs[consumer.Path] = true
@@ -275,12 +309,16 @@ func TestCheckoutIdentityTracksTheCapturedDirectory(t *testing.T) {
 }
 
 func TestVerifyCheckoutIdentityRejectsMissingCheckout(t *testing.T) {
+	t.Parallel()
+
 	if err := verifyCheckoutIdentity(redHost().Port(), redConsumers(1)[0], checkoutIdentity{}); err == nil {
 		t.Fatal("a missing checkout verified against an identity")
 	}
 }
 
 func TestSharedRootIdentityTracksTheCapturedRoot(t *testing.T) {
+	t.Parallel()
+
 	host := redHost()
 	if _, err := captureSharedRootIdentity(host.Port(), redSharedRoot); err == nil {
 		t.Fatal("a missing shared root was given an identity")
@@ -313,6 +351,8 @@ func TestSharedRootIdentityTracksTheCapturedRoot(t *testing.T) {
 }
 
 func TestOpenBinaryObjectRejectsObjectsThatAreNotExecutableFiles(t *testing.T) {
+	t.Parallel()
+
 	host := redHost()
 	host.Files.Dirs["/hippo/bin"] = true
 	host.Files.Contents["/hippo/plain"] = []byte("data")
@@ -336,6 +376,7 @@ func TestOpenBinaryObjectRejectsObjectsThatAreNotExecutableFiles(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 func TestCaptureBinaryIdentityRejectsMalformedChecksum(t *testing.T) {
 	host := redHost()
 	manifest := redFixture(host)
@@ -369,6 +410,7 @@ func redExpectBinaryCaptureFailure(t *testing.T, corrupt func(*Manifest), mutate
 	}
 }
 
+//nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 func TestCaptureBinaryIdentityReportsEachFailureAndCleansUp(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -401,6 +443,7 @@ func TestCaptureBinaryIdentityReportsEachFailureAndCleansUp(t *testing.T) {
 			port.Files.Chmod = func(string, fs.FileMode) error { return errors.New("read-only") }
 		}},
 	}
+	//nolint:paralleltest // Each case writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			redExpectBinaryCaptureFailure(t, tc.corrupt, tc.mutate)
@@ -408,6 +451,7 @@ func TestCaptureBinaryIdentityReportsEachFailureAndCleansUp(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 func TestCaptureBinaryIdentityVerifiesAndCleansUpCopy(t *testing.T) {
 	host := redHost()
 	manifest := redFixture(host)
@@ -431,6 +475,8 @@ func TestCaptureBinaryIdentityVerifiesAndCleansUpCopy(t *testing.T) {
 }
 
 func TestVerifyBinaryObjectRejectsReadFailureAndTampering(t *testing.T) {
+	t.Parallel()
+
 	host := redHost()
 	manifest := redFixture(host)
 	port := host.Port()
@@ -449,6 +495,7 @@ func TestVerifyBinaryObjectRejectsReadFailureAndTampering(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 func TestMaterializeCommandBinaryReportsEachFailureAndCleansUp(t *testing.T) {
 	identity := binaryIdentity{checksum: redSum([]byte("hippo")), content: []byte("hippo")}
 	cases := []struct {
@@ -468,6 +515,7 @@ func TestMaterializeCommandBinaryReportsEachFailureAndCleansUp(t *testing.T) {
 			port.Files.Chmod = func(string, fs.FileMode) error { return errors.New("read-only") }
 		}},
 	}
+	//nolint:paralleltest // Each case writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			host := redHost()
@@ -483,6 +531,7 @@ func TestMaterializeCommandBinaryReportsEachFailureAndCleansUp(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 func TestExecuteVerifiedCommandReportsMaterializationFailure(t *testing.T) {
 	port := redHost().Port()
 	port.Files.MkdirTemp = func(string, string) (string, error) { return "", errors.New("no space") }
@@ -493,6 +542,7 @@ func TestExecuteVerifiedCommandReportsMaterializationFailure(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 func TestExecuteVerifiedCommandReportsCleanupFailure(t *testing.T) {
 	port := redHost().Port()
 	port.Files.RemoveAll = func(string) error { return errors.New("busy") }
@@ -506,6 +556,8 @@ func TestExecuteVerifiedCommandReportsCleanupFailure(t *testing.T) {
 }
 
 func TestSignalProcessGroupTargetsTheHostGroup(t *testing.T) {
+	t.Parallel()
+
 	host := redHost()
 	port := host.Port()
 	if err := signalProcessGroup(port, nil, syscall.SIGTERM); err != nil {
@@ -525,6 +577,8 @@ func TestSignalProcessGroupTargetsTheHostGroup(t *testing.T) {
 }
 
 func TestProcessGroupAliveProbesTheHostGroup(t *testing.T) {
+	t.Parallel()
+
 	host := redHost()
 	port := host.Port()
 	if alive, err := processGroupAlive(port, nil); err != nil || alive {
@@ -546,6 +600,8 @@ func TestProcessGroupAliveProbesTheHostGroup(t *testing.T) {
 }
 
 func TestObserveCommandGroupRetirementUsesTheHostClock(t *testing.T) {
+	t.Parallel()
+
 	host := redHost()
 	port := host.Port()
 	if retired, err := observeCommandGroupRetirement(port, commandRuntime{}, nil, time.Second); err != nil || !retired {
@@ -581,6 +637,8 @@ func TestObserveCommandGroupRetirementUsesTheHostClock(t *testing.T) {
 }
 
 func TestRetireCompletedCommandGroupFollowsTheStopSequence(t *testing.T) {
+	t.Parallel()
+
 	host := redHost()
 	port := host.Port()
 	if err := retireCompletedCommandGroup(port, commandRuntime{}, nil); err != nil {
@@ -632,6 +690,8 @@ func TestRetireCompletedCommandGroupFollowsTheStopSequence(t *testing.T) {
 }
 
 func TestCommandResultReportsWaitFailure(t *testing.T) {
+	t.Parallel()
+
 	var failure *commandError
 	if err := commandResult(errors.New("wait broke")); !errors.As(err, &failure) || failure.category != "wait failed" {
 		t.Fatalf("a wait failure returned %v", err)
@@ -639,6 +699,8 @@ func TestCommandResultReportsWaitFailure(t *testing.T) {
 }
 
 func TestReceiptSnapshotReportsInventoryFailure(t *testing.T) {
+	t.Parallel()
+
 	host := redHost()
 	port := host.Port()
 	names, err := receiptSnapshot(port, redSharedRoot)
@@ -662,6 +724,8 @@ func TestReceiptSnapshotReportsInventoryFailure(t *testing.T) {
 }
 
 func TestNewNeverStartedReceiptValidatesNewReceipts(t *testing.T) {
+	t.Parallel()
+
 	neverStarted := []byte(`{"schemaVersion":1,"state":"never-started"}`)
 	oldReceipt := map[string]struct{}{"old.json": {}}
 	cases := []struct {
@@ -732,6 +796,8 @@ func TestNewNeverStartedReceiptValidatesNewReceipts(t *testing.T) {
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
 			host := redHost()
 			port := host.Port()
 			if testCase.setup != nil {
@@ -753,6 +819,8 @@ func TestNewNeverStartedReceiptValidatesNewReceipts(t *testing.T) {
 }
 
 func TestExecuteWithRuntimeReportsStartAndRetirementFailures(t *testing.T) {
+	t.Parallel()
+
 	command := Command{Arguments: []string{"true"}}
 	start := commandRuntime{
 		start: func(*exec.Cmd) error { return errors.New("no fork") },
@@ -821,6 +889,8 @@ func redStopRun(t *testing.T, fires []bool, releaseOn, retireOn syscall.Signal, 
 }
 
 func TestExecuteWithRuntimeEscalatesThroughTheStopSequence(t *testing.T) {
+	t.Parallel()
+
 	stopFailed := errors.New("kill refused")
 	cases := []struct {
 		name      string
@@ -865,6 +935,8 @@ func TestExecuteWithRuntimeEscalatesThroughTheStopSequence(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			sent, err := redStopRun(t, tc.fires, tc.releaseOn, tc.retireOn, tc.killError)
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("the run returned %v, want %q", err, tc.want)
@@ -877,6 +949,8 @@ func TestExecuteWithRuntimeEscalatesThroughTheStopSequence(t *testing.T) {
 }
 
 func TestGitOutputReportsEachFailure(t *testing.T) {
+	t.Parallel()
+
 	host := redHost()
 	port := host.Port()
 	dir := redConsumers(1)[0].Path
@@ -918,6 +992,8 @@ func redSnapshotSetup(t *testing.T, consumer Consumer) (*systemtest.Host, system
 }
 
 func TestSnapshotReportsEachCheckpointFailure(t *testing.T) {
+	t.Parallel()
+
 	consumer := redConsumers(1)[0]
 	ctx := context.Background()
 
@@ -991,6 +1067,7 @@ func TestSnapshotReportsEachCheckpointFailure(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 func TestEnvironmentOpenReportsSetupFailures(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -1036,6 +1113,7 @@ func TestEnvironmentOpenReportsSetupFailures(t *testing.T) {
 			}
 		}},
 	}
+	//nolint:paralleltest // Each case writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
 			host := redHost()
@@ -1055,6 +1133,7 @@ func TestEnvironmentOpenReportsSetupFailures(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 func TestEnvironmentOpenReportsMissingManifest(t *testing.T) {
 	host := redHost()
 	if _, err := (Environment{Host: host.Port()}).Open(context.Background(), redManifestPath); err == nil {
@@ -1079,6 +1158,7 @@ func redOpenSession(t *testing.T, mutate func(*system.System)) (*systemtest.Host
 	return host, session
 }
 
+//nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 func TestSessionVerifiesAndClosesOverTheHost(t *testing.T) {
 	host, session := redOpenSession(t, nil)
 	if got := session.Manifest().SharedRoot; got != redSharedRoot {
@@ -1104,6 +1184,7 @@ func TestSessionVerifiesAndClosesOverTheHost(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 func TestSessionVerifyDetectsReplacedSharedRoot(t *testing.T) {
 	replaced := false
 	_, session := redOpenSession(t, func(port *system.System) {
@@ -1122,6 +1203,7 @@ func TestSessionVerifyDetectsReplacedSharedRoot(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 func TestSessionCloseReportsBinaryCleanupFailure(t *testing.T) {
 	failing := false
 	_, session := redOpenSession(t, func(port *system.System) {
@@ -1140,6 +1222,7 @@ func TestSessionCloseReportsBinaryCleanupFailure(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 func TestDeferralFixtureReportsEachFailure(t *testing.T) { //nolint:gocognit // Every deferral failure shape stays visible in the one fixture that reports it.
 	cases := []struct {
 		name   string
@@ -1198,6 +1281,7 @@ func TestDeferralFixtureReportsEachFailure(t *testing.T) { //nolint:gocognit // 
 		}},
 		{name: "probe is usable", stage: ""},
 	}
+	//nolint:paralleltest // Each case writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
 			host, session := redOpenSession(t, testCase.mutate)

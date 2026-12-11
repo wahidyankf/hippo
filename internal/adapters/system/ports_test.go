@@ -11,6 +11,8 @@ import (
 // TestProductionBindsEveryPort fails when a port field is left unbound, so an adapter never
 // reaches a nil function at run time.
 func TestProductionBindsEveryPort(t *testing.T) {
+	t.Parallel()
+
 	if missing := unboundFields(reflect.ValueOf(system.Production), "System"); len(missing) > 0 {
 		t.Fatalf("unbound port fields: %v", missing)
 	}
@@ -19,6 +21,8 @@ func TestProductionBindsEveryPort(t *testing.T) {
 // TestProductionCaptureOutputReadsStandardOutput proves the bound runner returns a command's standard output and
 // reports a command that cannot start.
 func TestProductionCaptureOutputReadsStandardOutput(t *testing.T) {
+	t.Parallel()
+
 	ctx := context.Background()
 	if out, err := system.Production.Runner.CaptureOutput(ctx, "echo", "hippo"); err != nil || string(out) != "hippo\n" {
 		t.Fatalf("capture %q %v", out, err)

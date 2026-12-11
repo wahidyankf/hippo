@@ -24,6 +24,8 @@ func NewHost(start time.Time) *systemtest.Host {
 }
 
 func TestHostPortBindsEveryDouble(t *testing.T) {
+	t.Parallel()
+
 	port := NewHost(start).Port()
 	if port.Files.ReadFile == nil || port.Files.Rename == nil || port.Clock.After == nil ||
 		port.Signals.Notify == nil || port.Processes.Kill == nil || port.Runner.LookPath == nil ||
@@ -33,6 +35,8 @@ func TestHostPortBindsEveryDouble(t *testing.T) {
 }
 
 func TestClockMovesOnlyWhenSlept(t *testing.T) {
+	t.Parallel()
+
 	host := NewHost(start)
 	port := host.Port()
 	if !port.Clock.Now().Equal(start) {
@@ -48,6 +52,8 @@ func TestClockMovesOnlyWhenSlept(t *testing.T) {
 }
 
 func TestEnvironmentRecordsStreamsAndExit(t *testing.T) {
+	t.Parallel()
+
 	host := NewHost(start)
 	host.Environment.Values["HOME"] = "/home/fixture"
 	host.Environment.Values["A"] = "1"
@@ -95,6 +101,8 @@ func TestEnvironmentRecordsStreamsAndExit(t *testing.T) {
 }
 
 func TestSignalsDeliverToRegisteredChannelsOnly(t *testing.T) {
+	t.Parallel()
+
 	host := NewHost(start)
 	port := host.Port()
 	first, second := make(chan os.Signal, 1), make(chan os.Signal, 1)
@@ -113,6 +121,8 @@ func TestSignalsDeliverToRegisteredChannelsOnly(t *testing.T) {
 }
 
 func TestFilesReadWriteAndStat(t *testing.T) {
+	t.Parallel()
+
 	host := NewHost(start)
 	port := host.Port()
 	if _, err := port.Files.ReadFile("missing"); !errors.Is(err, fs.ErrNotExist) {
@@ -146,6 +156,8 @@ func TestFilesReadWriteAndStat(t *testing.T) {
 }
 
 func TestFilesDirectoriesAndNames(t *testing.T) {
+	t.Parallel()
+
 	host := NewHost(start)
 	port := host.Port()
 	if err := port.Files.Mkdir("work", 0o755); err != nil {
@@ -186,6 +198,8 @@ func TestFilesDirectoriesAndNames(t *testing.T) {
 }
 
 func TestFilesRenameRemoveAndRemoveAll(t *testing.T) {
+	t.Parallel()
+
 	host := NewHost(start)
 	port := host.Port()
 	if err := port.Files.MkdirAll("work/nested", 0o755); err != nil {
@@ -215,6 +229,8 @@ func TestFilesRenameRemoveAndRemoveAll(t *testing.T) {
 }
 
 func TestFilesRejectLinksAndReadlink(t *testing.T) {
+	t.Parallel()
+
 	port := NewHost(start).Port()
 	if _, err := port.Files.Readlink("link"); !errors.Is(err, fs.ErrInvalid) {
 		t.Fatalf("readlink: %v", err)
@@ -225,6 +241,8 @@ func TestFilesRejectLinksAndReadlink(t *testing.T) {
 }
 
 func TestFilesLinkCopiesAnEntryAndRefusesATakenName(t *testing.T) {
+	t.Parallel()
+
 	host := NewHost(start)
 	port := host.Port()
 	if err := port.Files.WriteFile("a", []byte("x"), 0o600); err != nil {
@@ -242,6 +260,8 @@ func TestFilesLinkCopiesAnEntryAndRefusesATakenName(t *testing.T) {
 }
 
 func TestFilesOpenFollowsTheFlagsAndHandlesAddressTheirOwnOffset(t *testing.T) {
+	t.Parallel()
+
 	host := NewHost(start)
 	port := host.Port()
 	if _, err := port.Files.OpenFile("a", os.O_RDONLY, 0); !errors.Is(err, fs.ErrNotExist) {
@@ -287,6 +307,8 @@ func TestFilesOpenFollowsTheFlagsAndHandlesAddressTheirOwnOffset(t *testing.T) {
 }
 
 func TestDirectoriesResolveNamesInsideTheirOwnTree(t *testing.T) {
+	t.Parallel()
+
 	host := NewHost(start)
 	host.Files.Dirs["/root"] = true
 	host.Files.Dirs["/root/sub"] = true
@@ -329,6 +351,8 @@ func TestDirectoriesResolveNamesInsideTheirOwnTree(t *testing.T) {
 }
 
 func TestChtimesSetsTheModificationTime(t *testing.T) {
+	t.Parallel()
+
 	host := NewHost(start)
 	port := host.Port()
 	if err := port.Files.Chtimes("missing", start, start); !errors.Is(err, fs.ErrNotExist) {
@@ -354,6 +378,8 @@ type otherIdentity struct{ fs.FileInfo }
 func (otherIdentity) Sys() any { return "other" }
 
 func TestFilesResolvePathsAndIdentity(t *testing.T) {
+	t.Parallel()
+
 	host := NewHost(start)
 	host.Files.Dirs["/hippo"] = true
 	host.Files.Contents["/hippo/link"] = []byte("/hippo")
@@ -388,6 +414,8 @@ func TestFilesResolvePathsAndIdentity(t *testing.T) {
 }
 
 func TestProcessesAnswerLivenessAndRecordSignals(t *testing.T) {
+	t.Parallel()
+
 	host := NewHost(start)
 	host.Processes.Pid = 42
 	host.Processes.Alive[42] = true
@@ -414,6 +442,8 @@ func TestProcessesAnswerLivenessAndRecordSignals(t *testing.T) {
 }
 
 func TestRunnerResolvesExecutables(t *testing.T) {
+	t.Parallel()
+
 	host := NewHost(start)
 	host.Runner.Executables["git"] = "/usr/bin/git"
 	host.Runner.Self = "/opt/hippo"
@@ -430,6 +460,8 @@ func TestRunnerResolvesExecutables(t *testing.T) {
 }
 
 func TestRunnerAnswersCapturesAndRecordsEveryCall(t *testing.T) {
+	t.Parallel()
+
 	host := NewHost(start)
 	host.Runner.Stdout["ps"] = []byte("1024\n")
 	host.Runner.Failures["lsof"] = errors.New("lsof failed")
@@ -453,6 +485,8 @@ func TestRunnerAnswersCapturesAndRecordsEveryCall(t *testing.T) {
 }
 
 func TestRunnerRefusesToStartOrWaitForProcesses(t *testing.T) {
+	t.Parallel()
+
 	port := NewHost(start).Port()
 	command := &exec.Cmd{Path: "true"}
 	if err := port.Runner.Start(command); err == nil {
@@ -464,6 +498,8 @@ func TestRunnerRefusesToStartOrWaitForProcesses(t *testing.T) {
 }
 
 func TestRandomAndDiskDoubles(t *testing.T) {
+	t.Parallel()
+
 	host := NewHost(start)
 	port := host.Port()
 	if _, err := port.Random.Read(make([]byte, 2)); err == nil {
@@ -480,6 +516,7 @@ func TestRandomAndDiskDoubles(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test moves the controlling terminal's foreground group, which every test shares.
 func TestTerminalAnswersTheConfiguredForegroundGroup(t *testing.T) {
 	host := NewHost(start)
 	port := host.Port()
@@ -512,13 +549,15 @@ func TestTerminalAnswersTheConfiguredForegroundGroup(t *testing.T) {
 }
 
 func TestFilesCreateTempWithoutAStarAppendsTheCounter(t *testing.T) {
+	t.Parallel()
+
 	host := NewHost(start)
 	port := host.Port()
 	first, err := port.Files.CreateTemp("work", "run-")
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = first.Close() }()
+	t.Cleanup(func() { _ = first.Close() })
 	if first.Name() != "work/run-1" {
 		t.Fatalf("starless temp = %q, want work/run-1", first.Name())
 	}
@@ -526,13 +565,15 @@ func TestFilesCreateTempWithoutAStarAppendsTheCounter(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = second.Close() }()
+	t.Cleanup(func() { _ = second.Close() })
 	if second.Name() != "work/run-2" {
 		t.Fatalf("star temp = %q, want work/run-2", second.Name())
 	}
 }
 
 func TestFilesRenameCarriesTheModificationTime(t *testing.T) {
+	t.Parallel()
+
 	host := NewHost(start)
 	port := host.Port()
 	host.Files.Contents["work/a.txt"] = []byte("x")

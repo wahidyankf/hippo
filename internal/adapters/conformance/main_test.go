@@ -115,9 +115,11 @@ func runUntilGateStarts(t *testing.T, cause error) (int, string) {
 	return 0, ""
 }
 
+//nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 func TestMainEndsASignalledRunWithTheSignalStatus(t *testing.T) {
 	// A conformance run a signal stopped reached no verdict. Exit 1 would
 	// read as "the consumers do not conform", which the run never found out.
+	//nolint:paralleltest // Each case writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 	for _, signal := range []syscall.Signal{syscall.SIGINT, syscall.SIGTERM} {
 		t.Run(signal.String(), func(t *testing.T) {
 			code, stderr := runUntilGateStarts(t, status.Interruption{Signal: int(signal), Name: signal.String()})
@@ -132,6 +134,7 @@ func TestMainEndsASignalledRunWithTheSignalStatus(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 func TestMainReportsACancelledRunWithoutASignalAsAFailure(t *testing.T) {
 	// Only a signal changes the status. A run cancelled for any other reason
 	// did not conform, as before.

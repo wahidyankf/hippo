@@ -39,7 +39,9 @@ const forcedStopExitCode = 137
 // the lifetime under test ever started.
 const evidenceDecidesAdmission = time.Hour
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestContextualReleaseRetainsBoundedOwnershipCleanup(t *testing.T) {
+	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	for _, kind := range []string{"session", "reservation"} {
 		for _, variant := range []string{"legacy", "explicit", "cancelled", "expired"} {
 			t.Run(kind+"/"+variant, func(t *testing.T) {
@@ -262,6 +264,8 @@ func requireStop(t *testing.T, code int, err error, want policy.Reason) {
 }
 
 func TestRunHostAdmissionDeferralWritesNeverStartedReceipt(t *testing.T) {
+	t.Parallel()
+
 	deferral := deferAtTheDeadline(t)
 	root := deferral.root
 	requireStop(t, deferral.code, deferral.err, policy.ReasonCapacityDeferred)
@@ -283,6 +287,8 @@ func TestRunHostAdmissionDeferralWritesNeverStartedReceipt(t *testing.T) {
 // the deadline deferred to the word v0.8.4 wrote for it. The run starts with no
 // outcome decided, so the deferral has to decide it.
 func TestDeadlineDeferralSummaryRecordsCapacityDeferred(t *testing.T) {
+	t.Parallel()
+
 	deferral := deferAtTheDeadline(t)
 	requireStop(t, deferral.code, deferral.err, policy.ReasonCapacityDeferred)
 	summaryPaths, err := filepath.Glob(filepath.Join(deferral.root, "*.summary.json"))
@@ -308,6 +314,8 @@ func TestDeadlineDeferralSummaryRecordsCapacityDeferred(t *testing.T) {
 // summary's name is fixed by the clock and the process, so a directory stands
 // there: evidence cleanup passes it over, and the final link cannot replace it.
 func TestADeferralWhoseSummaryCannotBeWrittenReportsTheFailedWrite(t *testing.T) {
+	t.Parallel()
+
 	now := time.Now()
 	deferral := deferAtTheDeadlineWith(t, func() time.Time { return now }, func(root string) {
 		summary := filepath.Join(root, evidence.Identifier("development-ephemeral", now, os.Getpid())+".summary.json")
@@ -361,6 +369,8 @@ func (collector *stableWarningRunCollector) Collect(
 // policy admits but the resolution's own policy would not, the balanced child
 // runs to its own exit instead of being shed once the warning outlasts its grace.
 func TestARunSparesAStableWarningByThePolicyItAdmitsAgainst(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	settings := policy.DefaultPolicy()
 	settings.AdmissionWindow = evidenceDecidesAdmission
@@ -398,6 +408,8 @@ func TestARunSparesAStableWarningByThePolicyItAdmitsAgainst(t *testing.T) {
 // summary records the word that path names, and what the run says about the
 // stop is that reason, never the healthy host's assessment of "normal".
 func TestARunWhoseResolutionAlreadyStopsNeverLaunches(t *testing.T) {
+	t.Parallel()
+
 	for _, row := range []struct {
 		decision policy.Decision
 		reason   policy.Reason
@@ -411,6 +423,8 @@ func TestARunWhoseResolutionAlreadyStopsNeverLaunches(t *testing.T) {
 		},
 	} {
 		t.Run(string(row.decision), func(t *testing.T) {
+			t.Parallel()
+
 			root := t.TempDir()
 			settings := policy.DefaultPolicy()
 			settings.AdmissionWindow = evidenceDecidesAdmission
@@ -469,6 +483,8 @@ func requireSummaryOutcome(t *testing.T, root string, want evidence.Outcome) {
 // ends with no outcome decided to a supervision failure. It must never read as
 // a deferral, the default whose silent application produced 41bda15 and 529b506.
 func TestFinalOutcomeFailsAnUnsetOutcomeAsASupervisionFailure(t *testing.T) {
+	t.Parallel()
+
 	for _, outcome := range evidence.Outcomes() {
 		if final, err := finalOutcome(outcome); final != outcome || err != nil {
 			t.Errorf("finalOutcome(%s) = %s (%v), want the outcome unchanged", outcome, final, err)
@@ -491,6 +507,8 @@ func TestFinalOutcomeFailsAnUnsetOutcomeAsASupervisionFailure(t *testing.T) {
 // finalize failure: a summary that could not be written changes a run's result
 // only when the run had no failure of its own.
 func TestPromoteFinalizeDecidesWhatTheCallerSees(t *testing.T) {
+	t.Parallel()
+
 	runError := errors.New("child lifetime failed")
 	finalizeError := errors.New("summary link failed")
 	refusedWrite := fmt.Errorf("link the summary: %w", fs.ErrPermission)
@@ -574,6 +592,8 @@ func TestPromoteFinalizeDecidesWhatTheCallerSees(t *testing.T) {
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			code, err := promoteFinalize(test.exitCode, test.returnError, test.finalizeError, test.launched)
 			if code != test.wantExit {
 				t.Errorf("exit code %d, want %d", code, test.wantExit)
@@ -591,6 +611,8 @@ func TestPromoteFinalizeDecidesWhatTheCallerSees(t *testing.T) {
 // keeps that reason beside the failure, and every other stop reports the
 // failure with exit status 1.
 func TestPromoteReleaseDecidesWhatTheCallerSeesOfAFailedRelease(t *testing.T) {
+	t.Parallel()
+
 	releaseError := errors.New("ownership release failed")
 	runError := errors.New("child lifetime failed")
 	shedWithCause := policy.Stopped(policy.ReasonPressureShed, errChildRetirementUnconfirmed)
@@ -677,6 +699,8 @@ func TestPromoteReleaseDecidesWhatTheCallerSeesOfAFailedRelease(t *testing.T) {
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			code, err := promoteRelease(test.exitCode, test.returnError, test.releaseError)
 			if code != test.wantExit {
 				t.Errorf("exit code %d, want %d", code, test.wantExit)
@@ -747,6 +771,8 @@ func (collector *emergencyRunCollector) Collect(ctx context.Context, previous po
 }
 
 func TestRunEmergencyTransactionalStopWritesReceiptWithoutRetry(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	settings := policy.DefaultPolicy()
 	settings.AdmissionWindow = 100 * time.Millisecond
@@ -825,6 +851,8 @@ func (collector *lostSamplerCollector) Collect(
 // host sampler is lost while its child runs to a summary that says so, with the
 // child stopped and the failure handed to the caller.
 func TestRunLosingSupervisionAfterLaunchRecordsSupervisionFailed(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	settings := policy.DefaultPolicy()
 	settings.AdmissionWindow = evidenceDecidesAdmission
@@ -855,6 +883,7 @@ func TestRunLosingSupervisionAfterLaunchRecordsSupervisionFailed(t *testing.T) {
 	requireSummaryOutcome(t, root, evidence.OutcomeSupervisionFailed)
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestCoordinationLockSerializesSameProcessByRoot(t *testing.T) {
 	root := t.TempDir()
 	first, err := acquireCoordinationLock(system.Production, context.Background(), root, time.Second)
@@ -905,6 +934,8 @@ func TestCoordinationLockSerializesSameProcessByRoot(t *testing.T) {
 // still take the gate. The reservation wait loop reaches this state on its
 // last pass, with nanoseconds of budget left, and a lost race there turned a
 // capacity deferral into a coordination deferral with no never-started receipt.
+//
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestCoordinationLockGrantsFreeRootWhenBudgetIsNearlySpent(t *testing.T) {
 	root := t.TempDir()
 	for attempt := range 200 {
@@ -922,6 +953,8 @@ func TestCoordinationLockGrantsFreeRootWhenBudgetIsNearlySpent(t *testing.T) {
 // refuses a held one at once, so the verdict comes from the refusal and never
 // from the runner's speed. The control at the end keeps the first check honest:
 // it means "no contention" only while a zero wait refuses a held lock.
+//
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestCoordinationLockAllowsDistinctRootsInParallel(t *testing.T) {
 	held := t.TempDir()
 	first, err := acquireCoordinationLock(system.Production, context.Background(), held, time.Second)
@@ -947,6 +980,7 @@ func TestCoordinationLockAllowsDistinctRootsInParallel(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestCoordinationLockRejectsPreCanceledContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
@@ -962,6 +996,8 @@ func TestCoordinationLockRejectsPreCanceledContext(t *testing.T) {
 // A cancelled waiter's cleanup may start late, with its whole wait already spent
 // by a stalled goroutine. It must still take a lock nobody holds: only a lock
 // found held may be refused.
+//
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestCancelledWaiterCleanupTakesAFreeLockWithItsBudgetSpent(t *testing.T) {
 	root := t.TempDir()
 	if err := ensureReservationCoordination(system.Production, root); err != nil {
@@ -996,6 +1032,7 @@ func TestCancelledWaiterCleanupTakesAFreeLockWithItsBudgetSpent(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestCoordinationLockUsesOneBoundedWaitBudget(t *testing.T) {
 	root := t.TempDir()
 	first, err := acquireCoordinationLock(system.Production, context.Background(), root, time.Second)
@@ -1018,6 +1055,8 @@ func TestCoordinationLockUsesOneBoundedWaitBudget(t *testing.T) {
 }
 
 func TestCoordinationIdentityProbeHelper(t *testing.T) {
+	t.Parallel()
+
 	path := os.Getenv("HIPPO_COORDINATION_IDENTITY_PROBE")
 	if path == "" {
 		return
@@ -1026,7 +1065,7 @@ func TestCoordinationIdentityProbeHelper(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = identity.Close() }()
+	t.Cleanup(func() { _ = identity.Close() })
 	err = unix.Flock(int(identity.Fd()), unix.LOCK_EX|unix.LOCK_NB)
 	if errors.Is(err, unix.EWOULDBLOCK) || errors.Is(err, unix.EAGAIN) {
 		return
@@ -1070,6 +1109,7 @@ func requireDeferredCleanupOutcome(code int, runError error) error {
 	return nil
 }
 
+//nolint:paralleltest // The test installs or sends process-wide signals that a parallel test would receive.
 func TestOwnerCancellationRetainsIdentityAcrossSameProcessCoordination(t *testing.T) {
 	root := t.TempDir()
 	marker := filepath.Join(root, "child-pid")
@@ -1209,6 +1249,8 @@ func TestOwnerCancellationRetainsIdentityAcrossSameProcessCoordination(t *testin
 }
 
 func TestCompiledGuardHelper(t *testing.T) {
+	t.Parallel()
+
 	mode := os.Getenv("HIPPO_COMPILED_GUARD_HELPER")
 	if mode != "supervisor-death" && mode != "port-supervisor-death" && mode != "schema1-heavy" && mode != "schema1-service" {
 		return
@@ -1254,6 +1296,7 @@ func TestCompiledGuardHelper(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestAwaitLifetimeHandshakeIsBounded(t *testing.T) {
 	started := time.Now()
 	_, err := awaitLifetimeHandshake(context.Background(), io.LimitReader(&neverLifetimeReader{}, 1), 10*time.Millisecond)
@@ -1265,6 +1308,7 @@ func TestAwaitLifetimeHandshakeIsBounded(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestAwaitLifetimeHandshakeHonoursAReportThatRacesCancellation(t *testing.T) {
 	// The launcher reports activation before the payload runs, so a caller that
 	// interrupts once its payload is alive routinely cancels while that report is
@@ -1288,6 +1332,7 @@ func TestAwaitLifetimeHandshakeHonoursAReportThatRacesCancellation(t *testing.T)
 	}
 }
 
+//nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 func TestStalledLifetimeHandshakeRetainsOwnershipUntilLauncherExit(t *testing.T) {
 	root := t.TempDir()
 	reservationRoot := filepath.Join(root, "reservation")
@@ -1368,6 +1413,8 @@ func TestStalledLifetimeHandshakeRetainsOwnershipUntilLauncherExit(t *testing.T)
 }
 
 func TestLifetimeLauncherRequiresParentCapability(t *testing.T) {
+	t.Parallel()
+
 	if lifetimeLauncherInputsAuthorized([]string{"hippo", lifetimeLauncherArgument, "", "/bin/true"}, []string{
 		lifetimeLauncherEnvironment + "=1",
 		lifetimeCapabilityEnvironment + "=0123456789abcdef0123456789abcdef",
@@ -1382,6 +1429,7 @@ func (*neverLifetimeReader) Read([]byte) (int, error) {
 	select {}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestAbandonedLocalHandlesPermitLaterSameProcessReclaim(t *testing.T) {
 	root := t.TempDir()
 	reservationRoot := filepath.Join(root, "reservation")
@@ -1431,8 +1479,12 @@ func TestAbandonedLocalHandlesPermitLaterSameProcessReclaim(t *testing.T) {
 }
 
 func TestTokenizedPortIdentityCorruptionFailClosed(t *testing.T) {
+	t.Parallel()
+
 	for _, fault := range []string{"missing", "replaced"} {
 		t.Run(fault, func(t *testing.T) {
+			t.Parallel()
+
 			root := t.TempDir()
 			const port = 23_745
 			lease, err := AcquirePortLease(root, port, "fixture", port, port)
@@ -1471,6 +1523,8 @@ func TestTokenizedPortIdentityCorruptionFailClosed(t *testing.T) {
 }
 
 func TestStaleSameProcessPortHandleCannotReleaseReplacement(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	const port = 23_746
 	oldLease, err := AcquirePortLease(root, port, "fixture", port, port)
@@ -1494,6 +1548,8 @@ func TestStaleSameProcessPortHandleCannotReleaseReplacement(t *testing.T) {
 }
 
 func TestLegacyTokenlessPortMarkerCompatibility(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	const livePort = 23_748
 	livePath := filepath.Join(root, "23748.lock")
@@ -1528,6 +1584,7 @@ func TestLegacyTokenlessPortMarkerCompatibility(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestLegacySchemaOnePIDOnlyOwnershipCompatibility(t *testing.T) { //nolint:cyclop,gocognit // Table-driven compatibility characterization intentionally checks live and stale heavy/service records together.
 	const legacyToken = "0123456789abcdef0123456789abcdef"
 	plan := ReservationPlan{
@@ -1565,6 +1622,7 @@ func TestLegacySchemaOnePIDOnlyOwnershipCompatibility(t *testing.T) { //nolint:c
 
 		return path
 	}
+	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	for _, class := range []string{"heavy", "service"} {
 		t.Run(class, func(t *testing.T) {
 			liveRoot := filepath.Join(t.TempDir(), "live")
@@ -1695,6 +1753,7 @@ func inheritedCoordinationDescriptors(private map[string]struct{}) int {
 	return inherited
 }
 
+//nolint:paralleltest // The test changes the test process's own process group.
 func TestLifetimeIdentityPayloadHelper(t *testing.T) { //nolint:gocognit // The self-exec helper exercises private descriptor visibility and descendant lifetimes using test-owned paths.
 	if os.Getenv("HIPPO_LIFETIME_IDENTITY_KEEPER") == "1" { //nolint:nestif // This isolated helper owns its descendant startup, report, and bounded teardown.
 		descendant := exec.Command("/bin/sh", "-c", "while :; do sleep 1; done")
@@ -1790,7 +1849,9 @@ func TestLifetimeIdentityPayloadHelper(t *testing.T) { //nolint:gocognit // The 
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestPayloadCannotInheritLifetimeIdentityDescriptors(t *testing.T) { //nolint:gocognit // One process-boundary regression verifies reservation, port, and failed-handshake descriptor isolation.
+	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	for index, mode := range []string{"ordinary", "inherited"} {
 		t.Run(mode, func(t *testing.T) {
 			root := t.TempDir()
@@ -1878,6 +1939,7 @@ func TestPayloadCannotInheritLifetimeIdentityDescriptors(t *testing.T) { //nolin
 	}
 }
 
+//nolint:paralleltest // The test installs or sends process-wide signals that a parallel test would receive.
 func TestFailedActivationReportRetainsLauncherIdentity(t *testing.T) { //nolint:cyclop,funlen,gocognit,gocyclo,maintidx // One regression checks launcher activation, descendants, retained identities, and later recovery.
 	root := t.TempDir()
 	reservationRoot := filepath.Join(root, "reservation")
@@ -2053,6 +2115,7 @@ reportPipeFull:
 	}
 }
 
+//nolint:paralleltest // The test installs or sends process-wide signals that a parallel test would receive.
 func TestRunFailedActivationReportRetainsLauncherIdentity(t *testing.T) { //nolint:cyclop,funlen,gocognit,gocyclo,maintidx // One regression checks Run, retained identities, competing admission, and later reclamation.
 	root := t.TempDir()
 	reservationRoot := filepath.Join(root, "reservation")
@@ -2272,6 +2335,7 @@ func TestRunFailedActivationReportRetainsLauncherIdentity(t *testing.T) { //noli
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestPayloadCannotForgeLifetimeActivationReport(t *testing.T) {
 	root := t.TempDir()
 	reservationRoot := filepath.Join(root, "reservation")
@@ -2369,7 +2433,9 @@ func mutateReservationIdentityPathForTest(t *testing.T, root, value, fault strin
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestReservationIdentityPathCorruptionFailClosed(t *testing.T) { //nolint:cyclop,gocognit // The corruption matrix intentionally checks owner and waiter inode replacement, byte retention, and later recovery.
+	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	for _, record := range []string{"owner", "waiter"} {
 		for _, fault := range []string{"missing", "replaced"} {
 			t.Run(record+"/"+fault, func(t *testing.T) {
@@ -2492,7 +2558,9 @@ func waitForGuardPIDFile(t *testing.T, path string) int {
 	}
 }
 
+//nolint:paralleltest // The test installs or sends process-wide signals that a parallel test would receive.
 func TestSchemaOneOwnershipSurvivesSupervisorDeath(t *testing.T) { //nolint:gocognit // The process-boundary fixture checks heavy and service ownership through supervisor death.
+	//nolint:paralleltest // Each case installs or sends process-wide signals that a parallel test would receive.
 	for _, class := range []string{"heavy", "service"} {
 		t.Run(class, func(t *testing.T) {
 			root := t.TempDir()
@@ -2569,6 +2637,7 @@ func TestSchemaOneOwnershipSurvivesSupervisorDeath(t *testing.T) { //nolint:goco
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestSchemaOneEmbeddedOwnershipRetiresAfterHolder(t *testing.T) {
 	root := t.TempDir()
 	started := make(chan struct{})
@@ -2764,6 +2833,7 @@ func requireUnconfirmedRetirementResult(t *testing.T, code int, err error, cause
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestRunUnconfirmedRetirementPreservesOwnershipAndExit(t *testing.T) { //nolint:cyclop,funlen,gocognit,gocyclo // The table verifies every stable exit across reservation, port, holder, and competitor lifecycle assertions.
 	cases := []struct {
 		name string
@@ -2776,6 +2846,7 @@ func TestRunUnconfirmedRetirementPreservesOwnershipAndExit(t *testing.T) { //nol
 		{name: "storage", cause: ShedCauseStorage, outcome: evidence.OutcomeStorageShed},
 		{name: "capacity", cause: ShedCausePressure, outcome: evidence.OutcomePressureShed},
 	}
+	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	for index, fixture := range cases {
 		t.Run(fixture.name, func(t *testing.T) {
 			root := t.TempDir()
@@ -2922,10 +2993,12 @@ func TestRunUnconfirmedRetirementPreservesOwnershipAndExit(t *testing.T) { //nol
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestTerminateAndWaitBoundsUnconfirmedCancellation(t *testing.T) {
 	assertTerminateAndWaitIsBounded(t)
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestTerminateAndWaitBoundsUnconfirmedPressureShed(t *testing.T) {
 	assertTerminateAndWaitIsBounded(t)
 }
@@ -2955,6 +3028,7 @@ func assertTerminateAndWaitIsBounded(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test installs or sends process-wide signals that a parallel test would receive.
 func TestSignalGroupAcceptsAnExitedButUnreapedProcessGroup(t *testing.T) {
 	// Darwin answers EPERM for every signal aimed at a process group whose
 	// members have exited but have not been reaped yet, because no member is
@@ -2989,6 +3063,7 @@ func TestSignalGroupAcceptsAnExitedButUnreapedProcessGroup(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestTerminateAndWaitConfirmsRetirementAfterAnAggressiveGrace(t *testing.T) {
 	// The graceful window is the caller's shutdown policy; the window that
 	// confirms a forced stop measures how long the operating system takes to
@@ -3013,10 +3088,12 @@ func TestTerminateAndWaitConfirmsRetirementAfterAnAggressiveGrace(t *testing.T) 
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestTerminateAndWaitHonoursAConfiguredRetirementConfirmation(t *testing.T) {
 	// A caller that knows its host can outlast the fixed confirmation window
 	// sets its own, so a forced stop is judged by the killed group's real exit
 	// rather than by how quickly a loaded host reaps it.
+	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	t.Run("longer than the default confirms a slow retirement", func(t *testing.T) {
 		host := systemtest.NewHost(time.Now())
 		port := host.Port()
@@ -3031,6 +3108,7 @@ func TestTerminateAndWaitHonoursAConfiguredRetirementConfirmation(t *testing.T) 
 			t.Fatalf("a retirement inside the configured window reported %v", stopError)
 		}
 	})
+	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	t.Run("shorter than the default bounds the wait", func(t *testing.T) {
 		host := systemtest.NewHost(time.Now())
 		port := host.Port()
@@ -3049,6 +3127,7 @@ func TestTerminateAndWaitHonoursAConfiguredRetirementConfirmation(t *testing.T) 
 	})
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestStopConfiguredLifetimeCarriesTheRetirementConfirmation(t *testing.T) {
 	host := systemtest.NewHost(time.Now())
 	port := host.Port()
@@ -3163,6 +3242,7 @@ func holdCoordinationLock(t *testing.T, root string, after, duration time.Durati
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestActivationContentionWaitsWithoutCuttingStartedWork(t *testing.T) {
 	// Several repositories share one coordination root, so a peer holding the
 	// shared lock briefly while this guard activates its reservation is ordinary
@@ -3210,6 +3290,7 @@ func TestActivationContentionWaitsWithoutCuttingStartedWork(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestStalledActivationContentionFailsAfterOwnedCleanup(t *testing.T) {
 	// A coordination transaction that outlives the activation deadline remains
 	// a fail-safe started failure: HIPPO stops its one child and never reports a
@@ -3255,6 +3336,7 @@ func TestStalledActivationContentionFailsAfterOwnedCleanup(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestSupervisionContentionDoesNotStopHealthyWork(t *testing.T) {
 	// Once the child is running, every shared-root read is an observation. A
 	// peer holding the lock through several sample intervals must never cost
@@ -3273,6 +3355,7 @@ func TestSupervisionContentionDoesNotStopHealthyWork(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestReservationStatusWaitsOutABusyCoordinationRoot(t *testing.T) {
 	// Reading the shared root is an inspection every repository performs while
 	// its peers hold the lock for their own bounded transactions. Ordinary
@@ -3299,6 +3382,8 @@ func TestReservationStatusWaitsOutABusyCoordinationRoot(t *testing.T) {
 }
 
 func TestRunDefersWhenTheRequestedPortIsHeldByALiveOwner(t *testing.T) {
+	t.Parallel()
+
 	// A service port held by a live peer is retryable lease pressure: the guard
 	// returns the internal capacity-deferral status, which the public contract
 	// reports as exit 124 naming hippo.limit.capacity-deferred. A caller that
@@ -3348,6 +3433,8 @@ func TestRunDefersWhenTheRequestedPortIsHeldByALiveOwner(t *testing.T) {
 // The ordinary Go idiom for overriding one variable, append(os.Environ(), "K=v"),
 // produces exactly this duplicate.
 func TestEnvironmentValueResolvesLastDuplicate(t *testing.T) {
+	t.Parallel()
+
 	environment := []string{"HIPPO_SESSION=ambient", "OTHER=1", "HIPPO_SESSION=override"}
 
 	if got := environmentValue(environment, "HIPPO_SESSION"); got != "override" {

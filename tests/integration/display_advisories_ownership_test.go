@@ -31,6 +31,8 @@ func annotationOwnershipConfig(root string, stderr *bytes.Buffer) application.Ru
 }
 
 func TestAnnotationNativeForeignOwnerSurvivesOwnedRemovalFailure(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	var diagnostics bytes.Buffer
 	config := annotationOwnershipConfig(root, &diagnostics)
@@ -73,6 +75,8 @@ func TestAnnotationNativeForeignOwnerSurvivesOwnedRemovalFailure(t *testing.T) {
 }
 
 func TestAnnotationNativeInheritedOwnerDoesNotMutateOrReport(t *testing.T) {
+	t.Parallel()
+
 	for _, reservation := range []bool{false, true} {
 		root := t.TempDir()
 		var diagnostics bytes.Buffer
@@ -114,8 +118,12 @@ func TestAnnotationNativeInheritedOwnerDoesNotMutateOrReport(t *testing.T) {
 }
 
 func TestAnnotationNativeQueuedCloseReportsActualOwnedFaultAndPreservesOtherOwner(t *testing.T) {
+	t.Parallel()
+
 	for _, operation := range []string{"write", "removal"} {
 		t.Run(operation, func(t *testing.T) {
+			t.Parallel()
+
 			checkAnnotationQueuedClose(t, operation)
 		})
 	}
@@ -151,6 +159,8 @@ func (writer *annotationCallerLifetimeWriter) read() (string, int) {
 }
 
 func TestAnnotationNativeRetainedOwnerReconcilesWithoutExpiredCallerWrites(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	if err := os.WriteFile(filepath.Join(root, "run-display"), []byte("private annotation blocker"), 0o600); err != nil {
 		t.Fatal(err)
@@ -181,7 +191,7 @@ func TestAnnotationNativeRetainedOwnerReconcilesWithoutExpiredCallerWrites(t *te
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = lock.Close() }()
+	t.Cleanup(func() { _ = lock.Close() })
 	if err = syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
 		t.Fatal(err)
 	}
@@ -193,7 +203,7 @@ func TestAnnotationNativeRetainedOwnerReconcilesWithoutExpiredCallerWrites(t *te
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
-	defer cancel()
+	t.Cleanup(cancel)
 	waitForAnnotationRetainedRetirement(ctx, t, root, lock)
 	after, expiredCalls := writer.read()
 	if after != before || expiredCalls != 0 {

@@ -57,6 +57,8 @@ func portableCorpusFixture(t *testing.T, nestedOutcome string) string {
 }
 
 func TestSuiteOptionsAtDiscoversCompleteExplicitRecursiveCorpus(t *testing.T) {
+	t.Parallel()
+
 	root := portableCorpusFixture(t, "the portable fixture reaches eleven")
 	options := SuiteOptionsAt(Adapter{Name: Unit}, root)
 	if !options.Strict || options.Tags != "" {
@@ -80,6 +82,8 @@ func TestSuiteOptionsAtDiscoversCompleteExplicitRecursiveCorpus(t *testing.T) {
 }
 
 func TestVerifyAtAcceptsCompleteExplicitRecursiveCorpus(t *testing.T) {
+	t.Parallel()
+
 	root := portableCorpusFixture(t, "the portable fixture reaches eleven")
 	if err := VerifyAt(Adapter{Name: Unit}, newCorpusFixtureDriver().Bindings(), root); err != nil {
 		t.Fatalf("complete explicit recursive corpus was rejected: %v", err)
@@ -87,6 +91,8 @@ func TestVerifyAtAcceptsCompleteExplicitRecursiveCorpus(t *testing.T) {
 }
 
 func TestVerifyAtRejectsMissingExplicitCorpus(t *testing.T) {
+	t.Parallel()
+
 	root := filepath.Join(t.TempDir(), "missing-corpus")
 	err := VerifyAt(Adapter{Name: Unit}, newCorpusFixtureDriver().Bindings(), root)
 	if err == nil || !strings.Contains(err.Error(), root) {
@@ -95,8 +101,12 @@ func TestVerifyAtRejectsMissingExplicitCorpus(t *testing.T) {
 }
 
 func TestVerifyAtDiscriminatesExplicitRecursiveBindingFailures(t *testing.T) {
+	t.Parallel()
+
 	for _, defect := range []string{"undefined", "ambiguous", "nil", "unused"} {
 		t.Run(defect, func(t *testing.T) {
+			t.Parallel()
+
 			driver := newCorpusFixtureDriver()
 			outcome := "the portable fixture reaches eleven"
 			want := ""
@@ -127,6 +137,8 @@ func TestVerifyAtDiscriminatesExplicitRecursiveBindingFailures(t *testing.T) {
 }
 
 func TestRunAtExecutesBothExplicitRootAndNestedScenarios(t *testing.T) {
+	t.Parallel()
+
 	root := portableCorpusFixture(t, "the portable fixture reaches eleven")
 	driver := newCorpusFixtureDriver()
 	t.Run("explicit-corpus", func(t *testing.T) { RunAt(t, Adapter{Name: Unit}, driver, root) })

@@ -14,6 +14,7 @@ import (
 	"github.com/wahidyankf/hippo/internal/policy"
 )
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestExclusiveStatusCountsLiveSessionsAndDeduplicatesHeavyOwner(t *testing.T) {
 	root := t.TempDir()
 	heavy, err := runtimewiring.AcquireSession(context.Background(), root, "", policy.TaskEphemeral, time.Second)
@@ -63,7 +64,9 @@ func TestExclusiveStatusCountsLiveSessionsAndDeduplicatesHeavyOwner(t *testing.T
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestExclusiveStatusClassifiesSessionStateWithoutMutation(t *testing.T) {
+	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	for _, testCase := range []struct {
 		name, contents string
 		protocol       bool
@@ -95,6 +98,7 @@ func TestExclusiveStatusClassifiesSessionStateWithoutMutation(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestExclusiveStatusWithoutHeavyOwnerCountsSessionsOnly(t *testing.T) {
 	root := t.TempDir()
 	session, err := runtimewiring.AcquireSession(context.Background(), root, "", policy.TaskService, time.Second)
@@ -112,6 +116,7 @@ func TestExclusiveStatusWithoutHeavyOwnerCountsSessionsOnly(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestExclusiveStatusRefusesNullHeavyOwnerDocument(t *testing.T) {
 	root := t.TempDir()
 	session, err := runtimewiring.AcquireSession(context.Background(), root, "", policy.TaskService, time.Second)

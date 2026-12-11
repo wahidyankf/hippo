@@ -11,6 +11,8 @@ import (
 )
 
 func TestFloorForegroundProcessGroupReportsNonTerminal(t *testing.T) {
+	t.Parallel()
+
 	file, err := os.CreateTemp(t.TempDir(), "foreground-*.lock")
 	if err != nil {
 		t.Fatal(err)
@@ -22,12 +24,16 @@ func TestFloorForegroundProcessGroupReportsNonTerminal(t *testing.T) {
 }
 
 func TestFloorCurrentProcessGroupMatchesTheKernel(t *testing.T) {
+	t.Parallel()
+
 	if got, want := CurrentProcessGroup(), syscall.Getpgrp(); got != want {
 		t.Fatalf("CurrentProcessGroup = %d, want %d", got, want)
 	}
 }
 
 func TestFloorWithoutEnvironmentStripsTheName(t *testing.T) {
+	t.Parallel()
+
 	environment := []string{"KEEP=1", "HIPPO_X=1", "HIPPO_X=2", "OTHER=HIPPO_X=3"}
 	got := withoutEnvironment(environment, "HIPPO_X")
 	for _, entry := range got {
@@ -44,6 +50,8 @@ func TestFloorWithoutEnvironmentStripsTheName(t *testing.T) {
 }
 
 func TestFloorReportLifetimeHandshakeEncodes(t *testing.T) {
+	t.Parallel()
+
 	file, err := os.CreateTemp(t.TempDir(), "handshake-*.json")
 	if err != nil {
 		t.Fatal(err)
@@ -55,6 +63,8 @@ func TestFloorReportLifetimeHandshakeEncodes(t *testing.T) {
 }
 
 func TestFloorChildUsageRecordOnNilIsANoOp(t *testing.T) {
+	t.Parallel()
+
 	var usage *childUsage
 	usage.record(nil)
 	if _, measured := usage.snapshot(); measured {
@@ -62,6 +72,7 @@ func TestFloorChildUsageRecordOnNilIsANoOp(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test installs or sends process-wide signals that a parallel test would receive.
 func TestFloorProcessGroupAliveRefusesInvalidGroups(t *testing.T) {
 	for _, group := range []int{0, -3} {
 		if alive, err := processGroupAlive(group); err == nil || alive {
@@ -70,6 +81,7 @@ func TestFloorProcessGroupAliveRefusesInvalidGroups(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test installs or sends process-wide signals that a parallel test would receive.
 func TestFloorProcessGroupAliveSeesARunningGroup(t *testing.T) {
 	command := exec.Command("sleep", "30")
 	command.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
@@ -86,6 +98,7 @@ func TestFloorProcessGroupAliveSeesARunningGroup(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test installs or sends process-wide signals that a parallel test would receive.
 func TestFloorProcessGroupAliveMissesAnAbsentGroup(t *testing.T) {
 	alive, err := processGroupAlive(1 << 30)
 	if err != nil || alive {
@@ -93,12 +106,14 @@ func TestFloorProcessGroupAliveMissesAnAbsentGroup(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test installs or sends process-wide signals that a parallel test would receive.
 func TestFloorWaitForProcessGroupRetirementOnAbsentGroup(t *testing.T) {
 	if err := waitForProcessGroupRetirement(1 << 30); err != nil {
 		t.Fatalf("waitForProcessGroupRetirement(absent): %v", err)
 	}
 }
 
+//nolint:paralleltest // The test installs or sends process-wide signals that a parallel test would receive.
 func TestFloorWaitForProcessGroupRetirementWaitsOutAGroup(t *testing.T) {
 	command := exec.Command("sleep", "30")
 	command.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
@@ -122,6 +137,8 @@ func TestFloorWaitForProcessGroupRetirementWaitsOutAGroup(t *testing.T) {
 }
 
 func TestFloorWaitStatusCodeReportsExitStatus(t *testing.T) {
+	t.Parallel()
+
 	command := exec.Command("sh", "-c", "exit 3")
 	err := command.Run()
 	if err == nil {
@@ -139,6 +156,8 @@ func TestFloorWaitStatusCodeReportsExitStatus(t *testing.T) {
 }
 
 func TestFloorWaitStatusCodeReportsSignal(t *testing.T) {
+	t.Parallel()
+
 	command := exec.Command("sh", "-c", "kill -TERM $$")
 	err := command.Run()
 	if err == nil {
@@ -149,6 +168,7 @@ func TestFloorWaitStatusCodeReportsSignal(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test moves the controlling terminal's foreground group, which every test shares.
 func TestFloorSystemForegroundGroupReportsNonTerminal(t *testing.T) {
 	file, err := os.CreateTemp(t.TempDir(), "system-fg-*.lock")
 	if err != nil {

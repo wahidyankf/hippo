@@ -10,6 +10,8 @@ import (
 )
 
 func TestFloorRegisterSessionReportsLeaseOwnerWriteFailure(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	marker, err := os.CreateTemp(root, "lock-*")
 	if err != nil {

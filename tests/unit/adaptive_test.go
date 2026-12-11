@@ -35,6 +35,8 @@ func adaptiveSample(memory, available, diskFree, diskTotal int64, swapState stri
 // TestProfileConcurrencyOffersEveryHostCPU holds a profile's concurrency to the
 // host's CPUs, lowered only by the profile's own cap.
 func TestProfileConcurrencyOffersEveryHostCPU(t *testing.T) {
+	t.Parallel()
+
 	for _, row := range []struct {
 		profile policy.ProfileName
 		cpus    int
@@ -54,7 +56,9 @@ func TestProfileConcurrencyOffersEveryHostCPU(t *testing.T) {
 	}
 }
 
-func TestAdaptiveProfileSelectionAndThresholds(t *testing.T) { //nolint:cyclop // One table-like test proves every profile transition and terminal decision.
+func TestAdaptiveProfileSelectionAndThresholds(t *testing.T) {
+	t.Parallel()
+	//nolint:cyclop // One table-like test proves every profile transition and terminal decision.
 	catalog := policy.BuiltinCatalog()
 	balanced, err := catalog.Resolve("balanced", "ephemeral", adaptiveSample(32*policy.GiB, 20*policy.GiB, 100*policy.GiB, 512*policy.GiB, "active"))
 	if err != nil || balanced.ResolvedProfile != "balanced" || balanced.MemoryReserve != 4*policy.GiB || balanced.Concurrency != 4 {
@@ -134,7 +138,9 @@ func writeConfig(t *testing.T, content string) string {
 	return path
 }
 
-func TestStrictLocalConfiguration(t *testing.T) { //nolint:cyclop,gocyclo,funlen // The strict table intentionally keeps all schema and precedence cases together.
+func TestStrictLocalConfiguration(t *testing.T) {
+	t.Parallel()
+	//nolint:cyclop,gocyclo,funlen // The strict table intentionally keeps all schema and precedence cases together.
 	valid := writeConfig(t, `{"schemaVersion":1,"defaultProfile":"local","profiles":{"local":{"extends":"constrained","fallback":"minimal","strict":true,"maxConcurrency":1,"maxCpuUtilizationPercent":90}}}`)
 	loaded, err := resourceconfig.Load(valid, true)
 	if err != nil ||
@@ -273,7 +279,9 @@ func TestStrictLocalConfiguration(t *testing.T) { //nolint:cyclop,gocyclo,funlen
 	}
 }
 
-func TestLinuxParsers(t *testing.T) { //nolint:cyclop,gocognit,gocyclo // Colocated parser cases share canonical Linux fixture vocabulary.
+func TestLinuxParsers(t *testing.T) {
+	t.Parallel()
+	//nolint:cyclop,gocognit,gocyclo // Colocated parser cases share canonical Linux fixture vocabulary.
 	memory, err := host.ParseMemInfo("ignored\nMemTotal: 16777216 kB\nMemAvailable: 8388608 kB\nSwapTotal: 0 kB\nSwapFree: 0 kB\n")
 	if err != nil || memory.Total != 16*policy.GiB || host.EffectiveMemoryLimit(memory.Total, 4*policy.GiB, 6*policy.GiB) != 4*policy.GiB {
 		t.Fatalf("unexpected Linux memory %+v error=%v", memory, err)
@@ -348,6 +356,8 @@ func TestLinuxParsers(t *testing.T) { //nolint:cyclop,gocognit,gocyclo // Coloca
 }
 
 func TestNoSwapPSIAndOOMAssessment(t *testing.T) {
+	t.Parallel()
+
 	base := adaptiveSample(4*policy.GiB, 3*policy.GiB, 10*policy.GiB, 20*policy.GiB, "unavailable")
 	resolution, err := policy.BuiltinCatalog().Resolve("balanced", "ephemeral", base)
 	if err != nil {
@@ -382,6 +392,8 @@ func TestNoSwapPSIAndOOMAssessment(t *testing.T) {
 // and a configured override of balanced keep it; a profile derived from
 // constrained, and a balanced request that falls back, do not.
 func TestConfiguredProfilesInheritDegradedAdmission(t *testing.T) {
+	t.Parallel()
+
 	loaded, err := resourceconfig.Load(writeConfig(t, `{"schemaVersion":2,"profiles":{
   "local-balanced":{"extends":"balanced"},
   "local-balanced-child":{"extends":"local-balanced","maxConcurrency":2},
@@ -419,6 +431,8 @@ func TestConfiguredProfilesInheritDegradedAdmission(t *testing.T) {
 // shares its parent has, and that a profile named for a built-in one keeps that
 // built-in's lineage only while it starts from it.
 func TestConfiguredProfilesInheritTheirLineageAndOwnerShares(t *testing.T) {
+	t.Parallel()
+
 	loaded, err := resourceconfig.Load(writeConfig(t, `{"schemaVersion":2,"profiles":{
   "local-minimal":{"extends":"minimal"},
   "local-minimal-child":{"extends":"local-minimal","maxConcurrency":1},
@@ -463,6 +477,8 @@ func TestConfiguredProfilesInheritTheirLineageAndOwnerShares(t *testing.T) {
 // a fallback still falls back to it, at that profile's normal thresholds, as
 // v0.8.4 did for any profile that was not itself named minimal.
 func TestTheFloorEndsOnlyAChainThatEnds(t *testing.T) {
+	t.Parallel()
+
 	loaded, err := resourceconfig.Load(writeConfig(t, `{"schemaVersion":2,"profiles":{
   "tight":{"extends":"minimal","memoryReservePercent":60,"memoryReserveMaxMiB":6144,"fallback":"minimal"},
   "tight-alone":{"extends":"minimal","memoryReservePercent":60,"memoryReserveMaxMiB":6144}
@@ -494,6 +510,8 @@ func TestTheFloorEndsOnlyAChainThatEnds(t *testing.T) {
 // the name decides: a profile named minimal that starts from constrained has no
 // floor, and one named balanced that starts from minimal has it.
 func TestOverridingABuiltinNameFollowsTheLineageItNowStartsFrom(t *testing.T) {
+	t.Parallel()
+
 	tiny := adaptiveSample(policy.GiB, 200*policy.MiB, 20*policy.GiB, 40*policy.GiB, "unavailable")
 
 	noFloor, err := resourceconfig.Load(writeConfig(t, `{"schemaVersion":2,"profiles":{"minimal":{"extends":"constrained","fallback":""}}}`), true)

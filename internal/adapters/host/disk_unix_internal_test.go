@@ -8,6 +8,8 @@ import (
 )
 
 func TestBlockCapacityConvertsPlausibleCounts(t *testing.T) {
+	t.Parallel()
+
 	free, total, err := blockCapacity(int64(4096), 3, 10)
 	if err != nil || *free != 3*4096 || *total != 10*4096 {
 		t.Fatalf("signed block size: free=%v total=%v error=%v", free, total, err)
@@ -19,6 +21,8 @@ func TestBlockCapacityConvertsPlausibleCounts(t *testing.T) {
 }
 
 func TestBlockCapacityRefusesInvalidAndOverflowingCounts(t *testing.T) {
+	t.Parallel()
+
 	for _, test := range []struct {
 		name      string
 		blockSize int64

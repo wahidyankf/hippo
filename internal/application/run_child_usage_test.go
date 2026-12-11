@@ -15,6 +15,8 @@ import (
 // seconds. The sink must receive that usage, and its wall time must be measured
 // from the moment the workload started.
 func TestRunContractRecordsChildUsageOnCompletion(t *testing.T) {
+	t.Parallel()
+
 	for _, measured := range []bool{true, false} {
 		fixture := newRunContractFixture()
 		tickRunContract(fixture)
@@ -41,6 +43,8 @@ func TestRunContractRecordsChildUsageOnCompletion(t *testing.T) {
 // TestRunContractRecordsChildUsageWhenShed covers a pressure shed: the usage the
 // stop returned must reach the sink, not be discarded with the stop's result.
 func TestRunContractRecordsChildUsageWhenShed(t *testing.T) {
+	t.Parallel()
+
 	for _, measured := range []bool{true, false} {
 		fixture := newRunContractFixture()
 		tickRunContract(fixture)
@@ -60,6 +64,8 @@ func TestRunContractRecordsChildUsageWhenShed(t *testing.T) {
 // TestRunContractNeverStartedRunRecordsUnmeasuredUsage covers a run whose child
 // never started: the sink is finalized with no usage, so no field is written.
 func TestRunContractNeverStartedRunRecordsUnmeasuredUsage(t *testing.T) {
+	t.Parallel()
+
 	fixture := newRunContractFixture()
 	fixture.startError = errors.New("workload refused to start")
 	code, err := fixture.services().Run(context.Background(), fixture.settings())

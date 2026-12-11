@@ -11,6 +11,8 @@ import (
 var _ contract.Driver = (*support.Driver)(nil)
 
 func TestScenarioWithoutActionAndOutcomeIsRejected(t *testing.T) {
+	t.Parallel()
+
 	err := contract.ValidateScenarioStructure("incomplete", []string{"Context", "Context"})
 	if err == nil {
 		t.Fatal("scenario without explicit When and Then was accepted")
@@ -18,6 +20,8 @@ func TestScenarioWithoutActionAndOutcomeIsRejected(t *testing.T) {
 }
 
 func TestUndefinedBindingIsRejected(t *testing.T) {
+	t.Parallel()
+
 	errorsFound := contract.ValidateBindings(
 		[]contract.StepBinding{testBinding(`^known$`)},
 		[]string{"known", "unknown"},
@@ -26,6 +30,8 @@ func TestUndefinedBindingIsRejected(t *testing.T) {
 }
 
 func TestAmbiguousBindingIsRejected(t *testing.T) {
+	t.Parallel()
+
 	errorsFound := contract.ValidateBindings(
 		[]contract.StepBinding{testBinding(`^duplicate$`), testBinding(`^duplicate$`)},
 		[]string{"duplicate"},
@@ -34,6 +40,8 @@ func TestAmbiguousBindingIsRejected(t *testing.T) {
 }
 
 func TestUnusedBindingIsRejected(t *testing.T) {
+	t.Parallel()
+
 	errorsFound := contract.ValidateBindings(
 		[]contract.StepBinding{testBinding(`^used$`), testBinding(`^unused$`)},
 		[]string{"used"},
@@ -42,6 +50,8 @@ func TestUnusedBindingIsRejected(t *testing.T) {
 }
 
 func TestInvalidBindingExpressionIsRejected(t *testing.T) {
+	t.Parallel()
+
 	errorsFound := contract.ValidateBindings(
 		[]contract.StepBinding{testBinding(`(`)},
 		[]string{"anything"},
@@ -50,16 +60,22 @@ func TestInvalidBindingExpressionIsRejected(t *testing.T) {
 }
 
 func TestMissingBindingHandlerIsRejected(t *testing.T) {
+	t.Parallel()
+
 	errorsFound := contract.ValidateHandlers([]contract.StepBinding{{Pattern: `^missing$`}})
 	requireErrorContaining(t, errorsFound, "requires a nonnil function handler")
 }
 
 func TestNonFunctionBindingHandlerIsRejected(t *testing.T) {
+	t.Parallel()
+
 	errorsFound := contract.ValidateHandlers([]contract.StepBinding{{Pattern: `^invalid$`, Handler: "not a function"}})
 	requireErrorContaining(t, errorsFound, "requires a nonnil function handler")
 }
 
 func TestBindingOrderDoesNotAffectValidation(t *testing.T) {
+	t.Parallel()
+
 	bindings := []contract.StepBinding{testBinding(`^second$`), testBinding(`^first$`)}
 	errorsFound := contract.ValidateBindings(bindings, []string{"first", "second"})
 
@@ -69,6 +85,8 @@ func TestBindingOrderDoesNotAffectValidation(t *testing.T) {
 }
 
 func TestUnapprovedExemptionIsRejected(t *testing.T) {
+	t.Parallel()
+
 	adapter, err := contract.AdapterByName(contract.Integration)
 	if err != nil {
 		t.Fatal(err)
@@ -82,6 +100,8 @@ func TestUnapprovedExemptionIsRejected(t *testing.T) {
 }
 
 func TestUnitExemptionTagIsRejected(t *testing.T) {
+	t.Parallel()
+
 	adapter, err := contract.AdapterByName(contract.Unit)
 	if err != nil {
 		t.Fatal(err)
@@ -95,6 +115,8 @@ func TestUnitExemptionTagIsRejected(t *testing.T) {
 }
 
 func TestUnitExemptionInventoryIsRejected(t *testing.T) {
+	t.Parallel()
+
 	adapter, err := contract.AdapterByName(contract.Unit)
 	if err != nil {
 		t.Fatal(err)
@@ -113,6 +135,8 @@ func TestUnitExemptionInventoryIsRejected(t *testing.T) {
 }
 
 func TestExemptionRequiresBoundaryAndReason(t *testing.T) {
+	t.Parallel()
+
 	adapter, err := contract.AdapterByName(contract.Integration)
 	if err != nil {
 		t.Fatal(err)
