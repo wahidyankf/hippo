@@ -20,6 +20,21 @@ type PSI struct {
 	SomeAvg10, FullAvg10 float64
 }
 
+// memInfoField parses one meminfo line's name and its value in bytes.
+func memInfoField(fields []string) (string, int64, error) {
+	name := strings.TrimSuffix(fields[0], ":")
+	value, err := strconv.ParseInt(fields[1], 10, 64)
+	if err != nil || value < 0 {
+		return "", 0, fmt.Errorf("%w %q", errInvalidMeminfoField, name)
+	}
+
+	if len(fields) > 2 && fields[2] == "kB" {
+		value *= 1024
+	}
+
+	return name, value, nil
+}
+
 // ParseMemInfo parses the required Linux memory capacity fields.
 func ParseMemInfo(data string) (LinuxMemory, error) {
 	values := map[string]int64{}
@@ -31,14 +46,9 @@ func ParseMemInfo(data string) (LinuxMemory, error) {
 			continue
 		}
 
-		name := strings.TrimSuffix(fields[0], ":")
-		value, err := strconv.ParseInt(fields[1], 10, 64)
-		if err != nil || value < 0 {
-			return LinuxMemory{}, fmt.Errorf("%w %q", errInvalidMeminfoField, name)
-		}
-
-		if len(fields) > 2 && fields[2] == "kB" {
-			value *= 1024
+		name, value, err := memInfoField(fields)
+		if err != nil {
+			return LinuxMemory{}, err
 		}
 
 		values[name] = value

@@ -81,6 +81,75 @@ func applyDarwinSwap(sample *policy.Sample, output []byte, err error) {
 	}
 }
 
+// darwinPhysicalMemory reads the physical memory size, which must fit the signed byte counts a sample records.
+func darwinPhysicalMemory(calls darwinCalls) (int64, error) {
+	physical, err := calls.Physical("hw.memsize")
+	if err != nil {
+		return 0, fmt.Errorf("read physical memory: %w", err)
+	}
+
+	physicalBytes, valid := int64FromUint64(physical)
+	if !valid {
+		return 0, errPhysicalMemoryExceedsSupportedRange
+	}
+
+	return physicalBytes, nil
+}
+
+// darwinAvailableEstimate is the available memory memory_pressure reports, or nil when it could not be read.
+func darwinAvailableEstimate(pressureOutput []byte, pressureError error, physicalBytes int64) *int64 {
+	if pressureError != nil {
+		return nil
+	}
+
+	return ParseAvailableEstimate(string(pressureOutput), physicalBytes)
+}
+
+// applyDarwinVMStat records the page size, compressor pages, and swap traffic vm_stat reports, when it could be
+// read and parsed.
+func applyDarwinVMStat(sample *policy.Sample, vmOutput []byte, vmError error) {
+	if vmError != nil {
+		return
+	}
+	if parsed := ParseVMStat(string(vmOutput)); parsed != nil {
+		sample.PageSizeBytes = &parsed.PageSizeBytes
+		sample.CompressorStoredPages = &parsed.CompressorStoredPages
+		sample.CompressorOccupiedPages = &parsed.CompressorOccupiedPages
+		sample.SwapIns = &parsed.SwapIns
+		sample.SwapOuts = &parsed.SwapOuts
+	}
+}
+
+// darwinRunner is the command runner a macOS reading uses: the collector's own, else the platform's.
+func (collector SystemCollector) darwinRunner(calls darwinCalls) CommandRunner {
+	if collector.Run == nil {
+		return calls.Command
+	}
+
+	return collector.Run
+}
+
+// clock is the collector's clock, else the wall clock.
+func (collector SystemCollector) clock() func() time.Time {
+	if collector.Now == nil {
+		return time.Now
+	}
+
+	return collector.Now
+}
+
+// darwinMemoryStatus reads the kernel memory pressure level, whether the compressor is available, and its payload,
+// each nil when it could not be read.
+func darwinMemoryStatus(ctx context.Context, run CommandRunner) (*int64, *int64, *int64) {
+	pressureLevelOutput, pressureLevelError := run(ctx, "sysctl", "-n", "kern.memorystatus_vm_pressure_level")
+	compressorAvailableOutput, compressorAvailableError := run(ctx, "sysctl", "-n", "vm.compressor_available")
+	compressorPayloadOutput, compressorPayloadError := run(ctx, "sysctl", "-n", "vm.compressor_bytes_used")
+
+	return parseSysctlInt(pressureLevelOutput, pressureLevelError),
+		parseSysctlInt(compressorAvailableOutput, compressorAvailableError),
+		parseSysctlInt(compressorPayloadOutput, compressorPayloadError)
+}
+
 // collectDarwin gathers one macOS reading while treating compressor and swap as capabilities.
 func (collector SystemCollector) collectDarwin(
 	ctx context.Context, previous CPUState, diskPath string, calls darwinCalls,
@@ -89,24 +158,10 @@ func (collector SystemCollector) collectDarwin(
 		return Reading{}, fmt.Errorf("%w", err)
 	}
 
-	run := collector.Run
-	if run == nil {
-		run = calls.Command
-	}
-
-	now := collector.Now
-	if now == nil {
-		now = time.Now
-	}
-
-	physical, err := calls.Physical("hw.memsize")
+	run, now := collector.darwinRunner(calls), collector.clock()
+	physicalBytes, err := darwinPhysicalMemory(calls)
 	if err != nil {
-		return Reading{}, fmt.Errorf("read physical memory: %w", err)
-	}
-
-	physicalBytes, valid := int64FromUint64(physical)
-	if !valid {
-		return Reading{}, errPhysicalMemoryExceedsSupportedRange
+		return Reading{}, err
 	}
 
 	parallelism := collector.cpuCount()
@@ -115,23 +170,14 @@ func (collector SystemCollector) collectDarwin(
 	pressureOutput, pressureError := run(ctx, "memory_pressure", "-Q")
 	vmOutput, vmError := run(ctx, "vm_stat")
 	swapOutput, swapError := run(ctx, "sysctl", "-n", "vm.swapusage")
-	pressureLevelOutput, pressureLevelError := run(ctx, "sysctl", "-n", "kern.memorystatus_vm_pressure_level")
-	compressorAvailableOutput, compressorAvailableError := run(ctx, "sysctl", "-n", "vm.compressor_available")
-	compressorPayloadOutput, compressorPayloadError := run(ctx, "sysctl", "-n", "vm.compressor_bytes_used")
-
-	pressureLevel := parseSysctlInt(pressureLevelOutput, pressureLevelError)
-	compressorAvailable := parseSysctlInt(compressorAvailableOutput, compressorAvailableError)
-	compressorPayload := parseSysctlInt(compressorPayloadOutput, compressorPayloadError)
+	pressureLevel, compressorAvailable, compressorPayload := darwinMemoryStatus(ctx, run)
 
 	diskFree, diskTotal, diskError := diskCapacity(diskPath)
 	if diskError != nil {
 		return Reading{}, fmt.Errorf("read disk capacity: %w", diskError)
 	}
 
-	var estimate *int64
-	if pressureError == nil {
-		estimate = ParseAvailableEstimate(string(pressureOutput), physicalBytes)
-	}
+	estimate := darwinAvailableEstimate(pressureOutput, pressureError, physicalBytes)
 	if estimate == nil {
 		return Reading{}, errAvailableMemoryEstimateIsUnavailable
 	}
@@ -157,16 +203,7 @@ func (collector SystemCollector) collectDarwin(
 	if cpuError == nil {
 		sample.CPUUtilizationPercent = ParseProcessCPU(string(cpuOutput), parallelism)
 	}
-	if vmError == nil {
-		if parsed := ParseVMStat(string(vmOutput)); parsed != nil {
-			sample.PageSizeBytes = &parsed.PageSizeBytes
-			sample.CompressorStoredPages = &parsed.CompressorStoredPages
-			sample.CompressorOccupiedPages = &parsed.CompressorOccupiedPages
-			sample.SwapIns = &parsed.SwapIns
-			sample.SwapOuts = &parsed.SwapOuts
-		}
-	}
-
+	applyDarwinVMStat(&sample, vmOutput, vmError)
 	applyDarwinSwap(&sample, swapOutput, swapError)
 
 	return Reading{CPUState: previous, Sample: sample}, nil
