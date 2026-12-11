@@ -9,6 +9,7 @@ import (
 	"github.com/wahidyankf/hippo/internal/status"
 )
 
+//nolint:tparallel // The cases record the codes they saw for the check after them, so they run in turn; the test runs in parallel.
 func TestStatusContractPublishedCodesHaveDeclaredStatusesAndRetryAdvice(t *testing.T) {
 	t.Parallel()
 

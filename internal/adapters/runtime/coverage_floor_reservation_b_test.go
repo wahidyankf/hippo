@@ -78,6 +78,7 @@ func TestFloorReconcileReservationLedgerMatrix(t *testing.T) {
 	})
 }
 
+//nolint:tparallel // The cases share one in-memory host double, so they run in turn; the test as a whole runs in parallel.
 func TestFloorEnsureReservationCoordinationMatrix(t *testing.T) {
 	t.Parallel()
 

@@ -43,6 +43,8 @@ func checkRejectedLedgers(t *testing.T, cases []invalidLedgerCase) {
 	t.Helper()
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			ledger := validCoordinationLedger()
 			test.change(&ledger)
 			before := copyCoordinationLedger(ledger)

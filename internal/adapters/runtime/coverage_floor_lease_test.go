@@ -159,6 +159,7 @@ func TestFloorHasLiveSessionRecordsMatrix(t *testing.T) {
 	})
 }
 
+//nolint:tparallel // The cases share one in-memory host double, so they run in turn; the test as a whole runs in parallel.
 func TestFloorRemoveExclusiveMarkerIfIdleMatrix(t *testing.T) {
 	t.Parallel()
 
@@ -229,6 +230,7 @@ func TestFloorDescribeHeavyLeaseNamesUnknownClass(t *testing.T) {
 	}
 }
 
+//nolint:tparallel // The cases share one in-memory host double, so they run in turn; the test as a whole runs in parallel.
 func TestFloorHeavyLeaseHeldMatrix(t *testing.T) {
 	t.Parallel()
 
@@ -267,6 +269,7 @@ func TestFloorHeavyLeaseHeldMatrix(t *testing.T) {
 	})
 }
 
+//nolint:tparallel // The cases share one in-memory host double, so they run in turn; the test as a whole runs in parallel.
 func TestFloorAcquireHeavySessionLockedMatrix(t *testing.T) {
 	t.Parallel()
 
@@ -388,9 +391,10 @@ func TestFloorReleaseSessionContextRefusesFileRoot(t *testing.T) {
 	}
 }
 
-func TestFloorReleaseSessionOwnershipLockedMatrix(t *testing.T) {
+//nolint:tparallel // The cases share one in-memory host double, so they run in turn; the test as a whole runs in parallel.
+func TestFloorReleaseSessionOwnershipLockedMatrix(t *testing.T) { //nolint:gocognit // One release-ownership matrix covers every refusal in a single fixture root.
 	t.Parallel()
-	//nolint:gocognit // One release-ownership matrix covers every refusal in a single fixture root.
+
 	_, port := floorDoublesSystem()
 	//nolint:paralleltest // Each case shares one in-memory host double, whose records are not synchronised, with the other cases.
 	t.Run("invalid record path", func(t *testing.T) {
@@ -585,9 +589,10 @@ func TestFloorPortLeaseIdentityLiveMatrix(t *testing.T) {
 	})
 }
 
-func TestFloorPruneSessionRecordsStaleMatrix(t *testing.T) {
+//nolint:tparallel // The cases share one in-memory host double, so they run in turn; the test as a whole runs in parallel.
+func TestFloorPruneSessionRecordsStaleMatrix(t *testing.T) { //nolint:gocognit // One stale-inventory matrix covers every pruning failure in a single fixture root.
 	t.Parallel()
-	//nolint:gocognit // One stale-inventory matrix covers every pruning failure in a single fixture root.
+
 	_, port := floorDoublesSystem()
 	//nolint:paralleltest // Each case shares one in-memory host double, whose records are not synchronised, with the other cases.
 	t.Run("unverifiable identity", func(t *testing.T) {

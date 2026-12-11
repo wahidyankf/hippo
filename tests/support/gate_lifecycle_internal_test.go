@@ -12,6 +12,8 @@ func runWiringChecks(t *testing.T, checks []wiringCheck) {
 	t.Helper()
 	for _, check := range checks {
 		t.Run(check.name, func(t *testing.T) {
+			t.Parallel()
+
 			if err := check.run(); err != nil {
 				t.Error(err)
 			}

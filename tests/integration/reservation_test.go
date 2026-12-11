@@ -262,9 +262,9 @@ func TestConcurrentVictimSelectionAndReleaseKeepsLedgerConsistent(t *testing.T) 
 	}
 }
 
-func TestConcurrentVictimSelectorsCannotCascadeBeforeOwnedRelease(t *testing.T) {
+func TestConcurrentVictimSelectorsCannotCascadeBeforeOwnedRelease(t *testing.T) { //nolint:gocognit // The race regression keeps both selectors, owner observation, and post-release election in one lifecycle.
 	t.Parallel()
-	//nolint:gocognit // The race regression keeps both selectors, owner observation, and post-release election in one lifecycle.
+
 	for iteration := range 25 {
 		root := t.TempDir()
 		service, err := runtimewiring.AcquireReservation(

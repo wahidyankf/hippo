@@ -76,6 +76,7 @@ func TestUnsupportedReservationLedgerSchemaIsProtocolMismatchWithoutMutation(t *
 	}
 }
 
+//nolint:tparallel // The cases update a variable they share, so they run in turn; the test as a whole runs in parallel.
 func TestReservationLedgerCorruptionFailsClosedWithoutMutation(t *testing.T) {
 	t.Parallel()
 

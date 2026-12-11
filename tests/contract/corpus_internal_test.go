@@ -136,6 +136,7 @@ func TestVerifyAtDiscriminatesExplicitRecursiveBindingFailures(t *testing.T) {
 	}
 }
 
+//nolint:tparallel // The test reads the driver counters its one case updates, so the case runs in turn; the test runs in parallel.
 func TestRunAtExecutesBothExplicitRootAndNestedScenarios(t *testing.T) {
 	t.Parallel()
 

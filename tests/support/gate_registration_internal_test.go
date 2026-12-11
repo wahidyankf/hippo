@@ -28,6 +28,7 @@ type bddGateCall struct {
 	args                             []string
 }
 
+//nolint:tparallel // The test writes and runs fixture executables, so it stays serial (ETXTBSY); only its checks run in parallel.
 func TestBDDGateQuickRegistration(t *testing.T) {
 	calls, code := recordBDDGate(t, "scripts/test-quick.sh", "")
 	if code != 0 {
@@ -174,7 +175,7 @@ func checkGateFullIntegration(source string) error {
 	return nil
 }
 
-//nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
+//nolint:paralleltest,tparallel // The test writes and runs fixture executables (ETXTBSY), so only its checks run in parallel.
 func TestBDDGateInspectorsRejectNonexecutingRegistrations(t *testing.T) {
 	quick := "go test -count=1 ./cmd/... ./internal/... ./tests/support ./tests/support/hostprobe ./tests/support/oldidentity ./tests/coverage ./tests/bdd -skip '^(TestUnitBehaviours|TestIntegrationBehaviours|TestE2EBehaviours|TestFeatureCompliance)$'\n"
 	integration := "HIPPO_BDD_SUITE=integration go test -count=1 -run '^TestIntegrationBehaviours$' ./tests/bdd\n"

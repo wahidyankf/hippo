@@ -146,6 +146,7 @@ func TestHistoryContractSummaryTimeUsesOnlyValidEvidenceOrInjectedFallback(t *te
 	}
 }
 
+//nolint:tparallel // The cases read row, which the test changes after them, so they run in turn; the test runs in parallel.
 func TestHistoryContractQueryRequiresEveryRequestedFilter(t *testing.T) {
 	t.Parallel()
 

@@ -227,9 +227,9 @@ func TestFloorConsumeReservationJSONMatrix(t *testing.T) {
 	})
 }
 
-func TestFloorInitializeMissingReservationLedgerMatrix(t *testing.T) {
+func TestFloorInitializeMissingReservationLedgerMatrix(t *testing.T) { //nolint:gocognit // One ledger-init matrix covers every unverifiable identity shape in place.
 	t.Parallel()
-	//nolint:gocognit // One ledger-init matrix covers every unverifiable identity shape in place.
+
 	_, port := floorDoublesSystem()
 	//nolint:paralleltest // Each case shares one in-memory host double, whose records are not synchronised, with the other cases.
 	t.Run("unreadable identities", func(t *testing.T) {

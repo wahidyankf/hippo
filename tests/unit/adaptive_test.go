@@ -56,9 +56,9 @@ func TestProfileConcurrencyOffersEveryHostCPU(t *testing.T) {
 	}
 }
 
-func TestAdaptiveProfileSelectionAndThresholds(t *testing.T) {
+func TestAdaptiveProfileSelectionAndThresholds(t *testing.T) { //nolint:cyclop // One table-like test proves every profile transition and terminal decision.
 	t.Parallel()
-	//nolint:cyclop // One table-like test proves every profile transition and terminal decision.
+
 	catalog := policy.BuiltinCatalog()
 	balanced, err := catalog.Resolve("balanced", "ephemeral", adaptiveSample(32*policy.GiB, 20*policy.GiB, 100*policy.GiB, 512*policy.GiB, "active"))
 	if err != nil || balanced.ResolvedProfile != "balanced" || balanced.MemoryReserve != 4*policy.GiB || balanced.Concurrency != 4 {
@@ -138,9 +138,9 @@ func writeConfig(t *testing.T, content string) string {
 	return path
 }
 
-func TestStrictLocalConfiguration(t *testing.T) {
+func TestStrictLocalConfiguration(t *testing.T) { //nolint:cyclop,gocyclo,funlen // The strict table intentionally keeps all schema and precedence cases together.
 	t.Parallel()
-	//nolint:cyclop,gocyclo,funlen // The strict table intentionally keeps all schema and precedence cases together.
+
 	valid := writeConfig(t, `{"schemaVersion":1,"defaultProfile":"local","profiles":{"local":{"extends":"constrained","fallback":"minimal","strict":true,"maxConcurrency":1,"maxCpuUtilizationPercent":90}}}`)
 	loaded, err := resourceconfig.Load(valid, true)
 	if err != nil ||
@@ -279,9 +279,9 @@ func TestStrictLocalConfiguration(t *testing.T) {
 	}
 }
 
-func TestLinuxParsers(t *testing.T) {
+func TestLinuxParsers(t *testing.T) { //nolint:cyclop,gocognit,gocyclo // Colocated parser cases share canonical Linux fixture vocabulary.
 	t.Parallel()
-	//nolint:cyclop,gocognit,gocyclo // Colocated parser cases share canonical Linux fixture vocabulary.
+
 	memory, err := host.ParseMemInfo("ignored\nMemTotal: 16777216 kB\nMemAvailable: 8388608 kB\nSwapTotal: 0 kB\nSwapFree: 0 kB\n")
 	if err != nil || memory.Total != 16*policy.GiB || host.EffectiveMemoryLimit(memory.Total, 4*policy.GiB, 6*policy.GiB) != 4*policy.GiB {
 		t.Fatalf("unexpected Linux memory %+v error=%v", memory, err)
