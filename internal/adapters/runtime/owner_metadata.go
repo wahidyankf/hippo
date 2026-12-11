@@ -129,6 +129,30 @@ func removeReservationMetadata(port system.System, root, token string) error {
 	return err
 }
 
+// ledgerTokens is the set of every owner and waiter token in ledger.
+func ledgerTokens(ledger reservationLedger) map[string]bool {
+	live := map[string]bool{}
+	for _, owner := range ledger.Owners {
+		live[owner.Token] = true
+	}
+	for _, waiter := range ledger.Waiters {
+		live[waiter.Token] = true
+	}
+
+	return live
+}
+
+// staleReservationMetadata reports whether entry is the metadata record of a well-formed token the ledger no
+// longer holds.
+func staleReservationMetadata(entry os.DirEntry, live map[string]bool) bool {
+	if !entry.Type().IsRegular() || !strings.HasSuffix(entry.Name(), ".json") {
+		return false
+	}
+	token := strings.TrimSuffix(entry.Name(), ".json")
+
+	return !live[token] && sessionTokenPattern.MatchString(token)
+}
+
 func pruneReservationMetadata(port system.System, root string, ledger reservationLedger) error {
 	directory := filepath.Join(root, "owner-metadata")
 	entries, err := port.Files.ReadDir(directory)
@@ -138,19 +162,9 @@ func pruneReservationMetadata(port system.System, root string, ledger reservatio
 	if err != nil {
 		return err
 	}
-	live := map[string]bool{}
-	for _, owner := range ledger.Owners {
-		live[owner.Token] = true
-	}
-	for _, waiter := range ledger.Waiters {
-		live[waiter.Token] = true
-	}
+	live := ledgerTokens(ledger)
 	for _, entry := range entries {
-		if !entry.Type().IsRegular() || !strings.HasSuffix(entry.Name(), ".json") {
-			continue
-		}
-		token := strings.TrimSuffix(entry.Name(), ".json")
-		if live[token] || !sessionTokenPattern.MatchString(token) {
+		if !staleReservationMetadata(entry, live) {
 			continue
 		}
 		if err = port.Files.Remove(filepath.Join(directory, entry.Name())); err != nil && !errors.Is(err, os.ErrNotExist) {
