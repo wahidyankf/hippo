@@ -33,15 +33,9 @@ func swapAllowanceToken(allowance *int64) string {
 	return fmt.Sprintf(" swapAllowanceGiB=%.2f", float64(*allowance)/float64(policy.GiB))
 }
 
-func renderStatus(destination io.Writer, jsonOutput bool, view app.StatusView) (int, error) {
-	if jsonOutput {
-		encoded, err := json.Marshal(view)
-		if err != nil {
-			return 1, fmt.Errorf("encode status JSON: %w", err)
-		}
-		_, err = fmt.Fprintln(destination, string(encoded))
-		return 0, errors.Join(err)
-	}
+// statusMeasurements renders available memory and free disk in GiB, and CPU use as a percentage, each as
+// unavailable when the view has no reading for it.
+func statusMeasurements(view app.StatusView) (string, string, string) {
 	available, disk, cpu := unavailableValue, unavailableValue, unavailableValue
 	availableBytes := view.AvailableMemoryBytes
 	if availableBytes == nil {
@@ -58,6 +52,19 @@ func renderStatus(destination io.Writer, jsonOutput bool, view app.StatusView) (
 		cpu = fmt.Sprintf("%.1f%%", *view.CPUUtilizationPercent)
 	}
 
+	return available, disk, cpu
+}
+
+func renderStatus(destination io.Writer, jsonOutput bool, view app.StatusView) (int, error) {
+	if jsonOutput {
+		encoded, err := json.Marshal(view)
+		if err != nil {
+			return 1, fmt.Errorf("encode status JSON: %w", err)
+		}
+		_, err = fmt.Fprintln(destination, string(encoded))
+		return 0, errors.Join(err)
+	}
+	available, disk, cpu := statusMeasurements(view)
 	totals := view.Coordination
 	var err error
 
