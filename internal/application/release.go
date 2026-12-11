@@ -112,6 +112,19 @@ func CheckWithPolicy(ctx context.Context, collector policy.Collector, diskPath s
 	})
 }
 
+// releaseSampleRefusal is why a sample refuses a release outright: too little memory headroom, or a disk below its
+// reserve. It is nil when the sample refuses nothing.
+func releaseSampleRefusal(sample policy.Sample, resourcePolicy policy.Policy) error {
+	if policy.MemoryState(sample, resourcePolicy) != policy.StateNormal {
+		return ErrMemoryHeadroom
+	}
+	if sample.DiskFreeBytes == nil || *sample.DiskFreeBytes < resourcePolicy.DiskWarningBytes {
+		return ErrDiskReserve
+	}
+
+	return nil
+}
+
 func checkWithPolicyWait(ctx context.Context, collector policy.Collector, diskPath string, resourcePolicy policy.Policy, wait func(context.Context, time.Duration) error) error {
 	if collector == nil {
 		return errHostCollectorIsRequired
@@ -132,11 +145,8 @@ func checkWithPolicyWait(ctx context.Context, collector policy.Collector, diskPa
 
 		previous = reading.CPUState
 
-		if policy.MemoryState(reading.Sample, resourcePolicy) != policy.StateNormal {
-			return ErrMemoryHeadroom
-		}
-		if reading.Sample.DiskFreeBytes == nil || *reading.Sample.DiskFreeBytes < resourcePolicy.DiskWarningBytes {
-			return ErrDiskReserve
+		if refusal := releaseSampleRefusal(reading.Sample, resourcePolicy); refusal != nil {
+			return refusal
 		}
 
 		if policy.CPUAdmissionReady(reading.Sample, resourcePolicy) {
@@ -248,33 +258,14 @@ func (failure monitorInputError) Error() string { return string(failure) }
 func (monitorInputError) Is(target error) bool { return target == ErrMonitorInput }
 
 func (services ReleaseServices) normalizeMonitorConfig(config MonitorConfig) (MonitorConfig, error) {
-	if err := validateMonitorDestinations(config); err != nil {
+	if err := validateMonitorConfig(config); err != nil {
 		return MonitorConfig{}, err
 	}
-	if config.Collector == nil {
-		return MonitorConfig{}, errHostCollectorIsRequired
-	}
-	if config.Interval < 0 {
-		return MonitorConfig{}, errReleaseMonitorIntervalMustBe
-	}
-	needsHealthProbe := config.ServiceRSS == nil || config.Health == nil || config.RoutedHealth == nil || config.LoadAverage == nil
+	needsHealthProbe := monitorNeedsHealthProbe(config)
 
-	if config.ServiceRSS == nil {
-		config.ServiceRSS = func(ctx context.Context) int64 { return services.Health.ServiceRSS(ctx, config.ServicePorts) }
-	}
-	if config.Health == nil {
-		probe, err := localHealth(services.Health, config.HealthURL)
-		if err != nil {
-			return MonitorConfig{}, err
-		}
-		config.Health = probe
-	}
-	if config.RoutedHealth == nil {
-		probe, err := routedHealth(services.Health, config.RoutedOrigin)
-		if err != nil {
-			return MonitorConfig{}, err
-		}
-		config.RoutedHealth = probe
+	config, err := services.defaultMonitorProbes(config)
+	if err != nil {
+		return MonitorConfig{}, err
 	}
 
 	if services.Health == nil && needsHealthProbe {
@@ -291,6 +282,49 @@ func (services ReleaseServices) normalizeMonitorConfig(config MonitorConfig) (Mo
 	}
 	if config.Now == nil {
 		config.Now = services.Clock.Now
+	}
+
+	return config, nil
+}
+
+// validateMonitorConfig refuses a monitor configuration that names no usable destination, collector, or interval.
+func validateMonitorConfig(config MonitorConfig) error {
+	if err := validateMonitorDestinations(config); err != nil {
+		return err
+	}
+	if config.Collector == nil {
+		return errHostCollectorIsRequired
+	}
+	if config.Interval < 0 {
+		return errReleaseMonitorIntervalMustBe
+	}
+
+	return nil
+}
+
+// monitorNeedsHealthProbe reports whether any probe the monitor reads must come from the health port.
+func monitorNeedsHealthProbe(config MonitorConfig) bool {
+	return config.ServiceRSS == nil || config.Health == nil || config.RoutedHealth == nil || config.LoadAverage == nil
+}
+
+// defaultMonitorProbes fills the service RSS, local health, and routed health probes the caller left unset.
+func (services ReleaseServices) defaultMonitorProbes(config MonitorConfig) (MonitorConfig, error) {
+	if config.ServiceRSS == nil {
+		config.ServiceRSS = func(ctx context.Context) int64 { return services.Health.ServiceRSS(ctx, config.ServicePorts) }
+	}
+	if config.Health == nil {
+		probe, err := localHealth(services.Health, config.HealthURL)
+		if err != nil {
+			return MonitorConfig{}, err
+		}
+		config.Health = probe
+	}
+	if config.RoutedHealth == nil {
+		probe, err := routedHealth(services.Health, config.RoutedOrigin)
+		if err != nil {
+			return MonitorConfig{}, err
+		}
+		config.RoutedHealth = probe
 	}
 
 	return config, nil

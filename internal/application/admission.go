@@ -32,14 +32,24 @@ func (services RunServices) Acquire(ctx context.Context, config RunConfig) (Acqu
 	if admission.Admitted != nil {
 		return Acquisition{Lease: admission.Admitted}, nil
 	}
-	now := services.Clock.Now
-	interval := time.Second
-	pause := (func(time.Duration))(nil)
+
+	return services.awaitAdmission(ctx, config, admission)
+}
+
+// admissionPacing is the clock, poll interval, and pause an admission wait uses: the run's own under a
+// reservation, else the service clock polled each second.
+func (services RunServices) admissionPacing(config RunConfig) (func() time.Time, time.Duration, func(time.Duration)) {
 	if config.ReservationPolicy.Enabled {
-		now = config.Now
-		interval = reservationPollInterval
-		pause = config.Sleep
+		return config.Now, reservationPollInterval, config.Sleep
 	}
+
+	return services.Clock.Now, time.Second, nil
+}
+
+// awaitAdmission retries an admission that is waiting until it is admitted, its lease wait runs out, or the caller
+// cancels.
+func (services RunServices) awaitAdmission(ctx context.Context, config RunConfig, admission Admission) (Acquisition, error) {
+	now, interval, pause := services.admissionPacing(config)
 	deadline := now().Add(config.Policy.LeaseWait)
 	var lastHeartbeat time.Time
 	for {

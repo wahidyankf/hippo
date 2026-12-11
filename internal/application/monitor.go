@@ -39,53 +39,17 @@ func (services ObservationServices) Monitor(ctx context.Context, request Monitor
 		return 0, status.Fail(status.CodeConfigUnreadable, "resource configuration: %v", configError)
 	}
 
-	collector := WithSwapCounting(services.Collector, configuration.Coordination.CountSwap)
-	var previous policy.CPUState
-
-	samples := []policy.Sample{}
-	prior := ""
-
-	observe := func() error {
-		reading, err := collector.Collect(ctx, previous, request.DiskPath)
-		if err != nil {
-			return err
-		}
-
-		previous = reading.CPUState
-		samples = append(samples, reading.Sample)
-		if len(samples) > monitorWindowSamples {
-			samples = samples[len(samples)-monitorWindowSamples:]
-		}
-
-		resolution, resolveError := configuration.Catalog.Resolve(request.RequestedProfile, policy.TaskEphemeral, reading.Sample)
-		if resolveError != nil {
-			return resolveError
-		}
-		resolution.Policy = policy.ApplyCoordinationThresholds(
-			resolution.Policy, configuration.Coordination.MemoryPolicy, configuration.Coordination.SwapUsedMaxMultiple,
-			configuration.Coordination.SwapUsedWarningMiB,
-		)
-
-		assessment := policy.ResourceAssessment(samples, resolution.Policy)
-		state := string(assessment.State) + ":" + assessment.Reason + ":" + string(resolution.ResolvedProfile)
-
-		if state != prior {
-			if err := emit(MonitorTransition{SchemaVersion: 1, MeasuredAt: reading.Sample.MeasuredAt, State: assessment.State, Reason: assessment.Reason, Profile: resolution.ResolvedProfile, SwapState: reading.Sample.SwapState}); err != nil {
-				return err
-			}
-
-			prior = state
-		}
-
-		return nil
+	observer := &monitorObserver{
+		collector:     WithSwapCounting(services.Collector, configuration.Coordination.CountSwap),
+		configuration: configuration,
+		request:       request,
+		emit:          emit,
+		previous:      nil,
+		samples:       []policy.Sample{},
+		prior:         "",
 	}
-
-	if err := observe(); err != nil {
-		if stoppedByCaller(ctx, err) {
-			return 0, nil
-		}
-
-		return 1, err
+	if err := observer.observe(ctx); err != nil {
+		return stopOrFailure(ctx, err)
 	}
 
 	ticker := services.Clock.Ticker(request.Interval)
@@ -101,23 +65,76 @@ func (services ObservationServices) Monitor(ctx context.Context, request Monitor
 			// both. Go then selects uniformly, and servicing the tick collects through
 			// an already-cancelled context, which turns a deliberate stop into a
 			// monitoring failure. Stopping is what the caller asked for, so it wins.
-			select {
-			case <-ctx.Done():
+			if contextDone(ctx) {
 				return 0, nil
-			default:
 			}
 
-			if err := observe(); err != nil {
+			if err := observer.observe(ctx); err != nil {
 				// A stop can also land while a probe is running, and a probe
 				// its cancelled context killed reports its own error.
-				if stoppedByCaller(ctx, err) {
-					return 0, nil
-				}
-
-				return 1, err
+				return stopOrFailure(ctx, err)
 			}
 		}
 	}
+}
+
+// contextDone reports, without waiting, whether ctx is already done.
+func contextDone(ctx context.Context) bool {
+	select {
+	case <-ctx.Done():
+		return true
+	default:
+		return false
+	}
+}
+
+// monitorObserver is the state a monitor carries from one sample to the next.
+type monitorObserver struct {
+	collector     policy.Collector
+	configuration Configuration
+	request       MonitorRequest
+	emit          func(MonitorTransition) error
+
+	previous policy.CPUState
+	samples  []policy.Sample
+	prior    string
+}
+
+// observe takes one sample and emits a transition when the resource state, its reason, or the resolved profile
+// changed.
+func (observer *monitorObserver) observe(ctx context.Context) error {
+	reading, err := observer.collector.Collect(ctx, observer.previous, observer.request.DiskPath)
+	if err != nil {
+		return err
+	}
+
+	observer.previous = reading.CPUState
+	observer.samples = append(observer.samples, reading.Sample)
+	if len(observer.samples) > monitorWindowSamples {
+		observer.samples = observer.samples[len(observer.samples)-monitorWindowSamples:]
+	}
+
+	coordinationConfig := observer.configuration.Coordination
+	resolution, resolveError := observer.configuration.Catalog.Resolve(observer.request.RequestedProfile, policy.TaskEphemeral, reading.Sample)
+	if resolveError != nil {
+		return resolveError
+	}
+	resolution.Policy = policy.ApplyCoordinationThresholds(
+		resolution.Policy, coordinationConfig.MemoryPolicy, coordinationConfig.SwapUsedMaxMultiple,
+		coordinationConfig.SwapUsedWarningMiB,
+	)
+
+	assessment := policy.ResourceAssessment(observer.samples, resolution.Policy)
+	state := string(assessment.State) + ":" + assessment.Reason + ":" + string(resolution.ResolvedProfile)
+	if state == observer.prior {
+		return nil
+	}
+	if err := observer.emit(MonitorTransition{SchemaVersion: 1, MeasuredAt: reading.Sample.MeasuredAt, State: assessment.State, Reason: assessment.Reason, Profile: resolution.ResolvedProfile, SwapState: reading.Sample.SwapState}); err != nil {
+		return err
+	}
+	observer.prior = state
+
+	return nil
 }
 
 // admissionWaitConflict refuses a wait that could only be ignored. The flag

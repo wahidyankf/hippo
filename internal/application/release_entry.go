@@ -121,19 +121,8 @@ func validateServicePorts(servicePorts []int) error {
 
 // MonitorRelease prepares and executes the release monitor with the existing optional test hook.
 func (services ReleaseServices) MonitorRelease(ctx context.Context, request ReleaseMonitorRequest, invoke func(context.Context, MonitorConfig) error) (int, error) {
-	// Every check before the configuration loads is about the invocation
-	// itself, so each refusal is a usage mistake.
-	if request.DurationMs < 0 {
-		return 0, status.Fail(status.CodeArgsInvalid, "--duration-ms must be nonnegative")
-	}
-	if request.DurationMs > math.MaxInt64/int64(time.Millisecond) {
-		return 0, status.Fail(status.CodeArgsInvalid, "--duration-ms exceeds the supported range")
-	}
-	if err := validateServicePorts(request.ServicePorts); err != nil {
-		return 0, status.Fail(status.CodeArgsInvalid, "--service-port: %v", err)
-	}
-	if request.OutputPath == "-" && request.SummaryPath == "-" {
-		return 0, status.Fail(status.CodeArgsInvalid, "raw evidence and summary cannot both use standard output")
+	if failure := validateReleaseMonitorRequest(request); failure != nil {
+		return 0, failure
 	}
 
 	if _, configError := services.Configuration.Load(request.ConfigPath, services.Environment); configError != nil {
@@ -147,18 +136,10 @@ func (services ReleaseServices) MonitorRelease(ctx context.Context, request Rele
 	}
 	defer cancel()
 
-	monitorConfig := request.MonitorConfig
+	monitorConfig := releaseMonitorConfig(request)
 	monitorConfig.Collector = services.Collector
 	if invoke == nil {
 		invoke = services.RunMonitor
-	}
-	if request.OutputPath == "-" {
-		monitorConfig.OutputPath = ""
-		monitorConfig.RawOutput = request.Stdout
-	}
-	if request.SummaryPath == "-" {
-		monitorConfig.SummaryPath = ""
-		monitorConfig.SummaryOutput = request.Stdout
 	}
 
 	err := invoke(monitorContext, monitorConfig)
@@ -170,4 +151,39 @@ func (services ReleaseServices) MonitorRelease(ctx context.Context, request Rele
 	}
 
 	return 0, nil
+}
+
+// validateReleaseMonitorRequest refuses an invocation no configuration could make valid. Every check before the
+// configuration loads is about the invocation itself, so each refusal is a usage mistake.
+func validateReleaseMonitorRequest(request ReleaseMonitorRequest) error {
+	if request.DurationMs < 0 {
+		return status.Fail(status.CodeArgsInvalid, "--duration-ms must be nonnegative")
+	}
+	if request.DurationMs > math.MaxInt64/int64(time.Millisecond) {
+		return status.Fail(status.CodeArgsInvalid, "--duration-ms exceeds the supported range")
+	}
+	if err := validateServicePorts(request.ServicePorts); err != nil {
+		return status.Fail(status.CodeArgsInvalid, "--service-port: %v", err)
+	}
+	if request.OutputPath == "-" && request.SummaryPath == "-" {
+		return status.Fail(status.CodeArgsInvalid, "raw evidence and summary cannot both use standard output")
+	}
+
+	return nil
+}
+
+// releaseMonitorConfig is the request's monitor configuration, with a "-" output or summary path sent to standard
+// output instead of a file.
+func releaseMonitorConfig(request ReleaseMonitorRequest) MonitorConfig {
+	monitorConfig := request.MonitorConfig
+	if request.OutputPath == "-" {
+		monitorConfig.OutputPath = ""
+		monitorConfig.RawOutput = request.Stdout
+	}
+	if request.SummaryPath == "-" {
+		monitorConfig.SummaryPath = ""
+		monitorConfig.SummaryOutput = request.Stdout
+	}
+
+	return monitorConfig
 }
