@@ -103,52 +103,23 @@ func acquireCoordinationProcessGate(ctx context.Context, lock *os.File, wait tim
 	if err := ctx.Err(); err != nil {
 		return fmt.Errorf("%w", err)
 	}
-	var info unix.Stat_t
-	if err := unix.Fstat(int(lock.Fd()), &info); err != nil {
-		return fmt.Errorf("%w", err)
+	identity, err := coordinationLockIdentity(lock)
+	if err != nil {
+		return err
 	}
-	// Fstat above reports kernel-assigned device and inode numbers, which are
-	// non-negative on every supported platform. Their Sprint forms are digit
-	// strings, which ParseUint accepts, so both errors below are discarded,
-	// not exempted.
-	device, _ := filesystemIdentifier(info.Dev) //nolint:errcheck // Fstat reports non-negative kernel numbers, whose digit strings ParseUint always accepts.
-	inode, _ := filesystemIdentifier(info.Ino)  //nolint:errcheck // Fstat reports non-negative kernel numbers, whose digit strings ParseUint always accepts.
-	identity := coordinationProcessIdentity{device: device, inode: inode}
-	coordinationProcessGates.Lock()
-	gate := coordinationProcessGates.byIdentity[identity]
-	if gate == nil {
-		gate = &coordinationProcessGate{identity: identity, available: make(chan struct{}, 1)}
-		gate.available <- struct{}{}
-		coordinationProcessGates.byIdentity[identity] = gate
-	}
-	gate.references++
-	coordinationProcessGates.Unlock()
-
-	releaseReference := func() {
-		coordinationProcessGates.Lock()
-		gate.references--
-		if gate.references == 0 {
-			delete(coordinationProcessGates.byIdentity, gate.identity)
-		}
-		coordinationProcessGates.Unlock()
-	}
-	holdGate := func() {
-		coordinationProcessGates.Lock()
-		coordinationProcessGates.held[lock] = gate
-		coordinationProcessGates.Unlock()
-	}
+	gate := referenceCoordinationProcessGate(identity)
 	// A free gate is taken before any wait begins. A select that offered it
 	// beside an already-expired timer would choose between them at random, so
 	// a nearly spent budget could refuse a gate nobody held.
 	select {
 	case <-gate.available:
-		holdGate()
+		gate.holdFor(lock)
 
 		return nil
 	default:
 	}
 	if wait <= 0 {
-		releaseReference()
+		gate.releaseReference()
 
 		return fmt.Errorf("%w: another admission is updating the shared root", errCoordinationDeferred)
 	}
@@ -157,18 +128,67 @@ func acquireCoordinationProcessGate(ctx context.Context, lock *os.File, wait tim
 	defer timer.Stop()
 	select {
 	case <-gate.available:
-		holdGate()
+		gate.holdFor(lock)
 
 		return nil
 	case <-ctx.Done():
-		releaseReference()
+		gate.releaseReference()
 
 		return fmt.Errorf("%w", ctx.Err())
 	case <-timer.C:
-		releaseReference()
+		gate.releaseReference()
 
 		return fmt.Errorf("%w: another admission is updating the shared root", errCoordinationDeferred)
 	}
+}
+
+// coordinationLockIdentity is the device and inode of the open coordination lock file.
+func coordinationLockIdentity(lock *os.File) (coordinationProcessIdentity, error) {
+	var info unix.Stat_t
+	if err := unix.Fstat(int(lock.Fd()), &info); err != nil {
+		return coordinationProcessIdentity{}, fmt.Errorf("%w", err)
+	}
+	// Fstat above reports kernel-assigned device and inode numbers, which are
+	// non-negative on every supported platform. Their Sprint forms are digit
+	// strings, which ParseUint accepts, so both errors below are discarded,
+	// not exempted.
+	device, _ := filesystemIdentifier(info.Dev) //nolint:errcheck // Fstat reports non-negative kernel numbers, whose digit strings ParseUint always accepts.
+	inode, _ := filesystemIdentifier(info.Ino)  //nolint:errcheck // Fstat reports non-negative kernel numbers, whose digit strings ParseUint always accepts.
+
+	return coordinationProcessIdentity{device: device, inode: inode}, nil
+}
+
+// referenceCoordinationProcessGate returns the process gate for identity, creating it free if no admission in
+// this process holds a reference to it, and counts one more reference.
+func referenceCoordinationProcessGate(identity coordinationProcessIdentity) *coordinationProcessGate {
+	coordinationProcessGates.Lock()
+	defer coordinationProcessGates.Unlock()
+	gate := coordinationProcessGates.byIdentity[identity]
+	if gate == nil {
+		gate = &coordinationProcessGate{identity: identity, available: make(chan struct{}, 1)}
+		gate.available <- struct{}{}
+		coordinationProcessGates.byIdentity[identity] = gate
+	}
+	gate.references++
+
+	return gate
+}
+
+// releaseReference drops one reference to the gate, and forgets the gate once nothing references it.
+func (gate *coordinationProcessGate) releaseReference() {
+	coordinationProcessGates.Lock()
+	gate.references--
+	if gate.references == 0 {
+		delete(coordinationProcessGates.byIdentity, gate.identity)
+	}
+	coordinationProcessGates.Unlock()
+}
+
+// holdFor records that lock now holds the gate.
+func (gate *coordinationProcessGate) holdFor(lock *os.File) {
+	coordinationProcessGates.Lock()
+	coordinationProcessGates.held[lock] = gate
+	coordinationProcessGates.Unlock()
 }
 
 func releaseCoordinationProcessGate(lock *os.File) {
@@ -215,33 +235,47 @@ func acquireCoordinationLock(
 		if err == nil {
 			return lock, nil
 		}
-		if !errors.Is(err, unix.EWOULDBLOCK) && !errors.Is(err, unix.EAGAIN) {
-			releaseCoordinationProcessGate(lock)
-			_ = lock.Close() //nolint:errcheck // Cleanup on a failure path: the error returned beside it already decides the outcome.
-
-			return nil, err
+		if !flockContended(err) {
+			return nil, abandonCoordinationLock(lock, err)
 		}
 		if wait == 0 || !time.Now().Before(deadline) {
-			releaseCoordinationProcessGate(lock)
-			_ = lock.Close() //nolint:errcheck // Cleanup on a failure path: the error returned beside it already decides the outcome.
+			return nil, abandonCoordinationLock(lock, fmt.Errorf("%w: another admission is updating the shared root", errCoordinationDeferred))
+		}
+		if err = pollCoordinationLock(ctx, deadline); err != nil {
+			return nil, abandonCoordinationLock(lock, err)
+		}
+	}
+}
 
-			return nil, fmt.Errorf("%w: another admission is updating the shared root", errCoordinationDeferred)
+// flockContended reports whether a non-blocking flock failed only because another holder has the lock.
+func flockContended(err error) bool {
+	return errors.Is(err, unix.EWOULDBLOCK) || errors.Is(err, unix.EAGAIN)
+}
+
+// abandonCoordinationLock gives up a lock attempt: it releases the process gate, closes the lock file, and returns
+// the failure.
+func abandonCoordinationLock(lock *os.File, failure error) error {
+	releaseCoordinationProcessGate(lock)
+	_ = lock.Close() //nolint:errcheck // Cleanup on a failure path: the error returned beside it already decides the outcome.
+
+	return failure
+}
+
+// pollCoordinationLock waits one poll interval, bounded by deadline, before the next lock attempt. It fails only
+// when the caller cancels.
+func pollCoordinationLock(ctx context.Context, deadline time.Time) error {
+	remaining := time.Until(deadline)
+	delay := min(coordinationPollInterval, remaining)
+	timer := time.NewTimer(delay)
+	select {
+	case <-ctx.Done():
+		if !timer.Stop() {
+			<-timer.C
 		}
 
-		remaining := time.Until(deadline)
-		delay := min(coordinationPollInterval, remaining)
-		timer := time.NewTimer(delay)
-		select {
-		case <-ctx.Done():
-			if !timer.Stop() {
-				<-timer.C
-			}
-			releaseCoordinationProcessGate(lock)
-			_ = lock.Close() //nolint:errcheck // Cleanup on a failure path: the error returned beside it already decides the outcome.
-
-			return nil, fmt.Errorf("%w", ctx.Err())
-		case <-timer.C:
-		}
+		return fmt.Errorf("%w", ctx.Err())
+	case <-timer.C:
+		return nil
 	}
 }
 
@@ -270,71 +304,100 @@ func readCoordinationMarker(root string) (coordinationMarker, bool, error) {
 		return coordinationMarker{}, false, fmt.Errorf("%w", err)
 	}
 
+	marker, err := decodeCoordinationMarker(data)
+	if err != nil {
+		return coordinationMarker{}, false, err
+	}
+	if err = validateCoordinationMarker(marker); err != nil {
+		return coordinationMarker{}, false, err
+	}
+
+	return marker, true, nil
+}
+
+// decodeCoordinationMarker decodes exactly one marker object with no repeated, unknown, or trailing content.
+func decodeCoordinationMarker(data []byte) (coordinationMarker, error) {
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	var marker coordinationMarker
 	token, err := decoder.Token()
 	if err != nil {
-		return coordinationMarker{}, false, fmt.Errorf("decode coordination marker: %w", err)
+		return coordinationMarker{}, fmt.Errorf("decode coordination marker: %w", err)
 	}
 	delimiter, ok := token.(json.Delim)
 	if !ok || delimiter != '{' {
-		return coordinationMarker{}, false, errCoordinationMarkerMustBeA
+		return coordinationMarker{}, errCoordinationMarkerMustBeA
 	}
 
 	seen := map[string]bool{}
 	for decoder.More() {
 		keyToken, keyError := decoder.Token()
 		if keyError != nil {
-			return coordinationMarker{}, false, fmt.Errorf("decode coordination marker field: %w", keyError)
+			return coordinationMarker{}, fmt.Errorf("decode coordination marker field: %w", keyError)
 		}
 		// A non-string object key fails the Token call above (encoding/json
 		// ErrNonStringName), so the assertion below cannot fail.
 		key := keyToken.(string) //nolint:forcetypeassert,errcheck // Token guarantees a string key when it returns nil.
 
 		if seen[key] {
-			return coordinationMarker{}, false, fmt.Errorf("%w %q", errDuplicateCoordinationMarkerField, key)
+			return coordinationMarker{}, fmt.Errorf("%w %q", errDuplicateCoordinationMarkerField, key)
 		}
 		seen[key] = true
-
-		switch key {
-		case "schemaVersion":
-			err = decoder.Decode(&marker.SchemaVersion)
-		case "mode":
-			err = decoder.Decode(&marker.Mode)
-		default:
-			return coordinationMarker{}, false, fmt.Errorf("%w %q", errUnknownCoordinationMarkerField, key)
-		}
-		if err != nil {
-			return coordinationMarker{}, false, fmt.Errorf("decode coordination marker field %q: %w", key, err)
+		if err = decodeCoordinationMarkerField(decoder, key, &marker); err != nil {
+			return coordinationMarker{}, err
 		}
 	}
 
 	if _, err = decoder.Token(); err != nil {
-		return coordinationMarker{}, false, fmt.Errorf("decode coordination marker end: %w", err)
+		return coordinationMarker{}, fmt.Errorf("decode coordination marker end: %w", err)
 	}
 	if err = decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
-		return coordinationMarker{}, false, errCoordinationMarkerMustContainOne
+		return coordinationMarker{}, errCoordinationMarkerMustContainOne
 	}
+
+	return marker, nil
+}
+
+// decodeCoordinationMarkerField decodes the value of one known marker field into marker.
+func decodeCoordinationMarkerField(decoder *json.Decoder, key string, marker *coordinationMarker) error {
+	var err error
+	switch key {
+	case "schemaVersion":
+		err = decoder.Decode(&marker.SchemaVersion)
+	case "mode":
+		err = decoder.Decode(&marker.Mode)
+	default:
+		return fmt.Errorf("%w %q", errUnknownCoordinationMarkerField, key)
+	}
+	if err != nil {
+		return fmt.Errorf("decode coordination marker field %q: %w", key, err)
+	}
+
+	return nil
+}
+
+// validateCoordinationMarker refuses a marker schema or mode this build does not speak. A named one is a protocol
+// mismatch; a missing one is a malformed marker.
+func validateCoordinationMarker(marker coordinationMarker) error {
 	if marker.SchemaVersion != coordinationSchemaVersion {
 		if marker.SchemaVersion > 0 {
-			return coordinationMarker{}, false, coordinationProtocolMismatch(
+			return coordinationProtocolMismatch(
 				fmt.Sprintf("unsupported coordination marker schema %d", marker.SchemaVersion),
 			)
 		}
 
-		return coordinationMarker{}, false, errCoordinationMarkerSchemaMustBe
+		return errCoordinationMarkerSchemaMustBe
 	}
 	if marker.Mode != coordinationModeExclusive && marker.Mode != coordinationModeReservation {
 		if marker.Mode != "" {
-			return coordinationMarker{}, false, coordinationProtocolMismatch(
+			return coordinationProtocolMismatch(
 				fmt.Sprintf("unsupported coordination mode %q", marker.Mode),
 			)
 		}
 
-		return coordinationMarker{}, false, errCoordinationMarkerModeIsMissing
+		return errCoordinationMarkerModeIsMissing
 	}
 
-	return marker, true, nil
+	return nil
 }
 
 // ActiveCoordinationMode returns the validated runtime marker when one exists.
@@ -347,20 +410,26 @@ func ActiveCoordinationMode(root string) (string, bool, error) {
 	return marker.Mode, true, nil
 }
 
+// discardMarkerTemporary closes the marker temporary and removes it if it was not renamed into place. A cleanup
+// failure becomes the result only when the write itself succeeded.
+func discardMarkerTemporary(temporary *os.File, temporaryPath string, returnError error) error {
+	if closeError := temporary.Close(); returnError == nil && closeError != nil {
+		returnError = closeError
+	}
+	if removeError := os.Remove(temporaryPath); returnError == nil && removeError != nil && !errors.Is(removeError, os.ErrNotExist) {
+		returnError = removeError
+	}
+
+	return returnError
+}
+
 func writeCoordinationMarker(root string, marker coordinationMarker) (returnError error) {
 	temporary, err := os.CreateTemp(root, ".coordination-mode-*.tmp")
 	if err != nil {
 		return fmt.Errorf("%w", err)
 	}
 	temporaryPath := temporary.Name()
-	defer func() {
-		if closeError := temporary.Close(); returnError == nil && closeError != nil {
-			returnError = closeError
-		}
-		if removeError := os.Remove(temporaryPath); returnError == nil && removeError != nil && !errors.Is(removeError, os.ErrNotExist) {
-			returnError = removeError
-		}
-	}()
+	defer func() { returnError = discardMarkerTemporary(temporary, temporaryPath, returnError) }()
 
 	if err = temporary.Chmod(system.OwnerReadWrite); err != nil {
 		return fmt.Errorf("%w", err)
