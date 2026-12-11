@@ -141,13 +141,9 @@ func (writer *Writer) abandon() {
 	_ = writer.host.Files.Remove(writer.markerPath) //nolint:errcheck // The writer is being abandoned after a failure; leftover files are swept by retention.
 }
 
-func (writer *Writer) rotate() error {
+// shiftGenerations drops the oldest rotated chunk and moves every other rotated chunk one generation older.
+func (writer *Writer) shiftGenerations() error {
 	files := writer.host.Files
-	if err := writer.file.Close(); err != nil {
-		return err
-	}
-	writer.file = nil
-
 	oldestGeneration := writer.limits.Chunks - 1
 	oldest := rotatedPath(writer.path, oldestGeneration)
 	if err := files.Remove(oldest); err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -160,6 +156,20 @@ func (writer *Writer) rotate() error {
 		if err := files.Rename(from, to); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return err
 		}
+	}
+
+	return nil
+}
+
+func (writer *Writer) rotate() error {
+	files := writer.host.Files
+	if err := writer.file.Close(); err != nil {
+		return err
+	}
+	writer.file = nil
+
+	if err := writer.shiftGenerations(); err != nil {
+		return err
 	}
 
 	if writer.limits.Chunks > 1 {

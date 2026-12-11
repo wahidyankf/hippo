@@ -59,6 +59,13 @@ func livePID(port system.System, pid int) bool {
 	return err == nil || errors.Is(err, syscall.EPERM)
 }
 
+// liveActiveMarker reports whether data is a schema 1 active marker whose writer is still alive.
+func liveActiveMarker(port system.System, data []byte) bool {
+	var marker activeMarker
+
+	return json.Unmarshal(data, &marker) == nil && marker.SchemaVersion == 1 && livePID(port, marker.PID)
+}
+
 func activePrefixes(port system.System, entries []fs.DirEntry, root string) (map[string]bool, error) {
 	active := map[string]bool{}
 
@@ -76,8 +83,7 @@ func activePrefixes(port system.System, entries []fs.DirEntry, root string) (map
 			return nil, err
 		}
 
-		var marker activeMarker
-		if json.Unmarshal(data, &marker) == nil && marker.SchemaVersion == 1 && livePID(port, marker.PID) {
+		if liveActiveMarker(port, data) {
 			prefix := strings.TrimSuffix(path, ".active.json") + "."
 			active[prefix] = true
 
@@ -102,7 +108,8 @@ func protectedByActiveWriter(path string, active map[string]bool) bool {
 	return false
 }
 
-//nolint:cyclop,gocognit // One pass classifies every protected, active, expired, and capped evidence entry.
+// cleanupLocked compacts root, removes expired and stale evidence, then removes the oldest inactive evidence until
+// it fits its cap. Preserved paths and active writers' streams are never removed.
 func cleanupLocked(port system.System, root string, now time.Time, preserve ...string) error {
 	entries, err := port.Files.ReadDir(root)
 	if err != nil {
@@ -126,6 +133,29 @@ func cleanupLocked(port system.System, root string, now time.Time, preserve ...s
 		return err
 	}
 
+	scope := cleanupScope{port: port, root: root, now: now, active: active, preserved: preserved}
+	retained, err := scope.inactiveEvidence(entries)
+	if err != nil {
+		return err
+	}
+
+	sort.Slice(retained, func(i, j int) bool { return retained[i].modified.Before(retained[j].modified) })
+
+	return scope.removeOldestInactive(retained)
+}
+
+// cleanupScope is what one evidence cleanup pass knows about its root.
+type cleanupScope struct {
+	port      system.System
+	root      string
+	now       time.Time
+	active    map[string]bool
+	preserved map[string]bool
+}
+
+// inactiveEvidence removes expired evidence and stale temporaries among entries, and returns the inactive
+// evidence that remains.
+func (scope cleanupScope) inactiveEvidence(entries []fs.DirEntry) ([]retainedFile, error) {
 	retained := []retainedFile{}
 
 	for _, entry := range entries {
@@ -133,48 +163,53 @@ func cleanupLocked(port system.System, root string, now time.Time, preserve ...s
 			continue
 		}
 
-		path := filepath.Join(root, entry.Name())
+		path := filepath.Join(scope.root, entry.Name())
 		info, infoError := entry.Info()
 		if errors.Is(infoError, fs.ErrNotExist) {
 			continue
 		}
 		if infoError != nil {
-			return fmt.Errorf("%w", infoError)
+			return nil, fmt.Errorf("%w", infoError)
 		}
-		if atomicWriteTemporary(entry.Name()) {
-			age := now.Sub(info.ModTime())
-			if age < 0 || age < atomicWriteTemporaryRetention {
-				continue
-			}
-			if removeError := port.Files.Remove(path); removeError != nil && !errors.Is(removeError, fs.ErrNotExist) {
-				return removeError
-			}
-
-			continue
+		kept, err := scope.keepEvidence(entry.Name(), path, info)
+		if err != nil {
+			return nil, err
 		}
-
-		retention := rawRetention
-		if strings.HasSuffix(entry.Name(), ".summary.json") {
-			retention = summaryRetention
+		if kept {
+			retained = append(retained, retainedFile{path: path, size: info.Size(), modified: info.ModTime()})
 		}
-
-		protected := preserved[path] || protectedByActiveWriter(path, active)
-		if now.Sub(info.ModTime()) > retention && !protected {
-			if removeError := port.Files.Remove(path); removeError != nil && !errors.Is(removeError, fs.ErrNotExist) {
-				return removeError
-			}
-
-			continue
-		}
-		if protectedByActiveWriter(path, active) {
-			continue
-		}
-
-		retained = append(retained, retainedFile{path: path, size: info.Size(), modified: info.ModTime()})
 	}
 
-	sort.Slice(retained, func(i, j int) bool { return retained[i].modified.Before(retained[j].modified) })
+	return retained, nil
+}
 
+// keepEvidence removes one entry when it is a stale temporary or expired unprotected evidence. It reports whether
+// the entry remains as inactive evidence that counts toward the cap.
+func (scope cleanupScope) keepEvidence(name, path string, info fs.FileInfo) (bool, error) {
+	if atomicWriteTemporary(name) {
+		age := scope.now.Sub(info.ModTime())
+		if age < 0 || age < atomicWriteTemporaryRetention {
+			return false, nil
+		}
+
+		return false, removeIfPresent(scope.port, path)
+	}
+
+	retention := rawRetention
+	if strings.HasSuffix(name, ".summary.json") {
+		retention = summaryRetention
+	}
+
+	protected := scope.preserved[path] || protectedByActiveWriter(path, scope.active)
+	if scope.now.Sub(info.ModTime()) > retention && !protected {
+		return false, removeIfPresent(scope.port, path)
+	}
+
+	return !protectedByActiveWriter(path, scope.active), nil
+}
+
+// removeOldestInactive removes unpreserved inactive evidence, oldest first, until the total fits the cap.
+func (scope cleanupScope) removeOldestInactive(retained []retainedFile) error {
 	var total int64
 	for _, entry := range retained {
 		total += entry.size
@@ -184,11 +219,11 @@ func cleanupLocked(port system.System, root string, now time.Time, preserve ...s
 		if total <= maximumInactiveBytes {
 			break
 		}
-		if preserved[entry.path] {
+		if scope.preserved[entry.path] {
 			continue
 		}
-		if removeError := port.Files.Remove(entry.path); removeError != nil && !errors.Is(removeError, fs.ErrNotExist) {
-			return removeError
+		if err := removeIfPresent(scope.port, entry.path); err != nil {
+			return err
 		}
 
 		total -= entry.size
