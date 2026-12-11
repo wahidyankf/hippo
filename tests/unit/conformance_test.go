@@ -13,9 +13,10 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/wahidyankf/hippo/internal/adapters/conformance"
 	"github.com/wahidyankf/hippo/tests/support"
-	"golang.org/x/sys/unix" //nolint:depguard // Manifest identity fixtures require direct kernel metadata and flock probes.
 )
 
 func writeConformanceManifest(t *testing.T, manifest conformance.Manifest) string {

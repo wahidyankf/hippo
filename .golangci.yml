@@ -1,5 +1,13 @@
-# Keep hippo developer tooling explicit and local to this Go module.
+# Strictest Go lint for hippo: every linter is enabled, and only deprecated linters, their replaced duplicates, and the
+# style linters named below are disabled. Each exclusion is narrow and states its reason. A suppression comment names
+# one linter and gives a reason (nolintlint).
 version: "2"
+
+run:
+  tests: true
+  modules-download-mode: readonly
+  relative-path-mode: gomod
+  allow-serial-runners: true
 
 formatters:
   enable:
@@ -9,119 +17,152 @@ formatters:
     gofumpt:
       extra:
         group-params: true
+    goimports:
+      local-prefixes:
+        - github.com/wahidyankf/hippo
   exclusions:
+    generated: disable
     paths:
       # Ignored local scratch preserves historical fixture bytes; repository Go source remains checked.
       - ^local-tmp/
+      - ^worktrees/
 
 linters:
   default: all
   disable:
-    # Stable sentinel identity is not part of this command-line tool's public contract.
-    - err113
-    # Partial policy and evidence fixtures should remain resilient when structs gain fields; its v5 successor is
-    # enabled below, scoped to the domain types that need complete literals.
+    # Deprecated: exhaustruct_v5 replaces it below, scoped to closed domain types.
     - exhaustruct
+    # Deprecated: gomodguard_v2 replaces it.
+    - gomodguard
+    # Deprecated: wsl_v5 replaces it.
+    - wsl
+    # Blank-line cuddling is style churn; gofumpt owns whitespace and statement layout.
+    - wsl_v5
     # Method placement is organized by lifecycle flow, not export visibility.
     - funcorder
-    # Immutable policies and command metadata are clearer as package-level declarations.
-    - gochecknoglobals
-    # gomodguard is deprecated; its maintained gomodguard_v2 replacement stays enabled.
-    - gomodguard
     # gofmt deliberately does not wrap long declarations or composite literals.
     - lll
-    # Numeric values are protocol fields, parser arities, and colocated resource-policy contracts.
-    - mnd
-    # gofumpt owns whitespace; mandatory blank lines before returns add no signal.
+    # Mandatory blank lines before returns add no signal.
     - nlreturn
-    # Splitting short error checks into declarations adds scope without clarifying the flow.
+    # An inline error check keeps the error in its smallest scope.
     - noinlineerr
-    # Local host probes and supervised process groups have no request context to propagate.
-    - noctx
-    # Filesystem and process lifecycle tests are intentionally serialized.
-    - paralleltest
-    # Evidence and session formats intentionally use camelCase JSON protocol fields.
+    # Evidence and session formats are camelCase JSON wire contracts.
     - tagliatelle
-    # wsl is deprecated; gofumpt owns whitespace and statement layout.
-    - wsl
-    # Subjective statement cuddling adds churn without correctness value.
-    - wsl_v5
-    # Boundaries intentionally preserve native filesystem, process, and collector error identity.
-    - wrapcheck
   settings:
-    cyclop:
-      max-complexity: 25
-      package-average: 0
     depguard:
       rules:
         production:
+          list-mode: strict
           files:
             - $all
             - "!$test"
-            - "!**/tests/**/*.go"
+            - "!**/tests/**"
           allow:
             - $gostd
             - github.com/spf13/cobra
             - github.com/wahidyankf/hippo
             - golang.org/x/sys
         test-support:
+          list-mode: strict
           files:
             - $test
-            - "**/tests/**/*.go"
+            - "**/tests/**"
           allow:
             - $gostd
             - github.com/cucumber/godog
             - github.com/cucumber/messages/go/v34
+            - github.com/spf13/cobra
             - github.com/wahidyankf/hippo
+            - golang.org/x/sys
+        unit-scope:
+          # A unit test starts no process and opens no socket. A host-seam test that must do either names the reason
+          # beside its import.
+          files: [$test, "!**/*_integration_test.go", "!**/tests/integration/**", "!**/tests/e2e/**"]
+          deny:
+            - {pkg: os/exec, desc: "unit scope starts no process; inject a runner double"}
+            - {pkg: net, desc: "unit scope opens no socket"}
+            - {pkg: database/sql, desc: "unit scope opens no database"}
+            - {pkg: math/rand, desc: "unit scope is deterministic"}
+            - {pkg: math/rand/v2, desc: "unit scope is deterministic"}
+            - {pkg: crypto/rand, desc: "unit scope is deterministic"}
         production-without-systemtest:
           # In-memory doubles stand in for the host only in _test.go files and the tests tree (C21).
           files:
             - $all
             - "!$test"
-            - "!**/tests/**/*.go"
+            - "!**/tests/**"
           deny:
             - pkg: github.com/wahidyankf/hippo/internal/adapters/system/systemtest
               desc: in-memory system doubles are imported by test files and the tests tree only
+    errcheck:
+      check-blank: true
+      check-type-assertions: true
+      disable-default-exclusions: true
+      exclude-functions:
+        - (*bytes.Buffer).Write
+        - (*bytes.Buffer).WriteByte
+        - (*bytes.Buffer).WriteString
+        - (*strings.Builder).Write
+        - (*strings.Builder).WriteByte
+        - (*strings.Builder).WriteRune
+        - (*strings.Builder).WriteString
+        - (fmt.State).Write
+        - fmt.Fprintf(*strings.Builder)
     exhaustive:
-      # A map keyed by an enumerated type must name every member, as a switch over it must.
+      # A switch, a map literal keyed by an enumerated type, and a type switch over a sealed set name every member.
       check:
         - switch
-        - map
+        - mapliteral
+        - typeswitch
     exhaustruct_v5:
-      # Complete literals are required only for the closed domain types this module defines, never globally, so the
-      # fixture brittleness that disabled exhaustruct does not return. Explicit mode checks only what a pattern names;
-      # each unit that adds such a type adds its pattern, matched against the full import path and type name.
+      # Complete literals are required only for the closed domain types this module defines, never globally. Each
+      # pattern matches one full import path and type name whose omitted field would silently mean zero.
       explicit-mode: true
       enforce-patterns:
         - ^github\.com/wahidyankf/hippo/internal/domain/evidence\.RecordedOutcome$
         - ^github\.com/wahidyankf/hippo/internal/domain/evidence\.RecordedBudgetOutcome$
         - ^github\.com/wahidyankf/hippo/internal/policy\.AdmissionInput$
         - ^github\.com/wahidyankf/hippo/internal/policy\.RecordedTaskClass$
+    forbidigo:
+      analyze-types: true
+      forbid:
+        - pattern: ^(print|println)$
+        - pattern: ^fmt\.Print(f|ln)?$
+        - pattern: ^os\.Exit$
+          msg: only main ends the process
+        - pattern: ^time\.(Now|Since|Until|Sleep|After|AfterFunc|NewTimer|NewTicker|Tick)$
+          msg: "core-clock: the domain and application take time from a port"
+    godot:
+      # Behaviour bindings are read by rhino behaviour coverage verbatim; a trailing period would break the reference.
+      exclude:
+        - "^ @scenario "
     goconst:
       # Scenario data should state its inputs instead of hiding them behind production constants.
       ignore-tests: true
-    gosec:
-      excludes:
-        # The guard exists to launch an explicitly supplied command.
-        - G204
-        # Guard-owned and caller-selected local paths are the intended interface.
-        - G304
-        # Private directories and executable test fixtures require owner execute permission.
-        - G302
-        - G306
-    funlen:
-      lines: 120
-      statements: 80
-    gocognit:
-      min-complexity: 30
+    gomoddirectives:
+      replace-local: true
     govet:
       enable:
-        # A pointer dereferenced where it is known to be nil, or compared with nil twice, is a defect.
         - nilness
+      # nilness is named above as well, because the lint wiring scenario pins it: a pointer dereferenced where it is
+      # known to be nil is a defect.
+      enable-all: true
+      disable:
+        # Field order follows the wire and reading order of each record, not padding.
+        - fieldalignment
+    ireturn:
+      allow:
+        - anon
+        - error
+        - empty
+        - stdlib
+        - generic
     nolintlint:
       allow-unused: false
       require-explanation: true
       require-specific: true
+    paralleltest:
+      check-cleanup: true
     revive:
       # Keep ordinary defaults while making exported documentation a hard failure.
       enable-default-rules: true
@@ -129,29 +170,47 @@ linters:
       rules:
         - name: exported
           severity: error
+    staticcheck:
+      checks:
+        - all
+    testpackage:
+      skip-regexp: _internal_test\.go$
+    wrapcheck:
+      # Errors from this module already carry their status code and context; only errors from outside it are wrapped.
+      ignore-package-globs:
+        - github.com/wahidyankf/hippo/*
   exclusions:
-    generated: strict
+    generated: disable
     warn-unused: true
     rules:
-      # The guarded-process state machine is branch-heavy by design and separately behavior tested.
-      - path: ^internal/application/run\.go$
+      # Test code asserts on dynamic errors, wraps nothing it returns to the testing package, and states literal data.
+      - path: (_test\.go$|(^|/)tests/)
         linters:
-          - cyclop
-          - funlen
-          - gocognit
-          - gocyclo
-          - maintidx
-          # Deferred cleanup must be able to promote its failure into the process result.
-          - nonamedreturns
-      # A nil session with no error is the explicit transient-capacity result consumed as exit 124.
-      - path: ^internal/adapters/runtime/lease\.go$
+          - err113
+          - mnd
+          - wrapcheck
+      # core-clock judges only the domain and application; adapters and the composition root read the real clock.
+      - path-except: (^|/)internal/(domain|application|policy|identity|status)/
         linters:
-          - nilnil
+          - forbidigo
+        text: core-clock
+      # Only a process entry point may end the process.
+      - path: (^|/)(cmd/[^/]+/)?main\.go$
+        linters:
+          - forbidigo
+        text: only main ends the process
+      - path: _test\.go$
+        linters:
+          - forbidigo
+        text: core-clock|only main ends the process
+      # Test code runs the binaries it built and reads the files it wrote; no suppression comment is needed. Each rule
+      # is named; never widen this to non-test paths.
+      - path: (_test\.go$|(^|/)tests/)
+        linters:
+          - gosec
+        text: "G204:|G304:|G302:|G306:|G101:|G122:|G703:"
 
 issues:
   max-issues-per-linter: 0
   max-same-issues: 0
-
-run:
-  modules-download-mode: readonly
-  relative-path-mode: gomod
+  uniq-by-line: false

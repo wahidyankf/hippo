@@ -2979,7 +2979,7 @@ func (driver *Driver) requireNilnessAndExhaustiveMaps() error {
 	}
 
 	checked := listItems(settingsBlock(settingsBlock(driver.lintConfiguration, "exhaustive:"), "check:"))
-	for _, check := range []string{"switch", "map"} {
+	for _, check := range []string{"switch", "mapliteral"} {
 		if !slices.Contains(checked, check) {
 			return fmt.Errorf("exhaustive does not check %s", check)
 		}

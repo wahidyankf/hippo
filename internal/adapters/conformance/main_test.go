@@ -32,7 +32,7 @@ func blockedGateManifest(t *testing.T) (string, string) {
 		t.Fatal(err)
 	}
 	binary := filepath.Join(root, "hippo-fixture")
-	if err = os.WriteFile(filepath.Clean(binary), data, 0o700); err != nil { //nolint:gosec // The fixture writes inside its own temporary directory.
+	if err = os.WriteFile(filepath.Clean(binary), data, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	digest := sha256.Sum256(data)

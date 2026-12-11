@@ -70,7 +70,7 @@ func e2eBinary(inherited string) (string, func(), error) {
 	if err != nil {
 		return "", func() {}, err
 	}
-	cleanup := func() { _ = os.RemoveAll(directory) } //nolint:gosec // The directory is the one MkdirTemp just created for this build.
+	cleanup := func() { _ = os.RemoveAll(directory) }
 	// Register the acquired path first: failed resolution still owns cleanup.
 	canonical, err := filepath.EvalSymlinks(directory)
 	if err != nil {

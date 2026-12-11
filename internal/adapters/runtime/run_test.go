@@ -21,12 +21,13 @@ import (
 	"github.com/wahidyankf/hippo/internal/application"
 	"github.com/wahidyankf/hippo/internal/domain/coordination"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/wahidyankf/hippo/internal/adapters/evidence"
 	"github.com/wahidyankf/hippo/internal/adapters/system"
 	"github.com/wahidyankf/hippo/internal/adapters/system/systemtest"
 	"github.com/wahidyankf/hippo/internal/policy"
 	"github.com/wahidyankf/hippo/internal/status"
-	"golang.org/x/sys/unix" //nolint:depguard // Kernel-lock fixtures must exercise the same flock implementation as production.
 )
 
 // forcedStopExitCode is the shell convention for a child killed by SIGKILL.
@@ -1021,7 +1022,6 @@ func TestCoordinationIdentityProbeHelper(t *testing.T) {
 	if path == "" {
 		return
 	}
-	//nolint:gosec // The helper opens only the test-owned temporary path supplied by its parent fixture.
 	identity, err := os.OpenFile(path, os.O_RDWR, 0o600)
 	if err != nil {
 		t.Fatal(err)
@@ -1645,7 +1645,6 @@ func coordinationInodes(roots string) (map[string]struct{}, error) {
 			continue
 		}
 
-		//nolint:gosec // The parent fixture supplies test-owned coordination roots.
 		walkError := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
 			if err != nil {
 				// A root the fixture has not finished populating is not a probe
@@ -1708,7 +1707,6 @@ func TestLifetimeIdentityPayloadHelper(t *testing.T) { //nolint:gocognit // The 
 			t.Fatal(err)
 		}
 		pids := strconv.Itoa(os.Getpid()) + " " + strconv.Itoa(descendant.Process.Pid)
-		//nolint:gosec // The parent fixture supplies a test-owned temporary marker path.
 		if err := os.WriteFile(os.Getenv("HIPPO_IDENTITY_KEEPER_PIDS"), []byte(pids), 0o600); err != nil {
 			_ = descendant.Process.Kill()
 			_ = descendant.Wait()
@@ -1716,7 +1714,6 @@ func TestLifetimeIdentityPayloadHelper(t *testing.T) { //nolint:gocognit // The 
 		}
 		deadline := time.Now().Add(10 * time.Second)
 		for {
-			//nolint:gosec // The parent fixture supplies a test-owned temporary release path.
 			if _, err := os.Stat(os.Getenv("HIPPO_IDENTITY_KEEPER_RELEASE")); err == nil {
 				break
 			}
@@ -1745,7 +1742,6 @@ func TestLifetimeIdentityPayloadHelper(t *testing.T) { //nolint:gocognit // The 
 		}
 		deadline := time.Now().Add(3 * time.Second)
 		for {
-			//nolint:gosec // The parent fixture supplies a test-owned temporary marker path.
 			if data, err := os.ReadFile(keeperPIDs); err == nil && len(data) > 0 {
 				break
 			}
@@ -1775,7 +1771,6 @@ func TestLifetimeIdentityPayloadHelper(t *testing.T) { //nolint:gocognit // The 
 	if len(private) == 0 {
 		// A probe that knows no private descriptor cannot witness a leak, so it
 		// must fail loudly rather than report a vacuous zero.
-		//nolint:gosec // The parent fixture supplies a test-owned temporary result path.
 		if err := os.WriteFile(os.Getenv("HIPPO_IDENTITY_RESULT"), []byte("no-private-descriptors"), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -1790,7 +1785,6 @@ func TestLifetimeIdentityPayloadHelper(t *testing.T) { //nolint:gocognit // The 
 			result += ":closed"
 		}
 	}
-	//nolint:gosec // The parent fixture supplies a test-owned temporary result path.
 	if err := os.WriteFile(os.Getenv("HIPPO_IDENTITY_RESULT"), []byte(result), 0o600); err != nil {
 		t.Fatal(err)
 	}

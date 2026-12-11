@@ -43,7 +43,7 @@ func TestLintWiringStepsRejectAPromiseOnlyMentioned(t *testing.T) {
 	const (
 		nilness       = "        - nilness\n"
 		checkKey      = "      check:\n"
-		mapItem       = "        - map\n"
+		mapItem       = "        - mapliteral\n"
 		switchItem    = "        - switch\n"
 		govetEnable   = "    govet:\n      enable:\n"
 		nilawayPrefix = "go tool nilaway "

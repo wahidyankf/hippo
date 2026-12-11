@@ -8,8 +8,9 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/wahidyankf/hippo/internal/adapters/system"
 	"golang.org/x/sys/unix"
+
+	"github.com/wahidyankf/hippo/internal/adapters/system"
 )
 
 const (

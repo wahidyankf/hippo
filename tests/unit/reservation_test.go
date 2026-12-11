@@ -75,7 +75,6 @@ func TestUnsupportedReservationLedgerSchemaIsProtocolMismatchWithoutMutation(t *
 func TestReservationLedgerCorruptionFailsClosedWithoutMutation(t *testing.T) {
 	validOwner := `{"token":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","pid":1,"class":"ephemeral","profile":"balanced","requested":{"cpu":1,"memoryBytes":268435456},"allocated":{"cpu":1,"memoryBytes":268435456},"sequence":1,"maxActiveOwners":20}`
 	validWaiter := `{"token":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","pid":1,"class":"ephemeral","profile":"balanced","requested":{"cpu":1,"memoryBytes":268435456},"sequence":1,"maxActiveOwners":20}`
-	//nolint:gosec // Synthetic repeated tokens are corruption fixtures, not credentials.
 	for name, document := range map[string]string{
 		"invalid token":         `{"schemaVersion":2,"capacity":{"cpu":4,"memoryBytes":1073741824},"nextSequence":1,"owners":[{"token":"invalid","pid":1,"class":"ephemeral","profile":"balanced","requested":{"cpu":1,"memoryBytes":268435456},"allocated":{"cpu":1,"memoryBytes":268435456},"sequence":1,"maxActiveOwners":20}],"waiters":[]}`,
 		"duplicate token":       `{"schemaVersion":2,"capacity":{"cpu":4,"memoryBytes":1073741824},"nextSequence":2,"owners":[` + validOwner + `],"waiters":[{"token":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","pid":1,"class":"service","profile":"balanced","requested":{"cpu":1,"memoryBytes":268435456},"sequence":2,"maxActiveOwners":20}]}`,
@@ -401,7 +400,6 @@ func TestSchemaThreeMetadataSurvivesSchemaTwoLedgerRewrite(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	//nolint:gosec // The path is rooted in t.TempDir and never includes caller input.
 	if err = os.WriteFile(ledgerPath, ledger, 0o600); err != nil {
 		t.Fatal(err)
 	}

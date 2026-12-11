@@ -13,8 +13,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/wahidyankf/hippo/internal/adapters/system"
 	"golang.org/x/sys/unix"
+
+	"github.com/wahidyankf/hippo/internal/adapters/system"
 )
 
 const (
@@ -84,6 +85,7 @@ func init() {
 		return
 	}
 
+	//nolint:forbidigo // The private launcher is a process entry point that must end before any main runs.
 	os.Exit(runLifetimeLauncher(os.Args[2], os.Args[3], os.Args[4:]))
 }
 

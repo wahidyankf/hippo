@@ -153,7 +153,7 @@ func TestHIPPOPTYHelper(t *testing.T) {
 				case <-ctx.Done():
 					return
 				case <-ticker.C:
-					result, readError := os.ReadFile(resultPath) //nolint:gosec // The probe reads only the fixture-owned temporary result path.
+					result, readError := os.ReadFile(resultPath)
 					if readError == nil && len(result) > 0 {
 						cancel()
 

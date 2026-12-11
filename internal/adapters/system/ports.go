@@ -201,7 +201,9 @@ var Production = System{
 	},
 	Environment: Environment{
 		Environ: os.Environ, Getenv: os.Getenv, LookupEnv: os.LookupEnv, UserHomeDir: os.UserHomeDir,
-		TempDir: os.TempDir, Getwd: os.Getwd, Exit: os.Exit, GOOS: runtime.GOOS, Args: os.Args,
+		TempDir: os.TempDir, Getwd: os.Getwd,
+		//nolint:forbidigo // The host seam binds process exit once; only main reaches it, through Environment.Exit.
+		Exit: os.Exit, GOOS: runtime.GOOS, Args: os.Args,
 		Stdin: os.Stdin, Stdout: os.Stdout, Stderr: os.Stderr,
 	},
 	Random: TokenSource{Read: rand.Read},

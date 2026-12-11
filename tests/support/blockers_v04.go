@@ -22,6 +22,8 @@ import (
 
 	coordination "github.com/wahidyankf/hippo/internal/domain/coordination"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/wahidyankf/hippo/internal/adapters/cli"
 	"github.com/wahidyankf/hippo/internal/adapters/config"
 	"github.com/wahidyankf/hippo/internal/adapters/conformance"
@@ -31,7 +33,6 @@ import (
 	evidencedomain "github.com/wahidyankf/hippo/internal/domain/evidence"
 	"github.com/wahidyankf/hippo/internal/policy"
 	"github.com/wahidyankf/hippo/internal/status"
-	"golang.org/x/sys/unix" //nolint:depguard // Cross-process flock fixtures must exercise the production kernel primitive.
 )
 
 // fixtureLivenessWait bounds how long a fixture waits for something to actually
@@ -120,7 +121,7 @@ func requireV04MissingLiveLedger(root string) error {
 		return err
 	}
 	defer func() {
-		_ = os.WriteFile(ledgerPath, ledger, 0o600) //nolint:gosec // The fixture restores only its test-owned temporary ledger.
+		_ = os.WriteFile(ledgerPath, ledger, 0o600)
 		_ = guard.ReleaseReservation(root, session)
 	}()
 
@@ -1812,7 +1813,7 @@ func copyExecutableV04(source, target string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if err = os.WriteFile(target, data, 0o700); err != nil { //nolint:gosec // Both paths are test-owned executable fixtures selected by the harness.
+	if err = os.WriteFile(target, data, 0o700); err != nil {
 		return "", err
 	}
 	digest := sha256.Sum256(data)
@@ -2308,8 +2309,8 @@ func requireV04VerifiedBinaryCleanupFailure(root string) error {
 		return readError
 	}
 	defer func() {
-		_ = os.Chmod(string(privateStorage), 0o700) //nolint:gosec // The path was emitted by this fixture's private temporary-copy command.
-		_ = os.RemoveAll(string(privateStorage))    //nolint:gosec // The path was emitted by this fixture's private temporary-copy command.
+		_ = os.Chmod(string(privateStorage), 0o700)
+		_ = os.RemoveAll(string(privateStorage))
 	}()
 	if runError == nil {
 		return errors.New("verified binary cleanup failure was discarded")
