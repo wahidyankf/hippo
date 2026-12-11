@@ -3,6 +3,7 @@ package runtime
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -211,21 +212,24 @@ func waitForContext(
 ) error {
 	if pause != nil {
 		pause(duration)
+		if err := ctx.Err(); err != nil {
+			return fmt.Errorf("%w", err)
+		}
 
-		return ctx.Err()
+		return nil
 	}
 
 	// A caller that cancels before waiting observes the cancellation even when
 	// the clock has already elapsed: the race below would answer either way.
 	select {
 	case <-ctx.Done():
-		return ctx.Err()
+		return fmt.Errorf("%w", ctx.Err())
 	default:
 	}
 
 	select {
 	case <-ctx.Done():
-		return ctx.Err()
+		return fmt.Errorf("%w", ctx.Err())
 	case <-clock.After(duration):
 		return nil
 	}
@@ -304,7 +308,12 @@ func (writer serialWriter) Write(data []byte) (int, error) {
 	writer.lock.Lock()
 	defer writer.lock.Unlock()
 
-	return writer.writer.Write(data)
+	written, err := writer.writer.Write(data)
+	if err != nil {
+		return written, fmt.Errorf("%w", err)
+	}
+
+	return written, nil
 }
 
 // serializeWriters puts every output that is not a file behind one lock. A

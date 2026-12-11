@@ -41,7 +41,7 @@ func run(files system.FileSystem, arguments []string) error {
 	modified := flags.Int64("mtime", -1, "the member's modification time, in Unix seconds")
 	output := flags.String("output", "", "the .tar.gz file to write")
 	if err := flags.Parse(arguments); err != nil {
-		return err
+		return fmt.Errorf("%w", err)
 	}
 	if *binary == "" || *output == "" || *modified < 0 || flags.NArg() != 0 {
 		return errUsageReleaseArchiveBinaryPath

@@ -70,7 +70,7 @@ func (writer *RunWriter) Finalize(
 	summary := writer.Complete(taskClass, outcome, healthFailures)
 	encoded, err := json.MarshalIndent(summary, "", "  ")
 	if err != nil {
-		return domain.RunSummary{}, err
+		return domain.RunSummary{}, fmt.Errorf("%w", err)
 	}
 
 	port := writer.host

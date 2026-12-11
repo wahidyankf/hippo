@@ -5,6 +5,7 @@ package host
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"time"
@@ -50,11 +51,11 @@ func (collector SystemCollector) contextFileReader() ContextFileReader {
 
 	return func(ctx context.Context, path string) ([]byte, error) {
 		if err := ctx.Err(); err != nil {
-			return nil, err
+			return nil, fmt.Errorf("%w", err)
 		}
 		data, err := selected(ctx, path)
 		if cancelled := ctx.Err(); cancelled != nil {
-			return nil, cancelled
+			return nil, fmt.Errorf("%w", cancelled)
 		}
 		return data, err
 	}
@@ -82,14 +83,14 @@ func readFileWithOperations(ctx context.Context, path string, operations fileRea
 func openFileContext(ctx context.Context, path string, operations fileReadOperations) (int, error) {
 	for {
 		if err := ctx.Err(); err != nil {
-			return -1, err
+			return -1, fmt.Errorf("%w", err)
 		}
 		descriptor, err := operations.open(path, unix.O_RDONLY|unix.O_NONBLOCK|unix.O_CLOEXEC)
 		if err == nil {
 			return descriptor, nil
 		}
 		if cancelled := ctx.Err(); cancelled != nil {
-			return -1, cancelled
+			return -1, fmt.Errorf("%w", cancelled)
 		}
 		if !errors.Is(err, unix.EINTR) {
 			return -1, &os.PathError{Op: "open", Path: path, Err: err}
@@ -139,11 +140,11 @@ func drainFileContext(ctx context.Context, path string, descriptor int, operatio
 func readReadyFile(ctx context.Context, descriptor int, buffer []byte, operations fileReadOperations) (int, error) {
 	for {
 		if err := ctx.Err(); err != nil {
-			return 0, err
+			return 0, fmt.Errorf("%w", err)
 		}
 		bytesRead, err := operations.read(descriptor, buffer)
 		if cancelled := ctx.Err(); cancelled != nil {
-			return 0, cancelled
+			return 0, fmt.Errorf("%w", cancelled)
 		}
 		if !errors.Is(err, unix.EINTR) {
 			return bytesRead, err
@@ -154,7 +155,7 @@ func readReadyFile(ctx context.Context, descriptor int, buffer []byte, operation
 func waitFileContext(ctx context.Context, path string, descriptor int, operations fileReadOperations) error {
 	for {
 		if err := ctx.Err(); err != nil {
-			return err
+			return fmt.Errorf("%w", err)
 		}
 		quantum := filePollQuantum
 		if deadline, exists := ctx.Deadline(); exists {
@@ -163,7 +164,7 @@ func waitFileContext(ctx context.Context, path string, descriptor int, operation
 		// Round down to avoid polling beyond an earlier context deadline.
 		ready, err := operations.poll(descriptor, int(quantum/time.Millisecond))
 		if cancelled := ctx.Err(); cancelled != nil {
-			return cancelled
+			return fmt.Errorf("%w", cancelled)
 		}
 		if errors.Is(err, unix.EINTR) {
 			continue
@@ -186,8 +187,11 @@ func pollFileDescriptor(descriptor, timeout int) (bool, error) {
 func pollRevents(descriptor, timeout int) (int16, error) {
 	value := []unix.PollFd{{Fd: int32(descriptor), Events: unix.POLLIN}} //nolint:gosec // Native open descriptors fit int32.
 	_, err := unix.Poll(value, timeout)
+	if err != nil {
+		return value[0].Revents, fmt.Errorf("%w", err)
+	}
 
-	return value[0].Revents, err
+	return value[0].Revents, nil
 }
 
 // pollDescriptor classifies the readiness a poll reports, and a failed poll is returned as its error.

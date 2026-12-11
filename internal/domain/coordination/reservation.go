@@ -157,7 +157,12 @@ func (cause ShedCause) MarshalJSON() ([]byte, error) {
 		return nil, err
 	}
 
-	return json.Marshal(code)
+	data, err := json.Marshal(code)
+	if err != nil {
+		return data, fmt.Errorf("%w", err)
+	}
+
+	return data, nil
 }
 
 // UnmarshalJSON reads 0, 73, or 75 and refuses every other value, so a ledger

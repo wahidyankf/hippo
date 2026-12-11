@@ -78,7 +78,7 @@ func writeReservationMetadata(
 		return err
 	}
 	if err = json.NewEncoder(temporary).Encode(value); err != nil {
-		return err
+		return fmt.Errorf("%w", err)
 	}
 	if err = temporary.Sync(); err != nil {
 		return err
@@ -103,7 +103,7 @@ func readReservationMetadata(port system.System, root, token string) (reservatio
 	decoder.DisallowUnknownFields()
 	var value reservationMetadataFile
 	if err = decoder.Decode(&value); err != nil {
-		return reservationMetadataFile{}, false, err
+		return reservationMetadataFile{}, false, fmt.Errorf("%w", err)
 	}
 	if value.SchemaVersion != reservationMetadataSchemaVersion || value.RunID != token {
 		return reservationMetadataFile{}, false, errReservationMetadataIdentityIsInvalid

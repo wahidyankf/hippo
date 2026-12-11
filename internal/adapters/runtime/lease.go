@@ -60,12 +60,12 @@ func livePID(port system.System, pid int) bool {
 func readLeaseOwner(path string) (*leaseOwner, error) {
 	data, err := os.ReadFile(filepath.Join(path, "owner.json"))
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w", err)
 	}
 
 	var owner leaseOwner
 	if err = json.Unmarshal(data, &owner); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w", err)
 	}
 
 	return &owner, nil
@@ -114,12 +114,12 @@ func readSessionRecord(root, sessionToken string) (*leaseOwner, error) {
 
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w", err)
 	}
 
 	var owner leaseOwner
 	if err = json.Unmarshal(data, &owner); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w", err)
 	}
 
 	return &owner, nil
@@ -132,14 +132,14 @@ func writeSessionRecord(root string, owner leaseOwner) (string, error) {
 	}
 
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return "", err
+		return "", fmt.Errorf("%w", err)
 	}
 
 	// CompatibilityOwnerRecord.Encode never fails (see its proof), so the error
 	// below is discarded rather than exempted.
 	data, _ := owner.Encode()
 	if err := os.WriteFile(path, data, 0o600); err != nil {
-		return "", err
+		return "", fmt.Errorf("%w", err)
 	}
 
 	return path, nil
@@ -270,7 +270,7 @@ func removeExclusiveMarkerIfIdle(port system.System, root string) error {
 	}
 
 	if err = os.Remove(coordinationMarkerPath(root)); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
+		return fmt.Errorf("%w", err)
 	}
 
 	return nil
@@ -371,7 +371,7 @@ func acquireHeavySessionLocked(
 		} else if !errors.Is(err, os.ErrExist) {
 			_ = removeExclusiveMarkerIfIdle(port, root)
 
-			return nil, false, err
+			return nil, false, fmt.Errorf("%w", err)
 		}
 
 		held, heldError := heavyLeaseHeld(port, lockPath)
@@ -382,7 +382,7 @@ func acquireHeavySessionLocked(
 			return nil, true, nil
 		}
 		if err := os.RemoveAll(lockPath); err != nil {
-			return nil, false, err
+			return nil, false, fmt.Errorf("%w", err)
 		}
 	}
 
@@ -402,7 +402,7 @@ func acquireSessionLocked(root, inheritedToken string, class policy.TaskClass, l
 			return nil, false, heldError
 		}
 	} else if !errors.Is(err, os.ErrNotExist) {
-		return nil, false, err
+		return nil, false, fmt.Errorf("%w", err)
 	}
 	if err := ensureExclusiveCoordination(root); err != nil {
 		return nil, false, err
@@ -521,7 +521,7 @@ func releaseSessionOwnershipLocked(port system.System, root string, session *Ses
 			return errRefusingToReleaseAnInvalid
 		}
 		if err = os.Remove(session.RecordPath); err != nil && !os.IsNotExist(err) {
-			return err
+			return fmt.Errorf("%w", err)
 		}
 	}
 
@@ -543,7 +543,7 @@ func releaseSessionOwnershipLocked(port system.System, root string, session *Ses
 	}
 
 	if err = os.RemoveAll(expected); err != nil {
-		return err
+		return fmt.Errorf("%w", err)
 	}
 
 	return errors.Join(releaseReservationIdentity(root, session), removeExclusiveMarkerIfIdle(port, root))
@@ -553,7 +553,7 @@ func openPortLeaseIdentity(port system.System, path string) (*os.File, error) {
 	identityPath := filepath.Join(path, "identity.lock")
 	identity, err := os.OpenFile(identityPath, os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w", err)
 	}
 	if err = port.Files.Flock(identity, unix.LOCK_EX|unix.LOCK_NB); err != nil {
 		_ = identity.Close()
@@ -657,7 +657,7 @@ func attemptPortLease(
 			Path: path, Port: leasePort, Owner: ownerName, Token: value, identityLock: identity,
 		}, false, nil
 	} else if !errors.Is(err, os.ErrExist) {
-		return nil, false, err
+		return nil, false, fmt.Errorf("%w", err)
 	}
 
 	marker, markerError := readLeaseOwner(path)
@@ -676,7 +676,7 @@ func attemptPortLease(
 		return nil, false, fmt.Errorf("%w: port %d is already leased", errCoordinationDeferred, leasePort)
 	}
 	if err := os.RemoveAll(path); err != nil {
-		return nil, false, err
+		return nil, false, fmt.Errorf("%w", err)
 	}
 	return nil, true, nil
 }
@@ -715,5 +715,9 @@ func abandonPortLeaseIdentity(lease *PortLease) error {
 	err := lease.identityLock.Close()
 	lease.identityLock = nil
 
-	return err
+	if err != nil {
+		return fmt.Errorf("%w", err)
+	}
+
+	return nil
 }

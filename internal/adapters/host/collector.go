@@ -2,6 +2,7 @@ package host
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -60,7 +61,7 @@ func (collector SystemCollector) Collect(ctx context.Context, previous CPUState,
 	if cancelled := ctx.Err(); cancelled != nil {
 		// Preserve the existing context classification even if adapter cleanup
 		// joined a close failure; concrete reader callers retain that detail.
-		return Reading{}, cancelled
+		return Reading{}, fmt.Errorf("%w", cancelled)
 	}
 	if err == nil {
 		return reading, nil

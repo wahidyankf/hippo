@@ -42,7 +42,7 @@ type Value struct {
 func consumeUniqueJSON(decoder *json.Decoder) error {
 	token, err := decoder.Token()
 	if err != nil {
-		return err
+		return fmt.Errorf("%w", err)
 	}
 
 	delimiter, compound := token.(json.Delim)
@@ -56,7 +56,7 @@ func consumeUniqueJSON(decoder *json.Decoder) error {
 		for decoder.More() {
 			keyToken, keyError := decoder.Token()
 			if keyError != nil {
-				return keyError
+				return fmt.Errorf("%w", keyError)
 			}
 			key, ok := keyToken.(string)
 			if !ok {
@@ -79,8 +79,11 @@ func consumeUniqueJSON(decoder *json.Decoder) error {
 	}
 
 	_, err = decoder.Token()
+	if err != nil {
+		return fmt.Errorf("%w", err)
+	}
 
-	return err
+	return nil
 }
 
 // Decode validates strict identity document syntax.
@@ -97,7 +100,7 @@ func Decode(data []byte) (Value, error) {
 	decoder.DisallowUnknownFields()
 	var value Value
 	if err := decoder.Decode(&value); err != nil {
-		return Value{}, err
+		return Value{}, fmt.Errorf("%w", err)
 	}
 
 	return value, nil
@@ -162,7 +165,11 @@ func Validate(value Value) error {
 		return fmt.Errorf("%w %d encoded bytes", errIdentityExceeds, MaximumJSONBytes)
 	}
 
-	return err
+	if err != nil {
+		return fmt.Errorf("%w", err)
+	}
+
+	return nil
 }
 
 // ValidateOverrides checks invocation overrides without reading any file, so

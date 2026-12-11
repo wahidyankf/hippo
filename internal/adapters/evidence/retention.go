@@ -3,6 +3,7 @@ package evidence
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"path/filepath"
 	"sort"
@@ -132,7 +133,7 @@ func cleanupLocked(port system.System, root string, now time.Time, preserve ...s
 			continue
 		}
 		if infoError != nil {
-			return infoError
+			return fmt.Errorf("%w", infoError)
 		}
 		if atomicWriteTemporary(entry.Name()) {
 			age := now.Sub(info.ModTime())

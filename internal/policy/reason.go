@@ -86,7 +86,12 @@ func (reason Reason) MarshalJSON() ([]byte, error) {
 		return nil, err
 	}
 
-	return json.Marshal(code)
+	data, err := json.Marshal(code)
+	if err != nil {
+		return data, fmt.Errorf("%w", err)
+	}
+
+	return data, nil
 }
 
 // UnmarshalJSON reads one of the integers MarshalJSON writes and refuses every

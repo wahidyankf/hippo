@@ -39,7 +39,11 @@ func renderStatus(destination io.Writer, jsonOutput bool, view application.Statu
 			return 1, fmt.Errorf("encode status JSON: %w", err)
 		}
 		_, err = fmt.Fprintln(destination, string(encoded))
-		return 0, err
+		if err != nil {
+			return 0, fmt.Errorf("%w", err)
+		}
+
+		return 0, nil
 	}
 	available, disk, cpu := unavailableValue, unavailableValue, unavailableValue
 	availableBytes := view.AvailableMemoryBytes
@@ -78,7 +82,7 @@ func renderStatus(destination io.Writer, jsonOutput bool, view application.Statu
 		swapAllowanceToken(view.SwapAllowanceBytes),
 	)
 	if err != nil {
-		return 1, err
+		return 1, fmt.Errorf("%w", err)
 	}
 	for _, entry := range append(totals.Owners, totals.Waiters...) {
 		if _, err = fmt.Fprintf(
@@ -89,7 +93,7 @@ func renderStatus(destination io.Writer, jsonOutput bool, view application.Statu
 			max(entry.Allocated.MemoryBytes, entry.Requested.MemoryBytes)/policy.MiB,
 			entry.Deadline,
 		); err != nil {
-			return 1, err
+			return 1, fmt.Errorf("%w", err)
 		}
 	}
 
@@ -105,12 +109,20 @@ func (boundary Application) monitor(ctx context.Context, options monitorOptions)
 func writeMonitorTransition(destination io.Writer, jsonOutput bool, value application.MonitorTransition) error {
 	if !jsonOutput {
 		_, err := fmt.Fprintf(destination, "%s state=%s reason=%s profile=%s swap=%s\n", value.MeasuredAt, value.State, value.Reason, value.Profile, value.SwapState)
-		return err
+		if err != nil {
+			return fmt.Errorf("%w", err)
+		}
+
+		return nil
 	}
 	encoded, err := json.Marshal(value)
 	if err != nil {
 		return fmt.Errorf("encode monitor transition JSON: %w", err)
 	}
 	_, err = fmt.Fprintln(destination, string(encoded))
-	return err
+	if err != nil {
+		return fmt.Errorf("%w", err)
+	}
+
+	return nil
 }

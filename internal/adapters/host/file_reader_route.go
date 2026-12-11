@@ -2,6 +2,7 @@ package host
 
 import (
 	"context"
+	"fmt"
 	"io/fs"
 	"os"
 )
@@ -18,18 +19,18 @@ type fileRoute struct {
 // readRouted reads path with the reader its kind needs: a named pipe goes to FIFO, and anything else to Regular.
 func readRouted(ctx context.Context, path string, route fileRoute) ([]byte, error) {
 	if err := ctx.Err(); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w", err)
 	}
 	absolute, err := route.Abs(path)
 	if cancelled := ctx.Err(); cancelled != nil {
-		return nil, cancelled
+		return nil, fmt.Errorf("%w", cancelled)
 	}
 	if err != nil {
 		return nil, &os.PathError{Op: "abs", Path: path, Err: err}
 	}
 	metadata, err := route.Stat(absolute)
 	if cancelled := ctx.Err(); cancelled != nil {
-		return nil, cancelled
+		return nil, fmt.Errorf("%w", cancelled)
 	}
 	if err != nil {
 		return nil, err

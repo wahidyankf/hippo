@@ -3,6 +3,7 @@ package runtime
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"time"
@@ -61,7 +62,7 @@ func writeSafetyReceipt(
 		return err
 	}
 	if err = json.NewEncoder(temporary).Encode(receipt); err != nil {
-		return err
+		return fmt.Errorf("%w", err)
 	}
 	if err = temporary.Sync(); err != nil {
 		return err

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"os"
@@ -101,7 +102,7 @@ func readDisplayCensusRecord(port system.System, path string, destination any) (
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.DisallowUnknownFields()
 	if err = decoder.Decode(destination); err != nil {
-		return false, err
+		return false, fmt.Errorf("%w", err)
 	}
 	return true, nil
 }

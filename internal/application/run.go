@@ -292,7 +292,7 @@ func (services RunServices) WaitVictimRelease(parent context.Context, root strin
 // Run admits, supervises, and records one child process without touching unrelated processes.
 func (services RunServices) Run(ctx context.Context, config RunConfig) (exitCode int, returnError error) {
 	if err := ctx.Err(); err != nil {
-		return 1, err
+		return 1, fmt.Errorf("%w", err)
 	}
 	if config.Command == "" {
 		return 1, errGuardedCommandIsEmpty

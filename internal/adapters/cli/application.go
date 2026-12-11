@@ -242,7 +242,11 @@ func (application Application) Run(ctx context.Context, arguments []string) (exi
 		return failure.Status(), *failure
 	}
 
-	return execution.exitCode, err
+	if err != nil {
+		return execution.exitCode, fmt.Errorf("%w", err)
+	}
+
+	return execution.exitCode, nil
 }
 
 // helpRequested reports whether argv asks for help before any --. Cobra reads

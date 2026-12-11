@@ -3,6 +3,7 @@ package runtime
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"time"
 
@@ -38,7 +39,7 @@ func (engine *Engine) rememberSession(session *Session) *application.Lease {
 // BeginAdmission prepares one identity; each Attempt preserves one serialized transaction.
 func (engine *Engine) BeginAdmission(ctx context.Context, config application.RunConfig) (application.Admission, error) {
 	if err := ctx.Err(); err != nil {
-		return application.Admission{}, err
+		return application.Admission{}, fmt.Errorf("%w", err)
 	}
 	wait := config.Policy.LeaseWait
 	if wait < 0 {
@@ -56,7 +57,7 @@ func (engine *Engine) BeginAdmission(ctx context.Context, config application.Run
 	}
 	if !config.ReservationPolicy.Enabled {
 		if err := os.MkdirAll(config.EvidenceRoot, 0o700); err != nil {
-			return application.Admission{}, err
+			return application.Admission{}, fmt.Errorf("%w", err)
 		}
 		return application.Admission{Attempt: state.attemptExclusive, Receipt: state.receipt, Close: state.close}, nil
 	}
@@ -66,7 +67,7 @@ func (engine *Engine) BeginAdmission(ctx context.Context, config application.Run
 	}
 	state.minimum, state.maximum = minimum, maximum
 	if err = os.MkdirAll(config.EvidenceRoot, 0o700); err != nil {
-		return application.Admission{}, err
+		return application.Admission{}, fmt.Errorf("%w", err)
 	}
 	inheritedToken := environmentValue(config.Environment, "HIPPO_SESSION")
 	if inheritedToken != "" {

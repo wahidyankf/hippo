@@ -27,20 +27,23 @@ func (boundary Application) history(options historyOptions) (int, error) {
 			Rows          []evidence.Summary `json:"rows"`
 		}{SchemaVersion: 1, Since: options.since, Rows: rows})
 		if encodeError != nil {
-			return 1, encodeError
+			return 1, fmt.Errorf("%w", encodeError)
 		}
 		_, err = fmt.Fprintln(boundary.Stdout, string(encoded))
+		if err != nil {
+			return emptyResult, fmt.Errorf("%w", err)
+		}
 
-		return emptyResult, err
+		return emptyResult, nil
 	}
 	for _, row := range rows {
 		if options.jsonLines {
 			encoded, encodeError := json.Marshal(row)
 			if encodeError != nil {
-				return 1, encodeError
+				return 1, fmt.Errorf("%w", encodeError)
 			}
 			if _, err = fmt.Fprintln(boundary.Stdout, string(encoded)); err != nil {
-				return 1, err
+				return 1, fmt.Errorf("%w", err)
 			}
 
 			continue
@@ -50,7 +53,7 @@ func (boundary Application) history(options historyOptions) (int, error) {
 			"finished=%s run=%s source=%s class=%s tier=%s outcome=%s count=%d\n",
 			row.FinishedAt, row.RunID, row.Source, row.TaskClass, row.ResourceTier, row.Outcome, max(row.AggregateCount, 1),
 		); err != nil {
-			return 1, err
+			return 1, fmt.Errorf("%w", err)
 		}
 	}
 
@@ -62,5 +65,11 @@ func (boundary Application) watch(ctx context.Context, options watchOptions) (in
 		output := &bytes.Buffer{}
 		_, err := renderStatus(output, options.jsonOutput, view)
 		return output.Bytes(), err
-	}, func(value []byte) error { _, err := boundary.Stdout.Write(value); return err })
+	}, func(value []byte) error {
+		if _, err := boundary.Stdout.Write(value); err != nil {
+			return fmt.Errorf("%w", err)
+		}
+
+		return nil
+	})
 }

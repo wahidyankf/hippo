@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/url"
 	"strings"
@@ -112,7 +113,7 @@ func checkWithPolicyWait(ctx context.Context, collector policy.Collector, diskPa
 
 	for attempt := range 31 {
 		if err := ctx.Err(); err != nil {
-			return err
+			return fmt.Errorf("%w", err)
 		}
 
 		reading, err := collector.Collect(ctx, previous, diskPath)
@@ -156,20 +157,23 @@ func waitForContext(ctx context.Context, duration time.Duration, pause func(time
 	if pause != nil {
 		pause(duration)
 	}
+	if err := ctx.Err(); err != nil {
+		return fmt.Errorf("%w", err)
+	}
 
-	return ctx.Err()
+	return nil
 }
 
 // Assess validates one completed release summary from a stream.
 func Assess(reader io.Reader) (policy.ReleaseSummary, error) {
 	data, err := io.ReadAll(reader)
 	if err != nil {
-		return policy.ReleaseSummary{}, err
+		return policy.ReleaseSummary{}, fmt.Errorf("%w", err)
 	}
 
 	var summary policy.ReleaseSummary
 	if err = json.Unmarshal(data, &summary); err != nil {
-		return policy.ReleaseSummary{}, err
+		return policy.ReleaseSummary{}, fmt.Errorf("%w", err)
 	}
 
 	if err := evidence.ValidateReleaseSummary(summary); err != nil {
@@ -362,7 +366,7 @@ func (services ReleaseServices) RunMonitor(ctx context.Context, config MonitorCo
 	}
 
 	if err = ctx.Err(); err != nil {
-		return err
+		return fmt.Errorf("%w", err)
 	}
 
 	output, root, err := services.Evidence.OpenReleaseOutput(config)

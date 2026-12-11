@@ -188,7 +188,7 @@ func (writer *Writer) AppendJSON(value any) error {
 
 	encoded, err := json.Marshal(value)
 	if err != nil {
-		return err
+		return fmt.Errorf("%w", err)
 	}
 	encoded = append(encoded, '\n')
 

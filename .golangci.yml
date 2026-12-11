@@ -199,6 +199,11 @@ linters:
           - err113
           - mnd
           - wrapcheck
+      # The host seam binds operating-system calls one to one; callers classify the errors it passes through with
+      # errors.Is, so wrapping them there would add nothing.
+      - path: ^internal/adapters/system/[^/]+\.go$
+        linters:
+          - wrapcheck
       # core-clock judges only the domain and application; adapters and the composition root read the real clock.
       - path-except: (^|/)internal/(domain|application|policy|identity|status)/
         linters:

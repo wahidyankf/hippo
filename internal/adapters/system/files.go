@@ -1,6 +1,7 @@
 package system
 
 import (
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -14,7 +15,7 @@ import (
 func openFile(name string, flag int, perm fs.FileMode) (File, error) { //nolint:ireturn // Callers share the File interface across host and double trees.
 	file, err := os.OpenFile(name, flag, perm)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w", err)
 	}
 
 	return file, nil
@@ -24,7 +25,7 @@ func openFile(name string, flag int, perm fs.FileMode) (File, error) { //nolint:
 func createTemp(dir, pattern string) (File, error) { //nolint:ireturn // Callers share the File interface across host and double trees.
 	file, err := os.CreateTemp(dir, pattern)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w", err)
 	}
 
 	return file, nil
@@ -45,7 +46,7 @@ func flock(file File, how int) error {
 func openDirectory(name string) (Directory, error) { //nolint:ireturn // Callers share the Directory interface across host and double trees.
 	descriptor, err := unix.Open(name, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w", err)
 	}
 
 	return directory{file: os.NewFile(uintptr(descriptor), name)}, nil
@@ -61,7 +62,7 @@ func (dir directory) descriptor() int { return int(dir.file.Fd()) }
 func (dir directory) OpenFile(name string, flag int, perm fs.FileMode) (File, error) { //nolint:ireturn // The Directory interface dictates this signature.
 	descriptor, err := unix.Openat(dir.descriptor(), name, flag|unix.O_CLOEXEC, uint32(perm.Perm()))
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w", err)
 	}
 
 	return os.NewFile(uintptr(descriptor), name), nil
@@ -71,7 +72,7 @@ func (dir directory) OpenDirectory(name string) (Directory, error) { //nolint:ir
 	flags := unix.O_RDONLY | unix.O_DIRECTORY | unix.O_NOFOLLOW | unix.O_CLOEXEC
 	descriptor, err := unix.Openat(dir.descriptor(), name, flags, 0)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w", err)
 	}
 
 	return directory{file: os.NewFile(uintptr(descriptor), name)}, nil
@@ -94,7 +95,7 @@ func (dir directory) Remove(name string) error {
 func (dir directory) Stat(name string) (fs.FileInfo, error) {
 	var stat unix.Stat_t
 	if err := unix.Fstatat(dir.descriptor(), name, &stat, unix.AT_SYMLINK_NOFOLLOW); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w", err)
 	}
 
 	return statInfo{name: filepath.Base(name), stat: stat}, nil

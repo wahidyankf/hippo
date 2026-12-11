@@ -3,6 +3,7 @@ package host
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"syscall"
@@ -16,11 +17,11 @@ type fifoCommandOperations struct {
 
 func runDarwinFIFOCommand(ctx context.Context, path string, operations fifoCommandOperations) ([]byte, error) {
 	if err := ctx.Err(); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w", err)
 	}
 	if err := operations.start(); err != nil {
 		if cancelled := ctx.Err(); cancelled != nil {
-			return nil, cancelled
+			return nil, fmt.Errorf("%w", cancelled)
 		}
 		return nil, &os.PathError{Op: "start", Path: path, Err: err}
 	}
@@ -31,7 +32,7 @@ func runDarwinFIFOCommand(ctx context.Context, path string, operations fifoComma
 		if waitError != nil && !expectedFIFOContextKill(waitError) {
 			return nil, errors.Join(cancelled, &os.PathError{Op: "wait", Path: path, Err: waitError})
 		}
-		return nil, cancelled
+		return nil, fmt.Errorf("%w", cancelled)
 	}
 	if waitError != nil {
 		return nil, &os.PathError{Op: "wait", Path: path, Err: waitError}

@@ -120,7 +120,7 @@ func (failure *commandError) Unwrap() error {
 func consumeManifestJSON(decoder *json.Decoder) error {
 	token, err := decoder.Token()
 	if err != nil {
-		return err
+		return fmt.Errorf("%w", err)
 	}
 	delimiter, isDelimiter := token.(json.Delim)
 	if !isDelimiter {
@@ -132,7 +132,7 @@ func consumeManifestJSON(decoder *json.Decoder) error {
 		for decoder.More() {
 			keyToken, keyError := decoder.Token()
 			if keyError != nil {
-				return keyError
+				return fmt.Errorf("%w", keyError)
 			}
 			// Token returns a string for every object key; any other token is the keyError above.
 			key := keyToken.(string) //nolint:forcetypeassert // Token returns a string for every object key.
@@ -152,8 +152,11 @@ func consumeManifestJSON(decoder *json.Decoder) error {
 		}
 	}
 	_, err = decoder.Token()
+	if err != nil {
+		return fmt.Errorf("%w", err)
+	}
 
-	return err
+	return nil
 }
 
 func decodeManifest(data []byte) (Manifest, error) {
@@ -169,7 +172,7 @@ func decodeManifest(data []byte) (Manifest, error) {
 	decoder.DisallowUnknownFields()
 	var manifest Manifest
 	if err := decoder.Decode(&manifest); err != nil {
-		return Manifest{}, err
+		return Manifest{}, fmt.Errorf("%w", err)
 	}
 
 	return manifest, nil
@@ -775,7 +778,7 @@ func gitOutput(port system.System, ctx context.Context, directory string, argume
 	output, err := port.Runner.CaptureOutput(ctx, "git", append([]string{"-C", directory}, arguments...)...)
 	if err != nil {
 		if ctx.Err() != nil {
-			return "", ctx.Err()
+			return "", fmt.Errorf("%w", ctx.Err())
 		}
 		if exitError, ok := errors.AsType[*exec.ExitError](err); ok {
 			return "", fmt.Errorf("%w %d", errGitCommandExitedWithStatus, exitError.ExitCode())

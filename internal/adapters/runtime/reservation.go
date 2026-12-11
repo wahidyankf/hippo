@@ -121,12 +121,12 @@ func openReservationIdentity(port system.System, root, value string) (*os.File, 
 		return nil, err
 	}
 	if err = os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w", err)
 	}
 
 	identity, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0o600)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w", err)
 	}
 	if err = port.Files.Flock(identity, unix.LOCK_EX|unix.LOCK_NB); err != nil {
 		_ = identity.Close()
@@ -242,7 +242,7 @@ func reservationIdentityMetadata(identity *os.File) (uint64, uint64, error) {
 	}
 	var info unix.Stat_t
 	if err := unix.Fstat(int(identity.Fd()), &info); err != nil {
-		return 0, 0, err
+		return 0, 0, fmt.Errorf("%w", err)
 	}
 
 	// Fstat above reports kernel-assigned device and inode numbers, which are
@@ -269,7 +269,7 @@ func ensureReservationIdentityLocked(port system.System, identity *os.File) erro
 func consumeUniqueReservationJSON(decoder *json.Decoder) error {
 	tokenValue, err := decoder.Token()
 	if err != nil {
-		return err
+		return fmt.Errorf("%w", err)
 	}
 	delimiter, compound := tokenValue.(json.Delim)
 	if !compound {
@@ -282,7 +282,7 @@ func consumeUniqueReservationJSON(decoder *json.Decoder) error {
 		for decoder.More() {
 			keyValue, keyError := decoder.Token()
 			if keyError != nil {
-				return keyError
+				return fmt.Errorf("%w", keyError)
 			}
 			// A non-string object key fails the Token call above (encoding/json
 			// ErrNonStringName), so the assertion below cannot fail.
@@ -304,8 +304,11 @@ func consumeUniqueReservationJSON(decoder *json.Decoder) error {
 		}
 	}
 	_, err = decoder.Token()
+	if err != nil {
+		return fmt.Errorf("%w", err)
+	}
 
-	return err
+	return nil
 }
 
 // coordination.ValidReservationClass reports whether a ledger may hold the class: ephemeral,
@@ -378,7 +381,7 @@ func readReservationLedger(port system.System, root string) (reservationLedger, 
 		return initializeMissingReservationLedger(port, root)
 	}
 	if err != nil {
-		return reservationLedger{}, err
+		return reservationLedger{}, fmt.Errorf("%w", err)
 	}
 
 	uniqueDecoder := json.NewDecoder(bytes.NewReader(data))
@@ -405,7 +408,7 @@ func readReservationLedger(port system.System, root string) (reservationLedger, 
 func writeReservationLedger(root string, ledger reservationLedger) (returnError error) {
 	temporary, err := os.CreateTemp(root, ".reservations-*.tmp")
 	if err != nil {
-		return err
+		return fmt.Errorf("%w", err)
 	}
 	temporaryPath := temporary.Name()
 	defer func() {
@@ -416,16 +419,20 @@ func writeReservationLedger(root string, ledger reservationLedger) (returnError 
 	}()
 
 	if err = temporary.Chmod(0o600); err != nil {
-		return err
+		return fmt.Errorf("%w", err)
 	}
 	if err = json.NewEncoder(temporary).Encode(ledger); err != nil {
-		return err
+		return fmt.Errorf("%w", err)
 	}
 	if err = temporary.Sync(); err != nil {
-		return err
+		return fmt.Errorf("%w", err)
 	}
 
-	return os.Rename(temporaryPath, reservationLedgerPath(root))
+	if err = os.Rename(temporaryPath, reservationLedgerPath(root)); err != nil {
+		return fmt.Errorf("%w", err)
+	}
+
+	return nil
 }
 
 func removeReservationIdentity(root, value string) error {
@@ -514,7 +521,7 @@ func ensureReservationCoordination(port system.System, root string) error {
 		}
 	}
 	if heavyError != nil && !errors.Is(heavyError, os.ErrNotExist) {
-		return heavyError
+		return fmt.Errorf("%w", heavyError)
 	}
 	liveSessions, sessionError := hasLiveSessionRecords(port, root)
 	if sessionError != nil {
@@ -700,7 +707,11 @@ func abandonReservationIdentity(session *Session) error {
 	err := session.identityLock.Close()
 	session.identityLock = nil
 
-	return err
+	if err != nil {
+		return fmt.Errorf("%w", err)
+	}
+
+	return nil
 }
 
 // retainReleaseForReconciliation keeps an unreleasable owner mark alive so a

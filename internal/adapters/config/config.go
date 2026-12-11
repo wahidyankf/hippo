@@ -470,7 +470,7 @@ func buildCoordination(decoded file, catalog policy.Catalog) (Coordination, erro
 func consumeJSON(decoder *json.Decoder) error {
 	token, err := decoder.Token()
 	if err != nil {
-		return err
+		return fmt.Errorf("%w", err)
 	}
 
 	delimiter, isDelimiter := token.(json.Delim)
@@ -484,7 +484,7 @@ func consumeJSON(decoder *json.Decoder) error {
 		for decoder.More() {
 			keyToken, keyError := decoder.Token()
 			if keyError != nil {
-				return keyError
+				return fmt.Errorf("%w", keyError)
 			}
 
 			key, ok := keyToken.(string)
@@ -509,7 +509,11 @@ func consumeJSON(decoder *json.Decoder) error {
 	}
 
 	_, err = decoder.Token()
-	return err
+	if err != nil {
+		return fmt.Errorf("%w", err)
+	}
+
+	return nil
 }
 
 func decode(data []byte) (file, error) {
@@ -527,7 +531,7 @@ func decode(data []byte) (file, error) {
 
 	var decoded file
 	if err := decoder.Decode(&decoded); err != nil {
-		return file{}, err
+		return file{}, fmt.Errorf("%w", err)
 	}
 
 	return decoded, nil

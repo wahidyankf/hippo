@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/wahidyankf/hippo/internal/application"
@@ -25,13 +26,17 @@ func (clock ObservationClock) Now() time.Time {
 func (clock ObservationClock) Wait(ctx context.Context, duration time.Duration) error {
 	if clock.Pause != nil {
 		clock.Pause(duration)
-		return ctx.Err()
+		if err := ctx.Err(); err != nil {
+			return fmt.Errorf("%w", err)
+		}
+
+		return nil
 	}
 	timer := time.NewTimer(duration)
 	defer timer.Stop()
 	select {
 	case <-ctx.Done():
-		return ctx.Err()
+		return fmt.Errorf("%w", ctx.Err())
 	case <-timer.C:
 		return nil
 	}

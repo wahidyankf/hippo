@@ -365,7 +365,7 @@ func (engine *Engine) BeginPort(config application.RunConfig) (application.PortA
 		return application.PortAdmission{}, err
 	}
 	if err := os.MkdirAll(config.PortLeaseRoot, 0o700); err != nil {
-		return application.PortAdmission{}, err
+		return application.PortAdmission{}, fmt.Errorf("%w", err)
 	}
 	return application.PortAdmission{Attempt: func() (application.PortResult, error) {
 		lease, retry, err := attemptPortLease(system.Production, config.PortLeaseRoot, config.LeasePort, config.LeaseOwner)

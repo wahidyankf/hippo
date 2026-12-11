@@ -5,6 +5,7 @@ import (
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -122,7 +123,11 @@ func withoutEnvironment(environment []string, name string) []string {
 }
 
 func reportLifetimeHandshake(report *os.File, handshake lifetimeHandshake) error {
-	return json.NewEncoder(report).Encode(handshake)
+	if err := json.NewEncoder(report).Encode(handshake); err != nil {
+		return fmt.Errorf("%w", err)
+	}
+
+	return nil
 }
 
 func awaitLifetimeHandshake(ctx context.Context, report io.Reader, timeout time.Duration) (lifetimeHandshake, error) {
@@ -160,7 +165,7 @@ func awaitLifetimeHandshake(ctx context.Context, report io.Reader, timeout time.
 		case <-time.After(handshakeDrainGrace):
 		}
 
-		return lifetimeHandshake{}, ctx.Err()
+		return lifetimeHandshake{}, fmt.Errorf("%w", ctx.Err())
 	case <-timer.C:
 		select {
 		case outcome := <-decoded:
@@ -201,7 +206,7 @@ func startSupervisedLifetimeWithLauncher(
 	identityFiles ...*os.File,
 ) (*supervisedLifetime, error) {
 	if err := ctx.Err(); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w", err)
 	}
 	reportReader, reportWriter, err := port.Files.Pipe()
 	if err != nil {
@@ -226,7 +231,7 @@ func startSupervisedLifetimeWithLauncher(
 		_ = reportWriter.Close()
 		_ = capabilityWriter.Close()
 
-		return nil, err
+		return nil, fmt.Errorf("%w", err)
 	}
 	_ = capabilityWriter.Close()
 	arguments := make([]string, 0, 3+len(config.Arguments))
@@ -280,7 +285,7 @@ func processGroupAlive(processGroup int) (bool, error) {
 		return false, nil
 	}
 
-	return true, err
+	return true, fmt.Errorf("%w", err)
 }
 
 func waitForProcessGroupRetirement(processGroup int) error {

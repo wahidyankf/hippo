@@ -29,13 +29,19 @@ func (application Application) version(options versionOptions) (int, error) {
 		}
 
 		_, err = fmt.Fprintln(application.Stdout, string(encoded))
+		if err != nil {
+			return 0, fmt.Errorf("%w", err)
+		}
 
-		return 0, err
+		return 0, nil
 	}
 
 	_, err := fmt.Fprintf(application.Stdout, "%s (%s)\n", application.Version, application.Commit)
+	if err != nil {
+		return 0, fmt.Errorf("%w", err)
+	}
 
-	return 0, err
+	return 0, nil
 }
 
 // runClass reads the --class flag of run: the class it names, or ephemeral for

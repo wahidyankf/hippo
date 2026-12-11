@@ -90,20 +90,30 @@ func coordinationMarkerPath(root string) string {
 }
 
 func openCoordinationLock(root string) (*os.File, error) {
-	return os.OpenFile(filepath.Join(root, "coordination.lock"), os.O_CREATE|os.O_RDWR, 0o600)
+	lock, err := os.OpenFile(filepath.Join(root, "coordination.lock"), os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return lock, fmt.Errorf("%w", err)
+	}
+
+	return lock, nil
 }
 
 func filesystemIdentifier(value any) (uint64, error) {
-	return strconv.ParseUint(fmt.Sprint(value), 10, 64)
+	identifier, err := strconv.ParseUint(fmt.Sprint(value), 10, 64)
+	if err != nil {
+		return identifier, fmt.Errorf("%w", err)
+	}
+
+	return identifier, nil
 }
 
 func acquireCoordinationProcessGate(ctx context.Context, lock *os.File, wait time.Duration) error {
 	if err := ctx.Err(); err != nil {
-		return err
+		return fmt.Errorf("%w", err)
 	}
 	var info unix.Stat_t
 	if err := unix.Fstat(int(lock.Fd()), &info); err != nil {
-		return err
+		return fmt.Errorf("%w", err)
 	}
 	// Fstat above reports kernel-assigned device and inode numbers, which are
 	// non-negative on every supported platform. Their Sprint forms are digit
@@ -161,7 +171,7 @@ func acquireCoordinationProcessGate(ctx context.Context, lock *os.File, wait tim
 	case <-ctx.Done():
 		releaseReference()
 
-		return ctx.Err()
+		return fmt.Errorf("%w", ctx.Err())
 	case <-timer.C:
 		releaseReference()
 
@@ -237,7 +247,7 @@ func acquireCoordinationLock(
 			releaseCoordinationProcessGate(lock)
 			_ = lock.Close()
 
-			return nil, ctx.Err()
+			return nil, fmt.Errorf("%w", ctx.Err())
 		case <-timer.C:
 		}
 	}
@@ -265,7 +275,7 @@ func readCoordinationMarker(root string) (coordinationMarker, bool, error) {
 		return coordinationMarker{}, false, nil
 	}
 	if err != nil {
-		return coordinationMarker{}, false, err
+		return coordinationMarker{}, false, fmt.Errorf("%w", err)
 	}
 
 	decoder := json.NewDecoder(bytes.NewReader(data))
@@ -348,7 +358,7 @@ func ActiveCoordinationMode(root string) (string, bool, error) {
 func writeCoordinationMarker(root string, marker coordinationMarker) (returnError error) {
 	temporary, err := os.CreateTemp(root, ".coordination-mode-*.tmp")
 	if err != nil {
-		return err
+		return fmt.Errorf("%w", err)
 	}
 	temporaryPath := temporary.Name()
 	defer func() {
@@ -361,19 +371,23 @@ func writeCoordinationMarker(root string, marker coordinationMarker) (returnErro
 	}()
 
 	if err = temporary.Chmod(0o600); err != nil {
-		return err
+		return fmt.Errorf("%w", err)
 	}
 	// CoordinationMarkerRecord.Encode never fails (see its proof), so the error
 	// below is discarded rather than exempted.
 	data, _ := marker.Encode()
 	if _, err = temporary.Write(data); err != nil {
-		return err
+		return fmt.Errorf("%w", err)
 	}
 	if err = temporary.Sync(); err != nil {
-		return err
+		return fmt.Errorf("%w", err)
 	}
 
-	return os.Rename(temporaryPath, coordinationMarkerPath(root))
+	if err = os.Rename(temporaryPath, coordinationMarkerPath(root)); err != nil {
+		return fmt.Errorf("%w", err)
+	}
+
+	return nil
 }
 
 func ensureExclusiveCoordination(root string) error {

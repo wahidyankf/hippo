@@ -1,6 +1,7 @@
 package application
 
 import (
+	"fmt"
 	"strings"
 	"time"
 
@@ -28,13 +29,18 @@ func ParseRollingDuration(value string) (time.Duration, error) {
 	if days, found := strings.CutSuffix(value, "d"); found {
 		parsed, err := time.ParseDuration(days + "h")
 		if err != nil {
-			return 0, err
+			return 0, fmt.Errorf("%w", err)
 		}
 
 		return parsed * 24, nil
 	}
 
-	return time.ParseDuration(value)
+	duration, parseError := time.ParseDuration(value)
+	if parseError != nil {
+		return duration, fmt.Errorf("%w", parseError)
+	}
+
+	return duration, nil
 }
 
 // classNames lists every class a recorded run can carry, as the --class filter

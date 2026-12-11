@@ -2,6 +2,7 @@ package evidence
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -25,7 +26,7 @@ func (output *monitorOutput) Append(value domain.ReleaseSample) error {
 
 	encoded, err := json.Marshal(value)
 	if err != nil {
-		return err
+		return fmt.Errorf("%w", err)
 	}
 
 	encoded = append(encoded, '\n')
@@ -34,7 +35,11 @@ func (output *monitorOutput) Append(value domain.ReleaseSample) error {
 		return io.ErrShortWrite
 	}
 
-	return err
+	if err != nil {
+		return fmt.Errorf("%w", err)
+	}
+
+	return nil
 }
 
 func (output *monitorOutput) Close() error {
@@ -85,7 +90,7 @@ func writeReleaseSummary(port system.System, path string, destination io.Writer,
 	if destination != nil {
 		encoded, err := json.Marshal(summary)
 		if err != nil {
-			return err
+			return fmt.Errorf("%w", err)
 		}
 
 		written, err := destination.Write(append(encoded, '\n'))
@@ -93,12 +98,16 @@ func writeReleaseSummary(port system.System, path string, destination io.Writer,
 			return io.ErrShortWrite
 		}
 
-		return err
+		if err != nil {
+			return fmt.Errorf("%w", err)
+		}
+
+		return nil
 	}
 
 	encoded, err := json.MarshalIndent(summary, "", "  ")
 	if err != nil {
-		return err
+		return fmt.Errorf("%w", err)
 	}
 
 	file, err := port.Files.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)

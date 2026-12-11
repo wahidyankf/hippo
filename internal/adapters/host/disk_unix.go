@@ -3,6 +3,7 @@
 package host
 
 import (
+	"fmt"
 	"math"
 
 	"golang.org/x/sys/unix"
@@ -11,7 +12,7 @@ import (
 func diskCapacity(path string) (*int64, *int64, error) {
 	var value unix.Statfs_t
 	if err := unix.Statfs(path, &value); err != nil {
-		return nil, nil, err
+		return nil, nil, fmt.Errorf("%w", err)
 	}
 
 	return blockCapacity(value.Bsize, value.Bavail, value.Blocks)

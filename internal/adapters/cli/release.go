@@ -22,7 +22,7 @@ func (boundary Application) releaseAssess(_ context.Context, options releaseAsse
 		return 1, fmt.Errorf("encode release assessment JSON: %w", marshalError)
 	}
 	if _, writeError := fmt.Fprintln(boundary.Stdout, string(encoded)); writeError != nil {
-		return 1, writeError
+		return 1, fmt.Errorf("%w", writeError)
 	}
 	return code, err
 }

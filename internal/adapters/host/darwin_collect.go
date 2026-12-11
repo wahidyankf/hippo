@@ -86,7 +86,7 @@ func (collector SystemCollector) collectDarwin(
 	ctx context.Context, previous CPUState, diskPath string, calls darwinCalls,
 ) (Reading, error) {
 	if err := ctx.Err(); err != nil {
-		return Reading{}, err
+		return Reading{}, fmt.Errorf("%w", err)
 	}
 
 	run := collector.Run

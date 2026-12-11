@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"os"
@@ -77,7 +78,7 @@ func readDisplays(
 	}
 	for _, runID := range runIDs {
 		if err := ctx.Err(); err != nil {
-			return result, err
+			return result, fmt.Errorf("%w", err)
 		}
 		if !displayTokenPattern.MatchString(runID) {
 			result[runID] = application.DisplayAnnotation{Availability: application.DisplayInvalid}
@@ -169,11 +170,11 @@ func parseDisplayRecord(data []byte) (displayRecord, error) {
 			return displayRecord{}, errDisplayAnnotationFieldIsUnknown
 		}
 		if err != nil {
-			return displayRecord{}, err
+			return displayRecord{}, fmt.Errorf("%w", err)
 		}
 	}
 	if _, err = decoder.Token(); err != nil {
-		return displayRecord{}, err
+		return displayRecord{}, fmt.Errorf("%w", err)
 	}
 	if err = decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) || len(seen) != 3 {
 		return displayRecord{}, errDisplayAnnotationMustContainExactly
@@ -224,7 +225,7 @@ func writeDisplay(port system.System, root, runID string, label identity.Display
 	}
 	record := displayRecord{SchemaVersion: 1, RunID: runID, Label: label.String()}
 	if err = json.NewEncoder(temporary).Encode(record); err != nil {
-		return err
+		return fmt.Errorf("%w", err)
 	}
 	if err = temporary.Sync(); err != nil {
 		return err

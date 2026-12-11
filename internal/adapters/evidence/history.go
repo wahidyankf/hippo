@@ -26,7 +26,7 @@ func readSummaryFile(port system.System, path string, fallback time.Time) (Summa
 	}
 	var summary Summary
 	if err = json.Unmarshal(data, &summary); err != nil {
-		return Summary{}, err
+		return Summary{}, fmt.Errorf("%w", err)
 	}
 	if summary.FinishedAt == "" && !fallback.IsZero() {
 		summary.FinishedAt = fallback.UTC().Format(time.RFC3339Nano)
@@ -43,7 +43,7 @@ func readGzipSummaries(port system.System, path string, fallback time.Time) ([]S
 	defer file.Close() //nolint:errcheck // Read result already carries scanner/decompressor errors.
 	reader, err := gzip.NewReader(file)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w", err)
 	}
 	defer reader.Close() //nolint:errcheck // Read result already carries scanner/decompressor errors.
 	decoder := json.NewDecoder(reader)
@@ -54,7 +54,7 @@ func readGzipSummaries(port system.System, path string, fallback time.Time) ([]S
 			return rows, nil
 		}
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("%w", err)
 		}
 		if summary.FinishedAt == "" && !fallback.IsZero() {
 			summary.FinishedAt = fallback.UTC().Format(time.RFC3339Nano)
@@ -93,7 +93,7 @@ func readHistory(port system.System, root string, query Query) ([]Summary, error
 		}
 		info, infoError := entry.Info()
 		if infoError != nil {
-			return nil, infoError
+			return nil, fmt.Errorf("%w", infoError)
 		}
 		summary, readError := readSummaryFile(port, filepath.Join(root, entry.Name()), info.ModTime())
 		if readError != nil {
@@ -158,11 +158,11 @@ func atomicGzipWrite(port system.System, path string, rows [][]byte, modified ti
 	compressed := gzip.NewWriter(temporary)
 	for _, row := range rows {
 		if _, err = compressed.Write(append(row, '\n')); err != nil {
-			return err
+			return fmt.Errorf("%w", err)
 		}
 	}
 	if err = compressed.Close(); err != nil {
-		return err
+		return fmt.Errorf("%w", err)
 	}
 	if err = temporary.Sync(); err != nil {
 		return err
@@ -223,7 +223,7 @@ func compactSummaries(
 		}
 		info, infoError := entry.Info()
 		if infoError != nil {
-			return infoError
+			return fmt.Errorf("%w", infoError)
 		}
 		// Expired loose summaries cannot contribute to the rolling history. Drop
 		// them by their filesystem age before decoding so one corrupt, already
@@ -264,7 +264,7 @@ func compactSummaries(
 			}
 			var summary Summary
 			if readError = json.Unmarshal(data, &summary); readError != nil {
-				return readError
+				return fmt.Errorf("%w", readError)
 			}
 			key := summary.RunID
 			if key == "" {
@@ -319,7 +319,7 @@ func compactRaw(port system.System, root string, now time.Time, active, preserve
 		}
 		info, infoError := entry.Info()
 		if infoError != nil {
-			return infoError
+			return fmt.Errorf("%w", infoError)
 		}
 		// Daily compaction keeps today's completed stream directly readable and
 		// moves only prior-day raw evidence into the bounded gzip window.
@@ -354,7 +354,7 @@ func pruneDirectory(
 		}
 		info, infoError := entry.Info()
 		if infoError != nil {
-			return infoError
+			return fmt.Errorf("%w", infoError)
 		}
 		entryPath := filepath.Join(path, entry.Name())
 		if strings.HasPrefix(entry.Name(), ".") {
@@ -408,7 +408,7 @@ func pruneTemporaryFiles(port system.System, path string, now time.Time) error {
 		}
 		info, infoError := entry.Info()
 		if infoError != nil {
-			return infoError
+			return fmt.Errorf("%w", infoError)
 		}
 		if now.Sub(info.ModTime()) > atomicWriteTemporaryRetention {
 			if err = port.Files.Remove(filepath.Join(path, entry.Name())); err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -441,7 +441,7 @@ func pruneHistory(port system.System, path string, now time.Time) error {
 			}
 			info, infoError := entry.Info()
 			if infoError != nil {
-				return infoError
+				return fmt.Errorf("%w", infoError)
 			}
 			modified := archiveFallback(entry.Name())
 			retained = append(retained, retainedFile{
@@ -522,7 +522,7 @@ func copyGzip(port system.System, destination io.Writer, source string) error {
 	defer file.Close() //nolint:errcheck // Copy/decompressor errors are returned.
 	reader, err := gzip.NewReader(file)
 	if err != nil {
-		return err
+		return fmt.Errorf("%w", err)
 	}
 	defer reader.Close() //nolint:errcheck // Copy/decompressor errors are returned.
 	_, err = io.CopyN(destination, reader, RawMaximumBytes+1)
@@ -530,7 +530,7 @@ func copyGzip(port system.System, destination io.Writer, source string) error {
 		return nil
 	}
 	if err != nil {
-		return err
+		return fmt.Errorf("%w", err)
 	}
 
 	return errRawGzipExpandsBeyondThe
