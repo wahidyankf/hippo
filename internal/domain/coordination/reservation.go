@@ -300,27 +300,43 @@ func JudgeReservationIdentity(
 	lock, anchor ReservationIdentityEvidence,
 ) ReservationIdentityJudgement {
 	if expectedDevice == 0 && expectedInode == 0 {
-		switch {
-		case !lock.Present && !anchor.Present:
-			return ReservationIdentityAbsent
-		case lock.Present && anchor.Present &&
-			(lock.Device != anchor.Device || lock.Inode != anchor.Inode):
-			return ReservationIdentityIncomplete
-		default:
-			return ReservationIdentityProbe
-		}
+		return judgeUnexpectedIdentity(lock, anchor)
 	}
-	if lock.Present && lock.Device == expectedDevice && lock.Inode == expectedInode ||
-		anchor.Present && anchor.Device == expectedDevice && anchor.Inode == expectedInode {
+	if lock.names(expectedDevice, expectedInode) || anchor.names(expectedDevice, expectedInode) {
 		return ReservationIdentityProbe
 	}
-	if lock.Present && anchor.Present &&
-		lock.Inode == expectedInode && anchor.Inode == expectedInode &&
-		lock.Device == anchor.Device && lock.Device != expectedDevice {
+	if movedTogether(lock, anchor, expectedDevice, expectedInode) {
 		return ReservationIdentityProbeAfterDeviceChange
 	}
 
 	return ReservationIdentityIncomplete
+}
+
+// movedTogether reports whether both files are present with the expected inode on one shared device other than
+// the expected one, as after the volume holding them changed device numbers.
+func movedTogether(lock, anchor ReservationIdentityEvidence, expectedDevice, expectedInode uint64) bool {
+	return lock.Present && anchor.Present &&
+		lock.Inode == expectedInode && anchor.Inode == expectedInode &&
+		lock.Device == anchor.Device && lock.Device != expectedDevice
+}
+
+// judgeUnexpectedIdentity judges evidence the ledger holds no expectation for: no files are absent, two files
+// naming different inodes are incomplete, and anything else may be probed.
+func judgeUnexpectedIdentity(lock, anchor ReservationIdentityEvidence) ReservationIdentityJudgement {
+	switch {
+	case !lock.Present && !anchor.Present:
+		return ReservationIdentityAbsent
+	case lock.Present && anchor.Present &&
+		(lock.Device != anchor.Device || lock.Inode != anchor.Inode):
+		return ReservationIdentityIncomplete
+	default:
+		return ReservationIdentityProbe
+	}
+}
+
+// names reports whether the evidence is a present file with exactly this device and inode.
+func (evidence ReservationIdentityEvidence) names(device, inode uint64) bool {
+	return evidence.Present && evidence.Device == device && evidence.Inode == inode
 }
 
 // CeilDivide computes positive allocation rounding without overflow.
@@ -345,6 +361,36 @@ func PlanReservation(
 		return ReservationPlan{}, fmt.Errorf("%w: explicit reservations must be nonnegative", ErrReservationReplan)
 	}
 
+	capacity, err := reservationCapacity(sample, resolution, settings)
+	if err != nil {
+		return ReservationPlan{}, err
+	}
+
+	shares := settings.OwnerShares[resolution.ResolvedProfile]
+	if shares == 0 {
+		shares = resolution.Lineage.DefaultOwnerShares()
+	}
+	automatic := ReservationVector{
+		CPU:         max(MinimumReservationCPU, int(CeilDivide(int64(capacity.CPU), shares))),
+		MemoryBytes: max(MinimumReservationMemoryBytes, CeilDivide(capacity.MemoryBytes, shares)),
+	}
+	requested := overrideVector(automatic, explicitCPU, explicitMemoryBytes)
+	if requested.CPU < MinimumReservationCPU || requested.MemoryBytes < MinimumReservationMemoryBytes {
+		return ReservationPlan{}, fmt.Errorf("%w: reservations require at least one CPU and 256 MiB", ErrReservationReplan)
+	}
+
+	if requested.CPU > capacity.CPU || requested.MemoryBytes > capacity.MemoryBytes {
+		return ReservationPlan{}, fmt.Errorf("%w: requested vector exceeds safe host capacity", ErrReservationReplan)
+	}
+
+	return ReservationPlan{Capacity: capacity, Requested: requested, Allocated: requested}, nil
+}
+
+// reservationCapacity is the safe host capacity a reservation plans within: the available parallelism and the
+// effective memory plus counted swap less the reserve, each capped by the configured maximum.
+func reservationCapacity(
+	sample policy.Sample, resolution policy.Resolution, settings ReservationPolicy,
+) (ReservationVector, error) {
 	cpuCapacity := max(MinimumReservationCPU, sample.AvailableParallelism)
 	if settings.MaxCPU > 0 {
 		cpuCapacity = min(cpuCapacity, settings.MaxCPU)
@@ -360,17 +406,14 @@ func PlanReservation(
 		memoryCapacity = min(memoryCapacity, settings.MaxMemoryBytes)
 	}
 	if memoryCapacity < MinimumReservationMemoryBytes {
-		return ReservationPlan{}, fmt.Errorf("%w: safe memory capacity is below 256 MiB", ErrReservationReplan)
+		return ReservationVector{}, fmt.Errorf("%w: safe memory capacity is below 256 MiB", ErrReservationReplan)
 	}
 
-	shares := settings.OwnerShares[resolution.ResolvedProfile]
-	if shares == 0 {
-		shares = resolution.Lineage.DefaultOwnerShares()
-	}
-	automatic := ReservationVector{
-		CPU:         max(MinimumReservationCPU, int(CeilDivide(int64(cpuCapacity), shares))),
-		MemoryBytes: max(MinimumReservationMemoryBytes, CeilDivide(memoryCapacity, shares)),
-	}
+	return ReservationVector{CPU: cpuCapacity, MemoryBytes: memoryCapacity}, nil
+}
+
+// overrideVector replaces each dimension of automatic that has a nonzero explicit value.
+func overrideVector(automatic ReservationVector, explicitCPU int, explicitMemoryBytes int64) ReservationVector {
 	requested := automatic
 	if explicitCPU != 0 {
 		requested.CPU = explicitCPU
@@ -378,16 +421,8 @@ func PlanReservation(
 	if explicitMemoryBytes != 0 {
 		requested.MemoryBytes = explicitMemoryBytes
 	}
-	if requested.CPU < MinimumReservationCPU || requested.MemoryBytes < MinimumReservationMemoryBytes {
-		return ReservationPlan{}, fmt.Errorf("%w: reservations require at least one CPU and 256 MiB", ErrReservationReplan)
-	}
 
-	capacity := ReservationVector{CPU: cpuCapacity, MemoryBytes: memoryCapacity}
-	if requested.CPU > capacity.CPU || requested.MemoryBytes > capacity.MemoryBytes {
-		return ReservationPlan{}, fmt.Errorf("%w: requested vector exceeds safe host capacity", ErrReservationReplan)
-	}
-
-	return ReservationPlan{Capacity: capacity, Requested: requested, Allocated: requested}, nil
+	return requested
 }
 
 // PlanTierReservation prepares a minimum-safe request that may burst once, at
@@ -408,28 +443,13 @@ func PlanTierReservation(
 	if err != nil {
 		return ReservationPlan{}, 0, err
 	}
-	minimum, maximum := configured.Minimum, configured.Maximum
-	if explicitCPU < 0 || explicitMemoryBytes < 0 {
-		return ReservationPlan{}, 0, fmt.Errorf("%w: explicit reservations must be nonnegative", ErrReservationReplan)
-	}
-	if explicitCPU != 0 {
-		if explicitCPU < minimum.CPU || explicitCPU > maximum.CPU {
-			return ReservationPlan{}, 0, fmt.Errorf("%w: explicit CPU is outside the %s tier", ErrReservationReplan, tier)
-		}
-		minimum.CPU, maximum.CPU = explicitCPU, explicitCPU
-	}
-	if explicitMemoryBytes != 0 {
-		if explicitMemoryBytes < minimum.MemoryBytes || explicitMemoryBytes > maximum.MemoryBytes {
-			return ReservationPlan{}, 0, fmt.Errorf("%w: explicit memory is outside the %s tier", ErrReservationReplan, tier)
-		}
-		minimum.MemoryBytes, maximum.MemoryBytes = explicitMemoryBytes, explicitMemoryBytes
+	minimum, maximum, err := pinExplicitTier(configured, tier, explicitCPU, explicitMemoryBytes)
+	if err != nil {
+		return ReservationPlan{}, 0, err
 	}
 	maximum.CPU = min(maximum.CPU, base.Capacity.CPU)
 	maximum.MemoryBytes = min(maximum.MemoryBytes, base.Capacity.MemoryBytes)
-	if configured.QueueDeadline <= 0 || minimum.CPU < MinimumReservationCPU ||
-		minimum.MemoryBytes < MinimumReservationMemoryBytes || maximum.CPU < minimum.CPU ||
-		maximum.MemoryBytes < minimum.MemoryBytes || maximum.CPU > base.Capacity.CPU ||
-		maximum.MemoryBytes > base.Capacity.MemoryBytes {
+	if !tierWithinCapacity(configured.QueueDeadline, minimum, maximum, base.Capacity) {
 		return ReservationPlan{}, 0, fmt.Errorf("%w: %s tier exceeds safe host capacity", ErrReservationReplan, tier)
 	}
 
@@ -437,6 +457,40 @@ func PlanTierReservation(
 		Capacity: base.Capacity, Requested: minimum, Allocated: minimum,
 		Minimum: minimum, Maximum: maximum, Tier: tier,
 	}, configured.QueueDeadline, nil
+}
+
+// pinExplicitTier returns the tier's bounds with each explicit dimension pinned to its value, refusing a negative
+// value or one outside the tier.
+func pinExplicitTier(
+	configured ResourceTierPolicy, tier string, explicitCPU int, explicitMemoryBytes int64,
+) (ReservationVector, ReservationVector, error) {
+	minimum, maximum := configured.Minimum, configured.Maximum
+	if explicitCPU < 0 || explicitMemoryBytes < 0 {
+		return minimum, maximum, fmt.Errorf("%w: explicit reservations must be nonnegative", ErrReservationReplan)
+	}
+	if explicitCPU != 0 {
+		if explicitCPU < minimum.CPU || explicitCPU > maximum.CPU {
+			return minimum, maximum, fmt.Errorf("%w: explicit CPU is outside the %s tier", ErrReservationReplan, tier)
+		}
+		minimum.CPU, maximum.CPU = explicitCPU, explicitCPU
+	}
+	if explicitMemoryBytes != 0 {
+		if explicitMemoryBytes < minimum.MemoryBytes || explicitMemoryBytes > maximum.MemoryBytes {
+			return minimum, maximum, fmt.Errorf("%w: explicit memory is outside the %s tier", ErrReservationReplan, tier)
+		}
+		minimum.MemoryBytes, maximum.MemoryBytes = explicitMemoryBytes, explicitMemoryBytes
+	}
+
+	return minimum, maximum, nil
+}
+
+// tierWithinCapacity reports whether a tier has a queue deadline and bounds that are ordered, at least the
+// reservation minimum, and within the safe capacity.
+func tierWithinCapacity(deadline time.Duration, minimum, maximum, capacity ReservationVector) bool {
+	return deadline > 0 && minimum.CPU >= MinimumReservationCPU &&
+		minimum.MemoryBytes >= MinimumReservationMemoryBytes && maximum.CPU >= minimum.CPU &&
+		maximum.MemoryBytes >= minimum.MemoryBytes && maximum.CPU <= capacity.CPU &&
+		maximum.MemoryBytes <= capacity.MemoryBytes
 }
 
 // ValidReservationClass admits only supported coordination owner classes.
@@ -464,7 +518,30 @@ func ValidateReservationVector(name string, vector, capacity ReservationVector) 
 }
 
 // ValidateLedger checks every strict persisted coordination invariant.
-func ValidateLedger(ledger Ledger) error { //nolint:cyclop,gocognit,gocyclo // Validation intentionally enumerates every persisted trust-boundary invariant.
+func ValidateLedger(ledger Ledger) error {
+	if err := validateLedgerHeader(ledger); err != nil {
+		return err
+	}
+
+	validation := ledgerValidation{ledger: ledger, tokens: map[string]bool{}, sequences: map[uint64]bool{}}
+	for index, owner := range ledger.Owners {
+		if err := validation.owner(index, owner); err != nil {
+			return err
+		}
+	}
+
+	validation.lastWaiterSequence = validation.lastOwnerSequence
+	for _, waiter := range ledger.Waiters {
+		if err := validation.waiter(waiter); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+// validateLedgerHeader checks the ledger's schema and capacity before its records.
+func validateLedgerHeader(ledger Ledger) error {
 	if ledger.SchemaVersion != LedgerSchemaVersion {
 		if ledger.SchemaVersion > 0 {
 			return ProtocolMismatch(fmt.Sprintf("unsupported reservation ledger schema %d", ledger.SchemaVersion))
@@ -480,87 +557,140 @@ func ValidateLedger(ledger Ledger) error { //nolint:cyclop,gocognit,gocyclo // V
 		return errReservationLedgerActiveCapacityIs
 	}
 
-	tokens := map[string]bool{}
-	sequences := map[uint64]bool{}
-	used := ReservationVector{}
-	var lastOwnerSequence uint64
-	for index, owner := range ledger.Owners {
-		if !tokenPattern.MatchString(owner.Token) || tokens[owner.Token] {
-			return errReservationLedgerOwnerTokenIs
-		}
-		if owner.PID <= 0 {
-			return errReservationLedgerOwnerPidIs
-		}
-		if !ValidReservationClass(owner.Class) {
-			return errReservationLedgerOwnerClassIs
-		}
-		if owner.Profile == "" {
-			return errReservationLedgerOwnerProfileIs
-		}
-		if owner.MaxOwners < 1 || owner.MaxOwners > MaximumOwners {
-			return errReservationLedgerOwnerMaximumIs
-		}
-		if (owner.IdentityDevice == 0) != (owner.IdentityInode == 0) {
-			return errReservationLedgerOwnerIdentityMetadata
-		}
-		if owner.PeakOwners < 0 || owner.PeakOwners > MaximumOwners {
-			return errReservationLedgerOwnerPeakIs
-		}
-		if owner.Sequence == 0 || owner.Sequence > ledger.NextSequence || sequences[owner.Sequence] ||
-			index > 0 && owner.Sequence <= lastOwnerSequence {
-			return errReservationLedgerOwnerSequenceIs
-		}
-		if owner.ProcessGroup < 0 || owner.Shedding && owner.ProcessGroup == 0 ||
-			owner.Shedding && owner.SheddingCause == ShedCauseNone || !owner.Shedding && owner.SheddingCause != ShedCauseNone {
-			return errReservationLedgerOwnerProcessState
-		}
-		if err := ValidateReservationVector("owner request", owner.Requested, ledger.Capacity); err != nil {
-			return err
-		}
-		if err := ValidateReservationVector("owner allocation", owner.Allocated, ledger.Capacity); err != nil {
-			return err
-		}
-		if owner.Requested != owner.Allocated {
-			return errReservationLedgerOwnerAllocationDiffers
-		}
-		if used.CPU > ledger.Capacity.CPU-owner.Allocated.CPU ||
-			used.MemoryBytes > ledger.Capacity.MemoryBytes-owner.Allocated.MemoryBytes {
-			return errReservationLedgerAllocatedTotalsExceed
-		}
-		used.CPU += owner.Allocated.CPU
-		used.MemoryBytes += owner.Allocated.MemoryBytes
-		tokens[owner.Token], sequences[owner.Sequence], lastOwnerSequence = true, true, owner.Sequence
+	return nil
+}
+
+// ledgerValidation carries what ValidateLedger has seen so far: tokens and sequences already used, the running
+// allocation, and the last owner and waiter sequences.
+type ledgerValidation struct {
+	ledger             Ledger
+	tokens             map[string]bool
+	sequences          map[uint64]bool
+	used               ReservationVector
+	lastOwnerSequence  uint64
+	lastWaiterSequence uint64
+}
+
+// owner checks one owner record and, when it is valid, records its token, sequence, and allocation.
+func (validation *ledgerValidation) owner(index int, owner ReservationOwner) error {
+	if err := validation.ownerFields(owner); err != nil {
+		return err
+	}
+	if !validation.freshSequence(owner.Sequence) || index > 0 && owner.Sequence <= validation.lastOwnerSequence {
+		return errReservationLedgerOwnerSequenceIs
+	}
+	if !validShedState(owner) {
+		return errReservationLedgerOwnerProcessState
+	}
+	if err := validation.ownerAllocation(owner); err != nil {
+		return err
+	}
+	validation.used.CPU += owner.Allocated.CPU
+	validation.used.MemoryBytes += owner.Allocated.MemoryBytes
+	validation.tokens[owner.Token], validation.sequences[owner.Sequence] = true, true
+	validation.lastOwnerSequence = owner.Sequence
+
+	return nil
+}
+
+// freshSequence reports whether sequence is issued, within the ledger's next sequence, and not used before.
+func (validation *ledgerValidation) freshSequence(sequence uint64) bool {
+	return sequence != 0 && sequence <= validation.ledger.NextSequence && !validation.sequences[sequence]
+}
+
+// validShedState reports whether an owner's process group and shedding state agree: a shedding owner names a
+// process group and a cause, and an owner that is not shedding names no cause.
+func validShedState(owner ReservationOwner) bool {
+	if owner.ProcessGroup < 0 {
+		return false
+	}
+	if owner.Shedding {
+		return owner.ProcessGroup != 0 && owner.SheddingCause != ShedCauseNone
 	}
 
-	lastWaiterSequence := lastOwnerSequence
-	for _, waiter := range ledger.Waiters {
-		if !tokenPattern.MatchString(waiter.Token) || tokens[waiter.Token] {
-			return errReservationLedgerWaiterTokenIs
-		}
-		if waiter.PID <= 0 {
-			return errReservationLedgerWaiterPidIs
-		}
-		if !ValidReservationClass(waiter.Class) {
-			return errReservationLedgerWaiterClassIs
-		}
-		if waiter.Profile == "" {
-			return errReservationLedgerWaiterProfileIs
-		}
-		if waiter.MaxOwners < 1 || waiter.MaxOwners > MaximumOwners {
-			return errReservationLedgerWaiterMaximumIs
-		}
-		if (waiter.IdentityDevice == 0) != (waiter.IdentityInode == 0) {
-			return errReservationLedgerWaiterIdentityMetadata
-		}
-		if waiter.Sequence == 0 || waiter.Sequence > ledger.NextSequence || sequences[waiter.Sequence] ||
-			waiter.Sequence <= lastWaiterSequence {
-			return errReservationLedgerWaiterSequenceIs
-		}
-		if err := ValidateReservationVector("waiter request", waiter.Requested, ledger.Capacity); err != nil {
-			return err
-		}
-		tokens[waiter.Token], sequences[waiter.Sequence], lastWaiterSequence = true, true, waiter.Sequence
+	return owner.SheddingCause == ShedCauseNone
+}
+
+// ownerFields checks an owner's token, process, class, profile, maximum, identity, and peak.
+func (validation *ledgerValidation) ownerFields(owner ReservationOwner) error {
+	switch {
+	case !validation.freshToken(owner.Token):
+		return errReservationLedgerOwnerTokenIs
+	case owner.PID <= 0:
+		return errReservationLedgerOwnerPidIs
+	case !ValidReservationClass(owner.Class):
+		return errReservationLedgerOwnerClassIs
+	case owner.Profile == "":
+		return errReservationLedgerOwnerProfileIs
+	case !validOwnerCount(owner.MaxOwners, 1):
+		return errReservationLedgerOwnerMaximumIs
+	case !pairedIdentity(owner.IdentityDevice, owner.IdentityInode):
+		return errReservationLedgerOwnerIdentityMetadata
+	case !validOwnerCount(owner.PeakOwners, 0):
+		return errReservationLedgerOwnerPeakIs
+	default:
+		return nil
 	}
+}
+
+// freshToken reports whether token is well formed and not used by an earlier record.
+func (validation *ledgerValidation) freshToken(token string) bool {
+	return tokenPattern.MatchString(token) && !validation.tokens[token]
+}
+
+// validOwnerCount reports whether count lies between minimum and the maximum owner count.
+func validOwnerCount(count, minimum int) bool {
+	return count >= minimum && count <= MaximumOwners
+}
+
+// pairedIdentity reports whether the identity device and inode are both recorded or both absent.
+func pairedIdentity(device, inode uint64) bool {
+	return (device == 0) == (inode == 0)
+}
+
+// ownerAllocation checks an owner's request and allocation against capacity, and the running total with it.
+func (validation *ledgerValidation) ownerAllocation(owner ReservationOwner) error {
+	capacity := validation.ledger.Capacity
+	if err := ValidateReservationVector("owner request", owner.Requested, capacity); err != nil {
+		return err
+	}
+	if err := ValidateReservationVector("owner allocation", owner.Allocated, capacity); err != nil {
+		return err
+	}
+	if owner.Requested != owner.Allocated {
+		return errReservationLedgerOwnerAllocationDiffers
+	}
+	if validation.used.CPU > capacity.CPU-owner.Allocated.CPU ||
+		validation.used.MemoryBytes > capacity.MemoryBytes-owner.Allocated.MemoryBytes {
+		return errReservationLedgerAllocatedTotalsExceed
+	}
+
+	return nil
+}
+
+// waiter checks one waiter record and, when it is valid, records its token and sequence.
+func (validation *ledgerValidation) waiter(waiter Waiter) error {
+	switch {
+	case !validation.freshToken(waiter.Token):
+		return errReservationLedgerWaiterTokenIs
+	case waiter.PID <= 0:
+		return errReservationLedgerWaiterPidIs
+	case !ValidReservationClass(waiter.Class):
+		return errReservationLedgerWaiterClassIs
+	case waiter.Profile == "":
+		return errReservationLedgerWaiterProfileIs
+	case !validOwnerCount(waiter.MaxOwners, 1):
+		return errReservationLedgerWaiterMaximumIs
+	case !pairedIdentity(waiter.IdentityDevice, waiter.IdentityInode):
+		return errReservationLedgerWaiterIdentityMetadata
+	case !validation.freshSequence(waiter.Sequence) || waiter.Sequence <= validation.lastWaiterSequence:
+		return errReservationLedgerWaiterSequenceIs
+	}
+	if err := ValidateReservationVector("waiter request", waiter.Requested, validation.ledger.Capacity); err != nil {
+		return err
+	}
+	validation.tokens[waiter.Token], validation.sequences[waiter.Sequence] = true, true
+	validation.lastWaiterSequence = waiter.Sequence
 
 	return nil
 }
@@ -591,14 +721,25 @@ func SumOwners(owners []ReservationOwner) (ReservationVector, error) {
 
 // VectorFits checks both dimensions without overflowing addition.
 func VectorFits(used, requested, capacity ReservationVector) bool {
-	if used.CPU < 0 || used.MemoryBytes < 0 || requested.CPU < 0 || requested.MemoryBytes < 0 ||
-		capacity.CPU < 0 || capacity.MemoryBytes < 0 || used.CPU > capacity.CPU || used.MemoryBytes > capacity.MemoryBytes ||
-		requested.CPU > capacity.CPU || requested.MemoryBytes > capacity.MemoryBytes {
+	if !nonnegativeVectors(used, requested, capacity) || used.CPU > capacity.CPU ||
+		used.MemoryBytes > capacity.MemoryBytes || requested.CPU > capacity.CPU ||
+		requested.MemoryBytes > capacity.MemoryBytes {
 		return false
 	}
 
 	return used.CPU <= capacity.CPU-requested.CPU &&
 		used.MemoryBytes <= capacity.MemoryBytes-requested.MemoryBytes
+}
+
+// nonnegativeVectors reports whether no dimension of any vector is negative.
+func nonnegativeVectors(vectors ...ReservationVector) bool {
+	for _, vector := range vectors {
+		if vector.CPU < 0 || vector.MemoryBytes < 0 {
+			return false
+		}
+	}
+
+	return true
 }
 
 // PlanBounds resolves the fixed or tier-bounded request.
