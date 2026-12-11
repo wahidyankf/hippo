@@ -521,7 +521,7 @@ func (driver *Driver) requireStatusDegradedAdmission() error {
 		return fmt.Errorf("status output is not JSON: %w: %q", err, driver.output)
 	}
 
-	resolved, _ := document.Profile["resolvedProfile"].(string)
+	resolved, _ := document.Profile["resolvedProfile"].(string) //nolint:errcheck // A missing or mistyped field leaves the zero value, which the check below rejects.
 	degraded, present := document.Profile["degradedAdmission"].(bool)
 	if !present {
 		return fmt.Errorf("status profile has no boolean degradedAdmission: %v", document.Profile)

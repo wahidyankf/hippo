@@ -84,7 +84,7 @@ func (driver *Driver) refusalRoot() (string, string, error) {
 // and records its exit status and both streams.
 func (driver *Driver) runScriptedRefusal(root string, samples []policy.Sample, arguments ...string) {
 	stdout, stderr := &bytes.Buffer{}, &bytes.Buffer{}
-	code, _ := bootstrap.WithDefaults(system.Production, cli.Application{
+	code, _ := bootstrap.WithDefaults(system.Production, cli.Application{ //nolint:errcheck // The exit status is what this check asserts; the error carries the same outcome.
 		Stdout:      stdout,
 		Stderr:      stderr,
 		Environment: []string{hippoRootEnvironment + "=" + root, isolatedPath},

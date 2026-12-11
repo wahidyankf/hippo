@@ -161,7 +161,7 @@ func (driver *Driver) signalCompiledAfter(command *exec.Cmd, signal syscall.Sign
 	select {
 	case waitError = <-exited:
 	case <-time.After(interruptionTimeLimit):
-		_ = command.Process.Kill()
+		_ = command.Process.Kill() //nolint:errcheck // The process may already have exited; this only makes sure it is gone.
 
 		return errors.New("the signalled run did not exit")
 	}

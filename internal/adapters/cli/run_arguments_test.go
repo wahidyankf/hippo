@@ -16,7 +16,7 @@ func TestRunRefusesArgumentsBeforeTheGuardSeparatorAndRunsNothing(t *testing.T) 
 
 	stderr := &bytes.Buffer{}
 	application := Application{Stdout: &bytes.Buffer{}, Stderr: stderr}
-	code, _ := application.Run(context.Background(), []string{"run", "stray", "--", "echo", "ok"})
+	code, _ := application.Run(context.Background(), []string{"run", "stray", "--", "echo", "ok"}) //nolint:errcheck // The exit status is what this check asserts; the error carries the same outcome.
 	if code != status.CallerError || !strings.Contains(stderr.String(), "unknown run arguments: [stray]") {
 		t.Fatalf("code=%d stderr=%q, want %d naming the stray argument", code, stderr, status.CallerError)
 	}

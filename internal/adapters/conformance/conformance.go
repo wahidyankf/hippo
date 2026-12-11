@@ -138,7 +138,7 @@ func consumeManifestJSON(decoder *json.Decoder) error {
 				return fmt.Errorf("%w", keyError)
 			}
 			// Token returns a string for every object key; any other token is the keyError above.
-			key := keyToken.(string) //nolint:forcetypeassert // Token returns a string for every object key.
+			key := keyToken.(string) //nolint:forcetypeassert,errcheck // Token returns a string for every object key.
 			if seen[key] {
 				return fmt.Errorf("%w %q", errDuplicateConformanceManifestField, key)
 			}
@@ -420,19 +420,19 @@ func captureBinaryIdentity(port system.System, manifest Manifest) (binaryIdentit
 	}
 	executablePath := filepath.Join(temporaryRoot, "hippo")
 	if err = port.Files.WriteFile(executablePath, content, system.OwnerAll); err != nil {
-		_ = port.Files.RemoveAll(temporaryRoot)
+		_ = port.Files.RemoveAll(temporaryRoot) //nolint:errcheck // Cleanup on a failure path: the error returned beside it already decides the outcome.
 
 		return binaryIdentity{}, errHippoVerifiedBinaryStorageIs
 	}
 	executableInfo, err := port.Files.Stat(executablePath)
 	if err != nil {
-		_ = port.Files.RemoveAll(temporaryRoot)
+		_ = port.Files.RemoveAll(temporaryRoot) //nolint:errcheck // Cleanup on a failure path: the error returned beside it already decides the outcome.
 
 		return binaryIdentity{}, errHippoVerifiedBinaryStorageIs
 	}
 	if err = port.Files.Chmod(executablePath, system.OwnerReadExecute); err != nil || port.Files.Chmod(temporaryRoot, system.OwnerReadExecute) != nil {
-		_ = port.Files.Chmod(temporaryRoot, system.OwnerAll)
-		_ = port.Files.RemoveAll(temporaryRoot)
+		_ = port.Files.Chmod(temporaryRoot, system.OwnerAll) //nolint:errcheck // Cleanup on a failure path: the error returned beside it already decides the outcome.
+		_ = port.Files.RemoveAll(temporaryRoot)              //nolint:errcheck // Cleanup on a failure path: the error returned beside it already decides the outcome.
 
 		return binaryIdentity{}, errHippoVerifiedBinaryStorageIs
 	}
@@ -482,19 +482,19 @@ func (identity binaryIdentity) materializeCommandBinary(port system.System) (com
 	}
 	executablePath := filepath.Join(temporaryRoot, "hippo")
 	if err = port.Files.WriteFile(executablePath, identity.content, system.OwnerAll); err != nil {
-		_ = port.Files.RemoveAll(temporaryRoot)
+		_ = port.Files.RemoveAll(temporaryRoot) //nolint:errcheck // Cleanup on a failure path: the error returned beside it already decides the outcome.
 
 		return commandBinaryIdentity{}, errHippoVerifiedCommandBinaryStorage
 	}
 	info, err := port.Files.Stat(executablePath)
 	if err != nil {
-		_ = port.Files.RemoveAll(temporaryRoot)
+		_ = port.Files.RemoveAll(temporaryRoot) //nolint:errcheck // Cleanup on a failure path: the error returned beside it already decides the outcome.
 
 		return commandBinaryIdentity{}, errHippoVerifiedCommandBinaryStorage
 	}
 	if err = port.Files.Chmod(executablePath, system.OwnerReadExecute); err != nil || port.Files.Chmod(temporaryRoot, system.OwnerReadExecute) != nil {
-		_ = port.Files.Chmod(temporaryRoot, system.OwnerAll)
-		_ = port.Files.RemoveAll(temporaryRoot)
+		_ = port.Files.Chmod(temporaryRoot, system.OwnerAll) //nolint:errcheck // Cleanup on a failure path: the error returned beside it already decides the outcome.
+		_ = port.Files.RemoveAll(temporaryRoot)              //nolint:errcheck // Cleanup on a failure path: the error returned beside it already decides the outcome.
 
 		return commandBinaryIdentity{}, errHippoVerifiedCommandBinaryStorage
 	}
@@ -740,7 +740,7 @@ func executeWithRuntime(port system.System, ctx context.Context, directory strin
 		termError := runtime.signal(process.Process, syscall.SIGTERM)
 		timer := port.Clock.After(commandStopGrace)
 		select {
-		case <-done:
+		case <-done: //nolint:errcheck // After cancellation the cancellation result replaces the command result read here.
 			retired, observeError := observeCommandGroupRetirement(port, runtime, process.Process, commandStopGrace)
 			if retired {
 				return &commandError{category: commandCancelled, exitCode: -1, cause: errors.Join(ctx.Err(), termError, observeError)}
@@ -759,7 +759,7 @@ func executeWithRuntime(port system.System, ctx context.Context, directory strin
 			killError := runtime.signal(process.Process, syscall.SIGKILL)
 			reapTimer := port.Clock.After(commandReapGrace)
 			select {
-			case <-done:
+			case <-done: //nolint:errcheck // After cancellation the cancellation result replaces the command result read here.
 				retired, observeError := observeCommandGroupRetirement(port, runtime, process.Process, commandReapGrace)
 				if !retired {
 					return &commandError{category: commandReapTimedOut, exitCode: -1, cause: ctx.Err()}

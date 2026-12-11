@@ -41,7 +41,7 @@ func TestReleaseMonitorReportsMissingOrInvalidFlagsAsUsageErrors(t *testing.T) {
 				"release", "monitor", "--output", root + "/raw.jsonl", "--summary", root + "/summary.json",
 				"--deployment-root", root,
 			}, testCase.arguments...)
-			code, _ := application.Run(context.Background(), arguments)
+			code, _ := application.Run(context.Background(), arguments) //nolint:errcheck // The exit status is what this check asserts; the error carries the same outcome.
 			if code != status.CallerError {
 				t.Fatalf("exit %d, want %d: %q", code, status.CallerError, stderr.String())
 			}

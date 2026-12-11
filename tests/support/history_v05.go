@@ -203,17 +203,17 @@ func requireEmergencyPressureV05(root string) error {
 	if err != nil {
 		return err
 	}
-	defer func() { _ = guard.ReleaseReservation(root, transactional) }()
+	defer func() { _ = guard.ReleaseReservation(root, transactional) }() //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
 	service, err := acquireV04Victim(root, policy.TaskService, 25_002)
 	if err != nil {
 		return err
 	}
-	defer func() { _ = guard.ReleaseReservation(root, service) }()
+	defer func() { _ = guard.ReleaseReservation(root, service) }() //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
 	ephemeral, err := acquireV04Victim(root, policy.TaskEphemeral, 25_003)
 	if err != nil {
 		return err
 	}
-	defer func() { _ = guard.ReleaseReservation(root, ephemeral) }()
+	defer func() { _ = guard.ReleaseReservation(root, ephemeral) }() //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
 
 	victim, selected, err := guard.SelectEmergencyPressureVictim(root, guard.ShedCausePressure)
 	if err != nil || !selected || victim.Token != ephemeral.Token {
@@ -263,7 +263,7 @@ func (driver *Driver) corruptHistoryArchive() error {
 
 func (driver *Driver) queryHistory() error {
 	stdout, stderr := &bytes.Buffer{}, &bytes.Buffer{}
-	code, _ := bootstrap.WithDefaults(system.Production, cli.Application{
+	code, _ := bootstrap.WithDefaults(system.Production, cli.Application{ //nolint:errcheck // The exit status is what this check asserts; the error carries the same outcome.
 		Stdout: stdout, Stderr: stderr, Environment: []string{"HIPPO_ROOT=" + driver.leaseRoot},
 	}).Run(context.Background(), []string{historyCommandName, sinceFlagName, historyWindow})
 	driver.exitCode, driver.output, driver.errorOutput = code, stdout.String(), stderr.String()

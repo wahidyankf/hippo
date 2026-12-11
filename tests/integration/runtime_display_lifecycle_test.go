@@ -369,7 +369,7 @@ func TestRuntimeDisplayUnknownRegistryBlocksOrphanPruning(t *testing.T) {
 
 			root := displayCensusRoot(t)
 			setupUnknownDisplayRegistry(t, root, state)
-			_, _ = runtimeadapter.NewEngine().Snapshot(t.Context(), root, "exclusive")
+			_, _ = runtimeadapter.NewEngine().Snapshot(t.Context(), root, "exclusive") //nolint:errcheck // The snapshot only runs the pruning pass; the test asserts the display it leaves.
 			if annotation := displayContractRead(t, root, displayContractToken); annotation.Availability != application.DisplayAvailable {
 				t.Fatalf("unknown registry %s erased unproven orphan: %+v", state, annotation)
 			}

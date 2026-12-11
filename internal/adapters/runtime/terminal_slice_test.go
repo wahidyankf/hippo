@@ -27,7 +27,7 @@ func terminalSliceFile(t *testing.T) *os.File {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = file.Close() })
+	t.Cleanup(func() { _ = file.Close() }) //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
 
 	return file
 }
@@ -41,7 +41,7 @@ func TestPrepareTerminalForegroundLocksTheMatchingGroup(t *testing.T) {
 	if !terminal.locked || terminal.file != file || terminal.originalGroup != 7 {
 		t.Fatalf("foreground = %+v, want the locked file at group 7", terminal)
 	}
-	t.Cleanup(func() { _ = terminal.restore(port) })
+	t.Cleanup(func() { _ = terminal.restore(port) }) //nolint:errcheck // Restoring the terminal is cleanup after the assertions this test makes.
 }
 
 //nolint:paralleltest // The test moves the controlling terminal's foreground group, which every test shares.
@@ -51,7 +51,7 @@ func TestPrepareTerminalForegroundRefusesAGroupMismatch(t *testing.T) {
 	host.Terminal.Groups[file.Name()] = 8
 	terminal := prepareTerminalForeground(port, file)
 	if terminal.locked {
-		_ = terminal.restore(port)
+		_ = terminal.restore(port) //nolint:errcheck // Restoring the terminal is cleanup after the assertions this test makes.
 		t.Fatal("foreground mismatch locked, want unlocked")
 	}
 }
@@ -63,7 +63,7 @@ func TestPrepareTerminalForegroundReportsDoubleFailure(t *testing.T) {
 	host.Terminal.ForegroundErr = errTerminalSliceBoom
 	terminal := prepareTerminalForeground(port, terminalSliceFile(t))
 	if terminal.locked {
-		_ = terminal.restore(port)
+		_ = terminal.restore(port) //nolint:errcheck // Restoring the terminal is cleanup after the assertions this test makes.
 		t.Fatal("foreground failure locked, want unlocked")
 	}
 }

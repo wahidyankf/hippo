@@ -99,7 +99,7 @@ func WithDefaults(host system.System, application cli.Application) cli.Applicati
 // Execute runs the composed command boundary against the given host's streams, environment, and clock. The entry
 // point that supplies the host decides where those come from.
 func Execute(ctx context.Context, host system.System, args []string) int {
-	code, _ := WithDefaults(host, cli.Application{
+	code, _ := WithDefaults(host, cli.Application{ //nolint:errcheck // The command boundary already wrote any failure to stderr; the process reports only its exit status.
 		Stdin:       host.Environment.Stdin,
 		Stdout:      host.Environment.Stdout,
 		Stderr:      host.Environment.Stderr,

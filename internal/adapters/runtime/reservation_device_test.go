@@ -112,7 +112,7 @@ func TestReservationIdentityDeviceChangeKeepsLiveOwner(t *testing.T) {
 	root := t.TempDir()
 	owner := acquireDeviceOwnerForTest(t, root)
 	defer func() {
-		_ = ReleaseReservation(root, owner)
+		_ = ReleaseReservation(root, owner) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
 	}()
 	rewriteReservationIdentityDeviceForTest(t, root, owner.Token)
 	before, err := os.ReadFile(reservationLedgerPath(root))
@@ -131,7 +131,9 @@ func TestReservationIdentityDeviceChangeKeepsLiveOwner(t *testing.T) {
 		context.Background(), root, "", policy.TaskEphemeral, "minimal", "blocked", reservationDevicePlan(), 1, 0,
 	)
 	if blocked != nil {
-		_ = ReleaseReservation(root, blocked)
+		if err := ReleaseReservation(root, blocked); err != nil {
+			t.Fatalf("ReleaseReservation: %v", err)
+		}
 	}
 	if blocked != nil || !errors.Is(blockedError, ErrReservationDeferred) {
 		t.Fatalf("competitor bypassed drifted live owner: session=%v error=%v", blocked != nil, blockedError)
@@ -220,7 +222,7 @@ func TestReservationIdentityDeviceChangeIncompleteStaysClosed(t *testing.T) {
 			root := t.TempDir()
 			owner := acquireDeviceOwnerForTest(t, root)
 			defer func() {
-				_ = abandonReservationIdentity(owner)
+				_ = abandonReservationIdentity(owner) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
 			}()
 			applyDeviceFaultForTest(t, root, owner.Token, fault)
 			before, err := os.ReadFile(reservationLedgerPath(root))
@@ -304,12 +306,12 @@ func checkDriftedWaiterForTest(t *testing.T, live bool) {
 	root := t.TempDir()
 	owner := acquireDeviceOwnerForTest(t, root)
 	defer func() {
-		_ = ReleaseReservation(root, owner)
+		_ = ReleaseReservation(root, owner) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
 	}()
 	value, identity := fabricateReservationWaiterForTest(t, root, live)
 	if identity != nil {
 		defer func() {
-			_ = abandonReservationIdentity(&Session{identityLock: identity})
+			_ = abandonReservationIdentity(&Session{identityLock: identity}) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
 		}()
 	}
 	rewriteReservationIdentityDeviceForTest(t, root, value)

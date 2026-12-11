@@ -271,7 +271,7 @@ func (driver *Driver) runIsolatedCLI(arguments ...string) error {
 	stdout, stderr := &bytes.Buffer{}, &bytes.Buffer{}
 	// A refused invocation is an outcome the scenario asserts, so its exit status
 	// is recorded, not returned as a step failure.
-	code, _ := bootstrap.WithDefaults(system.Production, cli.Application{
+	code, _ := bootstrap.WithDefaults(system.Production, cli.Application{ //nolint:errcheck // The exit status is what this check asserts; the error carries the same outcome.
 		Stdout: stdout, Stderr: stderr, Environment: []string{hippoRootEnvironment + "=" + root},
 	}).Run(context.Background(), arguments)
 	driver.exitCode, driver.output, driver.errorOutput = code, stdout.String(), stderr.String()
@@ -377,7 +377,7 @@ func (driver *Driver) usageMistakeWithColour(colour string) error {
 	arguments := []string{annotationColorFlag, colour, "--no-such-flag"}
 	if driver.mode != contract.E2E {
 		stdout, stderr := &bytes.Buffer{}, &bytes.Buffer{}
-		code, _ := bootstrap.WithDefaults(system.Production, cli.Application{
+		code, _ := bootstrap.WithDefaults(system.Production, cli.Application{ //nolint:errcheck // The exit status is what this check asserts; the error carries the same outcome.
 			Stdout: stdout, Stderr: stderr, Environment: environmentPairs(driver.addCLI.colourValues),
 		}).Run(context.Background(), arguments)
 		driver.exitCode, driver.output, driver.errorOutput = code, stdout.String(), stderr.String()
@@ -511,7 +511,7 @@ func (driver *Driver) jsonStatusWithFaultingSampler() error {
 		return err
 	}
 	stdout, stderr := &bytes.Buffer{}, &bytes.Buffer{}
-	code, _ := bootstrap.WithDefaults(system.Production, cli.Application{
+	code, _ := bootstrap.WithDefaults(system.Production, cli.Application{ //nolint:errcheck // The exit status is what this check asserts; the error carries the same outcome.
 		Stdout: stdout, Stderr: stderr, Environment: []string{hippoRootEnvironment + "=" + root},
 		Collector: faultingCollector{}, Sleep: func(time.Duration) {},
 	}).Run(context.Background(), []string{statusCommandName, jsonFlag, diskPathFlag, "."})

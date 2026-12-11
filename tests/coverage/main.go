@@ -77,7 +77,7 @@ func run() int {
 	if err != nil {
 		panic(err)
 	}
-	defer func() { _ = input.Close() }()
+	defer func() { _ = input.Close() }() //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
 
 	counts, countError := countCoverage(input, selected)
 	if countError != nil {
@@ -86,7 +86,7 @@ func run() int {
 	covered, total := counts.covered, counts.total
 
 	percentage := float64(covered) * 100 / float64(total)
-	_, _ = fmt.Fprintf(os.Stdout, "selected production line coverage: %.2f%% (%d/%d statements)\n", percentage, covered, total)
+	_, _ = fmt.Fprintf(os.Stdout, "selected production line coverage: %.2f%% (%d/%d statements)\n", percentage, covered, total) //nolint:errcheck // A helper writes to its own stdio; a lost write shows up as missing output in the parent test.
 
 	if percentage < *minimum {
 		return 1

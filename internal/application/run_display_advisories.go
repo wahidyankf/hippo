@@ -32,13 +32,13 @@ func (advisories *DisplayAdvisories) Report(stderr io.Writer) {
 	if advisories.publicationPending && !advisories.publicationReported {
 		advisories.publicationReported = true
 		if stderr != nil {
-			_, _ = io.WriteString(stderr, "HIPPO advisory: display label publication failed; monitoring may show an unavailable label.\n")
+			_, _ = io.WriteString(stderr, "HIPPO advisory: display label publication failed; monitoring may show an unavailable label.\n") //nolint:errcheck // A diagnostic on stderr has nowhere to report its own write failure.
 		}
 	}
 	if advisories.removalPending && !advisories.removalReported {
 		advisories.removalReported = true
 		if stderr != nil {
-			_, _ = io.WriteString(stderr, "HIPPO advisory: display label cleanup failed; later reconciliation may be needed.\n")
+			_, _ = io.WriteString(stderr, "HIPPO advisory: display label cleanup failed; later reconciliation may be needed.\n") //nolint:errcheck // A diagnostic on stderr has nowhere to report its own write failure.
 		}
 	}
 }

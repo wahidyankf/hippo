@@ -298,7 +298,10 @@ func TestReadDisplaysReadsEachPublishedAnnotation(t *testing.T) {
 func TestWriteDisplayRefusesAMalformedRunIdentifier(t *testing.T) {
 	t.Parallel()
 
-	label, _ := identity.ParseDisplayLabel("build")
+	label, err := identity.ParseDisplayLabel("build")
+	if err != nil {
+		t.Fatalf("identity.ParseDisplayLabel: %v", err)
+	}
 	if err := writeDisplay(redDisplayHost().Port(), redRoot, "../escape", label); err == nil {
 		t.Fatal("a malformed run identifier was written")
 	}
@@ -315,7 +318,10 @@ func TestWriteDisplayRefusesAnEmptyLabel(t *testing.T) {
 func TestWriteDisplayReportsADirectoryFailure(t *testing.T) {
 	t.Parallel()
 
-	label, _ := identity.ParseDisplayLabel("build")
+	label, err := identity.ParseDisplayLabel("build")
+	if err != nil {
+		t.Fatalf("identity.ParseDisplayLabel: %v", err)
+	}
 	port := redDisplayHost().Port()
 	port.Files.OpenDirectory = func(string) (system.Directory, error) { return nil, errRed }
 	if err := writeDisplay(port, redRoot, redToken, label); !errors.Is(err, errRed) {
@@ -326,7 +332,10 @@ func TestWriteDisplayReportsADirectoryFailure(t *testing.T) {
 func TestWriteDisplayReportsAFailedRandomSource(t *testing.T) {
 	t.Parallel()
 
-	label, _ := identity.ParseDisplayLabel("build")
+	label, err := identity.ParseDisplayLabel("build")
+	if err != nil {
+		t.Fatalf("identity.ParseDisplayLabel: %v", err)
+	}
 	port := redDisplayHost().Port()
 	port.Random.Read = func([]byte) (int, error) { return 0, errRed }
 	if err := writeDisplay(port, redRoot, redToken, label); !errors.Is(err, errRed) {
@@ -337,7 +346,10 @@ func TestWriteDisplayReportsAFailedRandomSource(t *testing.T) {
 func TestWriteDisplayReportsATemporaryCreationFailure(t *testing.T) {
 	t.Parallel()
 
-	label, _ := identity.ParseDisplayLabel("build")
+	label, err := identity.ParseDisplayLabel("build")
+	if err != nil {
+		t.Fatalf("identity.ParseDisplayLabel: %v", err)
+	}
 	port := redDisplayHost().Port()
 	redWrapOpenDirectory(&port, redDirFaults{openFile: errRed})
 	if err := writeDisplay(port, redRoot, redToken, label); !errors.Is(err, errRed) {
@@ -348,7 +360,10 @@ func TestWriteDisplayReportsATemporaryCreationFailure(t *testing.T) {
 func TestWriteDisplayReportsAFailureAndRemovesItsTemporary(t *testing.T) {
 	t.Parallel()
 
-	label, _ := identity.ParseDisplayLabel("build")
+	label, err := identity.ParseDisplayLabel("build")
+	if err != nil {
+		t.Fatalf("identity.ParseDisplayLabel: %v", err)
+	}
 	host := redDisplayHost()
 	port := host.Port()
 	redWrapOpenDirectory(&port, redDirFaults{file: redFileFaults{chmod: errRed}})
@@ -363,7 +378,10 @@ func TestWriteDisplayReportsAFailureAndRemovesItsTemporary(t *testing.T) {
 func TestWriteDisplayReportsAWriteFailure(t *testing.T) {
 	t.Parallel()
 
-	label, _ := identity.ParseDisplayLabel("build")
+	label, err := identity.ParseDisplayLabel("build")
+	if err != nil {
+		t.Fatalf("identity.ParseDisplayLabel: %v", err)
+	}
 	port := redDisplayHost().Port()
 	redWrapOpenDirectory(&port, redDirFaults{file: redFileFaults{writeFrom: 1}})
 	if err := writeDisplay(port, redRoot, redToken, label); !errors.Is(err, errRed) {
@@ -374,7 +392,10 @@ func TestWriteDisplayReportsAWriteFailure(t *testing.T) {
 func TestWriteDisplayReportsASyncFailure(t *testing.T) {
 	t.Parallel()
 
-	label, _ := identity.ParseDisplayLabel("build")
+	label, err := identity.ParseDisplayLabel("build")
+	if err != nil {
+		t.Fatalf("identity.ParseDisplayLabel: %v", err)
+	}
 	port := redDisplayHost().Port()
 	redWrapOpenDirectory(&port, redDirFaults{file: redFileFaults{sync: errRed}})
 	if err := writeDisplay(port, redRoot, redToken, label); !errors.Is(err, errRed) {
@@ -385,7 +406,10 @@ func TestWriteDisplayReportsASyncFailure(t *testing.T) {
 func TestWriteDisplayReportsACloseFailure(t *testing.T) {
 	t.Parallel()
 
-	label, _ := identity.ParseDisplayLabel("build")
+	label, err := identity.ParseDisplayLabel("build")
+	if err != nil {
+		t.Fatalf("identity.ParseDisplayLabel: %v", err)
+	}
 	port := redDisplayHost().Port()
 	redWrapOpenDirectory(&port, redDirFaults{file: redFileFaults{closeErr: errRed}})
 	if err := writeDisplay(port, redRoot, redToken, label); !errors.Is(err, errRed) {
@@ -396,11 +420,14 @@ func TestWriteDisplayReportsACloseFailure(t *testing.T) {
 func TestWriteDisplayJoinsATemporaryRemovalFailure(t *testing.T) {
 	t.Parallel()
 
-	label, _ := identity.ParseDisplayLabel("build")
+	label, err := identity.ParseDisplayLabel("build")
+	if err != nil {
+		t.Fatalf("identity.ParseDisplayLabel: %v", err)
+	}
 	port := redDisplayHost().Port()
 	removeErr := errors.New("temporary removal refused")
 	redWrapOpenDirectory(&port, redDirFaults{file: redFileFaults{chmod: errRed}, remove: removeErr})
-	err := writeDisplay(port, redRoot, redToken, label)
+	err = writeDisplay(port, redRoot, redToken, label)
 	if !errors.Is(err, errRed) || !errors.Is(err, removeErr) {
 		t.Fatalf("write error = %v, want both the chmod and the removal failures", err)
 	}
@@ -409,7 +436,10 @@ func TestWriteDisplayJoinsATemporaryRemovalFailure(t *testing.T) {
 func TestWriteDisplayReportsARenameFailure(t *testing.T) {
 	t.Parallel()
 
-	label, _ := identity.ParseDisplayLabel("build")
+	label, err := identity.ParseDisplayLabel("build")
+	if err != nil {
+		t.Fatalf("identity.ParseDisplayLabel: %v", err)
+	}
 	port := redDisplayHost().Port()
 	redWrapOpenDirectory(&port, redDirFaults{rename: errRed})
 	if err := writeDisplay(port, redRoot, redToken, label); !errors.Is(err, errRed) {
@@ -420,7 +450,10 @@ func TestWriteDisplayReportsARenameFailure(t *testing.T) {
 func TestWriteDisplayPublishesTheAnnotation(t *testing.T) {
 	t.Parallel()
 
-	label, _ := identity.ParseDisplayLabel("build")
+	label, err := identity.ParseDisplayLabel("build")
+	if err != nil {
+		t.Fatalf("identity.ParseDisplayLabel: %v", err)
+	}
 	host := redDisplayHost()
 	if err := writeDisplay(host.Port(), redRoot, redToken, label); err != nil {
 		t.Fatal(err)

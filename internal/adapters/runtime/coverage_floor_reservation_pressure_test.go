@@ -23,8 +23,8 @@ func TestFloorSelectPressureVictimReportsLedgerWriteFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() {
-		_ = identity.Close()
-		_ = removeReservationIdentity(root, floorToken)
+		_ = identity.Close()                            //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
+		_ = removeReservationIdentity(root, floorToken) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
 	}()
 	device, inode, err := reservationIdentityMetadata(identity)
 	if err != nil {
@@ -50,7 +50,11 @@ func TestFloorSelectPressureVictimReportsLedgerWriteFailure(t *testing.T) {
 	if err := os.Chmod(root, 0o555); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = os.Chmod(root, 0o750) })
+	t.Cleanup(func() {
+		if err := os.Chmod(root, 0o750); err != nil {
+			t.Errorf("os.Chmod: %v", err)
+		}
+	})
 	if _, _, err := SelectPressureVictim(root, ShedCausePressure); err == nil {
 		t.Fatal("SelectPressureVictim under a read-only root = nil, want error")
 	}

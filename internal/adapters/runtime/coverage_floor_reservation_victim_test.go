@@ -14,7 +14,9 @@ func TestFloorReservationVictimPresentReportsLockFailure(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_ = marker.Close()
+	if err := marker.Close(); err != nil {
+		t.Fatalf("marker.Close: %v", err)
+	}
 	_, port := floorDoublesSystem()
 	if _, err := reservationVictimPresent(
 		port, context.Background(), marker.Name(), ReservationOwner{Token: floorToken},
@@ -31,8 +33,8 @@ func TestFloorReservationVictimPresentConfirmsLiveVictim(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() {
-		_ = identity.Close()
-		_ = removeReservationIdentity(root, floorToken)
+		_ = identity.Close()                            //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
+		_ = removeReservationIdentity(root, floorToken) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
 	}()
 	device, inode, err := reservationIdentityMetadata(identity)
 	if err != nil {

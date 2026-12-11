@@ -230,8 +230,8 @@ func (services ObservationServices) ObserveSnapshot(ctx context.Context, request
 	first.Sample = cloneObservationSample(first.Sample)
 	first.CPUState = slices.Clone(first.CPUState)
 
-	if err := services.Clock.Wait(ctx, time.Second); err != nil {
-		return ObservationSnapshot{}, 1, err
+	if waitError := services.Clock.Wait(ctx, time.Second); waitError != nil {
+		return ObservationSnapshot{}, 1, waitError
 	}
 
 	second, err := collector.Collect(ctx, first.CPUState, request.diskPath)

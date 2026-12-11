@@ -66,7 +66,9 @@ func TestFloorBeginAdmissionRefusesUnwritableExclusiveRoot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_ = marker.Close()
+	if err := marker.Close(); err != nil {
+		t.Fatalf("marker.Close: %v", err)
+	}
 	if _, err := NewEngine().BeginAdmission(context.Background(), application.RunConfig{
 		EvidenceRoot: filepath.Join(marker.Name(), "evidence"),
 	}); err == nil {
@@ -222,7 +224,9 @@ func TestFloorBeginPortRefusesUnwritableRoot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_ = marker.Close()
+	if closeError := marker.Close(); closeError != nil {
+		t.Fatalf("marker.Close: %v", closeError)
+	}
 	_, err = NewEngine().BeginPort(application.RunConfig{
 		LeasePort: 8080, LeaseMinimum: 1, LeaseMaximum: 65535, LeaseOwner: "fixture",
 		PortLeaseRoot: filepath.Join(marker.Name(), "leases"),
@@ -238,7 +242,9 @@ func TestFloorBeginAdmissionRefusesUnwritableReservationRoot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_ = marker.Close()
+	if err := marker.Close(); err != nil {
+		t.Fatalf("marker.Close: %v", err)
+	}
 	config := application.RunConfig{
 		EvidenceRoot:      marker.Name(),
 		ReservationPolicy: ReservationPolicy{Enabled: true},

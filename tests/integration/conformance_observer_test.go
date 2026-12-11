@@ -21,7 +21,7 @@ func readConformancePID(path string) int {
 	data, err := os.ReadFile(path)
 	var pid int
 	if err == nil {
-		_, _ = fmt.Sscan(string(data), &pid)
+		_, _ = fmt.Sscan(string(data), &pid) //nolint:errcheck // A partly written file parses as zero, which callers read as not yet reported.
 	}
 	return pid
 }
@@ -188,7 +188,7 @@ func stopConformanceRunner(control conformanceRunnerControl, terminationGrace, r
 	timer := time.NewTimer(terminationGrace)
 	defer timer.Stop()
 	select {
-	case <-control.done:
+	case <-control.done: //nolint:errcheck // This waits for the goroutine to finish; the value it reports is not what this test asserts.
 		return terminateError
 	case <-timer.C:
 	}
@@ -196,7 +196,7 @@ func stopConformanceRunner(control conformanceRunnerControl, terminationGrace, r
 	reapTimer := time.NewTimer(reapGrace)
 	defer reapTimer.Stop()
 	select {
-	case <-control.done:
+	case <-control.done: //nolint:errcheck // This waits for the goroutine to finish; the value it reports is not what this test asserts.
 		return errors.Join(terminateError, killError)
 	case <-reapTimer.C:
 		return errors.Join(terminateError, killError, errors.New("owned conformance runner cleanup remained unconfirmed"))

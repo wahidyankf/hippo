@@ -57,7 +57,9 @@ func TestFloorWriteSessionRecordRefusesFileRoot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_ = marker.Close()
+	if err := marker.Close(); err != nil {
+		t.Fatalf("marker.Close: %v", err)
+	}
 	if _, err := writeSessionRecord(marker.Name(), floorLiveOwner(os.Getpid(), floorToken)); err == nil {
 		t.Fatal("writeSessionRecord under a file = nil, want error")
 	}
@@ -189,7 +191,11 @@ func TestFloorRemoveExclusiveMarkerIfIdleMatrix(t *testing.T) {
 		if err := os.Chmod(root, 0o555); err != nil {
 			t.Fatal(err)
 		}
-		t.Cleanup(func() { _ = os.Chmod(root, 0o750) })
+		t.Cleanup(func() {
+			if err := os.Chmod(root, 0o750); err != nil {
+				t.Errorf("os.Chmod: %v", err)
+			}
+		})
 		if err := removeExclusiveMarkerIfIdle(port, root); err == nil {
 			t.Fatal("removeExclusiveMarkerIfIdle under a read-only root = nil, want error")
 		}
@@ -280,7 +286,9 @@ func TestFloorAcquireHeavySessionLockedMatrix(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_ = marker.Close()
+		if err := marker.Close(); err != nil {
+			t.Fatalf("marker.Close: %v", err)
+		}
 		if _, _, err := acquireHeavySessionLocked(
 			port, marker.Name(), policy.TaskEphemeral, identity.DisplayLabel{}, nil,
 		); err == nil {
@@ -316,7 +324,11 @@ func TestFloorAcquireHeavySessionLockedMatrix(t *testing.T) {
 		if err := os.Chmod(root, 0o555); err != nil {
 			t.Fatal(err)
 		}
-		t.Cleanup(func() { _ = os.Chmod(root, 0o750) })
+		t.Cleanup(func() {
+			if err := os.Chmod(root, 0o750); err != nil {
+				t.Errorf("os.Chmod: %v", err)
+			}
+		})
 		_, deferred, err := acquireHeavySessionLocked(
 			port, root, policy.TaskEphemeral, identity.DisplayLabel{}, nil,
 		)
@@ -385,7 +397,9 @@ func TestFloorReleaseSessionContextRefusesFileRoot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_ = marker.Close()
+	if err := marker.Close(); err != nil {
+		t.Fatalf("marker.Close: %v", err)
+	}
 	if err := ReleaseSessionContext(t.Context(), marker.Name(), &Session{Token: floorToken}); err == nil {
 		t.Fatal("ReleaseSessionContext under a file = nil, want error")
 	}
@@ -416,7 +430,11 @@ func TestFloorReleaseSessionOwnershipLockedMatrix(t *testing.T) { //nolint:gocog
 		if err := os.Chmod(sessions, 0o555); err != nil {
 			t.Fatal(err)
 		}
-		t.Cleanup(func() { _ = os.Chmod(sessions, 0o750) })
+		t.Cleanup(func() {
+			if err := os.Chmod(sessions, 0o750); err != nil {
+				t.Errorf("os.Chmod: %v", err)
+			}
+		})
 		session := &Session{RecordPath: filepath.Join(sessions, floorToken+".json"), Token: floorToken}
 		if err := releaseSessionOwnershipLocked(port, root, session); err == nil {
 			t.Fatal("releaseSessionOwnershipLocked with an unremovable record = nil, want error")
@@ -472,7 +490,11 @@ func TestFloorReleaseSessionOwnershipLockedMatrix(t *testing.T) { //nolint:gocog
 		if err := os.Chmod(root, 0o555); err != nil {
 			t.Fatal(err)
 		}
-		t.Cleanup(func() { _ = os.Chmod(root, 0o750) })
+		t.Cleanup(func() {
+			if err := os.Chmod(root, 0o750); err != nil {
+				t.Errorf("os.Chmod: %v", err)
+			}
+		})
 		session := &Session{Path: heavyPath, Token: floorToken}
 		if err := releaseSessionOwnershipLocked(port, root, session); err == nil {
 			t.Fatal("releaseSessionOwnershipLocked under a read-only root = nil, want error")
@@ -490,7 +512,9 @@ func TestFloorOpenPortLeaseIdentityMatrix(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_ = marker.Close()
+		if err := marker.Close(); err != nil {
+			t.Fatalf("marker.Close: %v", err)
+		}
 		if _, err := openPortLeaseIdentity(system.Production, marker.Name()); err == nil {
 			t.Fatal("openPortLeaseIdentity under a file = nil, want error")
 		}
@@ -503,13 +527,15 @@ func TestFloorOpenPortLeaseIdentityMatrix(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		t.Cleanup(func() { _ = holder.Close() })
-		if err := system.Production.Files.Flock(holder, syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-			t.Fatal(err)
+		t.Cleanup(func() { _ = holder.Close() }) //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
+		if flockError := system.Production.Files.Flock(holder, syscall.LOCK_EX|syscall.LOCK_NB); flockError != nil {
+			t.Fatal(flockError)
 		}
 		identity, err := openPortLeaseIdentity(system.Production, dir)
 		if err == nil {
-			_ = identity.Close()
+			if err := identity.Close(); err != nil {
+				t.Fatalf("identity.Close: %v", err)
+			}
 			t.Fatal("openPortLeaseIdentity on a held lock = nil, want error")
 		}
 	})
@@ -533,7 +559,9 @@ func TestFloorPortLeaseIdentityLiveMatrix(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_ = marker.Close()
+		if err := marker.Close(); err != nil {
+			t.Fatalf("marker.Close: %v", err)
+		}
 		_, port := floorDoublesSystem()
 		if _, err := portLeaseIdentityLive(port, marker.Name(), &leaseOwner{Token: floorToken}); err == nil {
 			t.Fatal("portLeaseIdentityLive under a file = nil, want error")
@@ -547,13 +575,13 @@ func TestFloorPortLeaseIdentityLiveMatrix(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		t.Cleanup(func() { _ = holder.Close() })
-		if err := system.Production.Files.Flock(holder, syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-			t.Fatal(err)
+		t.Cleanup(func() { _ = holder.Close() }) //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
+		if flockError := system.Production.Files.Flock(holder, syscall.LOCK_EX|syscall.LOCK_NB); flockError != nil {
+			t.Fatal(flockError)
 		}
 		var info syscall.Stat_t
-		if err := syscall.Fstat(int(holder.Fd()), &info); err != nil {
-			t.Fatal(err)
+		if fstatError := syscall.Fstat(int(holder.Fd()), &info); fstatError != nil {
+			t.Fatal(fstatError)
 		}
 		owner := &leaseOwner{
 			SchemaVersion: 1, PID: os.Getpid(), Token: floorToken,
@@ -572,7 +600,7 @@ func TestFloorPortLeaseIdentityLiveMatrix(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		t.Cleanup(func() { _ = holder.Close() })
+		t.Cleanup(func() { _ = holder.Close() }) //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
 		var info syscall.Stat_t
 		if err := syscall.Fstat(int(holder.Fd()), &info); err != nil {
 			t.Fatal(err)
@@ -622,7 +650,11 @@ func TestFloorPruneSessionRecordsStaleMatrix(t *testing.T) { //nolint:gocognit /
 		if err := os.Chmod(root, 0o555); err != nil {
 			t.Fatal(err)
 		}
-		t.Cleanup(func() { _ = os.Chmod(root, 0o750) })
+		t.Cleanup(func() {
+			if err := os.Chmod(root, 0o750); err != nil {
+				t.Errorf("os.Chmod: %v", err)
+			}
+		})
 		if err := pruneSessionRecords(port, root); err == nil {
 			t.Fatal("pruneSessionRecords with an unremovable heavy lock = nil, want error")
 		}
@@ -653,7 +685,11 @@ func TestFloorPruneSessionRecordsStaleMatrix(t *testing.T) { //nolint:gocognit /
 		if err := os.Chmod(filepath.Join(root, "sessions"), 0o555); err != nil {
 			t.Fatal(err)
 		}
-		t.Cleanup(func() { _ = os.Chmod(filepath.Join(root, "sessions"), 0o750) })
+		t.Cleanup(func() {
+			if err := os.Chmod(filepath.Join(root, "sessions"), 0o750); err != nil {
+				t.Errorf("os.Chmod: %v", err)
+			}
+		})
 		if err := pruneSessionRecords(port, root); err == nil {
 			t.Fatal("pruneSessionRecords with an unremovable record = nil, want error")
 		}
@@ -720,7 +756,11 @@ func TestFloorAttemptReservationMatrix(t *testing.T) {
 		if err := os.Chmod(filepath.Join(root, "owner-metadata"), 0o555); err != nil {
 			t.Fatal(err)
 		}
-		t.Cleanup(func() { _ = os.Chmod(filepath.Join(root, "owner-metadata"), 0o750) })
+		t.Cleanup(func() {
+			if err := os.Chmod(filepath.Join(root, "owner-metadata"), 0o750); err != nil {
+				t.Errorf("os.Chmod: %v", err)
+			}
+		})
 		state := newState(root, ReservationMetadata{Source: "hippo"})
 		if _, err := state.attemptReservation(context.Background(), time.Hour, time.Now()); err == nil {
 			t.Fatal("attemptReservation with an unwritable metadata directory = nil, want error")
@@ -805,7 +845,11 @@ func TestFloorAttemptPortLeaseMatrix(t *testing.T) {
 		if err := os.Chmod(root, 0o555); err != nil {
 			t.Fatal(err)
 		}
-		t.Cleanup(func() { _ = os.Chmod(root, 0o750) })
+		t.Cleanup(func() {
+			if err := os.Chmod(root, 0o750); err != nil {
+				t.Errorf("os.Chmod: %v", err)
+			}
+		})
 		_, port := floorDoublesSystem()
 		if _, _, err := attemptPortLease(port, root, 8080, "fixture"); err == nil {
 			t.Fatal("attemptPortLease with an unremovable stale lease = nil, want error")
@@ -850,12 +894,16 @@ func TestFloorReleasePortLeaseMatrix(t *testing.T) {
 			t.Fatal(err)
 		}
 		name := closed.Name()
-		_ = closed.Close()
+		if closeError := closed.Close(); closeError != nil {
+			t.Fatalf("closed.Close: %v", closeError)
+		}
 		closed, err = os.OpenFile(name, os.O_RDONLY, 0o600)
 		if err != nil {
 			t.Fatal(err)
 		}
-		_ = closed.Close()
+		if err := closed.Close(); err != nil {
+			t.Fatalf("closed.Close: %v", err)
+		}
 		lease := &PortLease{Path: leased, Port: 1, Owner: "", Token: floorToken, identityLock: closed}
 		if err := ReleasePortLease(root, lease); err == nil {
 			t.Fatal("ReleasePortLease with a closed identity = nil, want error")

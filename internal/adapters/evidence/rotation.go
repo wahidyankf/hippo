@@ -40,12 +40,12 @@ func withWriterLock(port system.System, root string, operation func() error) err
 	if err != nil {
 		return err
 	}
-	defer func() { _ = lock.Close() }()
+	defer func() { _ = lock.Close() }() //nolint:errcheck // The file only carries a lock; closing or unlocking it loses no data, and the lock ends with the descriptor.
 
 	if err := port.Files.Flock(lock, unix.LOCK_EX); err != nil {
 		return err
 	}
-	defer func() { _ = port.Files.Flock(lock, unix.LOCK_UN) }()
+	defer func() { _ = port.Files.Flock(lock, unix.LOCK_UN) }() //nolint:errcheck // The file only carries a lock; closing or unlocking it loses no data, and the lock ends with the descriptor.
 
 	return operation()
 }
@@ -90,8 +90,8 @@ func newWriter(port system.System, path string, limits Limits) (*Writer, error) 
 		return nil, err
 	}
 
-	if err := port.Files.MkdirAll(filepath.Dir(path), system.OwnerAll); err != nil {
-		return nil, err
+	if mkdirAllError := port.Files.MkdirAll(filepath.Dir(path), system.OwnerAll); mkdirAllError != nil {
+		return nil, mkdirAllError
 	}
 
 	marker := markerPath(path)
@@ -116,16 +116,16 @@ func newWriter(port system.System, path string, limits Limits) (*Writer, error) 
 		}
 
 		// The marker holds two integers, which encoding/json always encodes, so Marshal reports no error here.
-		encoded, _ := json.Marshal(activeMarker{SchemaVersion: 1, PID: port.Processes.Getpid()})
+		encoded, _ := json.Marshal(activeMarker{SchemaVersion: 1, PID: port.Processes.Getpid()}) //nolint:errcheck // The marker holds two integers, which encoding/json always encodes.
 
 		return port.Files.WriteFile(marker, append(encoded, '\n'), system.OwnerReadWrite)
 	})
 	if err != nil {
 		if file != nil {
-			_ = file.Close()
+			_ = file.Close() //nolint:errcheck // Cleanup on a failure path: the error returned beside it already decides the outcome.
 		}
-		_ = port.Files.Remove(path)
-		_ = port.Files.Remove(marker)
+		_ = port.Files.Remove(path)   //nolint:errcheck // Cleanup on a failure path: the error returned beside it already decides the outcome.
+		_ = port.Files.Remove(marker) //nolint:errcheck // Cleanup on a failure path: the error returned beside it already decides the outcome.
 
 		return nil, err
 	}
@@ -135,10 +135,10 @@ func newWriter(port system.System, path string, limits Limits) (*Writer, error) 
 
 func (writer *Writer) abandon() {
 	if writer.file != nil {
-		_ = writer.file.Close()
+		_ = writer.file.Close() //nolint:errcheck // The writer is being abandoned after a failure; leftover files are swept by retention.
 		writer.file = nil
 	}
-	_ = writer.host.Files.Remove(writer.markerPath)
+	_ = writer.host.Files.Remove(writer.markerPath) //nolint:errcheck // The writer is being abandoned after a failure; leftover files are swept by retention.
 }
 
 func (writer *Writer) rotate() error {
@@ -197,10 +197,10 @@ func (writer *Writer) AppendJSON(value any) error {
 		return errOneEvidenceSampleExceedsThe
 	}
 	if writer.written > 0 && writer.written+int64(len(encoded)) > writer.limits.ChunkBytes {
-		if err := writer.rotate(); err != nil {
+		if rotateError := writer.rotate(); rotateError != nil {
 			writer.abandon()
 
-			return err
+			return rotateError
 		}
 	}
 

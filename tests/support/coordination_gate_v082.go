@@ -16,13 +16,13 @@ func (driver *Driver) holdCoordinationLock(root string) error {
 		return err
 	}
 	if err = syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		_ = lock.Close()
+		_ = lock.Close() //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
 
 		return fmt.Errorf("hold the coordination lock: %w", err)
 	}
 	driver.stops = append(driver.stops, func() {
-		_ = syscall.Flock(int(lock.Fd()), syscall.LOCK_UN)
-		_ = lock.Close()
+		_ = syscall.Flock(int(lock.Fd()), syscall.LOCK_UN) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
+		_ = lock.Close()                                   //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
 	})
 
 	return nil

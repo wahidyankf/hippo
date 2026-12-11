@@ -146,7 +146,7 @@ func TestExecuteBoundsPostKillReapFailure(t *testing.T) {
 	// the constant rather than a hand-picked millisecond budget.
 	case <-time.After(commandStopGrace + commandReapGrace + time.Second):
 		close(waitRelease)
-		<-done
+		<-done //nolint:errcheck // This waits for the goroutine to finish; the value it reports is not what this test asserts.
 		t.Fatal("post-KILL reap observation was unbounded")
 	}
 	close(waitRelease)
@@ -282,7 +282,7 @@ func TestSignalProcessGroupAcceptsAnExitedButUnreapedGroup(t *testing.T) {
 	}
 
 	signalError := signalProcessGroup(system.Production, command.Process, syscall.SIGTERM)
-	_ = command.Wait()
+	_ = command.Wait() //nolint:errcheck // Reaping a child that was killed or failed reports that as an error, which this test expects.
 
 	if signalError != nil {
 		t.Fatalf("signalling an exited but unreaped group reported %v", signalError)

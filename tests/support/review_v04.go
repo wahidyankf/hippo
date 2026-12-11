@@ -173,14 +173,14 @@ func requireV04MaximumWidthAdmission(root string) error {
 	if err != nil || owner == nil {
 		return fmt.Errorf("maximum-width owner: session=%+v error=%w", owner, err)
 	}
-	defer func() { _ = guard.ReleaseReservation(root, owner) }()
+	defer func() { _ = guard.ReleaseReservation(root, owner) }() //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
 	minimum := guard.ReservationVector{CPU: 1, MemoryBytes: 256 * policy.MiB}
 	candidate, acquireError := runtimewiring.AcquireReservation(
 		context.Background(), root, "", policy.TaskEphemeral, profileBalanced, "",
 		guard.ReservationPlan{Capacity: maximum, Requested: minimum, Allocated: minimum}, 20, 0,
 	)
 	if candidate != nil {
-		_ = guard.ReleaseReservation(root, candidate)
+		_ = guard.ReleaseReservation(root, candidate) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
 	}
 	if candidate != nil || !errors.Is(acquireError, guard.ErrReservationDeferred) {
 		return fmt.Errorf("maximum-width allocation wrapped: session=%+v error=%w", candidate, acquireError)
@@ -220,7 +220,7 @@ func (driver *Driver) requestLooserOwnerLimitV04() error {
 		}
 		if time.Now().After(deadline) {
 			driver.v04Error = errors.New("strict owner-limit waiter did not enqueue")
-			_ = guard.ReleaseReservation(root, owner)
+			_ = guard.ReleaseReservation(root, owner) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
 
 			return nil
 		}
@@ -228,7 +228,7 @@ func (driver *Driver) requestLooserOwnerLimitV04() error {
 	}
 	loose, acquireError := runtimewiring.AcquireReservation(context.Background(), root, "", policy.TaskTransactional, profileBalanced, "", plan, 20, 0)
 	if loose != nil {
-		_ = guard.ReleaseReservation(root, loose)
+		_ = guard.ReleaseReservation(root, loose) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
 	}
 	if loose != nil || !errors.Is(acquireError, guard.ErrReservationDeferred) {
 		driver.v04Error = fmt.Errorf("looser configuration bypassed strict waiter: session=%+v error=%w", loose, acquireError)
@@ -244,10 +244,10 @@ func (driver *Driver) requestLooserOwnerLimitV04() error {
 
 		return nil
 	}
-	defer func() { _ = guard.ReleaseReservation(root, strict) }()
+	defer func() { _ = guard.ReleaseReservation(root, strict) }() //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
 	loose, acquireError = runtimewiring.AcquireReservation(context.Background(), root, "", policy.TaskTransactional, profileBalanced, "", plan, 20, 0)
 	if loose != nil {
-		_ = guard.ReleaseReservation(root, loose)
+		_ = guard.ReleaseReservation(root, loose) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
 	}
 	if loose != nil || !errors.Is(acquireError, guard.ErrReservationDeferred) {
 		driver.v04Error = fmt.Errorf("looser configuration bypassed strict live owner: session=%+v error=%w", loose, acquireError)
@@ -293,7 +293,7 @@ func requireV04ActiveEpochCapacity(root string) error { //nolint:cyclop,gocognit
 				break
 			}
 			if time.Now().After(deadline) {
-				_ = guard.ReleaseReservation(caseRoot, owner)
+				_ = guard.ReleaseReservation(caseRoot, owner) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
 
 				return fmt.Errorf("%s active-epoch waiter did not enqueue", testCase.name)
 			}
@@ -302,7 +302,7 @@ func requireV04ActiveEpochCapacity(root string) error { //nolint:cyclop,gocognit
 		ledgerPath := filepath.Join(caseRoot, "reservations.json")
 		before, err := os.ReadFile(ledgerPath)
 		if err != nil {
-			_ = guard.ReleaseReservation(caseRoot, owner)
+			_ = guard.ReleaseReservation(caseRoot, owner) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
 
 			return err
 		}
@@ -313,9 +313,9 @@ func requireV04ActiveEpochCapacity(root string) error { //nolint:cyclop,gocognit
 		)
 		if lower != nil || !errors.Is(lowerError, guard.ErrReservationDeferred) {
 			if lower != nil {
-				_ = guard.ReleaseReservation(caseRoot, lower)
+				_ = guard.ReleaseReservation(caseRoot, lower) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
 			}
-			_ = guard.ReleaseReservation(caseRoot, owner)
+			_ = guard.ReleaseReservation(caseRoot, owner) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
 
 			return fmt.Errorf("%s lower cap was not deferred: session=%+v error=%w", testCase.name, lower, lowerError)
 		}
@@ -344,7 +344,7 @@ func requireV04ActiveEpochCapacity(root string) error { //nolint:cyclop,gocognit
 		}
 		totals, statusError = guard.ReservationStatus(context.Background(), caseRoot)
 		if statusError != nil || totals.Capacity != testCase.capacity {
-			_ = guard.ReleaseReservation(caseRoot, lower)
+			_ = guard.ReleaseReservation(caseRoot, lower) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
 
 			return fmt.Errorf("%s idle epoch capacity=%+v want=%+v error=%w", testCase.name, totals.Capacity, testCase.capacity, statusError)
 		}
@@ -566,24 +566,24 @@ func (driver *Driver) exerciseReplacedRemoteOwnerV04() error {
 	command := exec.Command(shellPath, "-c", `while :; do sleep 1; done`)
 	command.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	if err = command.Start(); err != nil {
-		_ = guard.ReleaseReservation(root, session)
+		_ = guard.ReleaseReservation(root, session) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
 		driver.v04Error = err
 
 		return nil
 	}
-	cleanup := func() { _ = syscall.Kill(-command.Process.Pid, syscall.SIGKILL) }
+	cleanup := func() { _ = syscall.Kill(-command.Process.Pid, syscall.SIGKILL) } //nolint:errcheck // The process may already have exited; this only makes sure it is gone.
 	defer cleanup()
 	exited := make(chan error, 1)
 	go func() { exited <- command.Wait() }()
 	if err = guard.ActivateReservation(root, session, command.Process.Pid); err != nil {
-		_ = guard.ReleaseReservation(root, session)
+		_ = guard.ReleaseReservation(root, session) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
 		driver.v04Error = err
 
 		return nil
 	}
 	victim, selected, selectError := guard.SelectPressureVictim(root, guard.ShedCausePressure)
 	if selectError != nil || !selected {
-		_ = guard.ReleaseReservation(root, session)
+		_ = guard.ReleaseReservation(root, session) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
 		driver.v04Error = fmt.Errorf("select replaceable victim: selected=%v error=%w", selected, selectError)
 
 		return nil
@@ -602,7 +602,7 @@ func (driver *Driver) exerciseReplacedRemoteOwnerV04() error {
 			driver.v04Error = fmt.Errorf("identity disappearance did not end observation: %w", completeError)
 		}
 		cleanup()
-		<-exited
+		<-exited //nolint:errcheck // This waits for the goroutine to finish; the value it reports is not what this test asserts.
 	}
 
 	return nil
@@ -623,7 +623,7 @@ func (driver *Driver) exerciseUnresponsiveRemoteOwnerV04() error {
 
 		return nil
 	}
-	defer func() { _ = guard.ReleaseReservation(root, session) }()
+	defer func() { _ = guard.ReleaseReservation(root, session) }() //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
 	command := exec.Command(shellPath, "-c", `while :; do sleep 1; done`)
 	command.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	if err = command.Start(); err != nil {
@@ -634,9 +634,9 @@ func (driver *Driver) exerciseUnresponsiveRemoteOwnerV04() error {
 	exited := make(chan error, 1)
 	go func() { exited <- command.Wait() }()
 	defer func() {
-		_ = syscall.Kill(-command.Process.Pid, syscall.SIGKILL)
+		_ = syscall.Kill(-command.Process.Pid, syscall.SIGKILL) //nolint:errcheck // The process may already have exited; this only makes sure it is gone.
 		select {
-		case <-exited:
+		case <-exited: //nolint:errcheck // This waits for the goroutine to finish; the value it reports is not what this test asserts.
 		case <-time.After(fixtureLivenessWait):
 		}
 	}()
@@ -927,7 +927,7 @@ func (driver *Driver) sampleLifetimeOwnerPeakV04() error {
 		ChildStdin: bytes.NewBuffer(nil), ChildStdout: &bytes.Buffer{}, ChildStderr: &bytes.Buffer{}, Stderr: &bytes.Buffer{},
 	})
 	if collector.second != nil {
-		defer func() { _ = guard.ReleaseReservation(driver.evidenceRoot, collector.second) }()
+		defer func() { _ = guard.ReleaseReservation(driver.evidenceRoot, collector.second) }() //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
 	}
 	if runError != nil || exitCode != 0 {
 		driver.v04Error = fmt.Errorf("peak-owner guarded run: exit=%d error=%w", exitCode, runError)

@@ -238,14 +238,14 @@ func (fixture *annotationBDD) register(ctx context.Context) error {
 	}
 	fixture.target = job
 	if fixture.kind == application.DisplayWaiterRegistration {
-		waiter, err := fixture.awaitWaiter(ctx, job, 2)
-		if err != nil {
-			return err
+		waiter, awaitWaiterError := fixture.awaitWaiter(ctx, job, 2)
+		if awaitWaiterError != nil {
+			return awaitWaiterError
 		}
 		fixture.id = waiter.Token
-		ledger, err := fixture.readLedger()
-		if err != nil {
-			return err
+		ledger, awaitWaiterError := fixture.readLedger()
+		if awaitWaiterError != nil {
+			return awaitWaiterError
 		}
 		fixture.ledger = ledger
 		return nil
@@ -551,9 +551,9 @@ func (fixture *annotationBDD) prepareRetirement(ctx context.Context, ending stri
 	}
 	fixture.target = job
 	if kind == application.DisplayWaiterRegistration {
-		waiter, err := fixture.awaitWaiter(ctx, job, 1)
-		if err != nil {
-			return err
+		waiter, awaitWaiterError := fixture.awaitWaiter(ctx, job, 1)
+		if awaitWaiterError != nil {
+			return awaitWaiterError
 		}
 		fixture.id = waiter.Token
 	} else {
@@ -976,11 +976,11 @@ func (fixture *annotationBDD) startPublicJob(ctx context.Context, job *annotatio
 		if command.Process == nil {
 			return os.ErrProcessDone
 		}
-		err := command.Process.Signal(os.Interrupt)
-		if errors.Is(err, os.ErrProcessDone) {
+		signalError := command.Process.Signal(os.Interrupt)
+		if errors.Is(signalError, os.ErrProcessDone) {
 			return os.ErrProcessDone
 		}
-		return err
+		return signalError
 	}
 	command.WaitDelay = 15 * time.Second
 	if err = command.Start(); err != nil {

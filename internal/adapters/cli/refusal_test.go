@@ -40,9 +40,15 @@ func readOnlyDirectory(t *testing.T, path string) {
 	if err := os.Chmod(path, 0o500); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = os.Chmod(path, 0o700) })
+	t.Cleanup(func() {
+		if err := os.Chmod(path, 0o700); err != nil {
+			t.Errorf("os.Chmod: %v", err)
+		}
+	})
 	if probe, err := os.CreateTemp(path, "probe"); err == nil {
-		_ = probe.Close()
+		if err := probe.Close(); err != nil {
+			t.Fatalf("probe.Close: %v", err)
+		}
 		t.Skip("this user can write a read-only directory, so a refused write cannot be staged")
 	}
 }
@@ -173,7 +179,7 @@ func TestARefusedReceiptOutranksTheSignalThatStoppedAQueuedRun(t *testing.T) {
 		if err != nil || holder == nil {
 			t.Fatalf("hold the reservation capacity: session=%v error=%v", holder != nil, err)
 		}
-		t.Cleanup(func() { _ = guard.ReleaseReservation(root, holder) })
+		t.Cleanup(func() { _ = guard.ReleaseReservation(root, holder) }) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
 	}
 	readOnlyDirectory(t, filepath.Join(root, "receipts"))
 
@@ -315,7 +321,9 @@ func TestALaunchThatFailsAfterAdmissionSamplingIsSummarizedAsAdmissionFailed(t *
 		Collector: hookedCollector{sample: stableDevelopmentSample(now), calls: &calls, onCall: func(call int) {
 			// The second collection is the guard's first admission sample.
 			if call == 2 {
-				_ = os.Chmod(script, 0o600)
+				if err := os.Chmod(script, 0o600); err != nil {
+					t.Errorf("os.Chmod: %v", err)
+				}
 			}
 		}},
 		Now: func() time.Time { return now }, Sleep: func(time.Duration) {},

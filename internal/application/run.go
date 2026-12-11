@@ -242,7 +242,7 @@ func (services RunServices) PromoteFinalize(exitCode int, returnError, finalizeE
 // notice; callers use the recorded receipt to decide whether a later retry is
 // safe instead of blindly replaying a 124 naming hippo.limit.capacity-deferred.
 func (config RunConfig) noteDeferralf(format string, arguments ...any) {
-	_, _ = fmt.Fprintf(config.Stderr, format, arguments...)
+	_, _ = fmt.Fprintf(config.Stderr, format, arguments...) //nolint:errcheck // A diagnostic on stderr has nowhere to report its own write failure.
 }
 
 // childUsage is the waited child's CPU and launch-to-reap wall time, as the
@@ -402,7 +402,7 @@ func (services RunServices) Run(ctx context.Context, config RunConfig) (exitCode
 			config.ConcurrencyEnvironment,
 		)
 		if err != nil {
-			_ = services.Coordination.Release(config, session)
+			_ = services.Coordination.Release(config, session) //nolint:errcheck // Cleanup on a failure path: the error returned beside it already decides the outcome.
 
 			return 0, policy.Stopped(policy.ReasonReplanRequired, err)
 		}
@@ -423,7 +423,7 @@ func (services RunServices) Run(ctx context.Context, config RunConfig) (exitCode
 		// reconcilable owner mark, so the caller's completed work must not be
 		// reported as a failure.
 		if errors.Is(releaseError, coordination.ErrCoordinationCleanupDeferred) && policy.CarriesNoError(returnError) {
-			_, _ = fmt.Fprintf(config.Stderr, "HIPPO deferred coordination cleanup: %s.\n", releaseError)
+			_, _ = fmt.Fprintf(config.Stderr, "HIPPO deferred coordination cleanup: %s.\n", releaseError) //nolint:errcheck // A diagnostic on stderr has nowhere to report its own write failure.
 
 			return
 		}
@@ -631,7 +631,7 @@ admission:
 			if config.Resolution.Decision == policy.DecisionCleanup {
 				cause = config.Resolution.Reason.String()
 			}
-			_, _ = fmt.Fprintf(config.Stderr, "HIPPO blocked task: %s; storage inspection or cleanup is required.\n", cause)
+			_, _ = fmt.Fprintf(config.Stderr, "HIPPO blocked task: %s; storage inspection or cleanup is required.\n", cause) //nolint:errcheck // A diagnostic on stderr has nowhere to report its own write failure.
 
 			return 0, policy.Stopped(policy.ReasonStorageBlocked, nil)
 		case policy.AdmissionReplan:
@@ -646,7 +646,7 @@ admission:
 				config.Environment = ResolvedEnvironment(config.Environment, config.Resolution, true, config.ConcurrencyEnvironment)
 			}
 			writer.SetContext(config.Resolution, config.ConfigHash)
-			_, _ = fmt.Fprintln(config.Stderr, "HIPPO admitting ephemeral child under stable macOS warning pressure with concurrency 1.")
+			_, _ = fmt.Fprintln(config.Stderr, "HIPPO admitting ephemeral child under stable macOS warning pressure with concurrency 1.") //nolint:errcheck // A diagnostic on stderr has nowhere to report its own write failure.
 
 			break admission
 		case policy.AdmissionWait:
@@ -735,7 +735,7 @@ admission:
 					if selectedCause == coordination.ShedCauseStorage {
 						outcome = evidencedomain.OutcomeStorageShed
 					}
-					_, _ = fmt.Fprintln(config.Stderr, "HIPPO shedding this selected child from its owning guard.")
+					_, _ = fmt.Fprintln(config.Stderr, "HIPPO shedding this selected child from its owning guard.") //nolint:errcheck // A diagnostic on stderr has nowhere to report its own write failure.
 					_, stopError := stopLifetime()
 					if outcome == evidencedomain.OutcomeEmergencySafetyStop {
 						stopError = errors.Join(stopError, services.Coordination.Receipt(
@@ -859,10 +859,10 @@ admission:
 					if !selected {
 						continue
 					}
-					_, _ = fmt.Fprintf(config.Stderr, "HIPPO shedding selected %s child after %s.\n", victim.Class, assessment.Reason)
+					_, _ = fmt.Fprintf(config.Stderr, "HIPPO shedding selected %s child after %s.\n", victim.Class, assessment.Reason) //nolint:errcheck // A diagnostic on stderr has nowhere to report its own write failure.
 					if victim.Class == policy.TaskTransactional {
 						outcome = evidencedomain.OutcomeEmergencySafetyStop
-						_, _ = fmt.Fprintln(config.Stderr, "HIPPO emergency safety stop selected transactional work; it will not retry automatically.")
+						_, _ = fmt.Fprintln(config.Stderr, "HIPPO emergency safety stop selected transactional work; it will not retry automatically.") //nolint:errcheck // A diagnostic on stderr has nowhere to report its own write failure.
 					}
 					if victim.Token != session.Token {
 						observation := victimObservationRounds*config.Policy.SampleInterval + victimObservationRounds*config.Policy.TerminationGrace
@@ -875,7 +875,7 @@ admission:
 						continue // The next pressure decision requires a fresh host sample after owned release.
 					}
 				} else {
-					_, _ = fmt.Fprintf(config.Stderr, "HIPPO shedding %s child after %s.\n", config.TaskClass, assessment.Reason)
+					_, _ = fmt.Fprintf(config.Stderr, "HIPPO shedding %s child after %s.\n", config.TaskClass, assessment.Reason) //nolint:errcheck // A diagnostic on stderr has nowhere to report its own write failure.
 				}
 				_, stopError := stopLifetime()
 				if outcome == evidencedomain.OutcomeEmergencySafetyStop {

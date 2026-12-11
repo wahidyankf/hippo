@@ -26,7 +26,9 @@ func floorRescueOwnerLedger(t *testing.T, root string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_ = seed.Close()
+	if err := seed.Close(); err != nil {
+		t.Fatalf("seed.Close: %v", err)
+	}
 	if err := os.Link(lockPath, anchorPath); err != nil {
 		t.Fatal(err)
 	}
@@ -81,15 +83,15 @@ func TestFloorRescueMonitorRetriesContestedIdentity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := syscall.Flock(int(contender.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		t.Fatal(err)
+	if flockError := syscall.Flock(int(contender.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); flockError != nil {
+		t.Fatal(flockError)
 	}
 	released := false
 	defer func() {
 		if !released {
-			_ = syscall.Flock(int(contender.Fd()), syscall.LOCK_UN)
+			_ = syscall.Flock(int(contender.Fd()), syscall.LOCK_UN) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
 		}
-		_ = contender.Close()
+		_ = contender.Close() //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
 	}()
 	session := &Session{Token: floorToken, identityLock: identity}
 	err = retainReleaseForReconciliation(

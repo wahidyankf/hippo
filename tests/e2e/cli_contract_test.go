@@ -248,16 +248,16 @@ func interruptAfterFirstLine(t *testing.T, binary string, signal syscall.Signal,
 	}
 	lines := make(chan string, 1)
 	go func() {
-		line, _ := bufio.NewReader(pipe).ReadString('\n')
+		line, _ := bufio.NewReader(pipe).ReadString('\n') //nolint:errcheck // This goroutine only drains the pipe; a read error just ends the drain.
 		lines <- line
-		_, _ = io.Copy(io.Discard, pipe)
+		_, _ = io.Copy(io.Discard, pipe) //nolint:errcheck // This goroutine only drains the pipe; a read error just ends the drain.
 	}()
 	var first string
 	select {
 	case first = <-lines:
 	case <-time.After(time.Minute):
-		_ = command.Process.Kill()
-		_ = command.Wait()
+		_ = command.Process.Kill() //nolint:errcheck // The process may already have exited; this only makes sure it is gone.
+		_ = command.Wait()         //nolint:errcheck // Reaping a child that was killed or failed reports that as an error, which this test expects.
 		t.Fatalf("%s wrote nothing within a minute: %q", strings.Join(arguments, " "), firstLine(errOut.String()))
 	}
 	if signalError := command.Process.Signal(signal); signalError != nil {
@@ -630,7 +630,10 @@ func probeVocabulary(t *testing.T, binary, assertionID string) (outcome, bool) {
 			if !parsed {
 				return fail("%v emitted no body: exit %d", arguments, result.status), true
 			}
-			code, _ := body["error"].(map[string]any)["code"].(string)
+			code, ok := body["error"].(map[string]any)["code"].(string)
+			if !ok {
+				t.Fatalf("code has an unexpected type")
+			}
 			if !shape.MatchString(code) {
 				return fail("%q is not shaped tool.area.reason", code), true
 			}
@@ -644,7 +647,10 @@ func probeVocabulary(t *testing.T, binary, assertionID string) (outcome, bool) {
 			if !parsed {
 				return fail("%v emitted no body", arguments), true
 			}
-			code, _ := body["error"].(map[string]any)["code"].(string)
+			code, ok := body["error"].(map[string]any)["code"].(string)
+			if !ok {
+				t.Fatalf("code has an unexpected type")
+			}
 			if !published[code] {
 				return fail("%q is returned but not published", code), true
 			}

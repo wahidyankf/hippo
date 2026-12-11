@@ -114,7 +114,7 @@ func writeReleaseSummary(port system.System, path string, destination io.Writer,
 	if err != nil {
 		return err
 	}
-	defer func() { _ = file.Close() }()
+	defer func() { _ = file.Close() }() //nolint:errcheck // Kept as before: the write result decides success; surfacing a close failure would change behaviour.
 
 	_, err = file.Write(append(encoded, '\n'))
 

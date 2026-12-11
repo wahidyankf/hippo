@@ -26,8 +26,8 @@ func floorStatusRoot(t *testing.T, tokens ...string) (string, []func()) {
 			t.Fatal(err)
 		}
 		releases = append(releases, func() {
-			_ = identity.Close()
-			_ = removeReservationIdentity(root, token)
+			_ = identity.Close()                       //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
+			_ = removeReservationIdentity(root, token) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
 		})
 		device, inode, err := reservationIdentityMetadata(identity)
 		if err != nil {
@@ -85,7 +85,7 @@ func TestFloorExclusiveStatusReportsChangedMarker(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = lock.Close() }()
+	defer func() { _ = lock.Close() }() //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
 	if err := system.Production.Files.Flock(lock, syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
 		t.Fatal(err)
 	}
@@ -96,7 +96,9 @@ func TestFloorExclusiveStatusReportsChangedMarker(t *testing.T) {
 	}()
 	time.Sleep(100 * time.Millisecond)
 	writeFloorMarker(t, root, "[[[")
-	_ = system.Production.Files.Flock(lock, syscall.LOCK_UN)
+	if err := system.Production.Files.Flock(lock, syscall.LOCK_UN); err != nil {
+		t.Fatalf("Files.Flock: %v", err)
+	}
 	select {
 	case err := <-done:
 		if err == nil {
@@ -304,8 +306,8 @@ func TestFloorReservationStatusReportsWaiterEntryFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() {
-		_ = identity.Close()
-		_ = removeReservationIdentity(root, floorDead)
+		_ = identity.Close()                           //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
+		_ = removeReservationIdentity(root, floorDead) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
 	}()
 	device, inode, err := reservationIdentityMetadata(identity)
 	if err != nil {
@@ -426,8 +428,8 @@ func TestFloorReservationVictimPresentMatrix(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer func() {
-			_ = identity.Close()
-			_ = removeReservationIdentity(root, floorDead)
+			_ = identity.Close()                           //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
+			_ = removeReservationIdentity(root, floorDead) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
 		}()
 		device, inode, err := reservationIdentityMetadata(identity)
 		if err != nil {
@@ -456,8 +458,8 @@ func TestFloorReservationVictimPresentMatrix(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer func() {
-			_ = identity.Close()
-			_ = removeReservationIdentity(root, floorToken)
+			_ = identity.Close()                            //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
+			_ = removeReservationIdentity(root, floorToken) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
 		}()
 		device, inode, err := reservationIdentityMetadata(identity)
 		if err != nil {
@@ -538,7 +540,9 @@ func TestFloorSelectPressureVictimMatrix(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_ = marker.Close()
+		if err := marker.Close(); err != nil {
+			t.Fatalf("marker.Close: %v", err)
+		}
 		if _, _, err := selectPressureVictim(system.Production, marker.Name(), ShedCausePressure, false); err == nil {
 			t.Fatal("selectPressureVictim under a file = nil, want error")
 		}

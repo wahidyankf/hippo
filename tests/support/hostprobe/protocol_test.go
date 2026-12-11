@@ -111,9 +111,9 @@ func TestClientRealConnectionRequiresOutputAckAndCommit(t *testing.T) {
 			request := hostprobe.Request{Nonce: "owned", Executable: "/owned/helper", PID: 17, ParentPID: 23, Name: "ps", Arguments: []string{"-A", "-o", "%cpu="}}
 			go func() {
 				defer close(serverJoined)
-				connection, err := listener.Accept()
-				if err != nil {
-					serverDone <- err
+				connection, acceptError := listener.Accept()
+				if acceptError != nil {
+					serverDone <- acceptError
 					return
 				}
 				serveError := serveProtocolVariant(connection, request, variant)

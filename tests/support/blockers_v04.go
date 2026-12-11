@@ -79,8 +79,8 @@ func requireV04UnknownIdentityError(root string) error {
 		return err
 	}
 	defer func() {
-		_ = os.Remove(identityPath)
-		_ = guard.ReleaseReservation(root, session)
+		_ = os.Remove(identityPath)                 //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
+		_ = guard.ReleaseReservation(root, session) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
 	}()
 
 	_, statusError := guard.ReservationStatus(context.Background(), root)
@@ -89,7 +89,7 @@ func requireV04UnknownIdentityError(root string) error {
 		v04Plan(1, 256*policy.MiB), 20, 0,
 	)
 	if candidate != nil {
-		_ = guard.ReleaseReservation(root, candidate)
+		_ = guard.ReleaseReservation(root, candidate) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
 	}
 	after, readError := os.ReadFile(ledgerPath)
 	if statusError == nil || admissionError == nil || candidate != nil || readError != nil || !bytes.Equal(before, after) {
@@ -121,8 +121,8 @@ func requireV04MissingLiveLedger(root string) error {
 		return err
 	}
 	defer func() {
-		_ = os.WriteFile(ledgerPath, ledger, 0o600)
-		_ = guard.ReleaseReservation(root, session)
+		_ = os.WriteFile(ledgerPath, ledger, 0o600) //nolint:errcheck // This restores shared state on the way out; the step result is already decided.
+		_ = guard.ReleaseReservation(root, session) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
 	}()
 
 	_, statusError := guard.ReservationStatus(context.Background(), root)
@@ -131,7 +131,7 @@ func requireV04MissingLiveLedger(root string) error {
 		v04Plan(1, 256*policy.MiB), 20, 0,
 	)
 	if candidate != nil {
-		_ = guard.ReleaseReservation(root, candidate)
+		_ = guard.ReleaseReservation(root, candidate) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
 	}
 	_, statError := os.Stat(ledgerPath)
 	if statusError == nil || admissionError == nil || candidate != nil || !errors.Is(statError, os.ErrNotExist) {
@@ -161,7 +161,7 @@ func requireV04UnreadableSessionInventory(root string) error {
 	_, markerError := os.Stat(filepath.Join(root, coordinationModeMarker))
 	markerPresent := markerError == nil
 	if session != nil {
-		_ = guard.ReleaseReservation(root, session)
+		_ = guard.ReleaseReservation(root, session) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
 	}
 	after, readError := os.ReadFile(inventoryPath)
 	if session != nil || admissionError == nil || guard.IsCoordinationDeferred(admissionError) ||
@@ -190,8 +190,8 @@ func requireV04FailedStaleHeavyCleanup(root string) error {
 		return err
 	}
 	defer func() {
-		_ = os.Chmod(heavyPath, 0o700)
-		_ = os.RemoveAll(heavyPath)
+		_ = os.Chmod(heavyPath, 0o700) //nolint:errcheck // This restores shared state on the way out; the step result is already decided.
+		_ = os.RemoveAll(heavyPath)    //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
 	}()
 	session, admissionError := runtimewiring.AcquireReservation(
 		context.Background(), root, "", policy.TaskEphemeral, profileBalanced, "",
@@ -200,7 +200,7 @@ func requireV04FailedStaleHeavyCleanup(root string) error {
 	_, markerError := os.Stat(filepath.Join(root, coordinationModeMarker))
 	markerPresent := markerError == nil
 	if session != nil {
-		_ = guard.ReleaseReservation(root, session)
+		_ = guard.ReleaseReservation(root, session) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
 	}
 	after, readError := os.ReadFile(ownerPath)
 	if session != nil || admissionError == nil || guard.IsCoordinationDeferred(admissionError) ||
@@ -258,15 +258,15 @@ func requireV04SequenceExhaustion(root string) error {
 		return err
 	}
 	defer func() {
-		_ = os.WriteFile(ledgerPath, original, 0o600)
-		_ = guard.ReleaseReservation(liveRoot, owner)
+		_ = os.WriteFile(ledgerPath, original, 0o600) //nolint:errcheck // This restores shared state on the way out; the step result is already decided.
+		_ = guard.ReleaseReservation(liveRoot, owner) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
 	}()
 	candidate, admissionError := runtimewiring.AcquireReservation(
 		context.Background(), liveRoot, "", policy.TaskEphemeral, profileBalanced, "",
 		v04Plan(1, 256*policy.MiB), 20, 0,
 	)
 	if candidate != nil {
-		_ = guard.ReleaseReservation(liveRoot, candidate)
+		_ = guard.ReleaseReservation(liveRoot, candidate) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
 	}
 	after, readError := os.ReadFile(ledgerPath)
 	if candidate != nil || admissionError == nil || readError != nil || !bytes.Equal(maximumBytes, after) {
@@ -303,7 +303,7 @@ func requireV04SequenceExhaustion(root string) error {
 	if err != nil || fresh == nil {
 		return fmt.Errorf("stale exhausted epoch did not restart: session=%v error=%w", fresh != nil, err)
 	}
-	defer func() { _ = guard.ReleaseReservation(staleRoot, fresh) }()
+	defer func() { _ = guard.ReleaseReservation(staleRoot, fresh) }() //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
 	if _, err = guard.ReservationStatus(context.Background(), staleRoot); err != nil {
 		return fmt.Errorf("restarted stale epoch is invalid: %w", err)
 	}
@@ -321,7 +321,7 @@ func requireV04WaiterAggregateOverflow(root string) error {
 	if err != nil {
 		return err
 	}
-	defer func() { _ = guard.ReleaseReservation(root, owner) }()
+	defer func() { _ = guard.ReleaseReservation(root, owner) }() //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
 	plan := guard.ReservationPlan{Capacity: maximum, Requested: maximum, Allocated: maximum}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -330,7 +330,7 @@ func requireV04WaiterAggregateOverflow(root string) error {
 		go func() {
 			session, acquireError := runtimewiring.AcquireReservation(ctx, root, "", policy.TaskEphemeral, profileBalanced, "", plan, 20, 10*time.Second)
 			if session != nil {
-				_ = guard.ReleaseReservation(root, session) //nolint:contextcheck // Test cleanup must outlive the canceled contender context.
+				_ = guard.ReleaseReservation(root, session) //nolint:contextcheck,errcheck // Test cleanup must outlive the canceled contender context.
 			}
 			results <- acquireError
 		}()
@@ -348,8 +348,8 @@ func requireV04WaiterAggregateOverflow(root string) error {
 	}
 	_, statusError := guard.ReservationStatus(context.Background(), root)
 	cancel()
-	<-results
-	<-results
+	<-results //nolint:errcheck // This waits for the goroutine to finish; the value it reports is not what this test asserts.
+	<-results //nolint:errcheck // This waits for the goroutine to finish; the value it reports is not what this test asserts.
 	if statusError == nil {
 		return errors.New("schema five status accepted overflowing waiter totals")
 	}
@@ -533,7 +533,7 @@ func holdCoordinationMutation(root string) (*os.File, error) {
 		return nil, err
 	}
 	if err = unix.Flock(int(lock.Fd()), unix.LOCK_EX); err != nil {
-		_ = lock.Close()
+		_ = lock.Close() //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
 
 		return nil, err
 	}
@@ -553,7 +553,7 @@ func requireV04BoundedRemoteObservation(root string) error {
 	if err != nil {
 		return err
 	}
-	defer func() { _ = guard.ReleaseReservation(root, owner) }()
+	defer func() { _ = guard.ReleaseReservation(root, owner) }() //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
 	if err = guard.ActivateReservation(root, owner, 91_001); err != nil {
 		return err
 	}
@@ -572,18 +572,18 @@ func requireV04BoundedRemoteObservation(root string) error {
 	select {
 	case observeError = <-observed:
 		if elapsed := time.Since(start); elapsed > 80*time.Millisecond {
-			_ = releaseHeldCoordination(lock)
+			_ = releaseHeldCoordination(lock) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
 
 			return fmt.Errorf("remote observation exceeded its deadline: %s", elapsed)
 		}
 	case <-time.After(80 * time.Millisecond):
-		_ = releaseHeldCoordination(lock)
-		<-observed
+		_ = releaseHeldCoordination(lock) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
+		<-observed                        //nolint:errcheck // This waits for the goroutine to finish; the value it reports is not what this test asserts.
 
 		return errors.New("remote observation blocked on coordination mutation past its deadline")
 	}
 	if observeError == nil {
-		_ = releaseHeldCoordination(lock)
+		_ = releaseHeldCoordination(lock) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
 
 		return errors.New("held coordination lock did not leave a bounded observation error")
 	}
@@ -687,18 +687,18 @@ func main() {
 	select {
 	case run = <-done:
 		if elapsed := time.Since(start); elapsed > time.Second {
-			_ = releaseHeldCoordination(lock)
+			_ = releaseHeldCoordination(lock) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
 
 			return fmt.Errorf("owner cancellation exceeded bounded release: %s", elapsed)
 		}
 	case <-time.After(fixtureLivenessWait):
-		_ = releaseHeldCoordination(lock)
+		_ = releaseHeldCoordination(lock) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
 		<-done
 
 		return errors.New("owner cancellation blocked on release coordination")
 	}
 	if run.err == nil || run.code != 1 {
-		_ = releaseHeldCoordination(lock)
+		_ = releaseHeldCoordination(lock) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
 
 		return fmt.Errorf("bounded release failure was not propagated: exit=%d error=%w", run.code, run.err)
 	}
@@ -707,7 +707,7 @@ func main() {
 	_, identityError := os.Stat(identityPath)
 	probeError := exec.Command(probeBinary, identityPath).Run()
 	if readError != nil || !bytes.Equal(before, after) || identityError != nil || probeError != nil {
-		_ = releaseHeldCoordination(lock)
+		_ = releaseHeldCoordination(lock) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
 
 		//nolint:errorlint // The diagnostic intentionally reports several independent ownership probes.
 		return fmt.Errorf("bounded release failure did not retain exact locked ownership: read=%v bytes=%v identity=%v probe=%v",
@@ -752,7 +752,7 @@ func requireV04CancelledWaiterCleanup(root string) error {
 	if err != nil {
 		return err
 	}
-	defer func() { _ = guard.ReleaseReservation(root, owner) }()
+	defer func() { _ = guard.ReleaseReservation(root, owner) }() //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
 	ctx, cancel := context.WithCancel(context.Background())
 	result := make(chan error, 1)
 	go func() {
@@ -761,7 +761,7 @@ func requireV04CancelledWaiterCleanup(root string) error {
 			guard.ReservationAdmissionOptions{CleanupWait: 2 * time.Second},
 		)
 		if session != nil {
-			_ = guard.ReleaseReservation(root, session) //nolint:contextcheck // Test cleanup must outlive the canceled contender context.
+			_ = guard.ReleaseReservation(root, session) //nolint:contextcheck,errcheck // Test cleanup must outlive the canceled contender context.
 		}
 		result <- acquireError
 	}()
@@ -788,7 +788,7 @@ func requireV04CancelledWaiterCleanup(root string) error {
 	cancel()
 	go func() {
 		time.Sleep(500 * time.Millisecond)
-		_ = releaseHeldCoordination(lock)
+		_ = releaseHeldCoordination(lock) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
 	}()
 	if acquireError := <-result; !errors.Is(acquireError, context.Canceled) {
 		return fmt.Errorf("cancelled waiter result: %w", acquireError)
@@ -825,7 +825,7 @@ func requireV04FailedCancelledWaiterCleanup(root string) error { //nolint:cyclop
 	ownerReleased := false
 	defer func() {
 		if !ownerReleased {
-			_ = guard.ReleaseReservation(root, owner)
+			_ = guard.ReleaseReservation(root, owner) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
 		}
 	}()
 	ctx, cancel := context.WithCancel(context.Background())
@@ -836,7 +836,7 @@ func requireV04FailedCancelledWaiterCleanup(root string) error { //nolint:cyclop
 			ctx, root, "", policy.TaskEphemeral, profileMinimal, "", plan, 20, time.Second,
 		)
 		if session != nil {
-			_ = guard.ReleaseReservation(root, session) //nolint:contextcheck // Test cleanup must outlive the canceled contender context.
+			_ = guard.ReleaseReservation(root, session) //nolint:contextcheck,errcheck // Test cleanup must outlive the canceled contender context.
 		}
 		result <- acquireError
 	}()
@@ -871,7 +871,7 @@ func requireV04FailedCancelledWaiterCleanup(root string) error { //nolint:cyclop
 	started := time.Now()
 	acquireError := <-result
 	if !errors.Is(acquireError, context.Canceled) || time.Since(started) > 500*time.Millisecond {
-		_ = releaseHeldCoordination(lock)
+		_ = releaseHeldCoordination(lock) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
 
 		return fmt.Errorf("failed-cleanup cancellation was not bounded: %w", acquireError)
 	}
@@ -883,12 +883,12 @@ func requireV04FailedCancelledWaiterCleanup(root string) error { //nolint:cyclop
 	if probeError == nil {
 		probeLocked = unix.Flock(int(probe.Fd()), unix.LOCK_EX|unix.LOCK_NB) == nil
 		if probeLocked {
-			_ = unix.Flock(int(probe.Fd()), unix.LOCK_UN)
+			_ = unix.Flock(int(probe.Fd()), unix.LOCK_UN) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
 		}
-		_ = probe.Close()
+		_ = probe.Close() //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
 	}
 	if readError != nil || !bytes.Equal(before, after) || identityError != nil || anchorError != nil || probeError != nil || probeLocked {
-		_ = releaseHeldCoordination(lock)
+		_ = releaseHeldCoordination(lock) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
 
 		return errors.New("failed waiter cleanup did not retain exact FIFO and locked identity evidence")
 	}
@@ -967,10 +967,10 @@ func requireV04SupervisorDeathOwnership(root string) error {
 	if err != nil {
 		return err
 	}
-	defer func() { _ = guardStderr.Close() }()
+	defer func() { _ = guardStderr.Close() }() //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
 	guardCommand.Stderr = guardStderr
 	readGuardStderr := func() string {
-		data, _ := os.ReadFile(guardStderrPath)
+		data, _ := os.ReadFile(guardStderrPath) //nolint:errcheck // An unreadable stderr file reads as empty text, which only shortens the failure message.
 
 		return string(data)
 	}
@@ -981,7 +981,7 @@ func requireV04SupervisorDeathOwnership(root string) error {
 	go func() { guardExited <- guardCommand.Wait() }()
 	defer func() {
 		if guardCommand.Process != nil {
-			_ = guardCommand.Process.Kill()
+			_ = guardCommand.Process.Kill() //nolint:errcheck // The process may already have exited; this only makes sure it is gone.
 		}
 	}()
 	deadline := time.Now().Add(5 * time.Second)
@@ -1000,8 +1000,8 @@ func requireV04SupervisorDeathOwnership(root string) error {
 			}
 		}
 		if time.Now().After(deadline) {
-			_ = guardCommand.Process.Kill()
-			<-guardExited
+			_ = guardCommand.Process.Kill() //nolint:errcheck // The process may already have exited; this only makes sure it is gone.
+			<-guardExited                   //nolint:errcheck // This waits for the goroutine to finish; the value it reports is not what this test asserts.
 
 			return fmt.Errorf("compiled guard child did not start: %s", readGuardStderr())
 		}
@@ -1010,13 +1010,13 @@ func requireV04SupervisorDeathOwnership(root string) error {
 	if err = guardCommand.Process.Signal(syscall.SIGKILL); err != nil {
 		return err
 	}
-	<-guardExited
+	<-guardExited //nolint:errcheck // This waits for the goroutine to finish; the value it reports is not what this test asserts.
 	if signalError := syscall.Kill(-childPID, 0); signalError != nil {
 		return fmt.Errorf("guard kill also stopped the isolated child group: %w", signalError)
 	}
 	totals, statusError := guard.ReservationStatus(context.Background(), sharedRoot)
 	if statusError != nil || totals.ActiveOwners != 1 {
-		_ = syscall.Kill(-childPID, syscall.SIGKILL)
+		_ = syscall.Kill(-childPID, syscall.SIGKILL) //nolint:errcheck // The process may already have exited; this only makes sure it is gone.
 
 		return fmt.Errorf("live child reservation was released with its guard: totals=%+v error=%w", totals, statusError)
 	}
@@ -1250,24 +1250,24 @@ func requireV04PortSupervisorLifetime(root string) error {
 	}
 	defer func() {
 		if guardCommand.Process != nil {
-			_ = guardCommand.Process.Kill()
+			_ = guardCommand.Process.Kill() //nolint:errcheck // The process may already have exited; this only makes sure it is gone.
 		}
 	}()
 	childPID, err := waitForPIDFileV04(childPIDPath, fixtureLivenessWait)
 	if err != nil {
-		_ = guardCommand.Process.Kill()
-		_ = guardCommand.Wait()
+		_ = guardCommand.Process.Kill() //nolint:errcheck // The process may already have exited; this only makes sure it is gone.
+		_ = guardCommand.Wait()         //nolint:errcheck // Reaping a child that was killed or failed reports that as an error, which this test expects.
 
 		return err
 	}
 	if err = guardCommand.Process.Signal(syscall.SIGKILL); err != nil {
 		return err
 	}
-	_ = guardCommand.Wait()
+	_ = guardCommand.Wait() //nolint:errcheck // Reaping a child that was killed or failed reports that as an error, which this test expects.
 	competitor, acquireError := runtimewiring.AcquirePortLease(leaseRoot, port, "competitor", port, port)
 	if acquireError == nil {
-		_ = guard.ReleasePortLease(leaseRoot, competitor)
-		_ = syscall.Kill(-childPID, syscall.SIGKILL)
+		_ = guard.ReleasePortLease(leaseRoot, competitor) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
+		_ = syscall.Kill(-childPID, syscall.SIGKILL)      //nolint:errcheck // The process may already have exited; this only makes sure it is gone.
 
 		return errors.New("supervisor death released a live child port lease")
 	}
@@ -1366,7 +1366,7 @@ func main() {
 	for {
 		data, readError := os.ReadFile(pidsPath)
 		if readError == nil {
-			_, _ = fmt.Sscan(string(data), &leaderPID, &descendantPID)
+			_, _ = fmt.Sscan(string(data), &leaderPID, &descendantPID) //nolint:errcheck // A file still being written parses as zero, and the loop reads it again until its deadline.
 			if leaderPID > 0 && descendantPID > 0 {
 				break
 			}
@@ -1379,17 +1379,17 @@ func main() {
 	// Ownership is judged after the leader has actually exited, so the check
 	// proves its exit left the descendant owning the group.
 	if !awaitProcessGone(leaderPID, fixtureLivenessWait) {
-		_ = syscall.Kill(-leaderPID, syscall.SIGKILL)
+		_ = syscall.Kill(-leaderPID, syscall.SIGKILL) //nolint:errcheck // The process may already have exited; this only makes sure it is gone.
 
 		return errors.New("background descendant leader did not exit")
 	}
 	totals, statusError := guard.ReservationStatus(context.Background(), sharedRoot)
 	competitor, portError := runtimewiring.AcquirePortLease(leaseRoot, port, "competitor", port, port)
 	if competitor != nil {
-		_ = guard.ReleasePortLease(leaseRoot, competitor)
+		_ = guard.ReleasePortLease(leaseRoot, competitor) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
 	}
 	if statusError != nil || totals.ActiveOwners != 1 || portError == nil {
-		_ = syscall.Kill(-leaderPID, syscall.SIGKILL)
+		_ = syscall.Kill(-leaderPID, syscall.SIGKILL) //nolint:errcheck // The process may already have exited; this only makes sure it is gone.
 
 		//nolint:errorlint // The diagnostic intentionally reports status and port-lease outcomes together.
 		return fmt.Errorf("leader exit released descendant ownership: totals=%+v status=%v port=%v", totals, statusError, portError)
@@ -1403,7 +1403,7 @@ func main() {
 			return fmt.Errorf("retired descendant run exit=%d error=%w", run.code, run.err)
 		}
 	case <-time.After(fixtureLivenessWait):
-		_ = syscall.Kill(descendantPID, syscall.SIGKILL)
+		_ = syscall.Kill(descendantPID, syscall.SIGKILL) //nolint:errcheck // The process may already have exited; this only makes sure it is gone.
 
 		return errors.New("guard did not finish after process-group retirement")
 	}
@@ -1450,7 +1450,7 @@ func main() {
 	if err != nil || outer == nil {
 		return fmt.Errorf("acquire inherited owner: %w", err)
 	}
-	defer func() { _ = guard.ReleaseReservation(sharedRoot, outer) }()
+	defer func() { _ = guard.ReleaseReservation(sharedRoot, outer) }() //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
 	pidsPath := filepath.Join(root, "inherited-descendant-pids")
 	const port = 23_743
 	type result struct {
@@ -1475,7 +1475,7 @@ func main() {
 	for {
 		data, readError := os.ReadFile(pidsPath)
 		if readError == nil {
-			_, _ = fmt.Sscan(string(data), &leaderPID, &descendantPID)
+			_, _ = fmt.Sscan(string(data), &leaderPID, &descendantPID) //nolint:errcheck // A file still being written parses as zero, and the loop reads it again until its deadline.
 			if leaderPID > 0 && descendantPID > 0 {
 				break
 			}
@@ -1488,29 +1488,29 @@ func main() {
 	// Ownership is judged after the leader has actually exited, so the check
 	// proves its exit left the descendant owning the group.
 	if !awaitProcessGone(leaderPID, fixtureLivenessWait) {
-		_ = syscall.Kill(-leaderPID, syscall.SIGKILL)
+		_ = syscall.Kill(-leaderPID, syscall.SIGKILL) //nolint:errcheck // The process may already have exited; this only makes sure it is gone.
 
 		return errors.New("background descendant leader did not exit")
 	}
 	select {
 	case run := <-done:
-		_ = syscall.Kill(descendantPID, syscall.SIGKILL)
+		_ = syscall.Kill(descendantPID, syscall.SIGKILL) //nolint:errcheck // The process may already have exited; this only makes sure it is gone.
 
 		return fmt.Errorf("inherited leader retired before its descendant: exit=%d error=%w", run.code, run.err)
 	default:
 	}
 	competitor, portError := runtimewiring.AcquirePortLease(leaseRoot, port, "competitor", port, port)
 	if competitor != nil {
-		_ = guard.ReleasePortLease(leaseRoot, competitor)
+		_ = guard.ReleasePortLease(leaseRoot, competitor) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
 	}
 	if portError == nil {
-		_ = syscall.Kill(-leaderPID, syscall.SIGKILL)
-		_ = syscall.Kill(descendantPID, syscall.SIGKILL)
+		_ = syscall.Kill(-leaderPID, syscall.SIGKILL)    //nolint:errcheck // The process may already have exited; this only makes sure it is gone.
+		_ = syscall.Kill(descendantPID, syscall.SIGKILL) //nolint:errcheck // The process may already have exited; this only makes sure it is gone.
 
 		return errors.New("inherited descendant did not retain its port evidence")
 	}
 	if err = syscall.Kill(-leaderPID, syscall.SIGKILL); err != nil {
-		_ = syscall.Kill(descendantPID, syscall.SIGKILL)
+		_ = syscall.Kill(descendantPID, syscall.SIGKILL) //nolint:errcheck // The process may already have exited; this only makes sure it is gone.
 	}
 	select {
 	case run := <-done:
@@ -1518,7 +1518,7 @@ func main() {
 			return fmt.Errorf("inherited retired run exit=%d error=%w", run.code, run.err)
 		}
 	case <-time.After(fixtureLivenessWait):
-		_ = syscall.Kill(descendantPID, syscall.SIGKILL)
+		_ = syscall.Kill(descendantPID, syscall.SIGKILL) //nolint:errcheck // The process may already have exited; this only makes sure it is gone.
 
 		return errors.New("inherited guard did not finish after group retirement")
 	}
@@ -1585,7 +1585,7 @@ func requireV04ShortOverlapPeak(root string) error {
 		}
 		time.Sleep(time.Millisecond)
 	}
-	defer func() { _ = os.WriteFile(finish, []byte("finish\n"), 0o600) }()
+	defer func() { _ = os.WriteFile(finish, []byte("finish\n"), 0o600) }() //nolint:errcheck // This restores shared state on the way out; the step result is already decided.
 	second, err := runtimewiring.AcquireReservation(
 		context.Background(), scenarioRoot, "", policy.TaskService, profileBalanced, "",
 		v04Plan(1, 256*policy.MiB), 20, time.Second,
@@ -1947,18 +1947,18 @@ func requireV04CanonicalConformanceInputs(root string) error { //nolint:gocognit
 	}
 	previousBinary, hadBinary := os.LookupEnv("HIPPO_BIN")
 	previousRoot, hadRoot := os.LookupEnv(hippoRootEnvironment)
-	_ = os.Setenv("HIPPO_BIN", "inherited-wrong-binary")
-	_ = os.Setenv(hippoRootEnvironment, "inherited-wrong-root")
+	_ = os.Setenv("HIPPO_BIN", "inherited-wrong-binary")        //nolint:errcheck // Setenv fails only on an invalid name, and this name is a constant.
+	_ = os.Setenv(hippoRootEnvironment, "inherited-wrong-root") //nolint:errcheck // Setenv fails only on an invalid name, and this name is a constant.
 	defer func() {
 		if hadBinary {
-			_ = os.Setenv("HIPPO_BIN", previousBinary)
+			_ = os.Setenv("HIPPO_BIN", previousBinary) //nolint:errcheck // This restores shared state on the way out; the step result is already decided.
 		} else {
-			_ = os.Unsetenv("HIPPO_BIN")
+			_ = os.Unsetenv("HIPPO_BIN") //nolint:errcheck // This restores shared state on the way out; the step result is already decided.
 		}
 		if hadRoot {
-			_ = os.Setenv(hippoRootEnvironment, previousRoot)
+			_ = os.Setenv(hippoRootEnvironment, previousRoot) //nolint:errcheck // This restores shared state on the way out; the step result is already decided.
 		} else {
-			_ = os.Unsetenv(hippoRootEnvironment)
+			_ = os.Unsetenv(hippoRootEnvironment) //nolint:errcheck // This restores shared state on the way out; the step result is already decided.
 		}
 	}()
 	if err = RunConformance(context.Background(), manifestPath, &bytes.Buffer{}); err != nil {
@@ -2009,7 +2009,7 @@ func requireV04ConformanceCallerSessionIsolation(root string) error {
 	if err != nil {
 		return err
 	}
-	defer func() { _ = guard.ReleaseReservation(manifest.SharedRoot, caller) }()
+	defer func() { _ = guard.ReleaseReservation(manifest.SharedRoot, caller) }() //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
 
 	explicitConfig := filepath.Join(caseRoot, "operator-override.json")
 	for index := range manifest.Consumers {
@@ -2041,9 +2041,9 @@ func requireV04ConformanceCallerSessionIsolation(root string) error {
 	defer func() {
 		for name := range protocolEnvironment {
 			if present[name] {
-				_ = os.Setenv(name, previous[name])
+				_ = os.Setenv(name, previous[name]) //nolint:errcheck // This restores shared state on the way out; the step result is already decided.
 			} else {
-				_ = os.Unsetenv(name)
+				_ = os.Unsetenv(name) //nolint:errcheck // This restores shared state on the way out; the step result is already decided.
 			}
 		}
 	}()
@@ -2054,7 +2054,7 @@ func requireV04ConformanceCallerSessionIsolation(root string) error {
 	owners := make([]*guard.Session, 0, 3)
 	defer func() {
 		for _, owner := range owners {
-			_ = guard.ReleaseReservation(manifest.SharedRoot, owner)
+			_ = guard.ReleaseReservation(manifest.SharedRoot, owner) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
 		}
 	}()
 	for index := range 3 {
@@ -2077,7 +2077,7 @@ func requireV04ConformanceCallerSessionIsolation(root string) error {
 		context.Background(), manifest.SharedRoot, "", policy.TaskEphemeral, profileBalanced, "consumer-4", plan, 20, 50*time.Millisecond,
 	)
 	if deferred != nil {
-		_ = guard.ReleaseReservation(manifest.SharedRoot, deferred)
+		_ = guard.ReleaseReservation(manifest.SharedRoot, deferred) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
 	}
 	if deferred != nil || !errors.Is(deferError, guard.ErrReservationDeferred) {
 		return fmt.Errorf("independent consumer overlap did not exhaust real capacity: %w", deferError)
@@ -2190,7 +2190,7 @@ func requireV04ConformanceCancellation(root string) error {
 	for {
 		data, readError := os.ReadFile(descendantPID)
 		if readError == nil {
-			_, _ = fmt.Sscan(string(data), &childPID)
+			_, _ = fmt.Sscan(string(data), &childPID) //nolint:errcheck // A file still being written parses as zero, and the loop reads it again until its deadline.
 			if childPID > 0 {
 				break
 			}
@@ -2205,7 +2205,7 @@ func requireV04ConformanceCancellation(root string) error {
 	cancel()
 	runError := <-done
 	if runError == nil || !strings.Contains(runError.Error(), "checkout changed") {
-		_ = syscall.Kill(childPID, syscall.SIGKILL)
+		_ = syscall.Kill(childPID, syscall.SIGKILL) //nolint:errcheck // The process may already have exited; this only makes sure it is gone.
 
 		return fmt.Errorf("cancelled conformance did not reconcile with a fresh context: %w", runError)
 	}
@@ -2216,7 +2216,7 @@ func requireV04ConformanceCancellation(root string) error {
 			return nil
 		}
 		if time.Now().After(deadline) {
-			_ = syscall.Kill(childPID, syscall.SIGKILL)
+			_ = syscall.Kill(childPID, syscall.SIGKILL) //nolint:errcheck // The process may already have exited; this only makes sure it is gone.
 
 			return errors.New("cancelled conformance left a live descendant")
 		}
@@ -2309,8 +2309,8 @@ func requireV04VerifiedBinaryCleanupFailure(root string) error {
 		return readError
 	}
 	defer func() {
-		_ = os.Chmod(string(privateStorage), 0o700)
-		_ = os.RemoveAll(string(privateStorage))
+		_ = os.Chmod(string(privateStorage), 0o700) //nolint:errcheck // This restores shared state on the way out; the step result is already decided.
+		_ = os.RemoveAll(string(privateStorage))    //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
 	}()
 	if runError == nil {
 		return errors.New("verified binary cleanup failure was discarded")
@@ -2475,9 +2475,9 @@ func requireV04ConformanceBinaryFIFO(root string) error {
 		if openError != nil {
 			return openError
 		}
-		_, _ = writer.WriteString("not a binary")
-		_ = writer.Close()
-		<-done
+		_, _ = writer.WriteString("not a binary") //nolint:errcheck // A helper writes to its own stdio; a lost write shows up as missing output in the parent test.
+		_ = writer.Close()                        //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
+		<-done                                    //nolint:errcheck // This waits for the goroutine to finish; the value it reports is not what this test asserts.
 
 		return errors.New("HIPPO FIFO validation blocked while opening or hashing the special file")
 	}
@@ -2744,7 +2744,7 @@ func (driver *Driver) requestCompiledWaiterOverflowStatusV04() error {
 
 		return nil
 	}
-	defer func() { _ = guard.ReleaseReservation(root, owner) }()
+	defer func() { _ = guard.ReleaseReservation(root, owner) }() //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	results := make(chan error, 2)
@@ -2753,7 +2753,7 @@ func (driver *Driver) requestCompiledWaiterOverflowStatusV04() error {
 		go func() {
 			session, acquireError := runtimewiring.AcquireReservation(ctx, root, "", policy.TaskEphemeral, profileBalanced, "", plan, 20, 10*time.Second)
 			if session != nil {
-				_ = guard.ReleaseReservation(root, session) //nolint:contextcheck // Test cleanup must outlive the canceled contender context.
+				_ = guard.ReleaseReservation(root, session) //nolint:contextcheck,errcheck // Test cleanup must outlive the canceled contender context.
 			}
 			results <- acquireError
 		}()
@@ -2792,8 +2792,8 @@ func (driver *Driver) requestCompiledWaiterOverflowStatusV04() error {
 		}).Run(context.Background(), []string{statusCommandName, jsonFlag, configFlag, configPath, diskPathFlag, "."})
 	}
 	cancel()
-	<-results
-	<-results
+	<-results //nolint:errcheck // This waits for the goroutine to finish; the value it reports is not what this test asserts.
+	<-results //nolint:errcheck // This waits for the goroutine to finish; the value it reports is not what this test asserts.
 	driver.output, driver.errorOutput = stdout.String(), stderr.String()
 	if driver.exitCode == 0 || !strings.Contains(stderr.String(), "aggregate") || strings.Contains(stderr.String(), owner.Token) || strings.Contains(stderr.String(), root) {
 		driver.v04Error = fmt.Errorf("overflowing waiter status was not a private failure: exit=%d stdout=%q stderr=%q error=%w", driver.exitCode, stdout.String(), stderr.String(), err)

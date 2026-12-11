@@ -82,7 +82,7 @@ var writeLeaseOwnerFile = os.WriteFile //nolint:gochecknoglobals // One fault ho
 func writeLeaseOwner(path string, owner leaseOwner) error {
 	// CompatibilityOwnerRecord.Encode never fails (see its proof), so the error
 	// below is discarded rather than exempted.
-	data, _ := owner.Encode()
+	data, _ := owner.Encode() //nolint:errcheck // Encode never fails: every field it marshals is an int, a string or an infallible text marshaler.
 
 	return writeLeaseOwnerFile(filepath.Join(path, "owner.json"), data, system.OwnerReadWrite)
 }
@@ -140,7 +140,7 @@ func writeSessionRecord(root string, owner leaseOwner) (string, error) {
 
 	// CompatibilityOwnerRecord.Encode never fails (see its proof), so the error
 	// below is discarded rather than exempted.
-	data, _ := owner.Encode()
+	data, _ := owner.Encode() //nolint:errcheck // Encode never fails: every field it marshals is an int, a string or an infallible text marshaler.
 	if err := os.WriteFile(path, data, system.OwnerReadWrite); err != nil {
 		return "", fmt.Errorf("%w", err)
 	}
@@ -366,13 +366,13 @@ func acquireHeavySessionLocked(
 		if err := os.Mkdir(lockPath, system.OwnerAll); err == nil {
 			session, registerError := registerSession(port, root, lockPath, class, label, advisories)
 			if registerError != nil {
-				_ = os.RemoveAll(lockPath)
-				_ = removeExclusiveMarkerIfIdle(port, root)
+				_ = os.RemoveAll(lockPath)                  //nolint:errcheck // Cleanup on a failure path: the error returned beside it already decides the outcome.
+				_ = removeExclusiveMarkerIfIdle(port, root) //nolint:errcheck // Cleanup on a failure path: the error returned beside it already decides the outcome.
 			}
 
 			return session, false, registerError
 		} else if !errors.Is(err, os.ErrExist) {
-			_ = removeExclusiveMarkerIfIdle(port, root)
+			_ = removeExclusiveMarkerIfIdle(port, root) //nolint:errcheck // Cleanup on a failure path: the error returned beside it already decides the outcome.
 
 			return nil, false, fmt.Errorf("%w", err)
 		}
@@ -426,7 +426,7 @@ func acquireSessionLocked(root, inheritedToken string, class policy.TaskClass, l
 
 	session, err := registerSession(state.system, root, "", class, label, state.displayAdvisories())
 	if err != nil {
-		_ = removeExclusiveMarkerIfIdle(state.system, root)
+		_ = removeExclusiveMarkerIfIdle(state.system, root) //nolint:errcheck // Cleanup on a failure path: the error returned beside it already decides the outcome.
 	}
 
 	return session, false, err
@@ -451,7 +451,7 @@ func registerSession(
 	// opened successfully and Fstat reports kernel-assigned non-negative
 	// numbers, so none of those is possible here; the error is discarded, not
 	// exempted.
-	identityDevice, identityInode, _ := reservationIdentityMetadata(identity)
+	identityDevice, identityInode, _ := reservationIdentityMetadata(identity) //nolint:errcheck // The identity was just opened and Fstat reports non-negative numbers, so this cannot fail.
 	owner := NewExclusiveSessionRecord(os.Getpid(), value, class, identityDevice, identityInode)
 	var recordPath string
 	registrationError := application.RegisterDisplay(
@@ -468,8 +468,8 @@ func registerSession(
 		}), advisories,
 	)
 	if registrationError != nil {
-		_ = identity.Close()
-		_ = removeReservationIdentity(root, value)
+		_ = identity.Close()                       //nolint:errcheck // Cleanup on a failure path: the error returned beside it already decides the outcome.
+		_ = removeReservationIdentity(root, value) //nolint:errcheck // Cleanup on a failure path: the error returned beside it already decides the outcome.
 
 		return nil, registrationError
 	}
@@ -559,7 +559,7 @@ func openPortLeaseIdentity(port system.System, path string) (*os.File, error) {
 		return nil, fmt.Errorf("%w", err)
 	}
 	if err = port.Files.Flock(identity, unix.LOCK_EX|unix.LOCK_NB); err != nil {
-		_ = identity.Close()
+		_ = identity.Close() //nolint:errcheck // Cleanup on a failure path: the error returned beside it already decides the outcome.
 
 		return nil, err
 	}
@@ -581,12 +581,12 @@ func portLeaseIdentityLive(port system.System, path string, owner *leaseOwner) (
 	if err != nil {
 		return true, errPortLeaseIdentityIsUnverifiable
 	}
-	defer func() { _ = identity.Close() }()
+	defer func() { _ = identity.Close() }() //nolint:errcheck // The file only carries a lock; closing or unlocking it loses no data, and the lock ends with the descriptor.
 	var identityInfo unix.Stat_t
 	// Fstat fails only on an invalid descriptor or address. The descriptor was
 	// just opened successfully above and the buffer is kernel-provided, so
 	// neither failure is possible here; the error is discarded, not exempted.
-	_ = unix.Fstat(int(identity.Fd()), &identityInfo)
+	_ = unix.Fstat(int(identity.Fd()), &identityInfo) //nolint:errcheck // Fstat on a descriptor just opened, with a kernel-provided buffer, cannot fail.
 	device, deviceError := filesystemIdentifier(identityInfo.Dev)
 	inode, inodeError := filesystemIdentifier(identityInfo.Ino)
 	if deviceError != nil || inodeError != nil || owner.IdentityDevice == 0 || owner.IdentityInode == 0 ||
@@ -618,13 +618,13 @@ func attemptPortLease(
 	if err := os.Mkdir(path, system.OwnerAll); err == nil {
 		value, tokenError := token(port)
 		if tokenError != nil {
-			_ = os.RemoveAll(path)
+			_ = os.RemoveAll(path) //nolint:errcheck // Cleanup on a failure path: the error returned beside it already decides the outcome.
 
 			return nil, false, tokenError
 		}
 		identity, identityError := openPortLeaseIdentity(port, path)
 		if identityError != nil {
-			_ = os.RemoveAll(path)
+			_ = os.RemoveAll(path) //nolint:errcheck // Cleanup on a failure path: the error returned beside it already decides the outcome.
 
 			return nil, false, identityError
 		}
@@ -633,13 +633,13 @@ func attemptPortLease(
 		// was just opened successfully above and the buffer is
 		// kernel-provided, so neither failure is possible here; the error is
 		// discarded, not exempted.
-		_ = unix.Fstat(int(identity.Fd()), &identityInfo)
+		_ = unix.Fstat(int(identity.Fd()), &identityInfo) //nolint:errcheck // Fstat on a descriptor just opened, with a kernel-provided buffer, cannot fail.
 		// Fstat above reports kernel-assigned device and inode numbers, which are
 		// non-negative on every supported platform. Their Sprint forms are digit
 		// strings, which ParseUint accepts, so both errors below are discarded,
 		// not exempted.
-		device, _ := filesystemIdentifier(identityInfo.Dev)
-		inode, _ := filesystemIdentifier(identityInfo.Ino)
+		device, _ := filesystemIdentifier(identityInfo.Dev) //nolint:errcheck // Fstat reports non-negative kernel numbers, whose digit strings ParseUint always accepts.
+		inode, _ := filesystemIdentifier(identityInfo.Ino)  //nolint:errcheck // Fstat reports non-negative kernel numbers, whose digit strings ParseUint always accepts.
 		owner := leaseOwner{
 			SchemaVersion:  1,
 			PID:            os.Getpid(),
@@ -650,9 +650,9 @@ func attemptPortLease(
 			IdentityInode:  inode,
 		}
 		if writeError := writeLeaseOwner(path, owner); writeError != nil {
-			_ = port.Files.Flock(identity, unix.LOCK_UN)
-			_ = identity.Close()
-			_ = os.RemoveAll(path)
+			_ = port.Files.Flock(identity, unix.LOCK_UN) //nolint:errcheck // Cleanup on a failure path: the error returned beside it already decides the outcome.
+			_ = identity.Close()                         //nolint:errcheck // Cleanup on a failure path: the error returned beside it already decides the outcome.
+			_ = os.RemoveAll(path)                       //nolint:errcheck // Cleanup on a failure path: the error returned beside it already decides the outcome.
 			return nil, false, writeError
 		}
 

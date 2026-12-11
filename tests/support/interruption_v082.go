@@ -252,7 +252,7 @@ func (driver *Driver) signalWatchV082(name string) error {
 
 func (driver *Driver) runInterruptible(ctx context.Context, arguments []string, collector policy.Collector, sleep func(time.Duration)) {
 	stdout, stderr := &bytes.Buffer{}, &bytes.Buffer{}
-	code, _ := bootstrap.WithDefaults(system.Production, cli.Application{
+	code, _ := bootstrap.WithDefaults(system.Production, cli.Application{ //nolint:errcheck // The exit status is what this check asserts; the error carries the same outcome.
 		Stdout: stdout, Stderr: stderr, Environment: driver.interruptionEnvironment(),
 		Collector: collector, Sleep: sleep,
 	}).Run(ctx, arguments)
@@ -314,15 +314,15 @@ func (driver *Driver) signalCompiled(command *exec.Cmd, signal syscall.Signal, r
 	case ok := <-seen:
 		if !ok {
 			<-drained
-			_ = command.Wait()
+			_ = command.Wait() //nolint:errcheck // Reaping a child that was killed or failed reports that as an error, which this test expects.
 
 			return fmt.Errorf("the compiled command ended before it was ready: stdout=%q stderr=%q captured=%q",
 				stdout.String(), stderr.String(), captured.String())
 		}
 	case <-time.After(interruptionTimeLimit):
-		_ = command.Process.Kill()
+		_ = command.Process.Kill() //nolint:errcheck // The process may already have exited; this only makes sure it is gone.
 		<-drained
-		_ = command.Wait()
+		_ = command.Wait() //nolint:errcheck // Reaping a child that was killed or failed reports that as an error, which this test expects.
 
 		return fmt.Errorf("the compiled command was not ready within %s: %q", interruptionTimeLimit, captured.String())
 	}
@@ -427,7 +427,7 @@ func (driver *Driver) endReleaseCaptureV082(end string) error {
 	}
 	root := driver.interruption.root
 	stdout, stderr := &bytes.Buffer{}, &bytes.Buffer{}
-	code, _ := bootstrap.WithDefaults(system.Production, cli.Application{
+	code, _ := bootstrap.WithDefaults(system.Production, cli.Application{ //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
 		Stdout: stdout, Stderr: stderr, Environment: driver.interruptionEnvironment(),
 		Collector: &sequenceCollector{samples: driver.samples},
 		MonitorRelease: func(monitorContext context.Context, _ releaseguard.MonitorConfig) error {

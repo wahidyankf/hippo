@@ -19,8 +19,8 @@ func floorReservationOwner(t *testing.T, root, token string, sequence uint64) Re
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		_ = identity.Close()
-		_ = removeReservationIdentity(root, token)
+		_ = identity.Close()                       //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
+		_ = removeReservationIdentity(root, token) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
 	})
 	device, inode, err := reservationIdentityMetadata(identity)
 	if err != nil {
@@ -127,7 +127,9 @@ func TestFloorObserveReservationIdentityMatrix(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_ = marker.Close()
+		if err := marker.Close(); err != nil {
+			t.Fatalf("marker.Close: %v", err)
+		}
 		if _, _, err := observeReservationIdentity(marker.Name() + "/missing"); err == nil {
 			t.Fatal("observeReservationIdentity under a file = nil, want error")
 		}
@@ -162,14 +164,16 @@ func TestFloorReservationIdentityAliveMatrix(t *testing.T) {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() {
-			_ = identity.Close()
-			_ = removeReservationIdentity(root, floorToken)
+			_ = identity.Close()                            //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
+			_ = removeReservationIdentity(root, floorToken) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
 		})
 		anchor, err := reservationIdentityAnchorPath(root, floorToken)
 		if err != nil {
 			t.Fatal(err)
 		}
-		_ = os.Remove(anchor)
+		if err := os.Remove(anchor); err != nil {
+			t.Fatalf("os.Remove: %v", err)
+		}
 		if err := os.Mkdir(anchor, 0o750); err != nil {
 			t.Fatal(err)
 		}
@@ -315,8 +319,8 @@ func TestFloorInitializeMissingReservationLedgerMatrix(t *testing.T) { //nolint:
 			t.Fatal(err)
 		}
 		defer func() {
-			_ = identity.Close()
-			_ = removeReservationIdentity(root, floorToken)
+			_ = identity.Close()                            //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
+			_ = removeReservationIdentity(root, floorToken) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
 		}()
 		if _, err := initializeMissingReservationLedger(system.Production, root); err == nil {
 			t.Fatal("initializeMissingReservationLedger with a live owner = nil, want error")
@@ -337,7 +341,11 @@ func TestFloorInitializeMissingReservationLedgerMatrix(t *testing.T) { //nolint:
 		if err := os.Chmod(filepath.Join(root, "reservation-identities"), 0o555); err != nil {
 			t.Fatal(err)
 		}
-		t.Cleanup(func() { _ = os.Chmod(filepath.Join(root, "reservation-identities"), 0o750) })
+		t.Cleanup(func() {
+			if err := os.Chmod(filepath.Join(root, "reservation-identities"), 0o750); err != nil {
+				t.Errorf("os.Chmod: %v", err)
+			}
+		})
 		if _, err := initializeMissingReservationLedger(system.Production, root); err == nil {
 			t.Fatal("initializeMissingReservationLedger with an unremovable stale identity = nil, want error")
 		}
@@ -379,7 +387,9 @@ func TestFloorWriteReservationLedgerRefusesFileRoot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_ = marker.Close()
+	if err := marker.Close(); err != nil {
+		t.Fatalf("marker.Close: %v", err)
+	}
 	if err := writeReservationLedger(marker.Name(), floorEmptyLedger()); err == nil {
 		t.Fatal("writeReservationLedger under a file = nil, want error")
 	}
@@ -450,12 +460,16 @@ func TestFloorReservationIdentityMetadataRefusesClosedIdentity(t *testing.T) {
 		t.Fatal(err)
 	}
 	name := identity.Name()
-	_ = identity.Close()
+	if closeError := identity.Close(); closeError != nil {
+		t.Fatalf("identity.Close: %v", closeError)
+	}
 	identity, err = os.OpenFile(name, os.O_RDONLY, 0o600)
 	if err != nil {
 		t.Fatal(err)
 	}
-	_ = identity.Close()
+	if err := identity.Close(); err != nil {
+		t.Fatalf("identity.Close: %v", err)
+	}
 	if _, _, err := reservationIdentityMetadata(identity); err == nil {
 		t.Fatal("reservationIdentityMetadata on a closed identity = nil, want error")
 	}

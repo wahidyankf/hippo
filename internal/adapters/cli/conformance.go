@@ -16,13 +16,13 @@ import (
 // harness found while stopping and reconciling is still printed.
 func ConformanceMain(ctx context.Context, arguments []string, stdout, stderr io.Writer, service application.ConformanceService) int {
 	if len(arguments) != 1 {
-		_, _ = fmt.Fprintln(stderr, "usage: hippo-conformance <manifest.json>")
+		_, _ = fmt.Fprintln(stderr, "usage: hippo-conformance <manifest.json>") //nolint:errcheck // A diagnostic on stderr has nowhere to report its own write failure.
 
 		return status.CallerError
 	}
 	err := service.Run(ctx, arguments[0], stdout)
 	if err != nil {
-		_, _ = fmt.Fprintln(stderr, err)
+		_, _ = fmt.Fprintln(stderr, err) //nolint:errcheck // A diagnostic on stderr has nowhere to report its own write failure.
 	}
 	if interruption, interrupted := status.Interrupted(ctx); interrupted && err != nil {
 		return interruption.Status()

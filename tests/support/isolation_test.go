@@ -174,7 +174,7 @@ func readProbeReport(t *testing.T, path string) map[string]string {
 	if err != nil {
 		t.Fatalf("the probe wrote no report: %v", err)
 	}
-	defer func() { _ = file.Close() }()
+	defer func() { _ = file.Close() }() //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
 
 	report := map[string]string{}
 	scanner := bufio.NewScanner(file)

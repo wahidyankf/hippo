@@ -123,7 +123,7 @@ func (driver *Driver) runGuardInRoot(root string, arguments ...string) error {
 	}
 	stdout, stderr := &bytes.Buffer{}, &bytes.Buffer{}
 	base := time.Now()
-	code, _ := bootstrap.WithDefaults(system.Production, cli.Application{
+	code, _ := bootstrap.WithDefaults(system.Production, cli.Application{ //nolint:errcheck // The exit status is what this check asserts; the error carries the same outcome.
 		Stdout: stdout, Stderr: stderr, Environment: []string{hippoRootEnvironment + "=" + root},
 		Collector: &sequenceCollector{samples: []policy.Sample{
 			healthySample(base), healthySample(base.Add(time.Millisecond)), healthySample(base.Add(2 * time.Millisecond)),

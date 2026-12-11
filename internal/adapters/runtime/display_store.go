@@ -45,7 +45,7 @@ func openDisplayDirectory(port system.System, root string, create bool) (system.
 	if err != nil {
 		return nil, err
 	}
-	defer func() { _ = rootDirectory.Close() }()
+	defer func() { _ = rootDirectory.Close() }() //nolint:errcheck // A directory handle opened for reading holds no data to lose on close.
 	if create {
 		if err = rootDirectory.Mkdir("run-display", system.OwnerAll); err != nil && !errors.Is(err, fs.ErrExist) {
 			return nil, err
@@ -77,7 +77,7 @@ func readDisplays(
 	result := make(map[string]application.DisplayAnnotation, len(runIDs))
 	directory, directoryError := openDisplayDirectory(port, root, false)
 	if directory != nil {
-		defer func() { _ = directory.Close() }()
+		defer func() { _ = directory.Close() }() //nolint:errcheck // A directory handle opened for reading holds no data to lose on close.
 	}
 	for _, runID := range runIDs {
 		if err := ctx.Err(); err != nil {
@@ -116,7 +116,7 @@ func readDisplay(directory system.Directory, runID string) application.DisplayAn
 	}
 	info, err := file.Stat()
 	if err != nil || !info.Mode().IsRegular() {
-		_ = file.Close()
+		_ = file.Close() //nolint:errcheck // Cleanup on a failure path: the error returned beside it already decides the outcome.
 
 		return application.DisplayAnnotation{Availability: application.DisplayUnreadable}
 	}

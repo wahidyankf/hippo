@@ -62,8 +62,8 @@ func TestUnreapedRoundHelperIsNotTheShellsChild(t *testing.T) {
 	}
 	group := shell.Process.Pid
 	t.Cleanup(func() {
-		_ = syscall.Kill(-group, syscall.SIGKILL)
-		_ = shell.Wait()
+		_ = syscall.Kill(-group, syscall.SIGKILL) //nolint:errcheck // The process may already have exited; this only makes sure it is gone.
+		_ = shell.Wait()                          //nolint:errcheck // Reaping a child that was killed or failed reports that as an error, which this test expects.
 	})
 
 	deadline := time.Now().Add(helperPollLimit)

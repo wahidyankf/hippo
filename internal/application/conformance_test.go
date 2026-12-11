@@ -167,7 +167,7 @@ func TestConformanceApplicationOwnsPhaseOrderAndConcurrentConsumers(t *testing.T
 		case <-arrivals:
 		case <-time.After(time.Second):
 			close(released)
-			<-done
+			<-done //nolint:errcheck // This waits for the goroutine to finish; the value it reports is not what this test asserts.
 			t.Fatal("bootstrap consumers did not execute concurrently")
 		}
 	}

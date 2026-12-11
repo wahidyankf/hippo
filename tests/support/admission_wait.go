@@ -222,7 +222,7 @@ func (driver *Driver) runWaitingForAdmission(budget time.Duration, globalFlags .
 		elapsed.Add(int64(duration))
 		if driver.admissionUnblockAfter > 0 && driver.admissionAttempts >= driver.admissionUnblockAfter &&
 			driver.admissionSession != nil {
-			_ = guard.ReleaseReservation(root, driver.admissionSession)
+			_ = guard.ReleaseReservation(root, driver.admissionSession) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
 			driver.admissionSession = nil
 		}
 	}

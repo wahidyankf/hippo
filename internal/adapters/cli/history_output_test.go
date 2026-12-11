@@ -40,7 +40,7 @@ func TestHistoryTextReportsAWriterThatRefusesARow(t *testing.T) {
 		Stdout: &refusingWriter{}, Stderr: stderr, Environment: []string{"HIPPO_ROOT=" + root},
 		Now: func() time.Time { return now.Add(time.Hour) },
 	})
-	code, _ := application.Run(context.Background(), []string{"history", "--since", "30d"})
+	code, _ := application.Run(context.Background(), []string{"history", "--since", "30d"}) //nolint:errcheck // The exit status is what this check asserts; the error carries the same outcome.
 	if code == 0 || !strings.Contains(stderr.String(), "stdout refused the write") {
 		t.Fatalf("code=%d stderr=%q, want the refused row reported", code, stderr)
 	}
@@ -57,7 +57,7 @@ func TestHistoryJSONLinesReportsAWriterThatRefusesARow(t *testing.T) {
 		Stdout: &refusingWriter{}, Stderr: stderr, Environment: []string{"HIPPO_ROOT=" + root},
 		Now: func() time.Time { return now.Add(time.Hour) },
 	})
-	code, _ := application.Run(context.Background(), []string{"history", "--since", "30d", "--jsonl"})
+	code, _ := application.Run(context.Background(), []string{"history", "--since", "30d", "--jsonl"}) //nolint:errcheck // The exit status is what this check asserts; the error carries the same outcome.
 	if code == 0 || !strings.Contains(stderr.String(), "stdout refused the write") {
 		t.Fatalf("code=%d stderr=%q, want the refused JSON line reported", code, stderr)
 	}
@@ -85,7 +85,7 @@ func TestHistoryReportsARowThatCannotBeEncodedInEachJSONForm(t *testing.T) {
 				SchemaVersion: 5, RunID: "unencodable", Source: "hippo", FinishedAt: now.Format(time.RFC3339Nano),
 				CPUUtilizationP95Percent: math.NaN(),
 			}}
-			code, _ := application.Run(context.Background(), arguments)
+			code, _ := application.Run(context.Background(), arguments) //nolint:errcheck // The exit status is what this check asserts; the error carries the same outcome.
 			if code == 0 || stdout.Len() != 0 || !strings.Contains(stderr.String(), "unsupported value") {
 				t.Fatalf("code=%d stdout=%q stderr=%q, want an encoding failure and no partial output", code, stdout, stderr)
 			}

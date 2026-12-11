@@ -214,12 +214,12 @@ func (driver *Driver) readCompatibilityStatus() error {
 	defer cancel()
 	if driver.mode == contract.E2E {
 		previous, present := os.LookupEnv(hippoRootEnvironment)
-		_ = os.Setenv(hippoRootEnvironment, root)
+		_ = os.Setenv(hippoRootEnvironment, root) //nolint:errcheck // Setenv fails only on an invalid name, and this name is a constant.
 		defer func() {
 			if present {
-				_ = os.Setenv(hippoRootEnvironment, previous)
+				_ = os.Setenv(hippoRootEnvironment, previous) //nolint:errcheck // This restores shared state on the way out; the step result is already decided.
 			} else {
-				_ = os.Unsetenv(hippoRootEnvironment)
+				_ = os.Unsetenv(hippoRootEnvironment) //nolint:errcheck // This restores shared state on the way out; the step result is already decided.
 			}
 		}()
 		return driver.runCompatibilityCLI(ctx, arguments, environment)
@@ -257,7 +257,7 @@ func (driver *Driver) runCompatibilityInProcess(ctx context.Context, root string
 	if err = os.Chdir(root); err != nil {
 		return err
 	}
-	defer func() { _ = os.Chdir(workingDirectory) }()
+	defer func() { _ = os.Chdir(workingDirectory) }() //nolint:errcheck // This restores shared state on the way out; the step result is already decided.
 	stdout, stderr := &bytes.Buffer{}, &bytes.Buffer{}
 	code, err := bootstrap.WithDefaults(system.Production, cli.Application{
 		Stdout: stdout, Stderr: stderr, Environment: environment,
@@ -286,8 +286,8 @@ func (driver *Driver) readCompatibilityWatch() error {
 		if err = os.Chdir(root); err != nil {
 			return err
 		}
-		defer func() { _ = os.Chdir(workingDirectory) }()
-		_, _ = bootstrap.WithDefaults(system.Production, cli.Application{
+		defer func() { _ = os.Chdir(workingDirectory) }()                 //nolint:errcheck // This restores shared state on the way out; the step result is already decided.
+		_, _ = bootstrap.WithDefaults(system.Production, cli.Application{ //nolint:errcheck // The exit status is what this check asserts; the error carries the same outcome.
 			Stdout: &stdout, Stderr: &stderr, Environment: environment,
 		}).Run(ctx, arguments)
 	}
@@ -302,18 +302,18 @@ func (driver *Driver) readCompatibilityWatch() error {
 
 func (driver *Driver) runCompatibilityWatchBinary(ctx context.Context, root string, environment, arguments []string, stdout, stderr *bytes.Buffer) {
 	previous, present := os.LookupEnv(hippoRootEnvironment)
-	_ = os.Setenv(hippoRootEnvironment, root)
+	_ = os.Setenv(hippoRootEnvironment, root) //nolint:errcheck // Setenv fails only on an invalid name, and this name is a constant.
 	defer func() {
 		if present {
-			_ = os.Setenv(hippoRootEnvironment, previous)
+			_ = os.Setenv(hippoRootEnvironment, previous) //nolint:errcheck // This restores shared state on the way out; the step result is already decided.
 		} else {
-			_ = os.Unsetenv(hippoRootEnvironment)
+			_ = os.Unsetenv(hippoRootEnvironment) //nolint:errcheck // This restores shared state on the way out; the step result is already decided.
 		}
 	}()
 	command := exec.CommandContext(ctx, driver.binary, arguments...)
 	command.Env = environment
 	command.Stdout, command.Stderr = stdout, stderr
-	_ = command.Run()
+	_ = command.Run() //nolint:errcheck // The context stops the watch, so its exit is an error by design; the step asserts its output.
 }
 
 func (driver *Driver) compatibilityOwners() ([]map[string]any, map[string]any, error) {
@@ -321,11 +321,11 @@ func (driver *Driver) compatibilityOwners() ([]map[string]any, map[string]any, e
 	if err := json.Unmarshal([]byte(driver.output), &document); err != nil {
 		return nil, nil, err
 	}
-	coordination, _ := document["coordination"].(map[string]any)
+	coordination, _ := document["coordination"].(map[string]any) //nolint:errcheck // A missing or mistyped field leaves the zero value, which the check below rejects.
 	if coordination == nil {
 		return nil, nil, errors.New("status lacks coordination totals")
 	}
-	rows, _ := coordination["owners"].([]any)
+	rows, _ := coordination["owners"].([]any) //nolint:errcheck // A missing or mistyped field leaves the zero value, which the check below rejects.
 	owners := make([]map[string]any, 0, len(rows))
 	for _, row := range rows {
 		record, ok := row.(map[string]any)

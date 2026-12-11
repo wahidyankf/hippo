@@ -288,7 +288,7 @@ func TestLinuxParsers(t *testing.T) { //nolint:cyclop,gocognit,gocyclo // Coloca
 	}
 
 	for _, invalid := range []string{"", "MemTotal: bad kB\nMemAvailable: 1 kB\n", "MemTotal: 0 kB\nMemAvailable: 0 kB\n", "MemTotal: 1 kB\n"} {
-		if _, err := host.ParseMemInfo(invalid); err == nil {
+		if _, parseMemInfoError := host.ParseMemInfo(invalid); parseMemInfoError == nil {
 			t.Fatalf("invalid meminfo accepted: %q", invalid)
 		}
 	}
@@ -299,7 +299,7 @@ func TestLinuxParsers(t *testing.T) { //nolint:cyclop,gocognit,gocyclo // Coloca
 	}
 
 	for _, invalid := range []string{"", "cpu a 2 3 4"} {
-		if _, err := host.ParseProcStat(invalid); err == nil {
+		if _, parseProcStatError := host.ParseProcStat(invalid); parseProcStatError == nil {
 			t.Fatalf("invalid proc stat accepted: %q", invalid)
 		}
 	}

@@ -112,8 +112,8 @@ func (driver *Driver) abandonOwner(withLivePayload bool) error {
 	driver.abandonedPayload = payload
 
 	if !withLivePayload {
-		_ = syscall.Kill(-group, syscall.SIGKILL)
-		_, _ = payload.Process.Wait()
+		_ = syscall.Kill(-group, syscall.SIGKILL) //nolint:errcheck // The process may already have exited; this only makes sure it is gone.
+		_, _ = payload.Process.Wait()             //nolint:errcheck // Reaping a child that was killed or failed reports that as an error, which this test expects.
 		driver.abandonedPayload = nil
 		if err = awaitProcessGroupExit(group, 5*time.Second); err != nil {
 			return err
@@ -151,7 +151,7 @@ func (driver *Driver) holdIdentityLock(path string) error {
 	}
 
 	if err = syscall.Flock(int(held.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		_ = held.Close()
+		_ = held.Close() //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
 
 		return err
 	}
@@ -369,7 +369,7 @@ func (driver *Driver) requireNoAbandonedGroupNamed() error {
 
 func (driver *Driver) stopAbandonedPayload() {
 	if driver.abandonedIdentityLock != nil {
-		_ = driver.abandonedIdentityLock.Close()
+		_ = driver.abandonedIdentityLock.Close() //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
 		driver.abandonedIdentityLock = nil
 	}
 
@@ -377,7 +377,7 @@ func (driver *Driver) stopAbandonedPayload() {
 		return
 	}
 
-	_ = syscall.Kill(-driver.abandonedGroup, syscall.SIGKILL)
-	_, _ = driver.abandonedPayload.Process.Wait()
+	_ = syscall.Kill(-driver.abandonedGroup, syscall.SIGKILL) //nolint:errcheck // The process may already have exited; this only makes sure it is gone.
+	_, _ = driver.abandonedPayload.Process.Wait()             //nolint:errcheck // Reaping a child that was killed or failed reports that as an error, which this test expects.
 	driver.abandonedPayload = nil
 }

@@ -306,10 +306,10 @@ func TestConcurrentVictimSelectorsCannotCascadeBeforeOwnedRelease(t *testing.T) 
 				var selected bool
 
 				selectionError := retryDeferred(func() error {
-					candidate, chose, err := guard.SelectPressureVictim(root, guard.ShedCausePressure)
+					candidate, chose, selectPressureVictimError := guard.SelectPressureVictim(root, guard.ShedCausePressure)
 					victim, selected = candidate, chose
 
-					return err
+					return selectPressureVictimError
 				})
 				results <- selectionResult{victim: victim, selected: selected}
 				errorsFound <- selectionError
@@ -367,7 +367,7 @@ func TestRemoteObservationTreatsReleasedOwnerAsCompleteWithoutSignaling(t *testi
 	exited := make(chan error, 1)
 	go func() { exited <- command.Wait() }()
 	t.Cleanup(func() {
-		_ = syscall.Kill(-command.Process.Pid, syscall.SIGKILL)
+		_ = syscall.Kill(-command.Process.Pid, syscall.SIGKILL) //nolint:errcheck // The process may already have exited; this only makes sure it is gone.
 	})
 	if err = guard.ActivateReservation(root, session, command.Process.Pid); err != nil {
 		t.Fatal(err)
@@ -405,9 +405,9 @@ func TestRemoteSelectorNeverSignalsUnresponsiveOwner(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		_ = guard.ReleaseReservation(root, session)
-		_ = syscall.Kill(-command.Process.Pid, syscall.SIGKILL)
-		_ = command.Wait()
+		_ = guard.ReleaseReservation(root, session)             //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
+		_ = syscall.Kill(-command.Process.Pid, syscall.SIGKILL) //nolint:errcheck // The process may already have exited; this only makes sure it is gone.
+		_ = command.Wait()                                      //nolint:errcheck // Reaping a child that was killed or failed reports that as an error, which this test expects.
 	})
 	if err = guard.ActivateReservation(root, session, command.Process.Pid); err != nil {
 		t.Fatal(err)

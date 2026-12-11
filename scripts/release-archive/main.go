@@ -30,7 +30,7 @@ var process = system.Production
 
 func main() {
 	if err := run(process.Files, process.Environment.Args[1:]); err != nil {
-		_, _ = fmt.Fprintln(process.Environment.Stderr, "release-archive:", err)
+		_, _ = fmt.Fprintln(process.Environment.Stderr, "release-archive:", err) //nolint:errcheck // A diagnostic on stderr has nowhere to report its own write failure.
 		process.Environment.Exit(1)
 	}
 }

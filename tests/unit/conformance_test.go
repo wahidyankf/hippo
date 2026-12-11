@@ -208,8 +208,10 @@ func TestConformanceRejectsHIPPOBinaryFIFOWithoutBlocking(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_ = writer.Close()
-		<-done
+		if err := writer.Close(); err != nil {
+			t.Fatalf("writer.Close: %v", err)
+		}
+		<-done //nolint:errcheck // This waits for the goroutine to finish; the value it reports is not what this test asserts.
 		t.Fatal("FIFO validation blocked")
 	}
 }

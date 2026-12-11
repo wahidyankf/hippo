@@ -17,7 +17,7 @@ func TestMain(m *testing.M) {
 	flag.Parse()
 	adapter, err := executingBDDSuite(os.Getenv("HIPPO_BDD_SUITE"))
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "select executing BDD suite: %v\n", err)
+		fmt.Fprintf(os.Stderr, "select executing BDD suite: %v\n", err) //nolint:errcheck // A helper writes to its own stdio; a lost write shows up as missing output in the parent test.
 		os.Exit(2)
 	}
 	if adapter.Name == contract.E2E && !complianceOnlySelection(flag.Lookup("test.run").Value.String()) {

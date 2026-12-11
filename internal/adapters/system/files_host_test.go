@@ -22,7 +22,7 @@ func TestProductionFlockLocksARealFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = file.Close() })
+	t.Cleanup(func() { _ = file.Close() }) //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
 	if err = system.Production.Files.Flock(file, unix.LOCK_EX|unix.LOCK_NB); err != nil {
 		t.Fatalf("flock exclusive: %v", err)
 	}
@@ -66,7 +66,7 @@ func TestProductionDirectoryReadsRefuseAMissingEntry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = directory.Close() })
+	t.Cleanup(func() { _ = directory.Close() }) //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
 	if _, err = directory.OpenFile("missing", os.O_RDONLY, 0); err == nil {
 		t.Fatal("open missing entry = nil, want the kernel refusal")
 	}
@@ -107,12 +107,12 @@ func TestProductionDirectoryStatDescribesEveryFileKind(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = listener.Close() }()
+	defer func() { _ = listener.Close() }() //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
 	directory, err := system.Production.Files.OpenDirectory(root)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = directory.Close() }()
+	defer func() { _ = directory.Close() }() //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
 	for name, kind := range map[string]fs.FileMode{
 		"regular":   0,
 		"directory": fs.ModeDir,
@@ -159,7 +159,7 @@ func TestProductionStatReportsACharacterDevice(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = directory.Close() })
+	t.Cleanup(func() { _ = directory.Close() }) //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
 	info, err := directory.Stat("null")
 	if err != nil {
 		t.Fatal(err)

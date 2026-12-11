@@ -181,7 +181,7 @@ func CarriesNoError(err error) bool {
 	if err == nil {
 		return true
 	}
-	_, bare := BareStop(err)
+	_, bare := BareStop(err) //nolint:errcheck // Only whether the error is a bare stop matters here, not the stop it carries.
 
 	return bare
 }

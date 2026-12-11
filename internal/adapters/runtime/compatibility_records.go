@@ -41,7 +41,7 @@ func (record CompatibilityOwnerRecord) Encode() ([]byte, error) {
 	// failing Marshaler). Every field here is an int, a string, or a
 	// RecordedTaskClass whose MarshalText never fails, so the error below is
 	// discarded rather than exempted.
-	data, _ := json.Marshal(record) //nolint:errchkjson // Proven infallible above.
+	data, _ := json.Marshal(record) //nolint:errchkjson,errcheck // Proven infallible above.
 
 	return append(data, '\n'), nil
 }
@@ -67,7 +67,7 @@ func NewExclusiveCoordinationMarker() CoordinationMarkerRecord {
 func (record CoordinationMarkerRecord) Encode() ([]byte, error) {
 	// json.Marshal fails only on unsupported values. Both fields here are an
 	// int and a string, so the error below is discarded rather than exempted.
-	data, _ := json.Marshal(record) //nolint:errchkjson // Proven infallible above.
+	data, _ := json.Marshal(record) //nolint:errchkjson,errcheck // Proven infallible above.
 
 	return append(data, '\n'), nil
 }

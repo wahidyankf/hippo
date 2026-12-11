@@ -105,8 +105,8 @@ func (driver *Driver) signalCompiledConformance(signal syscall.Signal) error {
 		return err
 	}
 	if !driver.waitForGate() {
-		_ = command.Process.Kill()
-		_ = command.Wait()
+		_ = command.Process.Kill() //nolint:errcheck // The process may already have exited; this only makes sure it is gone.
+		_ = command.Wait()         //nolint:errcheck // Reaping a child that was killed or failed reports that as an error, which this test expects.
 
 		return fmt.Errorf("the conformance gate never started: %q", stderr.String())
 	}

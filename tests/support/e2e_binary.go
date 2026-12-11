@@ -37,13 +37,13 @@ func RunCompiled(m *testing.M) int {
 	}
 	binary, cleanup, err := e2eBinary(os.Getenv("HIPPO_BIN"))
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "choose the end-to-end binary: %v\n", err)
+		fmt.Fprintf(os.Stderr, "choose the end-to-end binary: %v\n", err) //nolint:errcheck // A helper writes to its own stdio; a lost write shows up as missing output in the parent test.
 
 		return 1
 	}
 	defer cleanup()
 	if err = os.Setenv("HIPPO_BIN", binary); err != nil {
-		fmt.Fprintf(os.Stderr, "choose the end-to-end binary: %v\n", err)
+		fmt.Fprintf(os.Stderr, "choose the end-to-end binary: %v\n", err) //nolint:errcheck // A helper writes to its own stdio; a lost write shows up as missing output in the parent test.
 
 		return 1
 	}
@@ -70,7 +70,7 @@ func e2eBinary(inherited string) (string, func(), error) {
 	if err != nil {
 		return "", func() {}, err
 	}
-	cleanup := func() { _ = os.RemoveAll(directory) }
+	cleanup := func() { _ = os.RemoveAll(directory) } //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
 	// Register the acquired path first: failed resolution still owns cleanup.
 	canonical, err := filepath.EvalSymlinks(directory)
 	if err != nil {

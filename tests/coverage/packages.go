@@ -27,20 +27,20 @@ func reportPackages(profilePath, list string, minimum float64) int {
 		}
 	}
 	if len(selected) == 0 {
-		_, _ = fmt.Fprintln(os.Stderr, "coverage: no packages selected")
+		_, _ = fmt.Fprintln(os.Stderr, "coverage: no packages selected") //nolint:errcheck // A helper writes to its own stdio; a lost write shows up as missing output in the parent test.
 		return 1
 	}
 
 	input, err := os.Open(profilePath)
 	if err != nil {
-		_, _ = fmt.Fprintln(os.Stderr, "coverage:", err)
+		_, _ = fmt.Fprintln(os.Stderr, "coverage:", err) //nolint:errcheck // A helper writes to its own stdio; a lost write shows up as missing output in the parent test.
 		return 1
 	}
-	defer func() { _ = input.Close() }()
+	defer func() { _ = input.Close() }() //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
 
 	counts, err := countPackages(input, selected)
 	if err != nil {
-		_, _ = fmt.Fprintln(os.Stderr, "coverage:", err)
+		_, _ = fmt.Fprintln(os.Stderr, "coverage:", err) //nolint:errcheck // A helper writes to its own stdio; a lost write shows up as missing output in the parent test.
 		return 1
 	}
 
@@ -57,24 +57,24 @@ func reportPackages(profilePath, list string, minimum float64) int {
 		total.covered += count.covered
 		total.total += count.total
 		if count.total == 0 {
-			_, _ = fmt.Fprintf(os.Stdout, "package %s: no executable statements\n", name)
+			_, _ = fmt.Fprintf(os.Stdout, "package %s: no executable statements\n", name) //nolint:errcheck // A helper writes to its own stdio; a lost write shows up as missing output in the parent test.
 			continue
 		}
 		percentage := count.percentage()
-		_, _ = fmt.Fprintf(os.Stdout, "package %s: %.4f%% (%d/%d statements)\n", name, percentage, count.covered, count.total)
+		_, _ = fmt.Fprintf(os.Stdout, "package %s: %.4f%% (%d/%d statements)\n", name, percentage, count.covered, count.total) //nolint:errcheck // A helper writes to its own stdio; a lost write shows up as missing output in the parent test.
 		if percentage < minimum {
 			below = append(below, name)
 		}
 	}
 	if total.total == 0 {
-		_, _ = fmt.Fprintln(os.Stderr, "coverage: the selected packages hold no statements")
+		_, _ = fmt.Fprintln(os.Stderr, "coverage: the selected packages hold no statements") //nolint:errcheck // A helper writes to its own stdio; a lost write shows up as missing output in the parent test.
 		return 1
 	}
 
 	aggregate := total.percentage()
-	_, _ = fmt.Fprintf(os.Stdout, "selected production line coverage: %.4f%% (%d/%d statements)\n", aggregate, total.covered, total.total)
+	_, _ = fmt.Fprintf(os.Stdout, "selected production line coverage: %.4f%% (%d/%d statements)\n", aggregate, total.covered, total.total) //nolint:errcheck // A helper writes to its own stdio; a lost write shows up as missing output in the parent test.
 	if len(below) > 0 {
-		_, _ = fmt.Fprintf(os.Stderr, "packages below %g%%: %s\n", minimum, strings.Join(below, ", "))
+		_, _ = fmt.Fprintf(os.Stderr, "packages below %g%%: %s\n", minimum, strings.Join(below, ", ")) //nolint:errcheck // A helper writes to its own stdio; a lost write shows up as missing output in the parent test.
 	}
 	if aggregate < minimum || len(below) > 0 {
 		return 1

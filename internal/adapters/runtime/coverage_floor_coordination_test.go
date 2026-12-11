@@ -65,7 +65,9 @@ func TestFloorReadCoordinationMarkerMatrix(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				_ = marker.Close()
+				if err := marker.Close(); err != nil {
+					t.Fatalf("marker.Close: %v", err)
+				}
 				root = marker.Name()
 			} else if kase.content != "" {
 				writeFloorMarker(t, root, kase.content)
@@ -91,7 +93,9 @@ func TestFloorWriteCoordinationMarkerRefusesFileRoot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_ = marker.Close()
+	if err := marker.Close(); err != nil {
+		t.Fatalf("marker.Close: %v", err)
+	}
 	if err := writeCoordinationMarker(marker.Name(), NewExclusiveCoordinationMarker()); err == nil {
 		t.Fatal("writeCoordinationMarker under a file = nil, want error")
 	}
@@ -104,7 +108,9 @@ func TestFloorEnsureExclusiveCoordinationReportsUnreadableMarker(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_ = marker.Close()
+	if err := marker.Close(); err != nil {
+		t.Fatalf("marker.Close: %v", err)
+	}
 	if err := ensureExclusiveCoordination(marker.Name()); err == nil {
 		t.Fatal("ensureExclusiveCoordination under a file = nil, want error")
 	}
@@ -116,7 +122,9 @@ func TestFloorCoordinationProcessGateRefusesClosedFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_ = file.Close()
+	if err := file.Close(); err != nil {
+		t.Fatalf("file.Close: %v", err)
+	}
 	if err := acquireCoordinationProcessGate(context.Background(), file, 0); err == nil {
 		t.Fatal("acquireCoordinationProcessGate on a closed file = nil, want error")
 	}
@@ -128,7 +136,7 @@ func floorHeldLock(t *testing.T, root string) {
 	if err != nil {
 		t.Fatalf("seed coordination lock: %v", err)
 	}
-	t.Cleanup(func() { _ = releaseCoordinationLock(system.Production, first) })
+	t.Cleanup(func() { _ = releaseCoordinationLock(system.Production, first) }) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
 }
 
 //nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
@@ -170,7 +178,7 @@ func floorOpenLock(t *testing.T, root string) *os.File {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = file.Close() })
+	t.Cleanup(func() { _ = file.Close() }) //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
 
 	return file
 }

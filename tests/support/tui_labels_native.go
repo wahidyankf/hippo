@@ -117,7 +117,7 @@ func (writer *annotationLockWriter) Write(data []byte) (int, error) {
 	if lockError != nil {
 		writer.blocked++
 	} else {
-		_ = syscall.Flock(int(file.Fd()), syscall.LOCK_UN)
+		_ = syscall.Flock(int(file.Fd()), syscall.LOCK_UN) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
 	}
 	err = errors.Join(lockError, file.Close())
 	if err != nil {
@@ -265,7 +265,7 @@ func (driver *Driver) executeAnnotationNative(parent context.Context, state *ann
 	if driver.mode == contract.E2E {
 		if err := driver.runCompiledAnnotation(ctx, state, arguments, environment); err != nil {
 			cancel()
-			<-faultDone
+			<-faultDone //nolint:errcheck // This waits for the goroutine to finish; the value it reports is not what this test asserts.
 			return err
 		}
 	} else {
@@ -337,7 +337,7 @@ func (driver *Driver) closeAnnotationNativeFixture() {
 	}
 	driver.stops = nil
 	for _, path := range driver.temporaryPaths {
-		_ = os.RemoveAll(path)
+		_ = os.RemoveAll(path) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
 	}
 	driver.temporaryPaths = nil
 }

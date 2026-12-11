@@ -36,7 +36,7 @@ func (driver *Driver) listenForServiceMemory() error {
 	if err != nil {
 		return err
 	}
-	driver.stops = append(driver.stops, func() { _ = listener.Close() })
+	driver.stops = append(driver.stops, func() { _ = listener.Close() }) //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
 	address, isTCP := listener.Addr().(*net.TCPAddr)
 	if !isTCP {
 		return fmt.Errorf("listener address %v is not TCP", listener.Addr())

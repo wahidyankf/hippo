@@ -53,8 +53,8 @@ func TestFloorReservationStatusReportsWaitingOverflow(t *testing.T) {
 			t.Fatal(err)
 		}
 		releases = append(releases, func() {
-			_ = identity.Close()
-			_ = removeReservationIdentity(root, token)
+			_ = identity.Close()                       //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
+			_ = removeReservationIdentity(root, token) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
 		})
 		device, inode, err := reservationIdentityMetadata(identity)
 		if err != nil {

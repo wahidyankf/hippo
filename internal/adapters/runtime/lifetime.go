@@ -227,28 +227,28 @@ func startSupervisedLifetimeWithLauncher(
 	if err != nil {
 		return nil, err
 	}
-	defer func() { _ = reportReader.Close() }()
+	defer func() { _ = reportReader.Close() }() //nolint:errcheck // The parent only reads from this pipe end, so closing it loses no data.
 	capabilityReader, capabilityWriter, err := port.Files.Pipe()
 	if err != nil {
-		_ = reportWriter.Close()
+		_ = reportWriter.Close() //nolint:errcheck // Cleanup on a failure path: the error returned beside it already decides the outcome.
 
 		return nil, err
 	}
-	defer func() { _ = capabilityReader.Close() }()
+	defer func() { _ = capabilityReader.Close() }() //nolint:errcheck // The parent only reads from this pipe end, so closing it loses no data.
 	capability, err := token(port)
 	if err != nil {
-		_ = reportWriter.Close()
-		_ = capabilityWriter.Close()
+		_ = reportWriter.Close()     //nolint:errcheck // Cleanup on a failure path: the error returned beside it already decides the outcome.
+		_ = capabilityWriter.Close() //nolint:errcheck // Cleanup on a failure path: the error returned beside it already decides the outcome.
 
 		return nil, err
 	}
 	if _, err = capabilityWriter.WriteString(capability); err != nil {
-		_ = reportWriter.Close()
-		_ = capabilityWriter.Close()
+		_ = reportWriter.Close()     //nolint:errcheck // Cleanup on a failure path: the error returned beside it already decides the outcome.
+		_ = capabilityWriter.Close() //nolint:errcheck // Cleanup on a failure path: the error returned beside it already decides the outcome.
 
 		return nil, fmt.Errorf("%w", err)
 	}
-	_ = capabilityWriter.Close()
+	_ = capabilityWriter.Close() //nolint:errcheck // The capability is already in the pipe buffer, so closing the write end cannot lose it.
 	arguments := make([]string, 0, lifetimeLaunchArguments+len(config.Arguments))
 	arguments = append(arguments, lifetimeLauncherArgument, config.WorkingDirectory, executable)
 	arguments = append(arguments, config.Arguments...)
@@ -263,11 +263,11 @@ func startSupervisedLifetimeWithLauncher(
 		}
 	}
 	if err = port.Runner.Start(command); err != nil {
-		_ = reportWriter.Close()
+		_ = reportWriter.Close() //nolint:errcheck // Cleanup on a failure path: the error returned beside it already decides the outcome.
 
 		return nil, err
 	}
-	_ = reportWriter.Close()
+	_ = reportWriter.Close() //nolint:errcheck // The child holds its own copy of the report descriptor; this only drops the parent copy.
 	usage := &childUsage{}
 	lifetime := &supervisedLifetime{command: command, exited: make(chan error, 1), usage: usage}
 	go func() {
@@ -330,17 +330,17 @@ func runLifetimeLauncherFiles(
 	if report == nil || capabilityReader == nil {
 		return 1
 	}
-	defer func() { _ = report.Close() }()
-	defer func() { _ = capabilityReader.Close() }()
+	defer func() { _ = report.Close() }()           //nolint:errcheck // The launcher is finished with this pipe end and exits next; a close failure changes nothing.
+	defer func() { _ = capabilityReader.Close() }() //nolint:errcheck // The launcher is finished with this pipe end and exits next; a close failure changes nothing.
 	expectedCapability := os.Getenv(lifetimeCapabilityEnvironment)
 	actualCapability, err := io.ReadAll(io.LimitReader(capabilityReader, lifetimeCapabilityReadLimit))
 	if err != nil || len(actualCapability) != len(expectedCapability) ||
 		subtle.ConstantTimeCompare(actualCapability, []byte(expectedCapability)) != 1 {
-		_ = reportLifetimeHandshake(report, lifetimeHandshake{Failure: "launcher capability failed"})
+		_ = reportLifetimeHandshake(report, lifetimeHandshake{Failure: "launcher capability failed"}) //nolint:errcheck // The launcher is already failing; a report it cannot deliver leaves the parent to see the exit.
 
 		return 1
 	}
-	_ = capabilityReader.Close()
+	_ = capabilityReader.Close() //nolint:errcheck // The launcher is finished with this pipe end and exits next; a close failure changes nothing.
 	// The launcher exclusively owns its report channel and advisory-lock
 	// descriptions. None may cross the next exec boundary into arbitrary
 	// payload code, where a forged handshake or explicit unlock could corrupt
@@ -362,21 +362,21 @@ func runLifetimeLauncherFiles(
 	terminal := prepareTerminalForeground(system.Production, os.Stdin)
 	terminal.configure(command.SysProcAttr)
 	if err := command.Start(); err != nil {
-		_ = reportLifetimeHandshake(report, lifetimeHandshake{Failure: "payload start failed"})
-		_ = terminal.restore(system.Production)
+		_ = reportLifetimeHandshake(report, lifetimeHandshake{Failure: "payload start failed"}) //nolint:errcheck // The launcher is already failing; a report it cannot deliver leaves the parent to see the exit.
+		_ = terminal.restore(system.Production)                                                 //nolint:errcheck // Restoring the terminal is best effort while the launcher unwinds.
 
 		return 1
 	}
 	processGroup := command.Process.Pid
 	if err := reportLifetimeHandshake(report, lifetimeHandshake{ProcessGroup: processGroup}); err != nil {
-		_ = syscall.Kill(-processGroup, syscall.SIGKILL)
-		_ = command.Wait()
-		_ = waitForProcessGroupRetirement(processGroup)
-		_ = terminal.restore(system.Production)
+		_ = syscall.Kill(-processGroup, syscall.SIGKILL) //nolint:errcheck // The payload failed to start; these only stop and reap whatever did start.
+		_ = command.Wait()                               //nolint:errcheck // The payload failed to start; these only stop and reap whatever did start.
+		_ = waitForProcessGroupRetirement(processGroup)  //nolint:errcheck // The payload failed to start; these only stop and reap whatever did start.
+		_ = terminal.restore(system.Production)          //nolint:errcheck // Restoring the terminal is best effort while the launcher unwinds.
 
 		return 1
 	}
-	_ = report.Close()
+	_ = report.Close() //nolint:errcheck // The launcher is finished with this pipe end and exits next; a close failure changes nothing.
 
 	forwardingDone := make(chan struct{})
 	go func() {
@@ -384,7 +384,7 @@ func runLifetimeLauncherFiles(
 		for forwardedSignal := range forwardedSignals {
 			signalValue, ok := forwardedSignal.(syscall.Signal)
 			if ok {
-				_ = syscall.Kill(-processGroup, signalValue)
+				_ = syscall.Kill(-processGroup, signalValue) //nolint:errcheck // The group may already have exited, and a signal to a gone group changes nothing.
 			}
 		}
 	}()

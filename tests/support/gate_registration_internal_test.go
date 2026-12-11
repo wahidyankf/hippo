@@ -432,21 +432,21 @@ func recordBDDGateInputs(t *testing.T, script, fail string, inputs []string) ([]
 	root, fixtureRoot := newBDDGateFixture(t)
 	write := func(path string, content []byte) {
 		t.Helper()
-		relative, err := filepath.Rel(root, filepath.Join(root, filepath.FromSlash(path)))
-		if err != nil || !filepath.IsLocal(relative) {
-			t.Fatalf("gate fixture path escapes owned root: %q: %v", path, err)
+		relative, relError := filepath.Rel(root, filepath.Join(root, filepath.FromSlash(path)))
+		if relError != nil || !filepath.IsLocal(relative) {
+			t.Fatalf("gate fixture path escapes owned root: %q: %v", path, relError)
 		}
-		if err := fixtureRoot.MkdirAll(filepath.Dir(relative), 0o750); err != nil {
-			t.Fatal(err)
+		if mkdirError := fixtureRoot.MkdirAll(filepath.Dir(relative), 0o750); mkdirError != nil {
+			t.Fatal(mkdirError)
 		}
-		if err := fixtureRoot.WriteFile(relative, content, 0o700); err != nil {
-			t.Fatal(err)
+		if writeError := fixtureRoot.WriteFile(relative, content, 0o700); writeError != nil {
+			t.Fatal(writeError)
 		}
 	}
 	for _, path := range testRunningScripts {
-		data, err := os.ReadFile(filepath.Join(owner, path))
-		if err != nil {
-			t.Fatal(err)
+		data, readFileError := os.ReadFile(filepath.Join(owner, path))
+		if readFileError != nil {
+			t.Fatal(readFileError)
 		}
 		write(path, data)
 	}
@@ -799,15 +799,15 @@ func TestBDDGateE2EEarlyHelperSourceFailureAcquiresNoTemporaryDirectory(t *testi
 		t.Fatal(err)
 	}
 	subject := filepath.Join(root, "tests/e2e/run.sh")
-	if err := os.MkdirAll(filepath.Dir(subject), 0o700); err != nil {
-		t.Fatal(err)
+	if mkdirAllError := os.MkdirAll(filepath.Dir(subject), 0o700); mkdirAllError != nil {
+		t.Fatal(mkdirAllError)
 	}
-	if err := fixtureRoot.WriteFile("tests/e2e/run.sh", script, 0o700); err != nil {
-		t.Fatal(err)
+	if writeFileError := fixtureRoot.WriteFile("tests/e2e/run.sh", script, 0o700); writeFileError != nil {
+		t.Fatal(writeFileError)
 	}
 	bin := filepath.Join(root, "bin")
-	if err := os.Mkdir(bin, 0o700); err != nil {
-		t.Fatal(err)
+	if mkdirError := os.Mkdir(bin, 0o700); mkdirError != nil {
+		t.Fatal(mkdirError)
 	}
 	recording := `#!/bin/sh
 set -eu
@@ -816,8 +816,8 @@ printf 'actual temporary marker\n' >"$actual/actual-marker"
 printf '%s\n' "$actual" >>"$E2E_TEMP_RECORD"
 printf '%s\n' "$actual"
 `
-	if err := os.WriteFile(filepath.Join(bin, "mktemp"), []byte(recording), 0o700); err != nil {
-		t.Fatal(err)
+	if writeFileError := os.WriteFile(filepath.Join(bin, "mktemp"), []byte(recording), 0o700); writeFileError != nil {
+		t.Fatal(writeFileError)
 	}
 	record := filepath.Join(root, "created-temporary-directory")
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
@@ -831,8 +831,8 @@ printf '%s\n' "$actual"
 	if !errors.As(runError, &exit) || exit.ExitCode() == 0 || ctx.Err() != nil || !strings.Contains(string(output), "prepare.sh") || strings.Contains(string(output), "public_host_helper_cleanup: not found") {
 		t.Fatalf("original source refusal was replaced by cleanup/setup failure: %v %q", runError, output)
 	}
-	if _, err := os.Stat(record); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("mktemp ran before passive helper source: %v", err)
+	if _, statError := os.Stat(record); !errors.Is(statError, os.ErrNotExist) {
+		t.Fatalf("mktemp ran before passive helper source: %v", statError)
 	}
 	acquired, err := filepath.Glob(filepath.Join(root, "hippo-e2e.*"))
 	if err != nil {

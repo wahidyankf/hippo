@@ -52,7 +52,7 @@ func (fixture *annotationMemoryRun) record(event string) {
 func (fixture *annotationMemoryRun) settings(reservation bool) application.RunConfig {
 	settings := policy.DefaultPolicy()
 	settings.ConsecutiveCPUSamples = 1
-	label, _ := identity.ParseDisplayLabel(annotationOwnerLabel)
+	label, _ := identity.ParseDisplayLabel(annotationOwnerLabel) //nolint:errcheck // The label is a fixed valid constant.
 	return application.RunConfig{
 		Command: memoryChildWorkload, Arguments: []string{"private-argument"}, Label: label,
 		TaskClass: policy.TaskEphemeral, Collector: fixture, Policy: settings, Stderr: fixture.writer,

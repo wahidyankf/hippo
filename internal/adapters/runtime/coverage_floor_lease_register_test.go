@@ -17,7 +17,9 @@ func TestFloorRegisterSessionReportsLeaseOwnerWriteFailure(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_ = marker.Close()
+	if err := marker.Close(); err != nil {
+		t.Fatalf("marker.Close: %v", err)
+	}
 	if _, err := registerSession(
 		system.Production, root, marker.Name(), policy.TaskEphemeral, identity.DisplayLabel{}, nil,
 	); err == nil {

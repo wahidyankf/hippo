@@ -124,7 +124,7 @@ func TestHistoryReportsAnUnreadableArchiveAsUnreadable(t *testing.T) {
 		Stdout: &bytes.Buffer{}, Stderr: stderr,
 		Environment: []string{"HIPPO_ROOT=" + root}, Now: func() time.Time { return now },
 	})
-	code, _ := application.Run(context.Background(), []string{"history", "--since", "30d"})
+	code, _ := application.Run(context.Background(), []string{"history", "--since", "30d"}) //nolint:errcheck // The exit status is what this check asserts; the error carries the same outcome.
 	if code != status.GuardFailed {
 		t.Fatalf("exit %d, want %d: %q", code, status.GuardFailed, stderr.String())
 	}

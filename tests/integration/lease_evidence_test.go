@@ -319,14 +319,18 @@ func TestHeavyLeaseRejectsInvalidReleaseAndReclaimsStaleOwner(t *testing.T) {
 	owner := readOwnerDocument(t, ownerPath)
 	owner["token"] = "other"
 	ownerData := marshalJSON(t, owner)
-	_ = os.WriteFile(ownerPath, ownerData, 0o600)
+	if err := os.WriteFile(ownerPath, ownerData, 0o600); err != nil {
+		t.Fatalf("os.WriteFile: %v", err)
+	}
 	if guard.ReleaseSession(root, session) == nil {
 		t.Fatal("foreign owner release accepted")
 	}
 
 	owner["token"] = session.Token
 	ownerData = marshalJSON(t, owner)
-	_ = os.WriteFile(ownerPath, ownerData, 0o600)
+	if err := os.WriteFile(ownerPath, ownerData, 0o600); err != nil {
+		t.Fatalf("os.WriteFile: %v", err)
+	}
 	if err := guard.ReleaseSession(root, session); err != nil {
 		t.Fatal(err)
 	}
@@ -349,7 +353,7 @@ func TestPortLeaseLifecycleValidationAndStaleRecovery(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := runtimewiring.AcquirePortLease(root, 25, "second-owner", 20, 30); err == nil {
+	if _, acquirePortLeaseError := runtimewiring.AcquirePortLease(root, 25, "second-owner", 20, 30); acquirePortLeaseError == nil {
 		t.Fatal("live collision accepted")
 	}
 	invalid := *lease
@@ -362,25 +366,33 @@ func TestPortLeaseLifecycleValidationAndStaleRecovery(t *testing.T) {
 	owner := readOwnerDocument(t, ownerPath)
 	owner["owner"] = "other"
 	data := marshalJSON(t, owner)
-	_ = os.WriteFile(ownerPath, data, 0o600)
+	if writeFileError := os.WriteFile(ownerPath, data, 0o600); writeFileError != nil {
+		t.Fatalf("os.WriteFile: %v", writeFileError)
+	}
 	if guard.ReleasePortLease(root, lease) == nil {
 		t.Fatal("foreign port release accepted")
 	}
 
 	owner["owner"] = lease.Owner
 	data = marshalJSON(t, owner)
-	_ = os.WriteFile(ownerPath, data, 0o600)
-	if err := guard.ReleasePortLease(root, lease); err != nil {
-		t.Fatal(err)
+	if writeFileError := os.WriteFile(ownerPath, data, 0o600); writeFileError != nil {
+		t.Fatalf("os.WriteFile: %v", writeFileError)
 	}
-	if err := guard.ReleasePortLease(root, nil); err != nil {
-		t.Fatal(err)
+	if releasePortLeaseError := guard.ReleasePortLease(root, lease); releasePortLeaseError != nil {
+		t.Fatal(releasePortLeaseError)
+	}
+	if releasePortLeaseError := guard.ReleasePortLease(root, nil); releasePortLeaseError != nil {
+		t.Fatal(releasePortLeaseError)
 	}
 
 	stalePath := filepath.Join(root, "26.lock")
-	_ = os.Mkdir(stalePath, 0o700)
+	if mkdirError := os.Mkdir(stalePath, 0o700); mkdirError != nil {
+		t.Fatalf("os.Mkdir: %v", mkdirError)
+	}
 	stale := marshalJSON(t, map[string]any{"schemaVersion": 1, "pid": 2_147_483_647, "port": 26, "owner": "stale"})
-	_ = os.WriteFile(filepath.Join(stalePath, "owner.json"), stale, 0o600)
+	if writeFileError := os.WriteFile(filepath.Join(stalePath, "owner.json"), stale, 0o600); writeFileError != nil {
+		t.Fatalf("os.WriteFile: %v", writeFileError)
+	}
 
 	replacement, err := runtimewiring.AcquirePortLease(root, 26, "replacement", 20, 30)
 	if err != nil {
@@ -408,7 +420,9 @@ func TestEvidenceLifecycleSummaryAndCleanup(t *testing.T) {
 			t.Fatal(err)
 		}
 		stale := now.Add(-31 * 24 * time.Hour)
-		_ = os.Chtimes(path, stale, stale)
+		if err := os.Chtimes(path, stale, stale); err != nil {
+			t.Fatalf("os.Chtimes: %v", err)
+		}
 	}
 
 	if err := evidence.Cleanup(root, now, preserve); err != nil {
@@ -468,11 +482,11 @@ func TestEvidenceLifecycleSummaryAndCleanup(t *testing.T) {
 		SwapFreeBytes:                       &one,
 	}
 
-	if err := writer.Append(first); err != nil {
-		t.Fatal(err)
+	if appendError := writer.Append(first); appendError != nil {
+		t.Fatal(appendError)
 	}
-	if err := writer.Append(second); err != nil {
-		t.Fatal(err)
+	if appendError := writer.Append(second); appendError != nil {
+		t.Fatal(appendError)
 	}
 
 	summary, err := writer.Finalize("ephemeral", evidence.OutcomePassed, 1)
@@ -693,7 +707,7 @@ func TestExclusiveStatusKeepsRefusingASessionRecordWhoseClassHasNoMember(t *test
 			if err != nil || session == nil {
 				t.Fatalf("acquire service session: session=%v error=%v", session != nil, err)
 			}
-			defer func() { _ = guard.ReleaseSession(root, session) }()
+			defer func() { _ = guard.ReleaseSession(root, session) }() //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
 			record := readOwnerDocument(t, session.RecordPath)
 			if class == nil {
 				delete(record, "class")

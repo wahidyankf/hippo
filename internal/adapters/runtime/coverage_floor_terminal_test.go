@@ -17,7 +17,7 @@ func TestFloorForegroundProcessGroupReportsNonTerminal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = file.Close() })
+	t.Cleanup(func() { _ = file.Close() }) //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
 	if _, err := ForegroundProcessGroup(file); err == nil {
 		t.Fatal("ForegroundProcessGroup on a regular file = nil, want error")
 	}
@@ -56,7 +56,7 @@ func TestFloorReportLifetimeHandshakeEncodes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = file.Close() })
+	t.Cleanup(func() { _ = file.Close() }) //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
 	if err := reportLifetimeHandshake(file, lifetimeHandshake{ProcessGroup: 42}); err != nil {
 		t.Fatalf("reportLifetimeHandshake: %v", err)
 	}
@@ -89,8 +89,8 @@ func TestFloorProcessGroupAliveSeesARunningGroup(t *testing.T) {
 		t.Skipf("sleep unavailable: %v", err)
 	}
 	t.Cleanup(func() {
-		_ = syscall.Kill(-command.Process.Pid, syscall.SIGKILL)
-		_, _ = command.Process.Wait()
+		_ = syscall.Kill(-command.Process.Pid, syscall.SIGKILL) //nolint:errcheck // The process may already have exited; this only makes sure it is gone.
+		_, _ = command.Process.Wait()                           //nolint:errcheck // Reaping a child that was killed or failed reports that as an error, which this test expects.
 	})
 	alive, err := processGroupAlive(command.Process.Pid)
 	if err != nil || !alive {
@@ -124,8 +124,8 @@ func TestFloorWaitForProcessGroupRetirementWaitsOutAGroup(t *testing.T) {
 	retired := make(chan error, 1)
 	go func() { retired <- waitForProcessGroupRetirement(group) }()
 	time.Sleep(50 * time.Millisecond)
-	_ = syscall.Kill(-group, syscall.SIGKILL)
-	_, _ = command.Process.Wait()
+	_ = syscall.Kill(-group, syscall.SIGKILL) //nolint:errcheck // The process may already have exited; this only makes sure it is gone.
+	_, _ = command.Process.Wait()             //nolint:errcheck // Reaping a child that was killed or failed reports that as an error, which this test expects.
 	select {
 	case err := <-retired:
 		if err != nil {
@@ -174,7 +174,7 @@ func TestFloorSystemForegroundGroupReportsNonTerminal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = file.Close() })
+	t.Cleanup(func() { _ = file.Close() }) //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
 	port := system.Production
 	if _, err := port.Terminal.ForegroundGroup(file); err == nil {
 		t.Fatal("foregroundGroup on a regular file = nil, want error")

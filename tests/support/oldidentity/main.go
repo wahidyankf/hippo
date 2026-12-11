@@ -63,24 +63,24 @@ func readReleaseReceipt(path string, verify func(io.Reader) error) error {
 func main() {
 	if len(os.Args) == 3 && os.Args[1] == "--v085" {
 		if err := readReleaseReceipt(os.Args[2], verifyV085Receipt); err != nil {
-			fmt.Fprintln(os.Stderr, err)
+			fmt.Fprintln(os.Stderr, err) //nolint:errcheck // A helper writes to its own stdio; a lost write shows up as missing output in the parent test.
 			os.Exit(1)
 		}
 		return
 	}
 	if len(os.Args) == 3 && os.Args[1] == "--v0100" {
 		if err := readReleaseReceipt(os.Args[2], verifyV0100Receipt); err != nil {
-			fmt.Fprintln(os.Stderr, err)
+			fmt.Fprintln(os.Stderr, err) //nolint:errcheck // A helper writes to its own stdio; a lost write shows up as missing output in the parent test.
 			os.Exit(1)
 		}
 		return
 	}
 	if len(os.Args) != 2 {
-		fmt.Fprintln(os.Stderr, "oldidentity requires exactly one version receipt path")
+		fmt.Fprintln(os.Stderr, "oldidentity requires exactly one version receipt path") //nolint:errcheck // A helper writes to its own stdio; a lost write shows up as missing output in the parent test.
 		os.Exit(1)
 	}
 	if err := readOldReceipt(os.Args[1]); err != nil {
-		fmt.Fprintln(os.Stderr, err)
+		fmt.Fprintln(os.Stderr, err) //nolint:errcheck // A helper writes to its own stdio; a lost write shows up as missing output in the parent test.
 		os.Exit(1)
 	}
 }

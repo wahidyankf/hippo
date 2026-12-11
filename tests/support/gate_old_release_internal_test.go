@@ -71,8 +71,8 @@ func runBDDGateReleaseFixture(t *testing.T, system, architecture, failure string
 		t.Fatal(err)
 	}
 	root := filepath.Join(t.TempDir(), "old release fixture with spaces")
-	if err := os.Mkdir(root, 0o700); err != nil {
-		t.Fatal(err)
+	if mkdirError := os.Mkdir(root, 0o700); mkdirError != nil {
+		t.Fatal(mkdirError)
 	}
 	fixtureRoot, err := os.OpenRoot(root)
 	if err != nil {

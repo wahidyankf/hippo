@@ -52,7 +52,7 @@ func serviceRSSBytes(ctx context.Context, runner system.ProcessRunner, ports []i
 
 	var total int64
 	for field := range strings.FieldsSeq(output(ctx, runner, "ps", "-o", "rss=", "-p", strings.Join(list, ","))) {
-		value, _ := strconv.ParseInt(field, 10, 64)
+		value, _ := strconv.ParseInt(field, 10, 64) //nolint:errcheck // A field ps did not print as a number adds nothing to the total, as before.
 		total += value * kibibyte
 	}
 
@@ -75,7 +75,7 @@ func probeHTTPWithRedirects(ctx context.Context, runner system.ProcessRunner, ta
 	if len(fields) != probeFields {
 		return 0, failedProbeMilliseconds
 	}
-	status, _ := strconv.Atoi(fields[0])
+	status, _ := strconv.Atoi(fields[0]) //nolint:errcheck // A status curl did not print as a number stays zero, which the probe reports as failed.
 	seconds, err := strconv.ParseFloat(fields[1], 64)
 	if err != nil {
 		return 0, failedProbeMilliseconds

@@ -229,7 +229,7 @@ func (application RunEntryServices) executePrepared(ctx context.Context, options
 		configuration.Coordination.SwapUsedWarningMiB,
 	)
 	if resolution.Reason != policy.ReasonNone {
-		_, _ = fmt.Fprintf(
+		_, _ = fmt.Fprintf( //nolint:errcheck // A diagnostic on stderr has nowhere to report its own write failure.
 			application.Stderr,
 			"HIPPO decision=%s requested=%s resolved=%s.\n",
 			resolution.Decision,

@@ -385,7 +385,7 @@ func (services ReleaseServices) RunMonitor(ctx context.Context, config MonitorCo
 	closed := false
 	defer func() {
 		if !closed {
-			_ = output.Close()
+			_ = output.Close() //nolint:errcheck // This close runs only when an earlier step failed, and that failure is what the caller gets.
 		}
 	}()
 

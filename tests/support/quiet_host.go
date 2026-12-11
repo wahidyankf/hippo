@@ -181,13 +181,13 @@ func serveIdleCPU(path string) (func(), error) {
 			}
 			select {
 			case <-stopping:
-				_ = writer.Close()
+				_ = writer.Close() //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
 
 				return
 			default:
 			}
-			_, _ = fmt.Fprintf(writer, "cpu  0 0 0 %d 0 0 0 0 0 0\n", idle)
-			_ = writer.Close()
+			_, _ = fmt.Fprintf(writer, "cpu  0 0 0 %d 0 0 0 0 0 0\n", idle) //nolint:errcheck // A helper writes to its own stdio; a lost write shows up as missing output in the parent test.
+			_ = writer.Close()                                              //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
 		}
 	}()
 
@@ -199,7 +199,7 @@ func serveIdleCPU(path string) (func(), error) {
 		release, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 		<-finished
 		if err == nil {
-			_ = release.Close()
+			_ = release.Close() //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
 		}
 	}, nil
 }

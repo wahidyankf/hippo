@@ -82,7 +82,7 @@ func admissionHeartbeat(config RunConfig, status coordination.ReservationWaitSta
 	case config.AdmissionHeartbeat != nil:
 		config.AdmissionHeartbeat(status)
 	case config.Stderr != nil:
-		_, _ = fmt.Fprintf(config.Stderr, "HIPPO queued run=%s position=%d remaining=%s.\n", status.RunID, status.Position, status.Remaining.Round(time.Second))
+		_, _ = fmt.Fprintf(config.Stderr, "HIPPO queued run=%s position=%d remaining=%s.\n", status.RunID, status.Position, status.Remaining.Round(time.Second)) //nolint:errcheck // A diagnostic on stderr has nowhere to report its own write failure.
 	default:
 		return last
 	}

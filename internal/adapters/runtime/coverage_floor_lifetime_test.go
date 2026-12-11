@@ -51,7 +51,7 @@ func floorLaunchChild(
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = devNull.Close() }()
+	defer func() { _ = devNull.Close() }() //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
 	command := exec.Command(self, lifetimeLauncherArgument, t.TempDir(), executable)
 	command.Env = append(
 		os.Environ(), lifetimeLauncherEnvironment+"=1", lifetimeCapabilityEnvironment+"="+floorLauncherCapability,
@@ -61,15 +61,21 @@ func floorLaunchChild(
 	if err := command.Start(); err != nil {
 		t.Fatal(err)
 	}
-	_ = reportChild.Close()
-	_ = capabilityChild.Close()
+	if err := reportChild.Close(); err != nil {
+		t.Fatalf("reportChild.Close: %v", err)
+	}
+	if err := capabilityChild.Close(); err != nil {
+		t.Fatalf("capabilityChild.Close: %v", err)
+	}
 	report := ""
 	if readReport != nil {
 		data, err := io.ReadAll(readReport)
 		if err != nil {
 			t.Fatal(err)
 		}
-		_ = readReport.Close()
+		if err := readReport.Close(); err != nil {
+			t.Fatalf("readReport.Close: %v", err)
+		}
 		report = string(data)
 	}
 	waitErr := command.Wait()
@@ -102,7 +108,9 @@ func TestFloorRunLifetimeLauncherMatrix(t *testing.T) { //nolint:gocognit // One
 		if _, err := capabilityWriter.WriteString(floorLauncherCapability); err != nil {
 			t.Fatal(err)
 		}
-		_ = capabilityWriter.Close()
+		if err := capabilityWriter.Close(); err != nil {
+			t.Fatalf("capabilityWriter.Close: %v", err)
+		}
 		report, code := floorLaunchChild(t, reportWriter, capabilityReader, reportReader, truePath)
 		if code != 0 {
 			t.Fatalf("launcher(true) = %d, want 0 (report %q)", code, report)
@@ -128,7 +136,9 @@ func TestFloorRunLifetimeLauncherMatrix(t *testing.T) { //nolint:gocognit // One
 		if _, err := capabilityWriter.WriteString("ffffffffffffffffffffffffffffffff"); err != nil {
 			t.Fatal(err)
 		}
-		_ = capabilityWriter.Close()
+		if err := capabilityWriter.Close(); err != nil {
+			t.Fatalf("capabilityWriter.Close: %v", err)
+		}
 		report, code := floorLaunchChild(t, reportWriter, capabilityReader, reportReader, truePath)
 		if code != 1 {
 			t.Fatalf("launcher with a wrong capability = %d, want 1 (report %q)", code, report)
@@ -150,7 +160,9 @@ func TestFloorRunLifetimeLauncherMatrix(t *testing.T) { //nolint:gocognit // One
 		if _, err := capabilityWriter.WriteString(floorLauncherCapability); err != nil {
 			t.Fatal(err)
 		}
-		_ = capabilityWriter.Close()
+		if err := capabilityWriter.Close(); err != nil {
+			t.Fatalf("capabilityWriter.Close: %v", err)
+		}
 		report, code := floorLaunchChild(
 			t, reportWriter, capabilityReader, reportReader, "nonexistent-floor-binary",
 		)
@@ -171,8 +183,12 @@ func TestFloorRunLifetimeLauncherMatrix(t *testing.T) { //nolint:gocognit // One
 		if _, err := capabilityWriter.WriteString(floorLauncherCapability); err != nil {
 			t.Fatal(err)
 		}
-		_ = capabilityWriter.Close()
-		_ = reportWriter.Close()
+		if err := capabilityWriter.Close(); err != nil {
+			t.Fatalf("capabilityWriter.Close: %v", err)
+		}
+		if err := reportWriter.Close(); err != nil {
+			t.Fatalf("reportWriter.Close: %v", err)
+		}
 		report, code := floorLaunchChild(t, reportReader, capabilityReader, nil, truePath)
 		if code != 1 {
 			t.Fatalf("launcher with an unwritable report = %d, want 1 (report %q)", code, report)
@@ -196,7 +212,7 @@ func floorLauncherFiles(
 	os.Stdin = devNull
 	defer func() {
 		os.Stdin = oldStdin
-		_ = devNull.Close()
+		_ = devNull.Close() //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
 	}()
 	return runLifetimeLauncherFiles(report, capability, t.TempDir(), executable, nil)
 }
@@ -207,7 +223,9 @@ func floorLauncherReport(t *testing.T, reader *os.File) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_ = reader.Close()
+	if err := reader.Close(); err != nil {
+		t.Fatalf("reader.Close: %v", err)
+	}
 	return string(data)
 }
 
@@ -221,8 +239,8 @@ func TestFloorRunLifetimeLauncherFilesRefusesNil(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() {
-		_ = reportReader.Close()
-		_ = reportWriter.Close()
+		_ = reportReader.Close() //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
+		_ = reportWriter.Close() //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
 	}()
 	if code := runLifetimeLauncherFiles(reportWriter, nil, t.TempDir(), "true", nil); code != 1 {
 		t.Fatalf("launcher files(report, nil) = %d, want 1", code)
@@ -232,8 +250,8 @@ func TestFloorRunLifetimeLauncherFilesRefusesNil(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() {
-		_ = capabilityReader.Close()
-		_ = capabilityWriter.Close()
+		_ = capabilityReader.Close() //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
+		_ = capabilityWriter.Close() //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
 	}()
 	if code := runLifetimeLauncherFiles(nil, capabilityReader, t.TempDir(), "true", nil); code != 1 {
 		t.Fatalf("launcher files(nil, capability) = %d, want 1", code)
@@ -259,7 +277,9 @@ func TestFloorRunLifetimeLauncherFilesMatrix(t *testing.T) { //nolint:gocognit /
 		if _, err := capabilityWriter.WriteString(floorLauncherCapability); err != nil {
 			t.Fatal(err)
 		}
-		_ = capabilityWriter.Close()
+		if err := capabilityWriter.Close(); err != nil {
+			t.Fatalf("capabilityWriter.Close: %v", err)
+		}
 		code := floorLauncherFiles(t, reportWriter, capabilityReader, truePath)
 		report := floorLauncherReport(t, reportReader)
 		if code != 0 {
@@ -286,7 +306,9 @@ func TestFloorRunLifetimeLauncherFilesMatrix(t *testing.T) { //nolint:gocognit /
 		if _, err := capabilityWriter.WriteString("ffffffffffffffffffffffffffffffff"); err != nil {
 			t.Fatal(err)
 		}
-		_ = capabilityWriter.Close()
+		if err := capabilityWriter.Close(); err != nil {
+			t.Fatalf("capabilityWriter.Close: %v", err)
+		}
 		code := floorLauncherFiles(t, reportWriter, capabilityReader, truePath)
 		report := floorLauncherReport(t, reportReader)
 		if code != 1 {
@@ -309,7 +331,9 @@ func TestFloorRunLifetimeLauncherFilesMatrix(t *testing.T) { //nolint:gocognit /
 		if _, err := capabilityWriter.WriteString(floorLauncherCapability); err != nil {
 			t.Fatal(err)
 		}
-		_ = capabilityWriter.Close()
+		if err := capabilityWriter.Close(); err != nil {
+			t.Fatalf("capabilityWriter.Close: %v", err)
+		}
 		code := floorLauncherFiles(t, reportWriter, capabilityReader, "nonexistent-floor-binary")
 		report := floorLauncherReport(t, reportReader)
 		if code != 1 {
@@ -322,7 +346,9 @@ func TestFloorRunLifetimeLauncherFilesMatrix(t *testing.T) { //nolint:gocognit /
 		if err != nil {
 			t.Fatal(err)
 		}
-		_ = reportWriter.Close()
+		if closeError := reportWriter.Close(); closeError != nil {
+			t.Fatalf("reportWriter.Close: %v", closeError)
+		}
 		capabilityReader, capabilityWriter, err := os.Pipe()
 		if err != nil {
 			t.Fatal(err)
@@ -330,9 +356,11 @@ func TestFloorRunLifetimeLauncherFilesMatrix(t *testing.T) { //nolint:gocognit /
 		if _, err := capabilityWriter.WriteString(floorLauncherCapability); err != nil {
 			t.Fatal(err)
 		}
-		_ = capabilityWriter.Close()
+		if err := capabilityWriter.Close(); err != nil {
+			t.Fatalf("capabilityWriter.Close: %v", err)
+		}
 		code := floorLauncherFiles(t, reportReader, capabilityReader, truePath)
-		_ = reportReader.Close()
+		_ = reportReader.Close() //nolint:errcheck // The launcher under test usually closes this end itself; this covers a path where it did not.
 		if code != 1 {
 			t.Fatalf("launcher files with an unwritable report = %d, want 1", code)
 		}
@@ -362,7 +390,7 @@ func TestFloorStartSupervisedLifetimeReportsCapabilityWriteFailure(t *testing.T)
 			return nil, nil, err
 		}
 		if calls > 1 {
-			_ = writer.Close()
+			_ = writer.Close() //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
 		}
 		return reader, writer, nil
 	}

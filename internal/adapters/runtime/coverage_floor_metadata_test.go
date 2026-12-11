@@ -41,8 +41,8 @@ func floorProductionWithTemp(t *testing.T, wrap func(file *os.File) system.File)
 			return nil, err
 		}
 		t.Cleanup(func() {
-			_ = backing.Close()
-			_ = os.Remove(backing.Name())
+			_ = backing.Close()           //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
+			_ = os.Remove(backing.Name()) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
 		})
 		if wrap == nil {
 			return backing, nil
@@ -92,7 +92,9 @@ func TestFloorWriteReservationMetadataMatrix(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_ = marker.Close()
+		if closeError := marker.Close(); closeError != nil {
+			t.Fatalf("marker.Close: %v", closeError)
+		}
 		err = writeReservationMetadata(
 			system.Production, marker.Name(), floorToken, floorMetadata(),
 			ReservationVector{}, ReservationVector{}, now, now,
@@ -194,7 +196,9 @@ func TestFloorReadReservationMetadataMatrix(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_ = marker.Close()
+		if err := marker.Close(); err != nil {
+			t.Fatalf("marker.Close: %v", err)
+		}
 		if _, _, err := readReservationMetadata(system.Production, marker.Name(), floorToken); err == nil {
 			t.Fatal("readReservationMetadata under a file = nil, want error")
 		}
@@ -285,7 +289,9 @@ func TestFloorPruneReservationMetadataMatrix(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_ = marker.Close()
+		if err := marker.Close(); err != nil {
+			t.Fatalf("marker.Close: %v", err)
+		}
 		if err := pruneReservationMetadata(system.Production, marker.Name(), floorEmptyLedger()); err == nil {
 			t.Fatal("pruneReservationMetadata under a file = nil, want error")
 		}
@@ -332,7 +338,11 @@ func TestFloorPruneReservationMetadataMatrix(t *testing.T) {
 		if err := os.Chmod(filepath.Join(root, "owner-metadata"), 0o555); err != nil {
 			t.Fatal(err)
 		}
-		t.Cleanup(func() { _ = os.Chmod(filepath.Join(root, "owner-metadata"), 0o750) })
+		t.Cleanup(func() {
+			if err := os.Chmod(filepath.Join(root, "owner-metadata"), 0o750); err != nil {
+				t.Errorf("os.Chmod: %v", err)
+			}
+		})
 		if err := pruneReservationMetadata(system.Production, root, floorEmptyLedger()); err == nil {
 			t.Fatal("pruneReservationMetadata under a read-only inventory = nil, want error")
 		}
@@ -351,7 +361,9 @@ func TestFloorWriteSafetyReceiptMatrix(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_ = marker.Close()
+		if err := marker.Close(); err != nil {
+			t.Fatalf("marker.Close: %v", err)
+		}
 		if err := writeSafetyReceipt(
 			system.Production, marker.Name(), floorToken, "never-started", "reason", metadata, "ephemeral", now,
 		); err == nil {

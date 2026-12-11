@@ -44,9 +44,9 @@ func TestHexagonalEveryDomainLeafIsInMeasuredCoverage(t *testing.T) {
 		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".go") || strings.HasSuffix(entry.Name(), "_test.go") {
 			return nil
 		}
-		relative, err := filepath.Rel(root, filepath.Dir(path))
-		if err != nil {
-			return err
+		relative, relError := filepath.Rel(root, filepath.Dir(path))
+		if relError != nil {
+			return relError
 		}
 		leaf := filepath.ToSlash(relative)
 		if !csvSelectorContains(selectorFlag(coverage, "-coverpkg="), "./internal/...") || !strings.Contains(threshold, "--packages") {

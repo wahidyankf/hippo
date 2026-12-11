@@ -79,9 +79,9 @@ func (writer *RunWriter) Finalize(
 		return domain.RunSummary{}, err
 	}
 	temporaryPath := file.Name()
-	defer func() { _ = port.Files.Remove(temporaryPath) }()
+	defer func() { _ = port.Files.Remove(temporaryPath) }() //nolint:errcheck // After a successful rename the temporary path is gone; this remove only clears a failed write.
 	if err = file.Chmod(system.OwnerReadWrite); err != nil {
-		_ = file.Close()
+		_ = file.Close() //nolint:errcheck // Cleanup on a failure path: the error returned beside it already decides the outcome.
 
 		return domain.RunSummary{}, err
 	}
@@ -92,8 +92,8 @@ func (writer *RunWriter) Finalize(
 	syncError := file.Sync()
 	closeError := file.Close()
 
-	if err := errors.Join(writeError, flushError, syncError, closeError); err != nil {
-		return domain.RunSummary{}, err
+	if joinError := errors.Join(writeError, flushError, syncError, closeError); joinError != nil {
+		return domain.RunSummary{}, joinError
 	}
 	if err = port.Files.Link(temporaryPath, writer.summaryPath); err != nil {
 		return domain.RunSummary{}, err

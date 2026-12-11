@@ -158,7 +158,7 @@ func (driver *Driver) lockDirectory(path string) error {
 	}
 	driver.interruption.locked = append(driver.interruption.locked, path)
 	if probe, err := os.CreateTemp(path, "probe"); err == nil {
-		_ = probe.Close()
+		_ = probe.Close() //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
 
 		return errors.New("this user can write a read-only directory, so a refused write cannot be staged")
 	}
@@ -267,7 +267,7 @@ func (driver *Driver) sampleAfterLaunchV082() error {
 		"--", shellPath, "-c", `printf started > "$CHILD_MARKER"; sleep 30`,
 	}
 	stdout, stderr := &bytes.Buffer{}, &bytes.Buffer{}
-	code, _ := bootstrap.WithDefaults(system.Production, cli.Application{
+	code, _ := bootstrap.WithDefaults(system.Production, cli.Application{ //nolint:errcheck // The exit status is what this check asserts; the error carries the same outcome.
 		Stdout: stdout, Stderr: stderr, Environment: driver.interruptionEnvironment(),
 		Collector: collector, Sleep: func(time.Duration) {},
 	}).Run(context.Background(), arguments)
@@ -374,7 +374,7 @@ func (driver *Driver) refuseFile(path string) error {
 	}
 	driver.interruption.locked = append(driver.interruption.locked, path)
 	if probe, err := os.OpenFile(path, os.O_RDWR, 0); err == nil {
-		_ = probe.Close()
+		_ = probe.Close() //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
 
 		return errors.New("this user can write a read-only file, so a refused write cannot be staged")
 	}

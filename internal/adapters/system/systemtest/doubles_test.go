@@ -136,7 +136,7 @@ func TestFilesReadWriteAndStat(t *testing.T) {
 		t.Fatalf("read %q %v", data, err)
 	}
 	data[0] = 'j'
-	if again, _ := port.Files.ReadFile("dir/a.txt"); string(again) != "hello" {
+	if again, _ := port.Files.ReadFile("dir/a.txt"); string(again) != "hello" { //nolint:errcheck // An unreadable file reads as empty, which the comparison rejects.
 		t.Fatal("read returned the stored slice")
 	}
 	info, err := port.Files.Stat("dir/a.txt")
@@ -185,11 +185,11 @@ func TestFilesDirectoriesAndNames(t *testing.T) {
 	if !entries[2].IsDir() || entries[2].Type() != fs.ModeDir || entries[0].Type() != 0 {
 		t.Fatal("entry type wrong")
 	}
-	if info, err := entries[0].Info(); err != nil || info.Name() != "a.txt" {
-		t.Fatalf("entry info %v", err)
+	if info, infoError := entries[0].Info(); infoError != nil || info.Name() != "a.txt" {
+		t.Fatalf("entry info %v", infoError)
 	}
-	if _, err := port.Files.ReadDir("missing"); !errors.Is(err, fs.ErrNotExist) {
-		t.Fatalf("missing read dir: %v", err)
+	if _, readDirError := port.Files.ReadDir("missing"); !errors.Is(readDirError, fs.ErrNotExist) {
+		t.Fatalf("missing read dir: %v", readDirError)
 	}
 	temp, err := port.Files.MkdirTemp("work", "run-")
 	if err != nil || temp != "work/run-1" || !host.Files.Dirs[temp] {
@@ -288,14 +288,14 @@ func TestFilesOpenFollowsTheFlagsAndHandlesAddressTheirOwnOffset(t *testing.T) {
 	if err != nil || string(data) != "abcd" || host.Files.Modes["a"] != 0o640 || file.Name() != "a" {
 		t.Fatalf("read %q with %v, mode %o", data, err, host.Files.Modes["a"])
 	}
-	if info, err := reader.Stat(); err != nil || info.Size() != 4 {
-		t.Fatalf("handle stat %+v with %v", info, err)
+	if info, statError := reader.Stat(); statError != nil || info.Size() != 4 {
+		t.Fatalf("handle stat %+v with %v", info, statError)
 	}
-	if _, err := port.Files.OpenFile("a", os.O_RDWR|os.O_TRUNC, 0); err != nil || len(host.Files.Contents["a"]) != 0 {
-		t.Fatalf("truncate: %v", err)
+	if _, openFileError := port.Files.OpenFile("a", os.O_RDWR|os.O_TRUNC, 0); openFileError != nil || len(host.Files.Contents["a"]) != 0 {
+		t.Fatalf("truncate: %v", openFileError)
 	}
-	if _, err := port.Files.CreateTemp("missing-dir", ".tmp-*.x"); err != nil {
-		t.Fatalf("temporary: %v", err)
+	if _, createTempError := port.Files.CreateTemp("missing-dir", ".tmp-*.x"); createTempError != nil {
+		t.Fatalf("temporary: %v", createTempError)
 	}
 	temp, err := port.Files.CreateTemp("dir", ".history-*.tmp")
 	if err != nil {
@@ -524,7 +524,7 @@ func TestTerminalAnswersTheConfiguredForegroundGroup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = probe.Close() }()
+	defer func() { _ = probe.Close() }() //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
 	if _, err := port.Terminal.ForegroundGroup(probe); err == nil {
 		t.Fatal("foreground of an unconfigured file = nil, want an error")
 	}
@@ -557,7 +557,7 @@ func TestFilesCreateTempWithoutAStarAppendsTheCounter(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = first.Close() })
+	t.Cleanup(func() { _ = first.Close() }) //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
 	if first.Name() != "work/run-1" {
 		t.Fatalf("starless temp = %q, want work/run-1", first.Name())
 	}
@@ -565,7 +565,7 @@ func TestFilesCreateTempWithoutAStarAppendsTheCounter(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = second.Close() })
+	t.Cleanup(func() { _ = second.Close() }) //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
 	if second.Name() != "work/run-2" {
 		t.Fatalf("star temp = %q, want work/run-2", second.Name())
 	}

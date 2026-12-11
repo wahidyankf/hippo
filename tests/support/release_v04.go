@@ -63,13 +63,13 @@ func copyFixtureEntryV04(sourceRoot, targetRoot, name string) error {
 	if err != nil {
 		return err
 	}
-	defer func() { _ = input.Close() }()
+	defer func() { _ = input.Close() }() //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
 	output, err := os.OpenFile(target, os.O_CREATE|os.O_EXCL|os.O_WRONLY, info.Mode().Perm())
 	if err != nil {
 		return err
 	}
 	if _, err = io.Copy(output, input); err != nil {
-		_ = output.Close()
+		_ = output.Close() //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
 
 		return err
 	}
@@ -537,7 +537,7 @@ func commitFixtureIgnoreV04(repository, pattern string) error {
 		return err
 	}
 	if _, err = fmt.Fprintln(file, pattern); err != nil {
-		_ = file.Close()
+		_ = file.Close() //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
 
 		return err
 	}
@@ -830,15 +830,15 @@ func rewriteReleaseArchiveOwnershipV04(path string) error {
 	}
 	compressed, err := gzip.NewReader(input)
 	if err != nil {
-		_ = input.Close()
+		_ = input.Close() //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
 
 		return err
 	}
 	reader := tar.NewReader(compressed)
 	header, err := reader.Next()
 	if err != nil {
-		_ = compressed.Close()
-		_ = input.Close()
+		_ = compressed.Close() //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
+		_ = input.Close()      //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
 
 		return err
 	}

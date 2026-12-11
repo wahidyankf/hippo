@@ -66,12 +66,12 @@ func TestPublicRootFromSymlinkTemporaryParent(t *testing.T) {
 		t.Fatal(err)
 	}
 	target := filepath.Join(parent, "private-temp")
-	if err := os.Mkdir(target, 0o700); err != nil {
-		t.Fatal(err)
+	if mkdirError := os.Mkdir(target, 0o700); mkdirError != nil {
+		t.Fatal(mkdirError)
 	}
 	alias := filepath.Join(parent, "temporary-alias")
-	if err := os.Symlink(target, alias); err != nil {
-		t.Fatal(err)
+	if symlinkError := os.Symlink(target, alias); symlinkError != nil {
+		t.Fatal(symlinkError)
 	}
 	t.Setenv("TMPDIR", alias)
 	driver := &Driver{mode: contract.E2E}

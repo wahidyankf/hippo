@@ -21,12 +21,12 @@ func TestExclusiveStatusCountsLiveSessionsAndDeduplicatesHeavyOwner(t *testing.T
 	if err != nil || heavy == nil {
 		t.Fatalf("acquire heavy session: session=%v error=%v", heavy != nil, err)
 	}
-	defer func() { _ = guard.ReleaseSession(root, heavy) }()
+	defer func() { _ = guard.ReleaseSession(root, heavy) }() //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
 	service, err := runtimewiring.AcquireSession(context.Background(), root, "", policy.TaskService, time.Second)
 	if err != nil || service == nil {
 		t.Fatalf("acquire service session: session=%v error=%v", service != nil, err)
 	}
-	defer func() { _ = guard.ReleaseSession(root, service) }()
+	defer func() { _ = guard.ReleaseSession(root, service) }() //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
 
 	paths := []string{
 		filepath.Join(root, "coordination-mode.json"),
@@ -80,7 +80,7 @@ func TestExclusiveStatusClassifiesSessionStateWithoutMutation(t *testing.T) {
 			if err != nil || session == nil {
 				t.Fatalf("acquire service session: session=%v error=%v", session != nil, err)
 			}
-			defer func() { _ = guard.ReleaseSession(root, session) }()
+			defer func() { _ = guard.ReleaseSession(root, session) }() //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
 			contents := []byte(testCase.contents + "\n")
 			if err = os.WriteFile(session.RecordPath, contents, 0o600); err != nil {
 				t.Fatal(err)
@@ -105,7 +105,7 @@ func TestExclusiveStatusWithoutHeavyOwnerCountsSessionsOnly(t *testing.T) {
 	if err != nil || session == nil {
 		t.Fatalf("acquire service session: session=%v error=%v", session != nil, err)
 	}
-	defer func() { _ = guard.ReleaseSession(root, session) }()
+	defer func() { _ = guard.ReleaseSession(root, session) }() //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
 	if _, statError := os.Stat(filepath.Join(root, "heavy.lock")); !os.IsNotExist(statError) {
 		t.Fatalf("a service session must not hold the heavy lock: %v", statError)
 	}
@@ -123,7 +123,7 @@ func TestExclusiveStatusRefusesNullHeavyOwnerDocument(t *testing.T) {
 	if err != nil || session == nil {
 		t.Fatalf("acquire service session: session=%v error=%v", session != nil, err)
 	}
-	defer func() { _ = guard.ReleaseSession(root, session) }()
+	defer func() { _ = guard.ReleaseSession(root, session) }() //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
 	heavyOwner := filepath.Join(root, "heavy.lock", "owner.json")
 	if err = os.MkdirAll(filepath.Dir(heavyOwner), 0o700); err != nil {
 		t.Fatal(err)

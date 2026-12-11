@@ -89,7 +89,9 @@ func TestFloorEnsureReservationCoordinationMatrix(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_ = marker.Close()
+		if err := marker.Close(); err != nil {
+			t.Fatalf("marker.Close: %v", err)
+		}
 		if err := ensureReservationCoordination(port, marker.Name()); err == nil {
 			t.Fatal("ensureReservationCoordination under a file = nil, want error")
 		}
@@ -160,7 +162,9 @@ func TestFloorNeverStartedAtCoordinationLockMatrix(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_ = marker.Close()
+		if closeError := marker.Close(); closeError != nil {
+			t.Fatalf("marker.Close: %v", closeError)
+		}
 		metadata := ReservationMetadata{Source: "hippo"}
 		err = neverStartedAtCoordinationLock(
 			system.Production, marker.Name(), floorToken, metadata, "ephemeral", now, context.Canceled,
@@ -190,7 +194,11 @@ func TestFloorRetainReservationWaiterUntilCleanupRetries(t *testing.T) {
 		t.Fatal(err)
 	}
 	retainReservationWaiterUntilCleanup(system.Production, root, floorToken, second)
-	timer := time.AfterFunc(100*time.Millisecond, func() { _ = identity.Close() })
+	timer := time.AfterFunc(100*time.Millisecond, func() {
+		if err := identity.Close(); err != nil {
+			t.Fatalf("identity.Close: %v", err)
+		}
+	})
 	defer timer.Stop()
 	deadline := time.Now().Add(10 * time.Second)
 	for {
@@ -213,7 +221,9 @@ func TestFloorRemoveReservationWaiterMatrix(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_ = marker.Close()
+		if err := marker.Close(); err != nil {
+			t.Fatalf("marker.Close: %v", err)
+		}
 		if err := removeReservationWaiterWithAdvisories(
 			system.Production, marker.Name(), floorToken, time.Second, nil,
 		); err == nil {
@@ -248,7 +258,9 @@ func TestFloorActivateReservationMatrix(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_ = marker.Close()
+		if err := marker.Close(); err != nil {
+			t.Fatalf("marker.Close: %v", err)
+		}
 		if err := ActivateReservation(marker.Name(), &Session{Token: floorToken}, 1); err == nil {
 			t.Fatal("ActivateReservation under a file = nil, want error")
 		}
@@ -293,12 +305,16 @@ func TestFloorRetainReleaseForReconciliationMatrix(t *testing.T) {
 			t.Fatal(err)
 		}
 		name := closed.Name()
-		_ = closed.Close()
+		if closeError := closed.Close(); closeError != nil {
+			t.Fatalf("closed.Close: %v", closeError)
+		}
 		closed, err = os.OpenFile(name, os.O_RDONLY, 0o600)
 		if err != nil {
 			t.Fatal(err)
 		}
-		_ = closed.Close()
+		if err := closed.Close(); err != nil {
+			t.Fatalf("closed.Close: %v", err)
+		}
 		session := &Session{Token: floorToken, identityLock: closed}
 		if err := retainReleaseForReconciliation(
 			system.Production, context.Background(), t.TempDir(), session, errCoordinationDeferred,
@@ -318,13 +334,15 @@ func TestFloorRetainReleaseForReconciliationMatrix(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_ = seed.Close()
-		if err := os.Link(lockPath, anchorPath); err != nil {
-			t.Fatal(err)
+		if closeError := seed.Close(); closeError != nil {
+			t.Fatalf("seed.Close: %v", closeError)
+		}
+		if linkError := os.Link(lockPath, anchorPath); linkError != nil {
+			t.Fatal(linkError)
 		}
 		var info syscall.Stat_t
-		if err := syscall.Stat(lockPath, &info); err != nil {
-			t.Fatal(err)
+		if statError := syscall.Stat(lockPath, &info); statError != nil {
+			t.Fatal(statError)
 		}
 		ledger := floorEmptyLedger()
 		ledger.NextSequence = 2
@@ -393,7 +411,11 @@ func TestFloorReleaseReservationOwnershipLockedMatrix(t *testing.T) {
 		if err := os.Chmod(root, 0o555); err != nil {
 			t.Fatal(err)
 		}
-		t.Cleanup(func() { _ = os.Chmod(root, 0o750) })
+		t.Cleanup(func() {
+			if err := os.Chmod(root, 0o750); err != nil {
+				t.Errorf("os.Chmod: %v", err)
+			}
+		})
 		if err := releaseReservationOwnershipLocked(port, root, &Session{Token: floorToken}); err == nil {
 			t.Fatal("releaseReservationOwnershipLocked under a read-only root = nil, want error")
 		}

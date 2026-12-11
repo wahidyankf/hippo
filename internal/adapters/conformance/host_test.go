@@ -933,13 +933,13 @@ func TestExecuteWithRuntimeEscalatesThroughTheStopSequence(t *testing.T) {
 			want: "force-stop reap timed out",
 		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			sent, err := redStopRun(t, tc.fires, tc.releaseOn, tc.retireOn, tc.killError)
-			if err == nil || !strings.Contains(err.Error(), tc.want) {
-				t.Fatalf("the run returned %v, want %q", err, tc.want)
+			sent, err := redStopRun(t, testCase.fires, testCase.releaseOn, testCase.retireOn, testCase.killError)
+			if err == nil || !strings.Contains(err.Error(), testCase.want) {
+				t.Fatalf("the run returned %v, want %q", err, testCase.want)
 			}
 			if len(sent) == 0 || sent[0] != syscall.SIGTERM {
 				t.Fatalf("the run sent %v, want TERM first", sent)

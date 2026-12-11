@@ -40,7 +40,7 @@ func TestStatusTextReportsAWriterThatRefusesItsHeader(t *testing.T) {
 		Collector: stableCollector{sample: stableDevelopmentSample(now)}, Now: func() time.Time { return now },
 		Sleep: func(time.Duration) {},
 	})
-	code, _ := application.Run(context.Background(), []string{"status"})
+	code, _ := application.Run(context.Background(), []string{"status"}) //nolint:errcheck // The exit status is what this check asserts; the error carries the same outcome.
 	if code == 0 || !strings.Contains(stderr.String(), "stdout refused the write") {
 		t.Fatalf("code=%d stderr=%q, want the refused header reported", code, stderr)
 	}
@@ -56,7 +56,7 @@ func TestStatusTextReportsAWriterThatRefusesAnOwnerRow(t *testing.T) {
 	if err != nil || owner == nil {
 		t.Fatalf("acquire exclusive owner: session=%v error=%v", owner != nil, err)
 	}
-	t.Cleanup(func() { _ = guard.ReleaseSession(root, owner) })
+	t.Cleanup(func() { _ = guard.ReleaseSession(root, owner) }) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
 
 	now := time.Date(2026, 9, 26, 8, 0, 0, 0, time.UTC)
 	stderr := &bytes.Buffer{}
@@ -65,7 +65,7 @@ func TestStatusTextReportsAWriterThatRefusesAnOwnerRow(t *testing.T) {
 		Collector: stableCollector{sample: stableDevelopmentSample(now)}, Now: func() time.Time { return now },
 		Sleep: func(time.Duration) {},
 	})
-	code, _ := application.Run(context.Background(), []string{"status"})
+	code, _ := application.Run(context.Background(), []string{"status"}) //nolint:errcheck // The exit status is what this check asserts; the error carries the same outcome.
 	if code == 0 || !strings.Contains(stderr.String(), "stdout refused the write") {
 		t.Fatalf("code=%d stderr=%q, want the refused owner row reported", code, stderr)
 	}
@@ -86,7 +86,7 @@ func TestStatusJSONReportsASampleThatCannotBeEncoded(t *testing.T) {
 		Collector: stableCollector{sample: sample}, Now: func() time.Time { return now },
 		Sleep: func(time.Duration) {},
 	})
-	code, _ := application.Run(context.Background(), []string{"status", "--json"})
+	code, _ := application.Run(context.Background(), []string{"status", "--json"}) //nolint:errcheck // The exit status is what this check asserts; the error carries the same outcome.
 	if code == 0 || stdout.Len() != 0 || !strings.Contains(stderr.String(), "encode status JSON") {
 		t.Fatalf("code=%d stdout=%q stderr=%q, want an encoding failure and no partial output", code, stdout, stderr)
 	}

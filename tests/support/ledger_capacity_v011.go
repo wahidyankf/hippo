@@ -72,7 +72,7 @@ func (driver *Driver) requestLargerPoolMinimumV011() error {
 	)
 	driver.sharedPool = sharedPoolState{admitted: session, err: err}
 	if session != nil {
-		driver.stops = append(driver.stops, func() { _ = guard.ReleaseReservation(root, session) })
+		driver.stops = append(driver.stops, func() { _ = guard.ReleaseReservation(root, session) }) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
 	}
 
 	return nil

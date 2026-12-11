@@ -142,7 +142,7 @@ func report(stderr io.Writer, command string, failure status.Failure, exitCode i
 	if execution.colour {
 		line = "\x1b[31m" + line + "\x1b[0m"
 	}
-	_, _ = fmt.Fprintln(stderr, line)
+	_, _ = fmt.Fprintln(stderr, line) //nolint:errcheck // A diagnostic on stderr has nowhere to report its own write failure.
 
 	if !execution.machineReadable {
 		return
@@ -168,7 +168,7 @@ func report(stderr io.Writer, command string, failure status.Failure, exitCode i
 	// Nothing useful remains if stderr itself cannot be written: the
 	// diagnostic above already failed the same way, and the status is on its
 	// way out regardless.
-	_ = encoder.Encode(body) //nolint:errchkjson // The body is a closed struct of strings, ints and a bool.
+	_ = encoder.Encode(body) //nolint:errchkjson,errcheck // The body is a closed struct of strings, ints and a bool.
 }
 
 // wantsColour decides whether diagnostics carry ANSI colour. hippo writes to

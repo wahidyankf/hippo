@@ -129,16 +129,16 @@ func openReservationIdentity(port system.System, root, value string) (*os.File, 
 		return nil, fmt.Errorf("%w", err)
 	}
 	if err = port.Files.Flock(identity, unix.LOCK_EX|unix.LOCK_NB); err != nil {
-		_ = identity.Close()
-		_ = os.Remove(path)
+		_ = identity.Close() //nolint:errcheck // Cleanup on a failure path: the error returned beside it already decides the outcome.
+		_ = os.Remove(path)  //nolint:errcheck // Cleanup on a failure path: the error returned beside it already decides the outcome.
 
 		return nil, err
 	}
 	anchor, err := reservationIdentityAnchorPath(root, value)
 	if err != nil || os.Link(path, anchor) != nil {
-		_ = identity.Close()
-		_ = os.Remove(path)
-		_ = os.Remove(anchor)
+		_ = identity.Close()  //nolint:errcheck // Cleanup on a failure path: the error returned beside it already decides the outcome.
+		_ = os.Remove(path)   //nolint:errcheck // Cleanup on a failure path: the error returned beside it already decides the outcome.
+		_ = os.Remove(anchor) //nolint:errcheck // Cleanup on a failure path: the error returned beside it already decides the outcome.
 
 		return nil, errReservationIdentityAnchorCouldNot
 	}
@@ -165,20 +165,20 @@ func observeReservationIdentity(candidate string) (coordination.ReservationIdent
 	// Fstat fails only on an invalid descriptor or address. The descriptor was
 	// just opened successfully above and the buffer is kernel-provided, so
 	// neither failure is possible here; the error is discarded, not exempted.
-	_ = unix.Fstat(int(opened.Fd()), &info)
+	_ = unix.Fstat(int(opened.Fd()), &info) //nolint:errcheck // Fstat on a descriptor just opened, with a kernel-provided buffer, cannot fail.
 	// Fstat above reports kernel-assigned device and inode numbers, which are
 	// non-negative on every supported platform. Their Sprint forms are digit
 	// strings, which ParseUint accepts, so both errors below are discarded,
 	// not exempted.
-	device, _ := filesystemIdentifier(info.Dev)
-	inode, _ := filesystemIdentifier(info.Ino)
+	device, _ := filesystemIdentifier(info.Dev) //nolint:errcheck // Fstat reports non-negative kernel numbers, whose digit strings ParseUint always accepts.
+	inode, _ := filesystemIdentifier(info.Ino)  //nolint:errcheck // Fstat reports non-negative kernel numbers, whose digit strings ParseUint always accepts.
 
 	return coordination.ReservationIdentityEvidence{Present: true, Device: device, Inode: inode}, opened, nil
 }
 
 func closeReservationIdentity(identity *os.File) {
 	if identity != nil {
-		_ = identity.Close()
+		_ = identity.Close() //nolint:errcheck // The file only carries a lock; closing or unlocking it loses no data, and the lock ends with the descriptor.
 	}
 }
 
@@ -189,7 +189,7 @@ func reservationIdentityAlive(
 	if err != nil {
 		return false, err
 	}
-	anchor, _ := reservationIdentityAnchorPath(root, value)
+	anchor, _ := reservationIdentityAnchorPath(root, value) //nolint:errcheck // reservationIdentityPath accepted the same root and value just above, and the anchor path adds only a suffix.
 	lockEvidence, lockFile, err := observeReservationIdentity(path)
 	if err != nil {
 		return false, err
@@ -249,8 +249,8 @@ func reservationIdentityMetadata(identity *os.File) (uint64, uint64, error) {
 	// non-negative on every supported platform. Their Sprint forms are digit
 	// strings, which ParseUint accepts, so both errors below are discarded,
 	// not exempted.
-	device, _ := filesystemIdentifier(info.Dev)
-	inode, _ := filesystemIdentifier(info.Ino)
+	device, _ := filesystemIdentifier(info.Dev) //nolint:errcheck // Fstat reports non-negative kernel numbers, whose digit strings ParseUint always accepts.
+	inode, _ := filesystemIdentifier(info.Ino)  //nolint:errcheck // Fstat reports non-negative kernel numbers, whose digit strings ParseUint always accepts.
 
 	return device, inode, nil
 }
@@ -286,7 +286,7 @@ func consumeUniqueReservationJSON(decoder *json.Decoder) error {
 			}
 			// A non-string object key fails the Token call above (encoding/json
 			// ErrNonStringName), so the assertion below cannot fail.
-			key := keyValue.(string) //nolint:forcetypeassert // Token guarantees a string key when it returns nil.
+			key := keyValue.(string) //nolint:forcetypeassert,errcheck // Token guarantees a string key when it returns nil.
 
 			if seen[key] {
 				return fmt.Errorf("%w %q", errDuplicateReservationLedgerField, key)
@@ -442,7 +442,7 @@ func removeReservationIdentity(root, value string) error {
 	if err != nil {
 		return err
 	}
-	anchor, _ := reservationIdentityAnchorPath(root, value)
+	anchor, _ := reservationIdentityAnchorPath(root, value) //nolint:errcheck // reservationIdentityPath accepted the same root and value just above, and the anchor path adds only a suffix.
 	var returnError error
 	for _, candidate := range []string{path, anchor} {
 		if removeError := os.Remove(candidate); removeError != nil && !errors.Is(removeError, os.ErrNotExist) {
@@ -604,7 +604,7 @@ func retainReservationWaiterUntilCleanup(port system.System, root, value string,
 	if identity == nil {
 		return
 	}
-	_ = ensureReservationIdentityLocked(port, identity)
+	_ = ensureReservationIdentityLocked(port, identity) //nolint:errcheck // The loop below retries the lock until it holds, so a first failure here changes nothing.
 	go func() {
 		for {
 			if err := ensureReservationIdentityLocked(port, identity); err != nil {
@@ -613,8 +613,8 @@ func retainReservationWaiterUntilCleanup(port system.System, root, value string,
 				continue
 			}
 			if err := removeReservationWaiterAfterCancellation(port, root, value, coordinationLifecycleWait); err == nil {
-				_ = identity.Close()
-				_ = removeReservationIdentity(root, value)
+				_ = identity.Close()                       //nolint:errcheck // Cleanup after a cancelled wait; anything left behind is reconciled by the next reservation.
+				_ = removeReservationIdentity(root, value) //nolint:errcheck // Cleanup after a cancelled wait; anything left behind is reconciled by the next reservation.
 
 				return
 			}
@@ -873,7 +873,7 @@ func ReservationStatus(ctx context.Context, root string) (ReservationTotals, err
 		// The ledger was validated at read and reconciliation only removes
 		// owners, so running owner totals stay within capacity and the checked
 		// addition below cannot overflow; the error is discarded, not exempted.
-		_ = coordination.CheckedAddVector(&totals.Allocated, owner.Allocated)
+		_ = coordination.CheckedAddVector(&totals.Allocated, owner.Allocated) //nolint:errcheck // The validated ledger keeps the owner sum within capacity, so the checked addition cannot overflow.
 		switch owner.Class {
 		case policy.TaskEphemeral:
 			totals.Ephemeral++

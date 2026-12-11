@@ -61,8 +61,8 @@ func TestCompiledClientLargerThanSharedPoolDefersWithoutPoisoningRoot(t *testing
 	}
 	t.Cleanup(releaseHost)
 	configPath := filepath.Join(root, "hippo.json")
-	if err := os.WriteFile(configPath, []byte(`{"schemaVersion":2,"coordination":{"maxCpu":2,"maxMemoryMiB":1024}}`), 0o600); err != nil {
-		t.Fatal(err)
+	if writeFileError := os.WriteFile(configPath, []byte(`{"schemaVersion":2,"coordination":{"maxCpu":2,"maxMemoryMiB":1024}}`), 0o600); writeFileError != nil {
+		t.Fatal(writeFileError)
 	}
 	owner, err := runtimewiring.AcquireReservation(
 		context.Background(), shared, "", policy.TaskService, "balanced", "",
@@ -75,7 +75,7 @@ func TestCompiledClientLargerThanSharedPoolDefersWithoutPoisoningRoot(t *testing
 	if err != nil || owner == nil {
 		t.Fatalf("smaller client did not hold the shared root: session=%+v error=%v", owner, err)
 	}
-	t.Cleanup(func() { _ = guard.ReleaseReservation(shared, owner) })
+	t.Cleanup(func() { _ = guard.ReleaseReservation(shared, owner) }) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
 
 	// The outcome does not depend on the deadline: this minimum cannot fit while the
 	// owner lives, so the request defers at whichever deadline it is given. A short

@@ -228,7 +228,7 @@ func (application Application) Run(ctx context.Context, arguments []string) (exi
 	if failure != nil {
 		report(application.Stderr, invoked.CommandPath(), *failure, failure.Status(), execution)
 		if execution.usage != "" {
-			_, _ = fmt.Fprint(application.Stderr, "\n", execution.usage)
+			_, _ = fmt.Fprint(application.Stderr, "\n", execution.usage) //nolint:errcheck // A diagnostic on stderr has nowhere to report its own write failure.
 		}
 		if policy.CarriesNoError(err) {
 			// The guard stops with no error of its own when it sheds work

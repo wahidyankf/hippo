@@ -50,5 +50,5 @@ func (notice *swapAllowanceNotice) observe(stderr io.Writer, assessment policy.A
 		return
 	}
 	notice.written = true
-	_, _ = fmt.Fprintln(stderr, swapAllowanceWarning)
+	_, _ = fmt.Fprintln(stderr, swapAllowanceWarning) //nolint:errcheck // A diagnostic on stderr has nowhere to report its own write failure.
 }

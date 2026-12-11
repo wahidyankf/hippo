@@ -50,7 +50,7 @@ func TestRunContractRecordsChildUsageWhenShed(t *testing.T) {
 		tickRunContract(fixture)
 		postlaunchContractReading(fixture, criticalRunContractReading)
 		fixture.stopCPU, fixture.stopCPUMeasured = 400*time.Millisecond, measured
-		_, _ = fixture.services().Run(t.Context(), fixture.settings())
+		_, _ = fixture.services().Run(t.Context(), fixture.settings()) //nolint:errcheck // The test asserts the usage the run records, not the run result.
 		if fixture.stops != 1 {
 			t.Fatalf("measured=%v stops=%d, want the shed to stop the child once; trace=%v", measured, fixture.stops, fixture.trace)
 		}

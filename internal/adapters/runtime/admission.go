@@ -151,18 +151,18 @@ func (state *admissionState) attemptReservation(ctx context.Context, remaining t
 		)
 	}
 	if lockError = ensureReservationCoordination(state.system, root); lockError != nil {
-		_ = releaseCoordinationLock(state.system, coordinationLock)
+		_ = releaseCoordinationLock(state.system, coordinationLock) //nolint:errcheck // Cleanup on a failure path: the error returned beside it already decides the outcome.
 
 		return application.AdmissionResult{}, lockError
 	}
 	ledger, readError := readReservationLedger(state.system, root)
 	if readError != nil {
-		_ = releaseCoordinationLock(state.system, coordinationLock)
+		_ = releaseCoordinationLock(state.system, coordinationLock) //nolint:errcheck // Cleanup on a failure path: the error returned beside it already decides the outcome.
 
 		return application.AdmissionResult{}, readError
 	}
 	if reconcileError := reconcileReservationLedger(state.system, root, &ledger); reconcileError != nil {
-		_ = releaseCoordinationLock(state.system, coordinationLock)
+		_ = releaseCoordinationLock(state.system, coordinationLock) //nolint:errcheck // Cleanup on a failure path: the error returned beside it already decides the outcome.
 
 		return application.AdmissionResult{}, reconcileError
 	}
@@ -170,7 +170,7 @@ func (state *admissionState) attemptReservation(ctx context.Context, remaining t
 	if identity == nil {
 		identity, lockError = openReservationIdentity(state.system, root, value)
 		if lockError != nil {
-			_ = releaseCoordinationLock(state.system, coordinationLock)
+			_ = releaseCoordinationLock(state.system, coordinationLock) //nolint:errcheck // Cleanup on a failure path: the error returned beside it already decides the outcome.
 
 			return application.AdmissionResult{}, lockError
 		}
@@ -180,9 +180,9 @@ func (state *admissionState) attemptReservation(ctx context.Context, remaining t
 	// opened successfully and Fstat reports kernel-assigned non-negative
 	// numbers, so none of those is possible here; the error is discarded, not
 	// exempted.
-	identityDevice, identityInode, _ := reservationIdentityMetadata(identity)
+	identityDevice, identityInode, _ := reservationIdentityMetadata(identity) //nolint:errcheck // The identity was just opened and Fstat reports non-negative numbers, so this cannot fail.
 	if !coordination.UpdateCapacity(&ledger, plan.Capacity) {
-		_ = releaseCoordinationLock(state.system, coordinationLock)
+		_ = releaseCoordinationLock(state.system, coordinationLock) //nolint:errcheck // Cleanup on a failure path: the error returned beside it already decides the outcome.
 
 		return application.AdmissionResult{}, ErrReservationDeferred
 	}
@@ -190,7 +190,7 @@ func (state *admissionState) attemptReservation(ctx context.Context, remaining t
 		// Live owners keep the shared pool at its smaller size, so this request waits
 		// without a queue place. The bounded wait still ends in a never-started receipt
 		// and a capacity deferral, and the ledger is never written with an unfitting waiter.
-		_ = releaseCoordinationLock(state.system, coordinationLock)
+		_ = releaseCoordinationLock(state.system, coordinationLock) //nolint:errcheck // Cleanup on a failure path: the error returned beside it already decides the outcome.
 
 		return application.AdmissionResult{Waiting: true, Status: coordination.ReservationWaitStatus{RunID: value, Remaining: max(deadline.Sub(current), 0)}}, nil
 	}
@@ -199,7 +199,7 @@ func (state *admissionState) attemptReservation(ctx context.Context, remaining t
 			if lockError = writeReservationMetadata(
 				state.system, root, value, options.Metadata, minimum, maximum, started, deadline,
 			); lockError != nil {
-				_ = releaseCoordinationLock(state.system, coordinationLock)
+				_ = releaseCoordinationLock(state.system, coordinationLock) //nolint:errcheck // Cleanup on a failure path: the error returned beside it already decides the outcome.
 
 				return application.AdmissionResult{}, lockError
 			}
@@ -220,7 +220,7 @@ func (state *admissionState) attemptReservation(ctx context.Context, remaining t
 			// admission (reconciliation removes, Enqueue adds waiters, never
 			// owners), so the owner sum stays within capacity and cannot
 			// overflow; the error is discarded, not exempted.
-			allocation, admitted, _ = coordination.AdmitHead(&ledger, value, minimum, maximum, maxActiveOwners)
+			allocation, admitted, _ = coordination.AdmitHead(&ledger, value, minimum, maximum, maxActiveOwners) //nolint:errcheck // The validated ledger keeps the owner sum within capacity, so the checked addition cannot overflow.
 			return writeReservationLedger(root, ledger)
 		}), state.displayAdvisories(),
 	)
@@ -281,9 +281,9 @@ func (state *admissionState) close() {
 				state.system, state.config.EvidenceRoot, state.value, state.cleanupWait, state.advisories,
 			)
 		}
-		_ = state.system.Files.Flock(state.identity, unix.LOCK_UN)
-		_ = state.identity.Close()
-		_ = removeReservationIdentity(state.config.EvidenceRoot, state.value)
+		_ = state.system.Files.Flock(state.identity, unix.LOCK_UN)            //nolint:errcheck // Releasing the identity is best effort: the lock ends with the descriptor and leftovers are reconciled later.
+		_ = state.identity.Close()                                            //nolint:errcheck // Releasing the identity is best effort: the lock ends with the descriptor and leftovers are reconciled later.
+		_ = removeReservationIdentity(state.config.EvidenceRoot, state.value) //nolint:errcheck // Releasing the identity is best effort: the lock ends with the descriptor and leftovers are reconciled later.
 		state.identity = nil
 	}
 }

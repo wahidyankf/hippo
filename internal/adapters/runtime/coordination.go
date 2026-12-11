@@ -119,8 +119,8 @@ func acquireCoordinationProcessGate(ctx context.Context, lock *os.File, wait tim
 	// non-negative on every supported platform. Their Sprint forms are digit
 	// strings, which ParseUint accepts, so both errors below are discarded,
 	// not exempted.
-	device, _ := filesystemIdentifier(info.Dev)
-	inode, _ := filesystemIdentifier(info.Ino)
+	device, _ := filesystemIdentifier(info.Dev) //nolint:errcheck // Fstat reports non-negative kernel numbers, whose digit strings ParseUint always accepts.
+	inode, _ := filesystemIdentifier(info.Ino)  //nolint:errcheck // Fstat reports non-negative kernel numbers, whose digit strings ParseUint always accepts.
 	identity := coordinationProcessIdentity{device: device, inode: inode}
 	coordinationProcessGates.Lock()
 	gate := coordinationProcessGates.byIdentity[identity]
@@ -214,7 +214,7 @@ func acquireCoordinationLock(
 
 	deadline := time.Now().Add(wait)
 	if err = acquireCoordinationProcessGate(ctx, lock, wait); err != nil {
-		_ = lock.Close()
+		_ = lock.Close() //nolint:errcheck // Cleanup on a failure path: the error returned beside it already decides the outcome.
 
 		return nil, err
 	}
@@ -225,13 +225,13 @@ func acquireCoordinationLock(
 		}
 		if !errors.Is(err, unix.EWOULDBLOCK) && !errors.Is(err, unix.EAGAIN) {
 			releaseCoordinationProcessGate(lock)
-			_ = lock.Close()
+			_ = lock.Close() //nolint:errcheck // Cleanup on a failure path: the error returned beside it already decides the outcome.
 
 			return nil, err
 		}
 		if wait == 0 || !time.Now().Before(deadline) {
 			releaseCoordinationProcessGate(lock)
-			_ = lock.Close()
+			_ = lock.Close() //nolint:errcheck // Cleanup on a failure path: the error returned beside it already decides the outcome.
 
 			return nil, fmt.Errorf("%w: another admission is updating the shared root", errCoordinationDeferred)
 		}
@@ -245,7 +245,7 @@ func acquireCoordinationLock(
 				<-timer.C
 			}
 			releaseCoordinationProcessGate(lock)
-			_ = lock.Close()
+			_ = lock.Close() //nolint:errcheck // Cleanup on a failure path: the error returned beside it already decides the outcome.
 
 			return nil, fmt.Errorf("%w", ctx.Err())
 		case <-timer.C:
@@ -297,7 +297,7 @@ func readCoordinationMarker(root string) (coordinationMarker, bool, error) {
 		}
 		// A non-string object key fails the Token call above (encoding/json
 		// ErrNonStringName), so the assertion below cannot fail.
-		key := keyToken.(string) //nolint:forcetypeassert // Token guarantees a string key when it returns nil.
+		key := keyToken.(string) //nolint:forcetypeassert,errcheck // Token guarantees a string key when it returns nil.
 
 		if seen[key] {
 			return coordinationMarker{}, false, fmt.Errorf("%w %q", errDuplicateCoordinationMarkerField, key)
@@ -375,7 +375,7 @@ func writeCoordinationMarker(root string, marker coordinationMarker) (returnErro
 	}
 	// CoordinationMarkerRecord.Encode never fails (see its proof), so the error
 	// below is discarded rather than exempted.
-	data, _ := marker.Encode()
+	data, _ := marker.Encode() //nolint:errcheck // Encode never fails: every field it marshals is an int, a string or an infallible text marshaler.
 	if _, err = temporary.Write(data); err != nil {
 		return fmt.Errorf("%w", err)
 	}

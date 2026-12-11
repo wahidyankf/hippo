@@ -122,7 +122,7 @@ func TestStopConfiguredLifetimeHonoursTheHook(t *testing.T) {
 			return nil, nil
 		},
 	}
-	if _, err := stopConfiguredLifetime(
+	if _, err := stopConfiguredLifetime( //nolint:errcheck // The test asserts the stop error; after a stop the child exit error is expected.
 		port, config, &supervisedLifetime{processGroup: 4242, exited: make(chan error)},
 	); err != nil {
 		t.Fatalf("stop configured lifetime: %v", err)

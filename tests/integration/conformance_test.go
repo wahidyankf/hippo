@@ -201,7 +201,7 @@ func TestCompiledConformanceScrubsCallerReservationEnvironment(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = guard.ReleaseReservation(manifest.SharedRoot, caller) })
+	t.Cleanup(func() { _ = guard.ReleaseReservation(manifest.SharedRoot, caller) }) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
 	explicitConfig := filepath.Join(root, "operator-override.json")
 	for index := range manifest.Consumers {
 		manifest.Consumers[index].Gates = []conformance.Command{{Arguments: []string{
@@ -259,7 +259,7 @@ func TestCompiledConformancePinsVerifiedBinaryBytes(t *testing.T) {
 			break
 		}
 		if time.Now().After(deadline) {
-			_ = command.Process.Kill()
+			_ = command.Process.Kill() //nolint:errcheck // The process may already have exited; this only makes sure it is gone.
 			t.Fatal("compiled conformance command did not reach execution boundary")
 		}
 		time.Sleep(time.Millisecond)
@@ -341,13 +341,15 @@ func TestCompiledConformanceSignalCleansDescendantsAndReconciles(t *testing.T) {
 	for {
 		data, err := os.ReadFile(childPIDPath)
 		if err == nil {
-			_, _ = fmt.Sscan(string(data), &childPID)
+			if _, err := fmt.Sscan(string(data), &childPID); err != nil {
+				t.Fatalf("fmt.Sscan: %v", err)
+			}
 		}
 		if childPID > 0 {
 			break
 		}
 		if time.Now().After(deadline) {
-			_ = command.Process.Kill()
+			_ = command.Process.Kill() //nolint:errcheck // The process may already have exited; this only makes sure it is gone.
 			t.Fatal("compiled descendant did not start")
 		}
 		time.Sleep(time.Millisecond)
@@ -363,7 +365,7 @@ func TestCompiledConformanceSignalCleansDescendantsAndReconciles(t *testing.T) {
 			t.Fatalf("compiled cancellation did not reconcile mutation: %s: %v", output.String(), err)
 		}
 	case <-time.After(3 * time.Second):
-		_ = command.Process.Kill()
+		_ = command.Process.Kill() //nolint:errcheck // The process may already have exited; this only makes sure it is gone.
 		t.Fatal("compiled cancellation was not bounded")
 	}
 	deadline = time.Now().Add(30 * time.Second)
@@ -373,7 +375,7 @@ func TestCompiledConformanceSignalCleansDescendantsAndReconciles(t *testing.T) {
 			break
 		}
 		if time.Now().After(deadline) {
-			_ = syscall.Kill(childPID, syscall.SIGKILL)
+			_ = syscall.Kill(childPID, syscall.SIGKILL) //nolint:errcheck // The process may already have exited; this only makes sure it is gone.
 			t.Fatal("compiled cancellation left a descendant live")
 		}
 		time.Sleep(10 * time.Millisecond)
@@ -413,16 +415,16 @@ func TestCompiledConformanceLeaderFirstCancellationRetiresDescendant(t *testing.
 	select {
 	case err := <-done:
 		if err == nil || !strings.Contains(output.String(), "checkout changed") {
-			_ = syscall.Kill(childPID, syscall.SIGKILL)
+			_ = syscall.Kill(childPID, syscall.SIGKILL) //nolint:errcheck // The process may already have exited; this only makes sure it is gone.
 			t.Fatalf("leader-first cancellation reconciled before late mutation: %s: %v", output.String(), err)
 		}
 	case <-time.After(3 * time.Second):
-		_ = command.Process.Kill()
-		_ = syscall.Kill(childPID, syscall.SIGKILL)
+		_ = command.Process.Kill()                  //nolint:errcheck // The process may already have exited; this only makes sure it is gone.
+		_ = syscall.Kill(childPID, syscall.SIGKILL) //nolint:errcheck // The process may already have exited; this only makes sure it is gone.
 		t.Fatal("leader-first cancellation was not bounded")
 	}
 	if signalError := syscall.Kill(childPID, 0); !errors.Is(signalError, syscall.ESRCH) {
-		_ = syscall.Kill(childPID, syscall.SIGKILL)
+		_ = syscall.Kill(childPID, syscall.SIGKILL) //nolint:errcheck // The process may already have exited; this only makes sure it is gone.
 		t.Fatalf("leader-first descendant survived reconciliation: %v", signalError)
 	}
 }
@@ -478,11 +480,11 @@ func TestCompiledConformanceCompletedLeaderRetiresDescendant(t *testing.T) {
 				err = <-runnerDone
 			}
 			if err == nil || !strings.Contains(output.String(), "checkout changed") {
-				_ = syscall.Kill(childPID, syscall.SIGKILL)
+				_ = syscall.Kill(childPID, syscall.SIGKILL) //nolint:errcheck // The process may already have exited; this only makes sure it is gone.
 				t.Fatalf("completed leader reconciled before late mutation: %s: %v", output.String(), err)
 			}
 			if signalError := syscall.Kill(childPID, 0); !errors.Is(signalError, syscall.ESRCH) {
-				_ = syscall.Kill(childPID, syscall.SIGKILL)
+				_ = syscall.Kill(childPID, syscall.SIGKILL) //nolint:errcheck // The process may already have exited; this only makes sure it is gone.
 				t.Fatalf("completed leader descendant survived reconciliation: %v", signalError)
 			}
 		})
@@ -763,7 +765,11 @@ func TestCompiledConformanceSetupErrorsStayPrivate(t *testing.T) {
 				if err := os.Mkdir(blocker, 0o500); err != nil {
 					t.Fatal(err)
 				}
-				t.Cleanup(func() { _ = os.Chmod(blocker, 0o700) })
+				t.Cleanup(func() {
+					if err := os.Chmod(blocker, 0o700); err != nil {
+						t.Errorf("os.Chmod: %v", err)
+					}
+				})
 				manifest.SharedRoot = filepath.Join(blocker, "nested")
 				writeCompiledConformanceManifest(t, manifestPath, manifest)
 
@@ -794,7 +800,9 @@ func waitForConformancePID(t *testing.T, path string) int {
 		data, err := os.ReadFile(path)
 		var pid int
 		if err == nil {
-			_, _ = fmt.Sscan(string(data), &pid)
+			if _, err := fmt.Sscan(string(data), &pid); err != nil {
+				t.Fatalf("fmt.Sscan: %v", err)
+			}
 		}
 		if pid > 0 {
 			return pid
