@@ -218,7 +218,7 @@ func TestConformanceApplicationReconcilesAfterCancellationWithBoundedFreshContex
 		return context.Canceled
 	}
 	err := conformanceService(session).Run(ctx, "manifest", nil)
-	if !errors.Is(err, context.Canceled) || !strings.Contains(err.Error(), "checkout changed") {
+	if err == nil || !errors.Is(err, context.Canceled) || !strings.Contains(err.Error(), "checkout changed") {
 		t.Fatalf("cancel/reconcile result: %v", err)
 	}
 	if snapshots != 2 {
