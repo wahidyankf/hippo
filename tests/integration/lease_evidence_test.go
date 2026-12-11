@@ -202,7 +202,7 @@ func TestCoordinationMarkerRejectsIncompatibleOrMalformedState(t *testing.T) {
 	}
 }
 
-func TestReservationCoordinationRejectsEveryCompatibilityClassAsProtocolMismatch(t *testing.T) {
+func TestReservationCoordinationRejectsEveryCompatibilityClassAsProtocolMismatch(t *testing.T) { //nolint:tparallel // The class cases share one coordination root, so they run in turn rather than contend for its lock.
 	t.Parallel()
 
 	root := t.TempDir()
@@ -212,10 +212,8 @@ func TestReservationCoordinationRejectsEveryCompatibilityClassAsProtocolMismatch
 		t.Fatal(err)
 	}
 
-	for _, class := range []policy.TaskClass{policy.TaskEphemeral, policy.TaskTransactional, policy.TaskService} {
+	for _, class := range []policy.TaskClass{policy.TaskEphemeral, policy.TaskTransactional, policy.TaskService} { //nolint:paralleltest // The class cases share one coordination root, so they run in turn rather than contend for its lock.
 		t.Run(string(class), func(t *testing.T) {
-			t.Parallel()
-
 			session, err := runtimewiring.AcquireSession(context.Background(), root, "", class, 0)
 			if err == nil || session != nil {
 				t.Fatalf("reservation coordination admitted %s: session=%+v error=%v", class, session, err)
