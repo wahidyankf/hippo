@@ -12,7 +12,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/wahidyankf/hippo/internal/adapters/evidence"
 	"github.com/wahidyankf/hippo/internal/adapters/system"
 	"github.com/wahidyankf/hippo/internal/application"
 	"github.com/wahidyankf/hippo/internal/domain/coordination"
@@ -22,17 +21,17 @@ import (
 func displayRegistrationEffects(root string, commit func() error) application.DisplayRegistrationEffects {
 	return application.DisplayRegistrationEffects{
 		Publish: func(runID string, label identity.DisplayLabel) error {
-			return evidence.WriteDisplay(root, runID, label)
+			return WriteDisplay(root, runID, label)
 		},
 		Commit: commit,
-		Remove: func(runID string) error { return evidence.RemoveDisplay(root, runID) },
+		Remove: func(runID string) error { return RemoveDisplay(root, runID) },
 	}
 }
 
 func displayRetirementEffects(root string, removeOwnership func() (application.DisplayRetirementResult, error)) application.DisplayRetirementEffects {
 	return application.DisplayRetirementEffects{
 		RemoveOwnership: removeOwnership,
-		Remove:          func(runID string) error { return evidence.RemoveDisplay(root, runID) },
+		Remove:          func(runID string) error { return RemoveDisplay(root, runID) },
 	}
 }
 
@@ -62,7 +61,7 @@ func retireUnregisteredDisplay(
 	}
 	application.DiscardUnregisteredDisplay(
 		application.DisplayRetirement{RunID: runID, Ownership: application.DisplayOwnershipOwned},
-		func(id string) error { return evidence.RemoveDisplay(root, id) }, advisories,
+		func(id string) error { return RemoveDisplay(root, id) }, advisories,
 	)
 	if err = releaseCoordinationLock(port, lock); err != nil {
 		return
@@ -260,10 +259,10 @@ func displayCensus(port system.System, root string) (application.DisplayCensus, 
 
 func housekeepDisplayLocked(port system.System, root string, now time.Time) {
 	if err := application.CleanupDisplay(application.DisplayCleanupEffects{
-		PruneTemporaries: func() error { return evidence.PruneDisplay(root, nil, now) },
+		PruneTemporaries: func() error { return PruneDisplay(root, nil, now) },
 		Census:           func() (application.DisplayCensus, error) { return displayCensus(port, root) },
-		SupportedIDs:     func() ([]string, error) { return evidence.DisplayTokens(root) },
-		Prune:            func(ids []string) error { return evidence.PruneDisplay(root, ids, now) },
+		SupportedIDs:     func() ([]string, error) { return DisplayTokens(root) },
+		Prune:            func(ids []string) error { return PruneDisplay(root, ids, now) },
 	}); err != nil {
 		// Cleanup is advisory and retried on the next invoked housekeeping.
 		return

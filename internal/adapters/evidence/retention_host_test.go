@@ -109,6 +109,23 @@ func TestActivePrefixesReportsAFailedRemovalOfAnInvalidMarker(t *testing.T) {
 	}
 }
 
+func TestCleanupKeepsTheStreamOfALiveWriter(t *testing.T) {
+	host := redCompactionHost()
+	host.Processes.Alive[5] = true
+	host.Files.Contents[redRoot+"/live.active.json"] = []byte(`{"schemaVersion":1,"pid":5}`)
+	stream := redRoot + "/live.jsonl"
+	redPlace(host, stream, []byte("{}\n"), redStart.Add(-10*24*time.Hour))
+	if err := cleanupLocked(host.Port(), redRoot, redStart); err != nil {
+		t.Fatal(err)
+	}
+	if _, kept := host.Files.Contents[stream]; !kept {
+		t.Fatal("cleanup removed or compacted the stream of a live writer")
+	}
+	if _, compacted := host.Files.Contents[redRoot+"/raw/live.jsonl.gz"]; compacted {
+		t.Fatal("cleanup compacted the stream of a live writer")
+	}
+}
+
 func TestCleanupReportsARootListingFailure(t *testing.T) {
 	host := redCompactionHost()
 	port := host.Port()

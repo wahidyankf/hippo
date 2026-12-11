@@ -149,22 +149,15 @@ func checkWithPolicyWait(ctx context.Context, collector policy.Collector, diskPa
 	return ErrCPUHeadroom
 }
 
+// waitForContext spaces two samples of the compatibility check through the caller's pause. The application never
+// reads the clock: without a pause the samples follow each other at once, and the release command spaces them through
+// its ReleaseClock port instead.
 func waitForContext(ctx context.Context, duration time.Duration, pause func(time.Duration)) error {
 	if pause != nil {
 		pause(duration)
-
-		return ctx.Err()
 	}
 
-	timer := time.NewTimer(duration)
-	defer timer.Stop()
-
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-timer.C:
-		return nil
-	}
+	return ctx.Err()
 }
 
 // Assess validates one completed release summary from a stream.

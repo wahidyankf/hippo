@@ -9,7 +9,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/wahidyankf/hippo/internal/adapters/evidence"
 	"github.com/wahidyankf/hippo/internal/adapters/system"
 	"github.com/wahidyankf/hippo/internal/application"
 	"github.com/wahidyankf/hippo/internal/domain/coordination"
@@ -327,35 +326,10 @@ func (*Engine) VictimPresent(ctx context.Context, root string, victim coordinati
 	return reservationVictimPresent(system.Production, ctx, root, victim)
 }
 
-// Cleanup applies the existing private evidence retention policy.
-func (*Engine) Cleanup(root string, now time.Time) error { return evidence.Cleanup(root, now) }
-
-// Open opens one bounded writer; the application owns its lifecycle and finalization.
-func (*Engine) Open(config application.RunConfig) (application.RunSink, error) {
-	writer, err := NewEvidenceWriter(config.EvidenceRoot, EvidenceIdentifier("development-"+string(config.TaskClass), config.Now(), os.Getpid()), config.EvidenceLimits)
-	if err != nil {
-		return application.RunSink{}, err
-	}
-	return application.RunSink{
-		RunID: writer.RunID(), SetIdentity: writer.SetIdentity, SetContext: writer.SetContext, SetChildUsage: writer.SetChildUsage,
-		SetReservationContext: func(lease *application.Lease, peak int, outcome evidence.BudgetOutcome) {
-			writer.SetReservationContext(&Session{Requested: lease.Requested, Allocation: lease.Allocation, WaitDuration: lease.WaitDuration}, peak, outcome)
-		},
-		ObserveReservationOwners: writer.ObserveReservationOwners, Append: writer.Append,
-		Finalize: func(class policy.TaskClass, outcome evidence.Outcome, health int) error {
-			_, err := writer.Finalize(class, outcome, health)
-			return err
-		},
-	}, nil
-}
-
 // Receipt records a never-started or safety outcome without exposing persistence.
 func (*Engine) Receipt(root, runID, state, reason string, metadata coordination.ReservationMetadata, class policy.TaskClass, now time.Time) error {
 	return writeSafetyReceipt(system.Production, root, runID, state, reason, metadata, class, now)
 }
-
-// WriteRefused identifies refused filesystem evidence writes at the adapter boundary.
-func (*Engine) WriteRefused(err error) bool { return evidence.WriteRefused(err) }
 
 // RunClock supplies time and the existing deterministic pause seam. System
 // names the delegated host; a nil System keeps the production host, so the

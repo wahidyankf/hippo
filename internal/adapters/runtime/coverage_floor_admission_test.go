@@ -188,20 +188,6 @@ func TestFloorSelectVictimStandardTakesThePort(t *testing.T) {
 	}
 }
 
-func TestFloorEngineOpenRefusesUnwritableRoot(t *testing.T) {
-	marker, err := os.CreateTemp(t.TempDir(), "root-*")
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ = marker.Close()
-	if _, err := NewEngine().Open(application.RunConfig{
-		EvidenceRoot: filepath.Join(marker.Name(), "evidence"),
-		Now:          time.Now,
-	}); err == nil {
-		t.Fatal("Open under a file = nil, want error")
-	}
-}
-
 func TestFloorBeginPortRefusesInvalidRequest(t *testing.T) {
 	if _, err := NewEngine().BeginPort(application.RunConfig{LeasePort: 0}); err == nil {
 		t.Fatal("BeginPort with port 0 = nil, want error")

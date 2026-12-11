@@ -27,6 +27,7 @@ import (
 	guard "github.com/wahidyankf/hippo/internal/adapters/runtime"
 	"github.com/wahidyankf/hippo/internal/adapters/system"
 	releaseguard "github.com/wahidyankf/hippo/internal/application"
+	evidencedomain "github.com/wahidyankf/hippo/internal/domain/evidence"
 	"github.com/wahidyankf/hippo/internal/policy"
 	"github.com/wahidyankf/hippo/internal/status"
 	"github.com/wahidyankf/hippo/tests/contract"
@@ -1537,7 +1538,7 @@ func (driver *Driver) smallEvidenceStream() error {
 }
 
 func (driver *Driver) overflowEvidenceChunks() error {
-	writer, err := guard.NewEvidenceWriter(
+	writer, err := evidence.NewRunWriter(
 		driver.evidenceRoot,
 		driver.evidenceIdentifier,
 		evidence.Limits{ChunkBytes: 1024, Chunks: 5},
@@ -1595,7 +1596,7 @@ func (driver *Driver) requireLifetimeEvidenceSummary() error {
 		return err
 	}
 
-	var summary guard.EvidenceSummary
+	var summary evidencedomain.RunSummary
 	if err := json.Unmarshal(data, &summary); err != nil {
 		return err
 	}

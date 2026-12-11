@@ -23,6 +23,7 @@ import (
 	"github.com/wahidyankf/hippo/internal/adapters/conformance"
 	guard "github.com/wahidyankf/hippo/internal/adapters/runtime"
 	"github.com/wahidyankf/hippo/internal/adapters/system"
+	evidencedomain "github.com/wahidyankf/hippo/internal/domain/evidence"
 	"github.com/wahidyankf/hippo/internal/policy"
 )
 
@@ -949,7 +950,7 @@ func (driver *Driver) sampleLifetimeOwnerPeakV04() error {
 
 			return nil
 		}
-		var summary guard.EvidenceSummary
+		var summary evidencedomain.RunSummary
 		if decodeError := json.Unmarshal(data, &summary); decodeError != nil {
 			driver.v04Error = decodeError
 

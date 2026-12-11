@@ -24,6 +24,7 @@ import (
 	"github.com/wahidyankf/hippo/internal/adapters/conformance"
 	"github.com/wahidyankf/hippo/internal/adapters/evidence"
 	guard "github.com/wahidyankf/hippo/internal/adapters/runtime"
+	evidencedomain "github.com/wahidyankf/hippo/internal/domain/evidence"
 	"github.com/wahidyankf/hippo/internal/policy"
 )
 
@@ -591,12 +592,12 @@ func requireV04SummaryAndRetention(root string) error {
 	if err != nil || totals.SchemaVersion != 5 || totals.ActiveOwners != 1 || totals.Allocated != session.Allocation {
 		return fmt.Errorf("schema 5 reservation status: %+v: %w", totals, err)
 	}
-	writer, err := guard.NewEvidenceWriter(root, "reservation-summary", evidence.Limits{})
+	writer, err := evidence.NewRunWriter(root, "reservation-summary", evidence.Limits{})
 	if err != nil {
 		return err
 	}
 	writer.SetContext(policy.Resolution{RequestedProfile: profileBalanced, ResolvedProfile: profileBalanced, Concurrency: 2}, "")
-	writer.SetReservationContext(session, totals.ActiveOwners, evidence.BudgetOutcomeAdmitted)
+	writer.SetReservationContext(&coordination.LeaseMetadata{Requested: session.Requested, Allocation: session.Allocation, WaitDuration: session.WaitDuration}, totals.ActiveOwners, evidence.BudgetOutcomeAdmitted)
 	if err = writer.Append(healthySample(time.Now())); err != nil {
 		return err
 	}
@@ -605,8 +606,8 @@ func requireV04SummaryAndRetention(root string) error {
 		return fmt.Errorf("schema 5 development summary: %+v: %w", summary, err)
 	}
 	encoded, err := json.Marshal(struct {
-		Status  guard.ReservationTotals `json:"status"`
-		Summary guard.EvidenceSummary   `json:"summary"`
+		Status  guard.ReservationTotals   `json:"status"`
+		Summary evidencedomain.RunSummary `json:"summary"`
 	}{totals, summary})
 	if err != nil || bytes.Contains(encoded, []byte("command")) || bytes.Contains(encoded, []byte("repository")) || bytes.Contains(encoded, []byte(root)) {
 		return fmt.Errorf("schema 5 reservation evidence exposed private inputs: %s: %w", encoded, err)
@@ -772,7 +773,7 @@ func (driver *Driver) requireCompiledSummaryV04(root string) error {
 		if readError != nil {
 			return readError
 		}
-		var summary guard.EvidenceSummary
+		var summary evidencedomain.RunSummary
 		if decodeError := json.Unmarshal(data, &summary); decodeError != nil {
 			return decodeError
 		}

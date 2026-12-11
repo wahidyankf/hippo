@@ -13,8 +13,8 @@ import (
 
 	"github.com/wahidyankf/hippo/internal/application"
 
-	"github.com/wahidyankf/hippo/internal/adapters/evidence"
 	"github.com/wahidyankf/hippo/internal/adapters/system"
+	evidencedomain "github.com/wahidyankf/hippo/internal/domain/evidence"
 	"github.com/wahidyankf/hippo/internal/policy"
 	"github.com/wahidyankf/hippo/internal/status"
 )
@@ -39,7 +39,7 @@ type RunConfig struct {
 	ReservationPlan                       ReservationPlan
 	ReservationMetadata                   ReservationMetadata
 	EmergencyAvailableMemoryBytes         int64
-	EvidenceLimits                        evidence.Limits
+	EvidenceLimits                        evidencedomain.Limits
 	ConfigHash                            string
 	Now                                   func() time.Time
 	// ObserveChildStatus, when set, is called with the status a started
@@ -278,7 +278,7 @@ func stopConfiguredLifetime(
 // started with its published reason, so the caller fixes the root rather than
 // reading a supervision failure. Any other failure keeps its own shape.
 func refusedEvidenceWrite(action string, err error) error {
-	if err == nil || !evidence.WriteRefused(err) {
+	if err == nil || !system.WriteRefused(err) {
 		return err
 	}
 

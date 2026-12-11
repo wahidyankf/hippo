@@ -569,7 +569,7 @@ func wiredApplication(application Application) Application {
 
 	application.Configuration = resourceconfig.Provider{}
 	engine := guard.NewEngine()
-	application.RunServices = app.RunServices{Coordination: engine, Workload: engine, Ports: engine, Evidence: engine, Clock: guard.RunClock{}}
+	application.RunServices = app.RunServices{Coordination: engine, Workload: engine, Ports: engine, Evidence: evidence.RunRepository{}, Clock: guard.RunClock{}}
 	application.ReleaseServices = app.ReleaseServices{Configuration: application.Configuration, Collector: application.Collector, Environment: environmentMap(application.Environment), Clock: guard.ReleaseClock{NowFunc: application.Now, Pause: application.Sleep}, Health: health.Probe{Host: system.Production}, Evidence: evidence.ReleaseRepository{}}
 	if application.MonitorRelease == nil {
 		application.MonitorRelease = application.ReleaseServices.RunMonitor

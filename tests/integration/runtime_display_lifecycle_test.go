@@ -11,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wahidyankf/hippo/internal/adapters/evidence"
 	runtimeadapter "github.com/wahidyankf/hippo/internal/adapters/runtime"
 	"github.com/wahidyankf/hippo/internal/application"
 	"github.com/wahidyankf/hippo/internal/domain/coordination"
@@ -166,7 +165,7 @@ func displayCensusRoot(t *testing.T) string {
 	if err := os.WriteFile(filepath.Join(root, "coordination.lock"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := evidence.WriteDisplay(root, displayContractToken, displayContractLabel(t, "orphan-context")); err != nil {
+	if err := runtimeadapter.WriteDisplay(root, displayContractToken, displayContractLabel(t, "orphan-context")); err != nil {
 		t.Fatal(err)
 	}
 	return root
@@ -208,7 +207,7 @@ func TestRuntimeDisplayIdleCensusReachesOldRetirementOrphanWithoutEpoch(t *testi
 	}
 	// Simulate the sidecar an old binary ignored while retiring the last
 	// reservation. Actual old-binary interoperability is a separate E2E check.
-	if err := evidence.WriteDisplay(root, owner.Lease.Token, displayContractLabel(t, "old-retirement")); err != nil {
+	if err := runtimeadapter.WriteDisplay(root, owner.Lease.Token, displayContractLabel(t, "old-retirement")); err != nil {
 		t.Fatal(err)
 	}
 	for _, name := range []string{"coordination-mode.json", "reservations.json"} {
@@ -433,7 +432,7 @@ func TestRuntimeDisplayFailedEnqueueRetainsHeldOrphanUntilOwnedClose(t *testing.
 	if _, err = admission.Attempt(t.Context(), time.Second, time.Now()); !errors.Is(err, coordination.ErrReservationDeferred) {
 		t.Fatalf("exhausted sequence fixture did not refuse enqueue: %v", err)
 	}
-	tokens, err := evidence.DisplayTokens(root)
+	tokens, err := runtimeadapter.DisplayTokens(root)
 	if err != nil || len(tokens) != 2 {
 		t.Fatalf("failed enqueue did not retain held unpublished token: %v %v", tokens, err)
 	}

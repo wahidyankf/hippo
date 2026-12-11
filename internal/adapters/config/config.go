@@ -17,7 +17,6 @@ import (
 	"github.com/wahidyankf/hippo/internal/application"
 	coordination "github.com/wahidyankf/hippo/internal/domain/coordination"
 
-	guard "github.com/wahidyankf/hippo/internal/adapters/runtime"
 	"github.com/wahidyankf/hippo/internal/policy"
 )
 
@@ -206,7 +205,7 @@ func adaptiveCoordination(decoded file, result Coordination, configured *coordin
 	if err != nil {
 		return Coordination{}, err
 	}
-	result.Tiers = make(map[string]guard.ResourceTierPolicy, len(coordination.KnownResourceTiers()))
+	result.Tiers = make(map[string]coordination.ResourceTierPolicy, len(coordination.KnownResourceTiers()))
 	for _, name := range coordination.RequiredResourceTiers() {
 		configuredTier, exists := configured.Tiers[name.String()]
 		if !exists {
@@ -360,28 +359,28 @@ func buildOptionalTiers(configured *coordinationFile, result *Coordination) erro
 // buildTier compiles one declared tier against the pool it must fit. The bounds
 // are checked before the queue deadline, so a declaration with no bounds at all,
 // such as null or {}, is refused as outside the pool.
-func buildTier(name coordination.ResourceTier, configured tierFile, pool Coordination) (guard.ResourceTierPolicy, error) {
+func buildTier(name coordination.ResourceTier, configured tierFile, pool Coordination) (coordination.ResourceTierPolicy, error) {
 	minimumMemory, conversionError := policy.MiBToBytes(configured.MinimumMemoryMiB)
 	if conversionError != nil {
-		return guard.ResourceTierPolicy{}, conversionError
+		return coordination.ResourceTierPolicy{}, conversionError
 	}
 	maximumMemory, conversionError := policy.MiBToBytes(configured.MaximumMemoryMiB)
 	if conversionError != nil {
-		return guard.ResourceTierPolicy{}, conversionError
+		return coordination.ResourceTierPolicy{}, conversionError
 	}
-	tier := guard.ResourceTierPolicy{
-		Minimum: guard.ReservationVector{CPU: configured.MinimumCPU, MemoryBytes: minimumMemory},
-		Maximum: guard.ReservationVector{CPU: configured.MaximumCPU, MemoryBytes: maximumMemory},
+	tier := coordination.ResourceTierPolicy{
+		Minimum: coordination.ReservationVector{CPU: configured.MinimumCPU, MemoryBytes: minimumMemory},
+		Maximum: coordination.ReservationVector{CPU: configured.MaximumCPU, MemoryBytes: maximumMemory},
 	}
-	if tier.Minimum.CPU < guard.MinimumReservationCPU ||
-		tier.Minimum.MemoryBytes < guard.MinimumReservationMemoryBytes ||
+	if tier.Minimum.CPU < coordination.MinimumReservationCPU ||
+		tier.Minimum.MemoryBytes < coordination.MinimumReservationMemoryBytes ||
 		tier.Maximum.CPU < tier.Minimum.CPU || tier.Maximum.MemoryBytes < tier.Minimum.MemoryBytes ||
 		tier.Maximum.CPU > pool.MaxCPU || tier.Maximum.MemoryBytes > pool.MaxMemoryBytes {
-		return guard.ResourceTierPolicy{}, fmt.Errorf("schema 3 %s resource tier is outside the pool", name)
+		return coordination.ResourceTierPolicy{}, fmt.Errorf("schema 3 %s resource tier is outside the pool", name)
 	}
 	deadline, durationError := time.ParseDuration(configured.QueueDeadline)
 	if durationError != nil || deadline <= 0 {
-		return guard.ResourceTierPolicy{}, fmt.Errorf("schema 3 %s queue deadline is invalid", name)
+		return coordination.ResourceTierPolicy{}, fmt.Errorf("schema 3 %s queue deadline is invalid", name)
 	}
 	tier.QueueDeadline = deadline
 

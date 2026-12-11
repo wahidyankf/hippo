@@ -72,7 +72,7 @@ type ConformanceSession struct {
 	Close               func() error
 }
 
-// ConformanceService executes manifest-driven consumer verification. The composition root supplies Now; the
+// ConformanceService executes manifest-driven consumer verification. The composition root supplies Now and Wait; the
 // service never reads the clock itself.
 type ConformanceService struct {
 	Environment ConformanceEnvironment
@@ -121,7 +121,7 @@ func (service ConformanceService) Run(ctx context.Context, path string, output i
 	}
 	defer func() { returnError = errors.Join(returnError, session.Close()) }()
 	if service.Wait == nil {
-		service.Wait = waitConformanceHold
+		service.Wait = holdNothing
 	}
 	manifest := session.Manifest()
 	executionOutput := io.Discard
@@ -276,11 +276,6 @@ func (service ConformanceService) executeManifest(ctx context.Context, session C
 	return executeConformancePhase(ctx, session, manifest.Consumers, func(consumer ConformanceConsumer) []ConformanceCommand { return consumer.Gates }, "gate", output)
 }
 
-func waitConformanceHold(ctx context.Context, duration time.Duration) {
-	timer := time.NewTimer(duration)
-	defer timer.Stop()
-	select {
-	case <-ctx.Done():
-	case <-timer.C:
-	}
-}
+// holdNothing is the hold of a service composed without a Wait: the application never reads the clock, so the
+// deferral probe follows at once unless the composition root supplies a real hold.
+func holdNothing(context.Context, time.Duration) {}

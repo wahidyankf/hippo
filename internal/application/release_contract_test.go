@@ -416,7 +416,7 @@ func (collector *releaseContractCancelCollector) Collect(ctx context.Context, pr
 
 func TestReleaseContractDefaultClockWaitsForConsecutiveSamplesAndCancelsPromptly(t *testing.T) {
 	fixture := newObservationFixture()
-	// The optional pause hook is absent: the public compatibility API owns its timer.
+	// The optional pause hook is absent: the compatibility API samples back to back and still stops on cancellation.
 	if err := application.Check(context.Background(), fixture, "disk", nil); err != nil || fixture.samples != 3 {
 		t.Fatalf("default clock error=%v samples=%d", err, fixture.samples)
 	}

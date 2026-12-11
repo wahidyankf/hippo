@@ -12,7 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wahidyankf/hippo/internal/adapters/evidence"
 	runtimeadapter "github.com/wahidyankf/hippo/internal/adapters/runtime"
 	"github.com/wahidyankf/hippo/internal/application"
 	"github.com/wahidyankf/hippo/internal/domain/coordination"
@@ -200,7 +199,7 @@ func TestAnnotationNativeRetainedOwnerReconcilesWithoutExpiredCallerWrites(t *te
 	if after != before || expiredCalls != 0 {
 		t.Fatalf("background cleanup wrote to completed invocation: before=%q after=%q expired calls=%d", before, after, expiredCalls)
 	}
-	annotations, err := (evidence.DisplayRepository{}).ReadDisplay(context.Background(), root, []string{result.Lease.Token})
+	annotations, err := (runtimeadapter.DisplayRepository{}).ReadDisplay(context.Background(), root, []string{result.Lease.Token})
 	if err == nil || annotations[result.Lease.Token].Availability != application.DisplayUnreadable {
 		t.Fatal("retained background cleanup fault was not the actual blocked native directory")
 	}

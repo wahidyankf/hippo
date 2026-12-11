@@ -28,6 +28,7 @@ import (
 	"github.com/wahidyankf/hippo/internal/adapters/evidence"
 	guard "github.com/wahidyankf/hippo/internal/adapters/runtime"
 	"github.com/wahidyankf/hippo/internal/adapters/system"
+	evidencedomain "github.com/wahidyankf/hippo/internal/domain/evidence"
 	"github.com/wahidyankf/hippo/internal/policy"
 	"github.com/wahidyankf/hippo/internal/status"
 	"golang.org/x/sys/unix" //nolint:depguard // Cross-process flock fixtures must exercise the production kernel primitive.
@@ -1524,10 +1525,10 @@ func main() {
 	return nil
 }
 
-func readOnlySummaryV04(root string) (guard.EvidenceSummary, error) {
+func readOnlySummaryV04(root string) (evidencedomain.RunSummary, error) {
 	entries, err := os.ReadDir(root)
 	if err != nil {
-		return guard.EvidenceSummary{}, err
+		return evidencedomain.RunSummary{}, err
 	}
 	for _, entry := range entries {
 		if !strings.HasSuffix(entry.Name(), ".summary.json") {
@@ -1535,17 +1536,17 @@ func readOnlySummaryV04(root string) (guard.EvidenceSummary, error) {
 		}
 		data, readError := os.ReadFile(filepath.Join(root, entry.Name()))
 		if readError != nil {
-			return guard.EvidenceSummary{}, readError
+			return evidencedomain.RunSummary{}, readError
 		}
-		var summary guard.EvidenceSummary
+		var summary evidencedomain.RunSummary
 		if decodeError := json.Unmarshal(data, &summary); decodeError != nil {
-			return guard.EvidenceSummary{}, decodeError
+			return evidencedomain.RunSummary{}, decodeError
 		}
 
 		return summary, nil
 	}
 
-	return guard.EvidenceSummary{}, errors.New("development summary was not written")
+	return evidencedomain.RunSummary{}, errors.New("development summary was not written")
 }
 
 func requireV04ShortOverlapPeak(root string) error {

@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wahidyankf/hippo/internal/adapters/evidence"
 	"github.com/wahidyankf/hippo/internal/adapters/system"
 )
 
@@ -148,24 +147,6 @@ func TestFloorWaitStatusCodeReportsSignal(t *testing.T) {
 	if got, want := waitStatusCode(err), 128+int(syscall.SIGTERM); got != want {
 		t.Fatalf("waitStatusCode(SIGTERM) = %d, want %d", got, want)
 	}
-}
-
-func TestFloorNewEvidenceWriterRefusesUnwritableRoot(t *testing.T) {
-	marker, err := os.CreateTemp(t.TempDir(), "root-*")
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ = marker.Close()
-	if _, err := NewEvidenceWriter(marker.Name()+"/evidence", "floor", evidence.Limits{}); err == nil {
-		t.Fatal("NewEvidenceWriter under a file = nil, want error")
-	}
-}
-
-func TestFloorSetReservationContextOnNilIsANoOp(_ *testing.T) {
-	writer := &EvidenceWriter{}
-	writer.SetReservationContext(nil, 0, evidence.BudgetOutcome(0))
-	var nilWriter *EvidenceWriter
-	nilWriter.SetReservationContext(&Session{}, 0, evidence.BudgetOutcome(0))
 }
 
 func TestFloorSystemForegroundGroupReportsNonTerminal(t *testing.T) {

@@ -309,7 +309,7 @@ func TestDeadlineDeferralSummaryRecordsCapacityDeferred(t *testing.T) {
 func TestADeferralWhoseSummaryCannotBeWrittenReportsTheFailedWrite(t *testing.T) {
 	now := time.Now()
 	deferral := deferAtTheDeadlineWith(t, func() time.Time { return now }, func(root string) {
-		summary := filepath.Join(root, EvidenceIdentifier("development-ephemeral", now, os.Getpid())+".summary.json")
+		summary := filepath.Join(root, evidence.Identifier("development-ephemeral", now, os.Getpid())+".summary.json")
 		if err := os.Mkdir(summary, 0o700); err != nil {
 			t.Fatal(err)
 		}
@@ -3379,7 +3379,7 @@ func TestEnvironmentValueResolvesLastDuplicate(t *testing.T) {
 func Run(ctx context.Context, config RunConfig) (int, error) {
 	engine := NewEngine()
 	engine.hooks = config
-	return (application.RunServices{Coordination: engine, Workload: engine, Ports: engine, Evidence: engine, Clock: RunClock{}}).Run(ctx, Input(config))
+	return (application.RunServices{Coordination: engine, Workload: engine, Ports: engine, Evidence: evidence.RunRepository{}, Clock: RunClock{}}).Run(ctx, Input(config))
 }
 
 func finalOutcome(outcome evidence.Outcome) (evidence.Outcome, error) {
@@ -3391,14 +3391,14 @@ func promoteRelease(code int, initial, release error) (int, error) {
 }
 
 func promoteFinalize(code int, initial, finalize error, launched bool) (int, error) {
-	return (application.RunServices{Evidence: NewEngine()}).PromoteFinalize(code, initial, finalize, launched)
+	return (application.RunServices{Evidence: evidence.RunRepository{}}).PromoteFinalize(code, initial, finalize, launched)
 }
 
 func AcquireSession(ctx context.Context, root, inherited string, class policy.TaskClass, wait time.Duration) (*Session, error) {
 	engine := NewEngine()
 	config := application.RunConfig{EvidenceRoot: root, Environment: []string{"HIPPO_SESSION=" + inherited}, TaskClass: class, Now: time.Now}
 	config.Policy.LeaseWait = wait
-	lease, err := (application.RunServices{Coordination: engine, Clock: RunClock{}, Evidence: engine}).Acquire(ctx, config)
+	lease, err := (application.RunServices{Coordination: engine, Clock: RunClock{}, Evidence: evidence.RunRepository{}}).Acquire(ctx, config)
 	return engine.TakeSession(lease.Lease), err
 }
 
@@ -3414,7 +3414,7 @@ func AcquireReservationWithOptions(ctx context.Context, root, inherited string, 
 	}
 	config.Policy.LeaseWait = wait
 	config.Resolution.ResolvedProfile = profile
-	lease, err := (application.RunServices{Coordination: engine, Clock: RunClock{}, Evidence: engine}).Acquire(ctx, config)
+	lease, err := (application.RunServices{Coordination: engine, Clock: RunClock{}, Evidence: evidence.RunRepository{}}).Acquire(ctx, config)
 	return engine.TakeSession(lease.Lease), err
 }
 

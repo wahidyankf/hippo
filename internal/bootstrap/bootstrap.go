@@ -89,9 +89,9 @@ func WithDefaults(host system.System, application cli.Application) cli.Applicati
 
 	application.Configuration = resourceconfig.Provider{}
 	engine := runtimeadapter.NewEngine()
-	application.RunServices = app.RunServices{Coordination: engine, Workload: engine, Ports: engine, Evidence: engine, Clock: runtimeadapter.RunClock{}}
+	application.RunServices = app.RunServices{Coordination: engine, Workload: engine, Ports: engine, Evidence: evidence.RunRepository{}, Clock: runtimeadapter.RunClock{}}
 	application.ReleaseServices = app.ReleaseServices{Configuration: application.Configuration, Collector: application.Collector, Environment: environmentMap(application.Environment), Clock: runtimeadapter.ReleaseClock{NowFunc: application.Now, Pause: application.Sleep}, Health: health.Probe{Host: host}, Evidence: evidence.ReleaseRepository{}}
-	application.Observer = app.ObservationServices{Configuration: application.Configuration, Collector: application.Collector, Runtime: engine, Evidence: evidence.HistoryRepository{}, Annotations: evidence.DisplayRepository{}, Clock: runtimeadapter.ObservationClock{NowFunc: application.Now, Pause: application.Sleep}, Environment: environmentMap(application.Environment)}
+	application.Observer = app.ObservationServices{Configuration: application.Configuration, Collector: application.Collector, Runtime: engine, Evidence: evidence.HistoryRepository{}, Annotations: runtimeadapter.DisplayRepository{}, Clock: runtimeadapter.ObservationClock{NowFunc: application.Now, Pause: application.Sleep}, Environment: environmentMap(application.Environment)}
 	application.RunEntry = app.RunEntryServices{Configuration: application.Configuration, Observation: application.Observer, Run: application.RunServices, Collector: application.Collector, Environment: application.Environment, Now: application.Now, Sleep: application.Sleep, Stdin: application.Stdin, Stdout: application.Stdout, Stderr: application.Stderr, PortLeaseRoot: resourceconfig.PortLeaseRoot(environmentMap(application.Environment))}
 	return application
 }
@@ -113,5 +113,5 @@ func Execute(ctx context.Context, host system.System, args []string) int {
 // entry point that supplies it decides where time comes from. The environment reads and runs through the production
 // host, so a conformance run touches the real file system and processes.
 func ConformanceService(clock system.Clock) app.ConformanceService {
-	return app.ConformanceService{Environment: conformance.Environment{Host: system.Production}, Now: clock.Now}
+	return app.ConformanceService{Environment: conformance.Environment{Host: system.Production}, Now: clock.Now, Wait: conformance.Hold(clock)}
 }

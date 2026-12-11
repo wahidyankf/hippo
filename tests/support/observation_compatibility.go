@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/wahidyankf/hippo/internal/adapters/cli"
-	evidenceadapter "github.com/wahidyankf/hippo/internal/adapters/evidence"
 	runtimeadapter "github.com/wahidyankf/hippo/internal/adapters/runtime"
 	"github.com/wahidyankf/hippo/internal/adapters/system"
 	"github.com/wahidyankf/hippo/internal/bootstrap"
@@ -69,7 +68,7 @@ func (driver *Driver) prepareMixedVersionOwners() error {
 	if err != nil {
 		return err
 	}
-	return evidenceadapter.WriteDisplay(driver.leaseRoot, currentOwner.Token, label)
+	return runtimeadapter.WriteDisplay(driver.leaseRoot, currentOwner.Token, label)
 }
 
 func (driver *Driver) readMixedVersionOwners() error {
@@ -119,7 +118,7 @@ func (driver *Driver) prepareCompatibilityEvidence() error {
 	if err != nil {
 		return err
 	}
-	return evidenceadapter.WriteDisplay(driver.leaseRoot, owner.Token, label)
+	return runtimeadapter.WriteDisplay(driver.leaseRoot, owner.Token, label)
 }
 
 func (driver *Driver) inspectCompatibilityEvidence() error {
@@ -134,7 +133,7 @@ func (driver *Driver) inspectCompatibilityEvidence() error {
 	if len(driver.ownedMixedSessions) != 1 {
 		return errors.New("compatibility evidence lost its owner")
 	}
-	if err := evidenceadapter.WriteDisplay(driver.leaseRoot, driver.ownedMixedSessions[0].Token, label); err != nil {
+	if err := runtimeadapter.WriteDisplay(driver.leaseRoot, driver.ownedMixedSessions[0].Token, label); err != nil {
 		return err
 	}
 	if err := driver.readCompatibilityStatus(); err != nil {

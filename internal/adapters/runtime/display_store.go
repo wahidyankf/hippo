@@ -1,4 +1,4 @@
-package evidence
+package runtime
 
 import (
 	"bytes"
@@ -15,6 +15,7 @@ import (
 
 	"github.com/wahidyankf/hippo/internal/adapters/system"
 	"github.com/wahidyankf/hippo/internal/application"
+	evidencedomain "github.com/wahidyankf/hippo/internal/domain/evidence"
 	"github.com/wahidyankf/hippo/internal/identity"
 	"golang.org/x/sys/unix"
 )
@@ -351,7 +352,7 @@ func pruneDisplay(port system.System, root string, provenStaleRunIDs []string, n
 		if !info.Mode().IsRegular() {
 			continue
 		}
-		if now.Sub(info.ModTime()) >= atomicWriteTemporaryRetention {
+		if now.Sub(info.ModTime()) >= evidencedomain.TemporaryRetention {
 			returnError = errors.Join(returnError, removeDisplayAt(directory, entry.Name()))
 		}
 	}

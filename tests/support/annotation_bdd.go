@@ -19,7 +19,6 @@ import (
 	"time"
 
 	"github.com/wahidyankf/hippo/internal/adapters/cli"
-	"github.com/wahidyankf/hippo/internal/adapters/evidence"
 	runtimeadapter "github.com/wahidyankf/hippo/internal/adapters/runtime"
 	"github.com/wahidyankf/hippo/internal/adapters/system"
 	"github.com/wahidyankf/hippo/internal/application"
@@ -736,7 +735,7 @@ func (fixture *annotationBDD) prepareUnproven() error {
 	if err != nil {
 		return err
 	}
-	if err = evidence.WriteDisplay(fixture.root, annotationBDDUnproven, label); err != nil {
+	if err = runtimeadapter.WriteDisplay(fixture.root, annotationBDDUnproven, label); err != nil {
 		return err
 	}
 	return fixture.captureNativeAnnotations()

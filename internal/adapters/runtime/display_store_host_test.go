@@ -1,4 +1,4 @@
-package evidence //nolint:testpackage // Host-seam tests drive the unexported display functions that take the system port.
+package runtime //nolint:testpackage // Host-seam tests drive the unexported display functions that take the system port.
 
 import (
 	"bytes"

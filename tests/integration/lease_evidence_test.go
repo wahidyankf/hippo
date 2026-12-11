@@ -402,7 +402,7 @@ func TestEvidenceLifecycleSummaryAndCleanup(t *testing.T) {
 		t.Fatal("preserved evidence removed")
 	}
 
-	writer, err := guard.NewEvidenceWriter(root, guard.EvidenceIdentifier("integration/test", now, os.Getpid()), evidence.DefaultLimits())
+	writer, err := evidence.NewRunWriter(root, evidence.Identifier("integration/test", now, os.Getpid()), evidence.DefaultLimits())
 	if err != nil {
 		t.Fatal(err)
 	}

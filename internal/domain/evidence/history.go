@@ -15,6 +15,9 @@ const (
 	RawRetention = 7 * 24 * time.Hour
 	// HistoryRetention is the rolling lifetime of queryable summary evidence.
 	HistoryRetention = 30 * 24 * time.Hour
+	// TemporaryRetention is the age after which an abandoned atomic-write temporary file is expired; younger ones may
+	// still belong to a writer that is about to publish them.
+	TemporaryRetention = time.Hour
 	// RawMaximumBytes is the shared compressed raw-evidence cap.
 	RawMaximumBytes = int64(512 * 1024 * 1024)
 	// HistoryMaxBytes is the shared compacted-summary cap.

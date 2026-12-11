@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wahidyankf/hippo/internal/adapters/evidence"
+	runtimeadapter "github.com/wahidyankf/hippo/internal/adapters/runtime"
 	"github.com/wahidyankf/hippo/internal/application"
 	"github.com/wahidyankf/hippo/internal/identity"
 )
@@ -31,7 +31,7 @@ func displayContractLabel(t *testing.T, value string) identity.DisplayLabel {
 
 func displayContractRead(t *testing.T, root, token string) application.DisplayAnnotation {
 	t.Helper()
-	annotations, err := (evidence.DisplayRepository{}).ReadDisplay(t.Context(), root, []string{token})
+	annotations, err := (runtimeadapter.DisplayRepository{}).ReadDisplay(t.Context(), root, []string{token})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,7 +89,7 @@ func TestDisplayRepositoryMissingAndNonTokenRowsRemainAdvisory(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if _, err := (evidence.DisplayRepository{}).ReadDisplay(ctx, root, []string{displayContractToken}); !errors.Is(err, context.Canceled) {
+	if _, err := (runtimeadapter.DisplayRepository{}).ReadDisplay(ctx, root, []string{displayContractToken}); !errors.Is(err, context.Canceled) {
 		t.Fatalf("cancelled annotation batch kept reading: %v", err)
 	}
 }
@@ -98,7 +98,7 @@ func TestDisplayRepositoryNeverFollowsSidecarOrDirectoryLinks(t *testing.T) {
 	for _, directoryLink := range []bool{false, true} {
 		root, outside := t.TempDir(), t.TempDir()
 		label := displayContractLabel(t, "outside-context")
-		if err := evidence.WriteDisplay(outside, displayContractToken, label); err != nil {
+		if err := runtimeadapter.WriteDisplay(outside, displayContractToken, label); err != nil {
 			t.Fatal(err)
 		}
 		outsidePath := filepath.Join(outside, "run-display", displayContractToken+".json")
@@ -117,14 +117,14 @@ func TestDisplayRepositoryNeverFollowsSidecarOrDirectoryLinks(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		annotations, readError := (evidence.DisplayRepository{}).ReadDisplay(t.Context(), root, []string{displayContractToken})
+		annotations, readError := (runtimeadapter.DisplayRepository{}).ReadDisplay(t.Context(), root, []string{displayContractToken})
 		if annotations[displayContractToken].Availability != application.DisplayUnreadable || annotations[displayContractToken].Label.String() != "" || directoryLink && readError == nil {
 			t.Fatalf("link exposed outside label: %+v %v", annotations, readError)
 		}
-		if directoryLink && evidence.WriteDisplay(root, displayContractToken, label) == nil {
+		if directoryLink && runtimeadapter.WriteDisplay(root, displayContractToken, label) == nil {
 			t.Fatal("writer traversed directory link")
 		}
-		if evidence.RemoveDisplay(root, displayContractToken) == nil {
+		if runtimeadapter.RemoveDisplay(root, displayContractToken) == nil {
 			t.Fatal("removal accepted linked sidecar namespace")
 		}
 		after, err := os.ReadFile(outsidePath)
@@ -161,7 +161,7 @@ func TestDisplayRepositoryRejectsNonRegularWithoutBlocking(t *testing.T) {
 func TestDisplayRepositoryPrivateAtomicPublicationAndOwnedRemoval(t *testing.T) {
 	root := t.TempDir()
 	label := displayContractLabel(t, "check-docs")
-	if err := evidence.WriteDisplay(root, displayContractToken, label); err != nil {
+	if err := runtimeadapter.WriteDisplay(root, displayContractToken, label); err != nil {
 		t.Fatal(err)
 	}
 	directory, err := os.Stat(filepath.Join(root, "run-display"))
@@ -184,19 +184,19 @@ func TestDisplayRepositoryPrivateAtomicPublicationAndOwnedRemoval(t *testing.T) 
 	if err != nil || len(entries) != 1 {
 		t.Fatalf("atomic writer left temporary files: %v %v", entries, err)
 	}
-	if err = evidence.WriteDisplay(root, "../private", label); err == nil {
+	if err = runtimeadapter.WriteDisplay(root, "../private", label); err == nil {
 		t.Fatal("writer accepted path-like token")
 	}
-	if err = evidence.WriteDisplay(root, displayContractToken, identity.DisplayLabel{}); err == nil {
+	if err = runtimeadapter.WriteDisplay(root, displayContractToken, identity.DisplayLabel{}); err == nil {
 		t.Fatal("writer accepted unavailable label")
 	}
-	if err = evidence.RemoveDisplay(root, displayContractToken); err != nil {
+	if err = runtimeadapter.RemoveDisplay(root, displayContractToken); err != nil {
 		t.Fatal(err)
 	}
 	if annotation := displayContractRead(t, root, displayContractToken); annotation.Availability != application.DisplayMissing {
 		t.Fatalf("owned annotation remained after removal: %+v", annotation)
 	}
-	if err = evidence.RemoveDisplay(root, displayContractToken); err != nil {
+	if err = runtimeadapter.RemoveDisplay(root, displayContractToken); err != nil {
 		t.Fatalf("repeated owned removal failed: %v", err)
 	}
 }
@@ -204,7 +204,7 @@ func TestDisplayRepositoryPrivateAtomicPublicationAndOwnedRemoval(t *testing.T) 
 func TestDisplayRepositoryExpiredTemporariesRequireProtocolNameAndAge(t *testing.T) {
 	root := t.TempDir()
 	label := displayContractLabel(t, "check-docs")
-	if err := evidence.WriteDisplay(root, displayContractToken, label); err != nil {
+	if err := runtimeadapter.WriteDisplay(root, displayContractToken, label); err != nil {
 		t.Fatal(err)
 	}
 	now := time.Now()
@@ -225,7 +225,7 @@ func TestDisplayRepositoryExpiredTemporariesRequireProtocolNameAndAge(t *testing
 			t.Fatal(err)
 		}
 	}
-	if err := evidence.PruneDisplay(root, nil, now); err != nil {
+	if err := runtimeadapter.PruneDisplay(root, nil, now); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(directory, oldName)); !errors.Is(err, os.ErrNotExist) {
@@ -242,7 +242,7 @@ func TestDisplayRepositoryConcurrentReadersSeeOnlyCompleteAtomicRecords(t *testi
 	root := t.TempDir()
 	first := displayContractLabel(t, "first-context")
 	second := displayContractLabel(t, strings.Repeat("z", 64))
-	if err := evidence.WriteDisplay(root, displayContractToken, first); err != nil {
+	if err := runtimeadapter.WriteDisplay(root, displayContractToken, first); err != nil {
 		t.Fatal(err)
 	}
 	// The owned reader is joined by cleanup before its context is cancelled;
@@ -252,7 +252,7 @@ func TestDisplayRepositoryConcurrentReadersSeeOnlyCompleteAtomicRecords(t *testi
 	finished := make(chan error, 1)
 	go func() {
 		read := func() error {
-			annotations, err := (evidence.DisplayRepository{}).ReadDisplay(ctx, root, []string{displayContractToken})
+			annotations, err := (runtimeadapter.DisplayRepository{}).ReadDisplay(ctx, root, []string{displayContractToken})
 			annotation := annotations[displayContractToken]
 			if err != nil || annotation.Availability != application.DisplayAvailable || annotation.Label != first && annotation.Label != second {
 				return fmt.Errorf("atomic publication exposed incomplete annotation: %+v %w", annotation, err)
@@ -287,10 +287,10 @@ func TestDisplayRepositoryConcurrentReadersSeeOnlyCompleteAtomicRecords(t *testi
 	})
 	<-ready
 	for range 25 {
-		if err := evidence.WriteDisplay(root, displayContractToken, second); err != nil {
+		if err := runtimeadapter.WriteDisplay(root, displayContractToken, second); err != nil {
 			t.Fatal(err)
 		}
-		if err := evidence.WriteDisplay(root, displayContractToken, first); err != nil {
+		if err := runtimeadapter.WriteDisplay(root, displayContractToken, first); err != nil {
 			t.Fatal(err)
 		}
 	}

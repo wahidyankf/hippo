@@ -264,7 +264,7 @@ func (services RunServices) resolveActivationFailure(config RunConfig, runID str
 	if errors.Is(activationError, coordination.ErrCoordinationDeferred) {
 		reason = "coordination-contention"
 	}
-	receiptError := services.Evidence.Receipt(config.EvidenceRoot, runID, "started-activation-failure", reason, config.ReservationMetadata, config.TaskClass, config.Now())
+	receiptError := services.Coordination.Receipt(config.EvidenceRoot, runID, "started-activation-failure", reason, config.ReservationMetadata, config.TaskClass, config.Now())
 	failure := status.Fail(status.CodeSupervisionFailed, "task failed after launch: %v", errors.Join(activationError, stopError, receiptError))
 	return failure.Status(), failure
 }
@@ -544,7 +544,7 @@ func (services RunServices) Run(ctx context.Context, config RunConfig) (exitCode
 	cancelledBeforeLaunch := func(cause error) (int, error) {
 		outcome = evidencedomain.OutcomeAdmissionCancelled
 		// The receipt's reason is the outcome's own word, so the two records agree.
-		receiptError := services.Evidence.Receipt(
+		receiptError := services.Coordination.Receipt(
 			config.EvidenceRoot, writer.RunID, "never-started", outcome.String(),
 			config.ReservationMetadata, config.TaskClass, config.Now(),
 		)
@@ -560,7 +560,7 @@ func (services RunServices) Run(ctx context.Context, config RunConfig) (exitCode
 	deferAtTheDeadline := func() (int, error) {
 		outcome = evidencedomain.OutcomeCapacityDeferred
 		config.noteDeferralf("HIPPO deferred task: safe admission was not reached.\n")
-		if receiptError := services.Evidence.Receipt(
+		if receiptError := services.Coordination.Receipt(
 			config.EvidenceRoot, writer.RunID, "never-started", "host-admission",
 			config.ReservationMetadata, config.TaskClass, config.Now(),
 		); receiptError != nil {
@@ -724,7 +724,7 @@ admission:
 					_, _ = fmt.Fprintln(config.Stderr, "HIPPO shedding this selected child from its owning guard.")
 					_, stopError := stopLifetime()
 					if outcome == evidencedomain.OutcomeEmergencySafetyStop {
-						stopError = errors.Join(stopError, services.Evidence.Receipt(
+						stopError = errors.Join(stopError, services.Coordination.Receipt(
 							config.EvidenceRoot, session.Token, "started-safety-stop", "emergency-pressure",
 							config.ReservationMetadata, config.TaskClass, config.Now(),
 						))
@@ -865,7 +865,7 @@ admission:
 				}
 				_, stopError := stopLifetime()
 				if outcome == evidencedomain.OutcomeEmergencySafetyStop {
-					stopError = errors.Join(stopError, services.Evidence.Receipt(
+					stopError = errors.Join(stopError, services.Coordination.Receipt(
 						config.EvidenceRoot, session.Token, "started-safety-stop", "emergency-pressure",
 						config.ReservationMetadata, config.TaskClass, config.Now(),
 					))

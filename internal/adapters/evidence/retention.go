@@ -11,11 +11,12 @@ import (
 	"time"
 
 	"github.com/wahidyankf/hippo/internal/adapters/system"
+	domain "github.com/wahidyankf/hippo/internal/domain/evidence"
 )
 
 const (
 	maximumInactiveBytes          int64 = 50 * 1024 * 1024
-	atomicWriteTemporaryRetention       = time.Hour
+	atomicWriteTemporaryRetention       = domain.TemporaryRetention
 )
 
 func atomicWriteTemporary(name string) bool {
@@ -187,15 +188,6 @@ func cleanupLocked(port system.System, root string, now time.Time, preserve ...s
 	}
 
 	return nil
-}
-
-// WriteRefused reports whether err is the evidence root refusing a write:
-// permission denied, a read-only file system, or no space or quota left. Those
-// are fixed on the root, not by retrying, and are distinct from evidence that
-// was written earlier and can no longer be read.
-func WriteRefused(err error) bool {
-	return errors.Is(err, fs.ErrPermission) || errors.Is(err, syscall.EROFS) ||
-		errors.Is(err, syscall.ENOSPC) || errors.Is(err, syscall.EDQUOT)
 }
 
 // Cleanup removes expired evidence and prunes inactive files to the global cap.

@@ -16,8 +16,8 @@ import (
 
 	"github.com/wahidyankf/hippo/internal/application"
 	coordination "github.com/wahidyankf/hippo/internal/domain/coordination"
+	evidencedomain "github.com/wahidyankf/hippo/internal/domain/evidence"
 
-	"github.com/wahidyankf/hippo/internal/adapters/evidence"
 	"github.com/wahidyankf/hippo/internal/adapters/system"
 	"github.com/wahidyankf/hippo/internal/policy"
 	"golang.org/x/sys/unix"
@@ -567,7 +567,7 @@ func neverStartedAtCoordinationLock(
 	now time.Time, lockError error,
 ) error {
 	var reason string
-	cancelled := evidence.OutcomeAdmissionCancelled.String()
+	cancelled := evidencedomain.OutcomeAdmissionCancelled.String()
 	switch {
 	case errors.Is(lockError, errCoordinationDeferred):
 		reason = "admission-deadline"
