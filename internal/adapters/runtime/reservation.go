@@ -213,10 +213,7 @@ func reservationIdentityAlive(
 	// The probe keeps the first evidence that exactly matches the ledger, as
 	// before; a drifted or expectation-free pair names one file either way.
 	probe, other := lockFile, anchorFile
-	if probe == nil ||
-		(lockEvidence.Present && anchorEvidence.Present &&
-			(lockEvidence.Device != expectedDevice || lockEvidence.Inode != expectedInode) &&
-			anchorEvidence.Device == expectedDevice && anchorEvidence.Inode == expectedInode) {
+	if probe == nil || anchorMatchesInstead(lockEvidence, anchorEvidence, expectedDevice, expectedInode) {
 		probe, other = anchorFile, lockFile
 	}
 	closeReservationIdentity(other)
@@ -224,7 +221,22 @@ func reservationIdentityAlive(
 	// judgement above already reports as absent; reaching here with no file
 	// and no error is impossible, so the guard is removed, not exempted.
 	defer closeReservationIdentity(probe)
-	err = port.Files.Flock(probe, unix.LOCK_EX|unix.LOCK_NB)
+
+	return probeReservationIdentityLock(port, probe)
+}
+
+// anchorMatchesInstead reports whether both identity files are present and only the anchor is the one the ledger
+// expects.
+func anchorMatchesInstead(lockEvidence, anchorEvidence coordination.ReservationIdentityEvidence, expectedDevice, expectedInode uint64) bool {
+	return lockEvidence.Present && anchorEvidence.Present &&
+		(lockEvidence.Device != expectedDevice || lockEvidence.Inode != expectedInode) &&
+		anchorEvidence.Device == expectedDevice && anchorEvidence.Inode == expectedInode
+}
+
+// probeReservationIdentityLock reports whether another process holds the identity lock: a held lock is a live
+// owner, and one this probe can take is a dead one's.
+func probeReservationIdentityLock(port system.System, probe *os.File) (bool, error) {
+	err := port.Files.Flock(probe, unix.LOCK_EX|unix.LOCK_NB)
 	if errors.Is(err, unix.EWOULDBLOCK) || errors.Is(err, unix.EAGAIN) {
 		return true, nil
 	}
@@ -266,6 +278,31 @@ func ensureReservationIdentityLocked(port system.System, identity *os.File) erro
 	return nil
 }
 
+// consumeUniqueReservationObject consumes the members of an object whose opening brace was read, refusing a
+// duplicate key.
+func consumeUniqueReservationObject(decoder *json.Decoder) error {
+	seen := map[string]bool{}
+	for decoder.More() {
+		keyValue, keyError := decoder.Token()
+		if keyError != nil {
+			return fmt.Errorf("%w", keyError)
+		}
+		// A non-string object key fails the Token call above (encoding/json
+		// ErrNonStringName), so the assertion below cannot fail.
+		key := keyValue.(string) //nolint:forcetypeassert,errcheck // Token guarantees a string key when it returns nil.
+
+		if seen[key] {
+			return fmt.Errorf("%w %q", errDuplicateReservationLedgerField, key)
+		}
+		seen[key] = true
+		if valueError := consumeUniqueReservationJSON(decoder); valueError != nil {
+			return valueError
+		}
+	}
+
+	return nil
+}
+
 func consumeUniqueReservationJSON(decoder *json.Decoder) error {
 	tokenValue, err := decoder.Token()
 	if err != nil {
@@ -278,23 +315,8 @@ func consumeUniqueReservationJSON(decoder *json.Decoder) error {
 
 	switch delimiter {
 	case '{':
-		seen := map[string]bool{}
-		for decoder.More() {
-			keyValue, keyError := decoder.Token()
-			if keyError != nil {
-				return fmt.Errorf("%w", keyError)
-			}
-			// A non-string object key fails the Token call above (encoding/json
-			// ErrNonStringName), so the assertion below cannot fail.
-			key := keyValue.(string) //nolint:forcetypeassert,errcheck // Token guarantees a string key when it returns nil.
-
-			if seen[key] {
-				return fmt.Errorf("%w %q", errDuplicateReservationLedgerField, key)
-			}
-			seen[key] = true
-			if valueError := consumeUniqueReservationJSON(decoder); valueError != nil {
-				return valueError
-			}
+		if objectError := consumeUniqueReservationObject(decoder); objectError != nil {
+			return objectError
 		}
 	case '[':
 		for decoder.More() {
@@ -322,6 +344,20 @@ func initializeMissingReservationLedger(port system.System, root string) (reserv
 	if err != nil {
 		return reservationLedger{}, errReservationIdentityStateIsUnverifiable
 	}
+	tokens, err := completeIdentityTokens(entries)
+	if err != nil {
+		return reservationLedger{}, err
+	}
+	if err = retireOrphanedIdentities(port, root, tokens); err != nil {
+		return reservationLedger{}, err
+	}
+
+	return reservationLedger{SchemaVersion: reservationLedgerSchemaVersion}, nil
+}
+
+// completeIdentityTokens returns, sorted, the tokens of identities that keep both their lock and their anchor. Any
+// other entry, or an identity missing one of its files, refuses the inventory.
+func completeIdentityTokens(entries []os.DirEntry) ([]string, error) {
 	const (
 		identityLockEntry = 1 << iota
 		identityAnchorEntry
@@ -333,12 +369,12 @@ func initializeMissingReservationLedger(port system.System, root string) (reserv
 	for _, entry := range entries {
 		name := entry.Name()
 		if entry.IsDir() {
-			return reservationLedger{}, errReservationAccountingIsMissingWith
+			return nil, errReservationAccountingIsMissingWith
 		}
 		extension := filepath.Ext(name)
 		value := strings.TrimSuffix(name, extension)
 		if !sessionTokenPattern.MatchString(value) {
-			return reservationLedger{}, errReservationAccountingIsMissingWith
+			return nil, errReservationAccountingIsMissingWith
 		}
 		switch extension {
 		case ".lock":
@@ -346,31 +382,37 @@ func initializeMissingReservationLedger(port system.System, root string) (reserv
 		case ".anchor":
 			identities[value] |= identityAnchorEntry
 		default:
-			return reservationLedger{}, errReservationAccountingIsMissingWith
+			return nil, errReservationAccountingIsMissingWith
 		}
 	}
 	tokens := make([]string, 0, len(identities))
 	for value, parts := range identities {
 		if parts != completeIdentityEntries {
-			return reservationLedger{}, errReservationAccountingIsMissingWith
+			return nil, errReservationAccountingIsMissingWith
 		}
 		tokens = append(tokens, value)
 	}
 	slices.Sort(tokens)
+
+	return tokens, nil
+}
+
+// retireOrphanedIdentities removes identities no ledger accounts for, refusing while any of them is still alive.
+func retireOrphanedIdentities(port system.System, root string, tokens []string) error {
 	for _, value := range tokens {
 		alive, aliveError := reservationIdentityAlive(port, root, value, 0, 0)
 		if aliveError != nil {
-			return reservationLedger{}, aliveError
+			return aliveError
 		}
 		if alive {
-			return reservationLedger{}, errReservationAccountingIsMissingWhile
+			return errReservationAccountingIsMissingWhile
 		}
 		if removeError := removeReservationIdentity(root, value); removeError != nil {
-			return reservationLedger{}, errReservationStaleIdentityCouldNot
+			return errReservationStaleIdentityCouldNot
 		}
 	}
 
-	return reservationLedger{SchemaVersion: reservationLedgerSchemaVersion}, nil
+	return nil
 }
 
 func readReservationLedger(port system.System, root string) (reservationLedger, error) {
@@ -450,36 +492,46 @@ func removeReservationIdentity(root, value string) error {
 	return returnError
 }
 
-func reconcileReservationLedger(port system.System, root string, ledger *reservationLedger) error {
+// retainLiveIdentities keeps, in place and in order, the records whose identity is alive, and returns the tokens
+// of the rest.
+func retainLiveIdentities[Record any](
+	port system.System, root string, records []Record, identity func(Record) (string, uint64, uint64),
+) ([]Record, []string, error) {
 	staleTokens := make([]string, 0)
-	owners := ledger.Owners[:0]
-	for _, owner := range ledger.Owners {
-		alive, err := reservationIdentityAlive(port, root, owner.Token, owner.IdentityDevice, owner.IdentityInode)
+	kept := records[:0]
+	for _, record := range records {
+		token, device, inode := identity(record)
+		alive, err := reservationIdentityAlive(port, root, token, device, inode)
 		if err != nil {
-			return err
+			return nil, nil, err
 		}
 		if alive {
-			owners = append(owners, owner)
+			kept = append(kept, record)
 
 			continue
 		}
-		staleTokens = append(staleTokens, owner.Token)
+		staleTokens = append(staleTokens, token)
+	}
+
+	return kept, staleTokens, nil
+}
+
+func reconcileReservationLedger(port system.System, root string, ledger *reservationLedger) error {
+	owners, staleOwners, err := retainLiveIdentities(port, root, ledger.Owners, func(owner ReservationOwner) (string, uint64, uint64) {
+		return owner.Token, owner.IdentityDevice, owner.IdentityInode
+	})
+	if err != nil {
+		return err
 	}
 	ledger.Owners = owners
-	waiters := ledger.Waiters[:0]
-	for _, waiter := range ledger.Waiters {
-		alive, err := reservationIdentityAlive(port, root, waiter.Token, waiter.IdentityDevice, waiter.IdentityInode)
-		if err != nil {
-			return err
-		}
-		if alive {
-			waiters = append(waiters, waiter)
-
-			continue
-		}
-		staleTokens = append(staleTokens, waiter.Token)
+	waiters, staleWaiters, err := retainLiveIdentities(port, root, ledger.Waiters, func(waiter coordination.Waiter) (string, uint64, uint64) {
+		return waiter.Token, waiter.IdentityDevice, waiter.IdentityInode
+	})
+	if err != nil {
+		return err
 	}
 	ledger.Waiters = waiters
+	staleTokens := slices.Concat(staleOwners, staleWaiters)
 	if len(staleTokens) == 0 {
 		return nil
 	}
@@ -498,6 +550,19 @@ func reconcileReservationLedger(port system.System, root string, ledger *reserva
 	return nil
 }
 
+// heavyLeaseActive reports whether a compatibility heavy lock exists and a live process holds it.
+func heavyLeaseActive(port system.System, heavyPath string) (bool, error) {
+	_, heavyError := os.Stat(heavyPath)
+	if heavyError == nil {
+		return heavyLeaseHeld(port, heavyPath)
+	}
+	if !errors.Is(heavyError, os.ErrNotExist) {
+		return false, fmt.Errorf("%w", heavyError)
+	}
+
+	return false, nil
+}
+
 func ensureReservationCoordination(port system.System, root string) error {
 	marker, present, err := readCoordinationMarker(root)
 	if err != nil {
@@ -510,16 +575,9 @@ func ensureReservationCoordination(port system.System, root string) error {
 		return err
 	}
 	heavyPath := filepath.Join(root, "heavy.lock")
-	_, heavyError := os.Stat(heavyPath)
-	heavyActive := false
-	if heavyError == nil {
-		heavyActive, err = heavyLeaseHeld(port, heavyPath)
-		if err != nil {
-			return err
-		}
-	}
-	if heavyError != nil && !errors.Is(heavyError, os.ErrNotExist) {
-		return fmt.Errorf("%w", heavyError)
+	heavyActive, err := heavyLeaseActive(port, heavyPath)
+	if err != nil {
+		return err
 	}
 	liveSessions, sessionError := hasLiveSessionRecords(port, root)
 	if sessionError != nil {
@@ -790,14 +848,22 @@ func releaseReservationOwnershipLocked(port system.System, root string, session 
 	}
 	returnError := releaseReservationIdentity(root, session)
 	if len(ledger.Owners) == 0 && len(ledger.Waiters) == 0 {
-		returnError = errors.Join(returnError, os.Remove(reservationLedgerPath(root)))
-		if marker, present, markerError := readCoordinationMarker(root); markerError != nil {
-			returnError = errors.Join(returnError, markerError)
-		} else if present && marker.Mode == coordinationModeReservation {
-			removeError := os.Remove(coordinationMarkerPath(root))
-			if !errors.Is(removeError, os.ErrNotExist) {
-				returnError = errors.Join(returnError, removeError)
-			}
+		returnError = removeIdleReservationState(root, returnError)
+	}
+
+	return returnError
+}
+
+// removeIdleReservationState removes the ledger and the reservation marker of a root nobody reserves any more,
+// joining each failure to returnError.
+func removeIdleReservationState(root string, returnError error) error {
+	returnError = errors.Join(returnError, os.Remove(reservationLedgerPath(root)))
+	if marker, present, markerError := readCoordinationMarker(root); markerError != nil {
+		returnError = errors.Join(returnError, markerError)
+	} else if present && marker.Mode == coordinationModeReservation {
+		removeError := os.Remove(coordinationMarkerPath(root))
+		if !errors.Is(removeError, os.ErrNotExist) {
+			returnError = errors.Join(returnError, removeError)
 		}
 	}
 
@@ -843,61 +909,95 @@ func ReservationStatus(ctx context.Context, root string) (ReservationTotals, err
 	}
 	defer releaseCoordinationLock(system.Production, lock) //nolint:errcheck // Read-only status already has its result.
 
-	ledger, err := readReservationLedger(system.Production, root)
+	ledger, abandoned, err := reconciledReservationLedger(root)
 	if err != nil {
 		return ReservationTotals{}, err
+	}
+	totals.AbandonedProcessGroups = abandoned
+	totals.Capacity = ledger.Capacity
+	totals.ActiveOwners = len(ledger.Owners)
+	totals.WaitingOwners = len(ledger.Waiters)
+	if err = addReservationOwners(root, &totals, ledger.Owners); err != nil {
+		return ReservationTotals{}, err
+	}
+	if err = addReservationWaiters(root, &totals, ledger.Waiters); err != nil {
+		return ReservationTotals{}, err
+	}
+
+	return totals, nil
+}
+
+// reconciledReservationLedger reads the ledger, drops stale records and metadata, and housekeeps display data.
+// It also returns the process groups the stale records abandoned.
+func reconciledReservationLedger(root string) (reservationLedger, []int, error) {
+	ledger, err := readReservationLedger(system.Production, root)
+	if err != nil {
+		return reservationLedger{}, nil, err
 	}
 	// Read the abandoned groups before reconciliation, which is what drops the
 	// stale records and with them the only handle on the orphaned payload.
 	abandoned := abandonedProcessGroups(system.Production, ledger)
 	if err = reconcileReservationLedger(system.Production, root, &ledger); err != nil {
-		return ReservationTotals{}, err
+		return reservationLedger{}, nil, err
 	}
 	if err = pruneReservationMetadata(system.Production, root, ledger); err != nil {
-		return ReservationTotals{}, err
+		return reservationLedger{}, nil, err
 	}
 	housekeepDisplayLocked(system.Production, root, time.Now())
-	totals.AbandonedProcessGroups = abandoned
-	totals.Capacity = ledger.Capacity
-	totals.ActiveOwners = len(ledger.Owners)
-	totals.WaitingOwners = len(ledger.Waiters)
-	for _, owner := range ledger.Owners {
+
+	return ledger, abandoned, nil
+}
+
+// addReservationOwners adds each owner's allocation, class, and privacy-safe entry to totals.
+func addReservationOwners(root string, totals *ReservationTotals, owners []ReservationOwner) error {
+	for _, owner := range owners {
 		// The ledger was validated at read and reconciliation only removes
 		// owners, so running owner totals stay within capacity and the checked
 		// addition below cannot overflow; the error is discarded, not exempted.
 		_ = coordination.CheckedAddVector(&totals.Allocated, owner.Allocated) //nolint:errcheck // The validated ledger keeps the owner sum within capacity, so the checked addition cannot overflow.
-		switch owner.Class {
-		case policy.TaskEphemeral:
-			totals.Ephemeral++
-		case policy.TaskService:
-			totals.Service++
-		case policy.TaskTransactional:
-			totals.Transactional++
-		case policy.TaskRelease:
-			// Release workloads use the separate strict release guard.
-		}
+		countOwnerClass(totals, owner.Class)
 		entry, entryError := reservationEntry(
 			system.Production, root, owner.Token, "active", 0, owner.Class, owner.Profile, owner.Requested,
 			owner.Allocated,
 		)
 		if entryError != nil {
-			return ReservationTotals{}, entryError
+			return entryError
 		}
 		if entry.Legacy {
 			totals.LegacyEntries++
 		}
 		totals.Owners = append(totals.Owners, entry)
 	}
-	for index, waiter := range ledger.Waiters {
-		if err = coordination.CheckedAddVector(&totals.Waiting, waiter.Requested); err != nil {
-			return ReservationTotals{}, err
+
+	return nil
+}
+
+// countOwnerClass counts one owner of class toward its class total.
+func countOwnerClass(totals *ReservationTotals, class policy.TaskClass) {
+	switch class {
+	case policy.TaskEphemeral:
+		totals.Ephemeral++
+	case policy.TaskService:
+		totals.Service++
+	case policy.TaskTransactional:
+		totals.Transactional++
+	case policy.TaskRelease:
+		// Release workloads use the separate strict release guard.
+	}
+}
+
+// addReservationWaiters adds each waiter's request and privacy-safe entry, with its queue position, to totals.
+func addReservationWaiters(root string, totals *ReservationTotals, waiters []coordination.Waiter) error {
+	for index, waiter := range waiters {
+		if err := coordination.CheckedAddVector(&totals.Waiting, waiter.Requested); err != nil {
+			return err
 		}
 		entry, entryError := reservationEntry(
 			system.Production, root, waiter.Token, "waiting", index+1, waiter.Class, waiter.Profile,
 			waiter.Requested, ReservationVector{},
 		)
 		if entryError != nil {
-			return ReservationTotals{}, entryError
+			return entryError
 		}
 		if entry.Legacy {
 			totals.LegacyEntries++
@@ -905,7 +1005,7 @@ func ReservationStatus(ctx context.Context, root string) (ReservationTotals, err
 		totals.Waiters = append(totals.Waiters, entry)
 	}
 
-	return totals, nil
+	return nil
 }
 
 // ReservationOwnerPeak returns the event-complete peak active-owner count
