@@ -9,6 +9,17 @@ import (
 	"github.com/wahidyankf/hippo/internal/adapters/system"
 )
 
+const (
+	// kibibyte converts the resident set size ps reports in KiB to bytes.
+	kibibyte = 1024
+	// probeFields is the status code and the elapsed seconds that the curl probe prints.
+	probeFields = 2
+	// failedProbeMilliseconds is the latency recorded for a probe that gave no answer.
+	failedProbeMilliseconds = 3000.0
+	// millisecondsPerSecond converts curl's elapsed seconds to milliseconds.
+	millisecondsPerSecond = 1000
+)
+
 // output runs one command through the runner port and returns its trimmed standard output. A command that fails
 // yields an empty string, so a missing tool reads as no data.
 func output(ctx context.Context, runner system.ProcessRunner, command string, arguments ...string) string {
@@ -42,7 +53,7 @@ func serviceRSSBytes(ctx context.Context, runner system.ProcessRunner, ports []i
 	var total int64
 	for field := range strings.FieldsSeq(output(ctx, runner, "ps", "-o", "rss=", "-p", strings.Join(list, ","))) {
 		value, _ := strconv.ParseInt(field, 10, 64)
-		total += value * 1024
+		total += value * kibibyte
 	}
 
 	return total
@@ -61,16 +72,16 @@ func probeHTTPWithRedirects(ctx context.Context, runner system.ProcessRunner, ta
 	value := output(ctx, runner, "curl", arguments...)
 	fields := strings.Fields(value)
 
-	if len(fields) != 2 {
-		return 0, 3000.0
+	if len(fields) != probeFields {
+		return 0, failedProbeMilliseconds
 	}
 	status, _ := strconv.Atoi(fields[0])
 	seconds, err := strconv.ParseFloat(fields[1], 64)
 	if err != nil {
-		return 0, 3000.0
+		return 0, failedProbeMilliseconds
 	}
 
-	return status, seconds * 1000
+	return status, seconds * millisecondsPerSecond
 }
 
 // HTTPProbeArguments returns the bounded curl arguments for one health or routed probe.

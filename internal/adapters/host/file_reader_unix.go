@@ -13,6 +13,9 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+// readChunkBytes is how much one read takes from a file.
+const readChunkBytes = 4096
+
 const filePollQuantum = 10 * time.Millisecond
 
 // fileReadOperations keeps rare syscall failures testable without expanding the
@@ -117,7 +120,7 @@ func readOwnedFile(ctx context.Context, path string, descriptor int, operations 
 }
 
 func drainFileContext(ctx context.Context, path string, descriptor int, operations fileReadOperations) ([]byte, error) {
-	buffer := make([]byte, 4096)
+	buffer := make([]byte, readChunkBytes)
 	data := []byte{}
 	for {
 		if err := waitFileContext(ctx, path, descriptor, operations); err != nil {

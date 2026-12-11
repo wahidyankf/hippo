@@ -9,6 +9,23 @@ import (
 )
 
 const (
+	// percentScale converts a fraction to a percentage.
+	percentScale = 100
+	// The memory pressure levels the kernel reports: 2 is a warning and 4 is critical.
+	memoryPressureWarning  = 2
+	memoryPressureCritical = 4
+	// releaseSwapCeiling caps the available memory below which swap-outs reject a release.
+	releaseSwapCeiling = 4 * GiB
+	// releaseSwapNumerator and releaseSwapDenominator are the 2/5 (40%) of physical memory that can lower that cap.
+	releaseSwapNumerator   = 2
+	releaseSwapDenominator = 5
+	// releaseReservedCPUUnits are kept free when the release check sets its CPU ceiling.
+	releaseReservedCPUUnits = 2
+	// routedJourneySchemaVersion is the first release summary schema that records the routed journey.
+	routedJourneySchemaVersion = 4
+)
+
+const (
 	// GiB is one binary gibibyte.
 	GiB = int64(1024 * 1024 * 1024)
 	// MiB is one binary mebibyte.
@@ -195,7 +212,7 @@ func proportionalThreshold(limit int64, percent float64) int64 {
 	if limit <= 0 || percent <= 0 {
 		return 0
 	}
-	scaled := float64(limit) * percent / 100
+	scaled := float64(limit) * percent / percentScale
 	if scaled >= float64(math.MaxInt64) {
 		return math.MaxInt64
 	}
@@ -312,7 +329,7 @@ func MemoryState(sample Sample, policy Policy) State {
 
 	available := availableMemory(sample)
 	warning, critical := memoryThresholds(sample, policy, policy.AdmissionMemoryBytes)
-	criticalPressure := sample.MemoryPressureLevel != nil && *sample.MemoryPressureLevel == 4
+	criticalPressure := sample.MemoryPressureLevel != nil && *sample.MemoryPressureLevel == memoryPressureCritical
 	compressorFailed := sample.CompressorAvailable != nil &&
 		!*sample.CompressorAvailable &&
 		(sample.Platform == "" || hasCapability(sample, "compressor"))
@@ -320,7 +337,7 @@ func MemoryState(sample Sample, policy Policy) State {
 		return StateCritical
 	}
 
-	warningPressure := sample.MemoryPressureLevel != nil && *sample.MemoryPressureLevel == 2
+	warningPressure := sample.MemoryPressureLevel != nil && *sample.MemoryPressureLevel == memoryPressureWarning
 
 	if warningPressure || psiWarningBand(sample) || *available < warning {
 		return StateWarning
@@ -343,7 +360,7 @@ func CPUAdmissionReady(sample Sample, policy Policy) bool {
 	ceiling := policy.MaxCPUUtilizationPercent
 	if ceiling <= 0 {
 		reserved := min(policy.ReservedCPUUnits, sample.AvailableParallelism)
-		ceiling = 100 * (1 - float64(reserved)/float64(sample.AvailableParallelism))
+		ceiling = percentScale * (1 - float64(reserved)/float64(sample.AvailableParallelism))
 	}
 
 	return *sample.CPUUtilizationPercent <= ceiling
@@ -456,7 +473,12 @@ func ResourceAssessment(samples []Sample, policy Policy) Assessment { //nolint:c
 		candidates = append(candidates, candidate{reason: "compressor-warning", state: StateWarning})
 	}
 
-	severity := map[State]int{StateNormal: 0, StateWarning: 1, StateCritical: 2}
+	const (
+		severityNormal = iota
+		severityWarning
+		severityCritical
+	)
+	severity := map[State]int{StateNormal: severityNormal, StateWarning: severityWarning, StateCritical: severityCritical}
 	sort.SliceStable(candidates, func(i, j int) bool { return severity[candidates[i].state] > severity[candidates[j].state] })
 
 	if len(candidates) > 0 {
@@ -518,7 +540,7 @@ func WarningAdmissionReady(samples []Sample, policy Policy) bool { //nolint:cycl
 		available := availableMemory(sample)
 		warning, _ := memoryThresholds(sample, policy, policy.WarningAdmissionMemoryBytes)
 		if sample.Platform != platformDarwin || !EssentialReadingsValid(sample) || available == nil || *available < warning ||
-			sample.MemoryPressureLevel == nil || *sample.MemoryPressureLevel == 4 ||
+			sample.MemoryPressureLevel == nil || *sample.MemoryPressureLevel == memoryPressureCritical ||
 			sample.CompressorAvailable == nil || !*sample.CompressorAvailable ||
 			sample.DiskFreeBytes == nil || *sample.DiskFreeBytes < policy.DiskWarningBytes {
 			return false
@@ -573,11 +595,12 @@ type ReleaseSummary struct {
 // floor(2p/5), computed as 2*(p/5) + 2*(p%5)/5, which is exact and cannot overflow where p*2 could.
 func releaseSwapThreshold(physical int64) int64 {
 	if physical <= 0 {
-		return 4 * GiB
+		return releaseSwapCeiling
 	}
-	scaled := 2*(physical/5) + 2*(physical%5)/5
+	scaled := releaseSwapNumerator*(physical/releaseSwapDenominator) +
+		releaseSwapNumerator*(physical%releaseSwapDenominator)/releaseSwapDenominator
 
-	return min(4*GiB, scaled)
+	return min(releaseSwapCeiling, scaled)
 }
 
 // ReleaseHeadroomAvailable validates aggregate capacity for release overlap. The CPU-p95 ceiling keeps two whole CPUs
@@ -594,14 +617,14 @@ func ReleaseHeadroomAvailable(summary ReleaseSummary) bool {
 		return false
 	}
 
-	ceiling := 100 * (1 - 2/float64(summary.AvailableParallelism))
+	ceiling := percentScale * (1 - releaseReservedCPUUnits/float64(summary.AvailableParallelism))
 	compressorHealthy := summary.Platform != platformDarwin && summary.Platform != "" || summary.CompressorAvailableAll
 	routedWithinBudget := summary.RoutedJourneyFailures == 0 &&
 		summary.RoutedJourneyLatencyP95Ms > 0 &&
 		summary.RoutedJourneyLatencyP95Ms <= ReleaseRoutedLatencyP95BudgetMs &&
 		summary.RoutedJourneyLatencyMaxMs > 0 &&
 		summary.RoutedJourneyLatencyMaxMs <= ReleaseRoutedLatencyMaxBudgetMs
-	routedHealthy := summary.SchemaVersion < 4 || routedWithinBudget
+	routedHealthy := summary.SchemaVersion < routedJourneySchemaVersion || routedWithinBudget
 	cpuHeadroom := summary.CPUUtilizationP95Percent <= ceiling ||
 		summary.AvailableParallelism <= 2 && summary.SchemaVersion >= 4 && routedWithinBudget
 

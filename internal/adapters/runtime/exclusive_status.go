@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/wahidyankf/hippo/internal/domain/coordination"
+
 	"github.com/wahidyankf/hippo/internal/adapters/system"
 	"github.com/wahidyankf/hippo/internal/policy"
 )
@@ -16,7 +18,7 @@ import (
 // ExclusiveStatus reads live schema-one compatibility ownership without
 // pruning ownership, while retiring only proven-stale advisory display data.
 func ExclusiveStatus(ctx context.Context, root string) (ReservationTotals, error) {
-	totals := ReservationTotals{SchemaVersion: 5, Mode: coordinationModeExclusive}
+	totals := ReservationTotals{SchemaVersion: coordination.ReservationTotalsSchemaVersion, Mode: coordinationModeExclusive}
 	present, err := exclusiveMarkerPresent(root)
 	if err != nil || !present {
 		return totals, err

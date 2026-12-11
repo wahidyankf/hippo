@@ -36,7 +36,7 @@ type activeMarker struct {
 }
 
 func withWriterLock(port system.System, root string, operation func() error) error {
-	lock, err := port.Files.OpenFile(filepath.Join(root, ".writers.lock"), os.O_RDWR|os.O_CREATE, 0o600)
+	lock, err := port.Files.OpenFile(filepath.Join(root, ".writers.lock"), os.O_RDWR|os.O_CREATE, system.OwnerReadWrite)
 	if err != nil {
 		return err
 	}
@@ -90,7 +90,7 @@ func newWriter(port system.System, path string, limits Limits) (*Writer, error) 
 		return nil, err
 	}
 
-	if err := port.Files.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+	if err := port.Files.MkdirAll(filepath.Dir(path), system.OwnerAll); err != nil {
 		return nil, err
 	}
 
@@ -110,7 +110,7 @@ func newWriter(port system.System, path string, limits Limits) (*Writer, error) 
 			return fmt.Errorf("%w (%d)", errLiveEvidenceSessionLimitReached, maximumLiveWriters)
 		}
 
-		file, readError = port.Files.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+		file, readError = port.Files.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, system.OwnerReadWrite)
 		if readError != nil {
 			return readError
 		}
@@ -118,7 +118,7 @@ func newWriter(port system.System, path string, limits Limits) (*Writer, error) 
 		// The marker holds two integers, which encoding/json always encodes, so Marshal reports no error here.
 		encoded, _ := json.Marshal(activeMarker{SchemaVersion: 1, PID: port.Processes.Getpid()})
 
-		return port.Files.WriteFile(marker, append(encoded, '\n'), 0o600)
+		return port.Files.WriteFile(marker, append(encoded, '\n'), system.OwnerReadWrite)
 	})
 	if err != nil {
 		if file != nil {
@@ -148,12 +148,13 @@ func (writer *Writer) rotate() error {
 	}
 	writer.file = nil
 
-	oldest := rotatedPath(writer.path, writer.limits.Chunks-1)
+	oldestGeneration := writer.limits.Chunks - 1
+	oldest := rotatedPath(writer.path, oldestGeneration)
 	if err := files.Remove(oldest); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
 
-	for generation := writer.limits.Chunks - 2; generation >= 1; generation-- {
+	for generation := oldestGeneration - 1; generation >= 1; generation-- {
 		from := rotatedPath(writer.path, generation)
 		to := rotatedPath(writer.path, generation+1)
 		if err := files.Rename(from, to); err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -169,7 +170,7 @@ func (writer *Writer) rotate() error {
 		return err
 	}
 
-	file, err := files.OpenFile(writer.path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	file, err := files.OpenFile(writer.path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, system.OwnerReadWrite)
 	if err != nil {
 		return err
 	}

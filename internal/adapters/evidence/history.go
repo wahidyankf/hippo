@@ -135,7 +135,7 @@ func readHistory(port system.System, root string, query Query) ([]Summary, error
 // deferred, or recorded under a word this version does not know never counts,
 // whatever its budget outcome says, so the budget outcome is not consulted.
 func atomicGzipWrite(port system.System, path string, rows [][]byte, modified time.Time) (returnError error) {
-	if err := port.Files.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+	if err := port.Files.MkdirAll(filepath.Dir(path), system.OwnerAll); err != nil {
 		return err
 	}
 	temporary, err := port.Files.CreateTemp(filepath.Dir(path), ".history-*.tmp")
@@ -152,7 +152,7 @@ func atomicGzipWrite(port system.System, path string, rows [][]byte, modified ti
 			returnError = errors.Join(returnError, removeError)
 		}
 	}()
-	if err = temporary.Chmod(0o600); err != nil {
+	if err = temporary.Chmod(system.OwnerReadWrite); err != nil {
 		return err
 	}
 	compressed := gzip.NewWriter(temporary)

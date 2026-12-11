@@ -24,6 +24,9 @@ import (
 	"github.com/wahidyankf/hippo/internal/status"
 )
 
+// manifestConsumerCount is the number of consumers a conformance manifest names.
+const manifestConsumerCount = 4
+
 const (
 	manifestSchemaVersion = 1
 	commandStopGrace      = 100 * time.Millisecond
@@ -287,7 +290,7 @@ func validateManifest(port system.System, manifest Manifest) error {
 	if manifest.SchemaVersion != manifestSchemaVersion {
 		return fmt.Errorf("%w %d", errUnsupportedConformanceManifestSchema, manifest.SchemaVersion)
 	}
-	if len(manifest.Consumers) != 4 {
+	if len(manifest.Consumers) != manifestConsumerCount {
 		return errConformanceManifestRequiresExactlyFour
 	}
 	if manifest.HIPPOBinary == "" || manifest.HIPPOSHA256 == "" || manifest.SharedRoot == "" {
@@ -416,7 +419,7 @@ func captureBinaryIdentity(port system.System, manifest Manifest) (binaryIdentit
 		return binaryIdentity{}, errHippoVerifiedBinaryStorageIs
 	}
 	executablePath := filepath.Join(temporaryRoot, "hippo")
-	if err = port.Files.WriteFile(executablePath, content, 0o700); err != nil {
+	if err = port.Files.WriteFile(executablePath, content, system.OwnerAll); err != nil {
 		_ = port.Files.RemoveAll(temporaryRoot)
 
 		return binaryIdentity{}, errHippoVerifiedBinaryStorageIs
@@ -427,8 +430,8 @@ func captureBinaryIdentity(port system.System, manifest Manifest) (binaryIdentit
 
 		return binaryIdentity{}, errHippoVerifiedBinaryStorageIs
 	}
-	if err = port.Files.Chmod(executablePath, 0o500); err != nil || port.Files.Chmod(temporaryRoot, 0o500) != nil {
-		_ = port.Files.Chmod(temporaryRoot, 0o700)
+	if err = port.Files.Chmod(executablePath, system.OwnerReadExecute); err != nil || port.Files.Chmod(temporaryRoot, system.OwnerReadExecute) != nil {
+		_ = port.Files.Chmod(temporaryRoot, system.OwnerAll)
 		_ = port.Files.RemoveAll(temporaryRoot)
 
 		return binaryIdentity{}, errHippoVerifiedBinaryStorageIs
@@ -461,7 +464,7 @@ func (identity binaryIdentity) verify(port system.System) error {
 
 // removeTemporaryRoot makes a verified-binary directory writable and removes it with its contents.
 func removeTemporaryRoot(port system.System, root string) error {
-	return errors.Join(port.Files.Chmod(root, 0o700), port.Files.RemoveAll(root))
+	return errors.Join(port.Files.Chmod(root, system.OwnerAll), port.Files.RemoveAll(root))
 }
 
 func (identity binaryIdentity) cleanup(port system.System) error {
@@ -478,7 +481,7 @@ func (identity binaryIdentity) materializeCommandBinary(port system.System) (com
 		return commandBinaryIdentity{}, errHippoVerifiedCommandBinaryStorage
 	}
 	executablePath := filepath.Join(temporaryRoot, "hippo")
-	if err = port.Files.WriteFile(executablePath, identity.content, 0o700); err != nil {
+	if err = port.Files.WriteFile(executablePath, identity.content, system.OwnerAll); err != nil {
 		_ = port.Files.RemoveAll(temporaryRoot)
 
 		return commandBinaryIdentity{}, errHippoVerifiedCommandBinaryStorage
@@ -489,8 +492,8 @@ func (identity binaryIdentity) materializeCommandBinary(port system.System) (com
 
 		return commandBinaryIdentity{}, errHippoVerifiedCommandBinaryStorage
 	}
-	if err = port.Files.Chmod(executablePath, 0o500); err != nil || port.Files.Chmod(temporaryRoot, 0o500) != nil {
-		_ = port.Files.Chmod(temporaryRoot, 0o700)
+	if err = port.Files.Chmod(executablePath, system.OwnerReadExecute); err != nil || port.Files.Chmod(temporaryRoot, system.OwnerReadExecute) != nil {
+		_ = port.Files.Chmod(temporaryRoot, system.OwnerAll)
 		_ = port.Files.RemoveAll(temporaryRoot)
 
 		return commandBinaryIdentity{}, errHippoVerifiedCommandBinaryStorage

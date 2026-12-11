@@ -414,7 +414,7 @@ func (files *Files) open(name string, flag int, perm fs.FileMode) (system.File, 
 func (files *Files) createTemp(dir, pattern string) (system.File, error) { //nolint:ireturn // The double implements the same port interfaces as the OS files.
 	files.temps++
 
-	return files.open(path.Join(dir, tempName(pattern, files.temps)), os.O_RDWR|os.O_CREATE|os.O_EXCL, 0o600)
+	return files.open(path.Join(dir, tempName(pattern, files.temps)), os.O_RDWR|os.O_CREATE|os.O_EXCL, system.OwnerReadWrite)
 }
 
 func tempName(pattern string, counter int) string {
@@ -535,7 +535,7 @@ func (files *Files) info(name string) (fileInfo, bool) {
 		}, true
 	}
 	if files.Dirs[name] {
-		return fileInfo{name: path.Base(name), mode: fs.ModeDir | 0o755, modified: files.modified(name)}, true
+		return fileInfo{name: path.Base(name), mode: fs.ModeDir | system.OwnerAllOthersReadExecute, modified: files.modified(name)}, true
 	}
 
 	return fileInfo{}, false

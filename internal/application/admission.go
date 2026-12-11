@@ -10,6 +10,9 @@ import (
 	"github.com/wahidyankf/hippo/internal/domain/evidence"
 )
 
+// reservationPollInterval is how often a reservation admission samples while it waits.
+const reservationPollInterval = 10 * time.Millisecond
+
 // Acquisition distinguishes ownership from a completed bounded deferral.
 type Acquisition struct {
 	Lease    *Lease
@@ -34,7 +37,7 @@ func (services RunServices) Acquire(ctx context.Context, config RunConfig) (Acqu
 	pause := (func(time.Duration))(nil)
 	if config.ReservationPolicy.Enabled {
 		now = config.Now
-		interval = 10 * time.Millisecond
+		interval = reservationPollInterval
 		pause = config.Sleep
 	}
 	deadline := now().Add(config.Policy.LeaseWait)

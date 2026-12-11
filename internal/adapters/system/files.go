@@ -119,7 +119,7 @@ func (info statInfo) Sys() any           { return &info.stat }
 // fileMode converts the type and permission bits of a raw mode to the fs.FileMode that describes them. Darwin's
 // Stat_t.Mode is uint16 and linux's is uint32, so both widths are accepted and no caller converts.
 func fileMode[bits ~uint16 | ~uint32](raw bits) fs.FileMode {
-	mode := fs.FileMode(raw & 0o777)
+	mode := fs.FileMode(raw) & fs.ModePerm
 	switch raw & unix.S_IFMT {
 	case unix.S_IFDIR:
 		mode |= fs.ModeDir

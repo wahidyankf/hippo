@@ -64,7 +64,7 @@ func write(files system.FileSystem, binary string, modified time.Time, output st
 		return err
 	}
 
-	return files.WriteFile(output, archive, 0o644)
+	return files.WriteFile(output, archive, system.OwnerReadWriteOthersRead)
 }
 
 // encode returns the gzip-compressed tar archive of the member. The header
@@ -79,7 +79,7 @@ func encode(data []byte, modified time.Time) ([]byte, error) {
 	header := &tar.Header{
 		Typeflag: tar.TypeReg,
 		Name:     "hippo",
-		Mode:     0o755,
+		Mode:     int64(system.OwnerAllOthersReadExecute),
 		Uname:    "root",
 		Gname:    "root",
 		Size:     int64(len(data)),

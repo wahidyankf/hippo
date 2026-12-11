@@ -15,6 +15,18 @@ import (
 	"github.com/wahidyankf/hippo/internal/status"
 )
 
+const (
+	// oneCapture is a regexp match of the whole text and one group.
+	oneCapture = 2
+	// swapCaptures is the swap usage match: the whole text and the total, used and free groups.
+	swapCaptures = 4
+	swapValues   = swapCaptures - 1
+	// percentScale converts a fraction to a percentage.
+	percentScale = 100
+	// idleCounterIndex is the position of the idle counter in a CPU state.
+	idleCounterIndex = 3
+)
+
 type (
 	// CPUState contains cumulative CPU counters used for utilization deltas.
 	CPUState = policy.CPUState
@@ -93,7 +105,7 @@ var (
 // ParseAvailableEstimate converts memory_pressure free percentage into bytes.
 func ParseAvailableEstimate(output string, physicalBytes int64) *int64 {
 	match := percentagePattern.FindStringSubmatch(output)
-	if len(match) != 2 {
+	if len(match) != oneCapture {
 		return nil
 	}
 
@@ -102,7 +114,7 @@ func ParseAvailableEstimate(output string, physicalBytes int64) *int64 {
 		return nil
 	}
 
-	value := physicalBytes * percentage / 100
+	value := physicalBytes * percentage / percentScale
 
 	return &value
 }
@@ -115,7 +127,7 @@ type VMStat struct {
 // ParseVMStat parses macOS compressor and swap page counters.
 func ParseVMStat(output string) *VMStat {
 	pageMatch := pageSizePattern.FindStringSubmatch(output)
-	if len(pageMatch) != 2 {
+	if len(pageMatch) != oneCapture {
 		return nil
 	}
 
@@ -127,7 +139,7 @@ func ParseVMStat(output string) *VMStat {
 	value := func(label string) (int64, bool) {
 		pattern := regexp.MustCompile(regexp.QuoteMeta(label) + `:\s+(\d+)\.`)
 		match := pattern.FindStringSubmatch(output)
-		if len(match) != 2 {
+		if len(match) != oneCapture {
 			return 0, false
 		}
 
@@ -153,11 +165,11 @@ type SwapUsage struct{ Total, Used, Free int64 }
 // ParseSwapUsage parses the macOS vm.swapusage response.
 func ParseSwapUsage(output string) *SwapUsage {
 	match := swapPattern.FindStringSubmatch(output)
-	if len(match) != 4 {
+	if len(match) != swapCaptures {
 		return nil
 	}
 
-	values := make([]int64, 3)
+	values := make([]int64, swapValues)
 
 	for index, text := range match[1:] {
 		value, err := strconv.ParseFloat(text, 64)
@@ -185,7 +197,7 @@ func CPUUtilization(previous, current CPUState) *float64 {
 
 		delta := after - previous[index]
 		total += delta
-		if index == 3 {
+		if index == idleCounterIndex {
 			idle += delta
 		}
 	}
@@ -194,7 +206,7 @@ func CPUUtilization(previous, current CPUState) *float64 {
 		return nil
 	}
 
-	value := float64(total-idle) * 100 / float64(total)
+	value := float64(total-idle) * percentScale / float64(total)
 
 	return &value
 }
@@ -215,7 +227,7 @@ func ParseProcessCPU(output string, parallelism int) *float64 {
 		total += value
 	}
 
-	value := min(100, total/float64(parallelism))
+	value := min(percentScale, total/float64(parallelism))
 
 	return &value
 }

@@ -204,7 +204,14 @@ func displayIdentityCensus(port system.System, root string, live *[]application.
 	if err != nil {
 		return err
 	}
-	parts := make(map[string]int, len(entries)/2)
+	const (
+		identityLockPart = 1 << iota
+		identityAnchorPart
+		identityBothParts = identityLockPart | identityAnchorPart
+		// identityFilesPerRun are the lock and the anchor each live run keeps.
+		identityFilesPerRun = 2
+	)
+	parts := make(map[string]int, len(entries)/identityFilesPerRun)
 	for _, entry := range entries {
 		extension := filepath.Ext(entry.Name())
 		runID := strings.TrimSuffix(entry.Name(), extension)
@@ -213,15 +220,15 @@ func displayIdentityCensus(port system.System, root string, live *[]application.
 		}
 		switch extension {
 		case ".lock":
-			parts[runID] |= 1
+			parts[runID] |= identityLockPart
 		case ".anchor":
-			parts[runID] |= 2
+			parts[runID] |= identityAnchorPart
 		default:
 			return errDisplayCensusIdentityFilenameIs
 		}
 	}
 	for runID, pair := range parts {
-		if pair != 3 {
+		if pair != identityBothParts {
 			return errDisplayCensusIdentityPairIs
 		}
 		alive, aliveError := reservationIdentityAlive(port, root, runID, 0, 0)

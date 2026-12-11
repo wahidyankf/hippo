@@ -7,6 +7,18 @@ import (
 	"github.com/wahidyankf/hippo/internal/policy"
 )
 
+const (
+	// summarySchemaVersion is the schema of the run summary a run writes.
+	summarySchemaVersion = 5
+	// cpuPercentCeiling and cpuPercentResolution bound and bin the CPU utilization histogram.
+	cpuPercentCeiling    = 100
+	cpuPercentResolution = 0.01
+	// percentile95 is the quantile the summaries report.
+	percentile95 = 0.95
+	// millisecondsPerSecond converts whole milliseconds to seconds.
+	millisecondsPerSecond = 1000
+)
+
 // RunSummary captures bounded aggregate evidence for one guarded task.
 type RunSummary struct {
 	SchemaVersion                          int                  `json:"schemaVersion"`
@@ -61,7 +73,7 @@ type RunAccumulator struct {
 
 // NewRunAccumulator creates schema-5 aggregate state for one run.
 func NewRunAccumulator(identifier string) *RunAccumulator {
-	return &RunAccumulator{summary: RunSummary{SchemaVersion: 5, RunID: identifier, CompressorAvailableAll: true}, cpu: NewHistogram(100, 0.01)}
+	return &RunAccumulator{summary: RunSummary{SchemaVersion: summarySchemaVersion, RunID: identifier, CompressorAvailableAll: true}, cpu: NewHistogram(cpuPercentCeiling, cpuPercentResolution)}
 }
 
 // RunID returns the evidence identity independently of concrete writer state.
@@ -119,7 +131,7 @@ func (writer *RunAccumulator) SetChildUsage(cpu, wall time.Duration, measured bo
 // wholeMilliseconds divides a whole millisecond count by 1000, so the seconds
 // value is the nearest float to its decimal form and encodes without noise.
 func wholeMilliseconds(value time.Duration) float64 {
-	return float64(max(value, 0).Round(time.Millisecond).Milliseconds()) / 1000
+	return float64(max(value, 0).Round(time.Millisecond).Milliseconds()) / millisecondsPerSecond
 }
 
 // SetContext attaches resolved, non-sensitive policy metadata to the summary.
@@ -231,7 +243,7 @@ func (writer *RunAccumulator) Complete(taskClass policy.TaskClass, outcome Outco
 		writer.summary.SwapInsDelta = delta(writer.first.SwapIns, writer.last.SwapIns)
 		writer.summary.SwapOutsDelta = delta(writer.first.SwapOuts, writer.last.SwapOuts)
 	}
-	if value, ok := writer.cpu.Quantile(0.95); ok {
+	if value, ok := writer.cpu.Quantile(percentile95); ok {
 		writer.summary.CPUUtilizationP95Percent = value
 	}
 

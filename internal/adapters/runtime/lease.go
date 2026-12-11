@@ -22,6 +22,9 @@ import (
 	"github.com/wahidyankf/hippo/internal/policy"
 )
 
+// sessionTokenBytes is the random length of a session token, printed as 32 hexadecimal characters.
+const sessionTokenBytes = 16
+
 // Session identifies an owned or inherited guarded session.
 type Session struct {
 	Inherited    bool
@@ -81,7 +84,7 @@ func writeLeaseOwner(path string, owner leaseOwner) error {
 	// below is discarded rather than exempted.
 	data, _ := owner.Encode()
 
-	return writeLeaseOwnerFile(filepath.Join(path, "owner.json"), data, 0o600)
+	return writeLeaseOwnerFile(filepath.Join(path, "owner.json"), data, system.OwnerReadWrite)
 }
 
 func token(port system.System) (string, error) {
@@ -89,7 +92,7 @@ func token(port system.System) (string, error) {
 }
 
 func tokenFromReader(source system.TokenSource) (string, error) {
-	bytes := make([]byte, 16)
+	bytes := make([]byte, sessionTokenBytes)
 	if _, err := source.Read(bytes); err != nil {
 		return "", err
 	}
@@ -131,14 +134,14 @@ func writeSessionRecord(root string, owner leaseOwner) (string, error) {
 		return "", errInvalidResourceSessionToken
 	}
 
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+	if err := os.MkdirAll(filepath.Dir(path), system.OwnerAll); err != nil {
 		return "", fmt.Errorf("%w", err)
 	}
 
 	// CompatibilityOwnerRecord.Encode never fails (see its proof), so the error
 	// below is discarded rather than exempted.
 	data, _ := owner.Encode()
-	if err := os.WriteFile(path, data, 0o600); err != nil {
+	if err := os.WriteFile(path, data, system.OwnerReadWrite); err != nil {
 		return "", fmt.Errorf("%w", err)
 	}
 
@@ -360,7 +363,7 @@ func acquireHeavySessionLocked(
 	lockPath := filepath.Join(root, "heavy.lock")
 
 	for range 2 {
-		if err := os.Mkdir(lockPath, 0o700); err == nil {
+		if err := os.Mkdir(lockPath, system.OwnerAll); err == nil {
 			session, registerError := registerSession(port, root, lockPath, class, label, advisories)
 			if registerError != nil {
 				_ = os.RemoveAll(lockPath)
@@ -551,7 +554,7 @@ func releaseSessionOwnershipLocked(port system.System, root string, session *Ses
 
 func openPortLeaseIdentity(port system.System, path string) (*os.File, error) {
 	identityPath := filepath.Join(path, "identity.lock")
-	identity, err := os.OpenFile(identityPath, os.O_CREATE|os.O_RDWR, 0o600)
+	identity, err := os.OpenFile(identityPath, os.O_CREATE|os.O_RDWR, system.OwnerReadWrite)
 	if err != nil {
 		return nil, fmt.Errorf("%w", err)
 	}
@@ -571,7 +574,7 @@ func portLeaseIdentityLive(port system.System, path string, owner *leaseOwner) (
 	if !sessionTokenPattern.MatchString(owner.Token) {
 		return true, errPortLeaseIdentityIsUnverifiable
 	}
-	identity, err := os.OpenFile(filepath.Join(path, "identity.lock"), os.O_RDWR, 0o600)
+	identity, err := os.OpenFile(filepath.Join(path, "identity.lock"), os.O_RDWR, system.OwnerReadWrite)
 	if errors.Is(err, os.ErrNotExist) {
 		return true, errPortLeaseIdentityIsUnverifiable
 	}
@@ -612,7 +615,7 @@ func attemptPortLease(
 	port system.System, root string, leasePort int, ownerName string,
 ) (*PortLease, bool, error) {
 	path := filepath.Join(root, fmt.Sprintf("%d.lock", leasePort))
-	if err := os.Mkdir(path, 0o700); err == nil {
+	if err := os.Mkdir(path, system.OwnerAll); err == nil {
 		value, tokenError := token(port)
 		if tokenError != nil {
 			_ = os.RemoveAll(path)

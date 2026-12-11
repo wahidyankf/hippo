@@ -133,11 +133,11 @@ func waitStatusCode(err error) int {
 	}
 
 	if exitError, ok := errors.AsType[*exec.ExitError](err); ok {
-		if status, ok := exitError.Sys().(syscall.WaitStatus); ok {
-			if status.Signaled() {
-				return 128 + int(status.Signal())
+		if waitStatus, ok := exitError.Sys().(syscall.WaitStatus); ok {
+			if waitStatus.Signaled() {
+				return status.SignalStatusBase + int(waitStatus.Signal())
 			}
-			return status.ExitStatus()
+			return waitStatus.ExitStatus()
 		}
 	}
 

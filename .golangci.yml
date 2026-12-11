@@ -204,6 +204,11 @@ linters:
       - path: ^internal/adapters/system/[^/]+\.go$
         linters:
           - wrapcheck
+      # A number given to a keyed field of a composite literal is named by that field: the built-in profiles, policy
+      # defaults and resource tiers are tables of such fields.
+      - linters:
+          - mnd
+        source: ^\s*\w+:\s
       # core-clock judges only the domain and application; adapters and the composition root read the real clock.
       - path-except: (^|/)internal/(domain|application|policy|identity|status)/
         linters:

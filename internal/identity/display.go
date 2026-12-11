@@ -5,6 +5,9 @@ import (
 	"strings"
 )
 
+// maximumDisplayLabelBytes bounds a display label.
+const maximumDisplayLabelBytes = 64
+
 // DisplayLabel is immutable, validated operator context for a live run.
 // Its zero value means no display label is available.
 type DisplayLabel struct{ value string }
@@ -28,8 +31,8 @@ func ExecutableDisplayLabel(command string) DisplayLabel {
 	}
 	value := strings.ReplaceAll(label.String(), "..", "")
 	value = strings.TrimLeftFunc(value, func(character rune) bool { return !displayAlphanumeric(character) })
-	if len(value) > 64 {
-		value = value[:64]
+	if len(value) > maximumDisplayLabelBytes {
+		value = value[:maximumDisplayLabelBytes]
 	}
 	if value == "" {
 		value = "command"

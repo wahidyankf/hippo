@@ -54,7 +54,7 @@ func (source Environment) Open(_ context.Context, manifestPath string) (applicat
 	if err != nil {
 		return application.ConformanceSession{}, err
 	}
-	if err = host.Files.MkdirAll(filepath.Clean(manifest.SharedRoot), 0o700); err != nil {
+	if err = host.Files.MkdirAll(filepath.Clean(manifest.SharedRoot), system.OwnerAll); err != nil {
 		return application.ConformanceSession{}, errors.Join(errConformanceSharedRootIsUnavailable, cleanupBinary(host, identity))
 	}
 	sharedIdentity, err := captureSharedRootIdentity(host, manifest.SharedRoot)
@@ -131,10 +131,10 @@ func (run *session) DeferralFixture() (application.ConformanceDeferralFixture, e
 		return application.ConformanceDeferralFixture{}, errDeferralRetryProbeRootIs
 	}
 	fixture := &deferralFixture{host: run.host, root: root}
-	if err = run.host.Files.WriteFile(filepath.Join(root, capacityHoldName), []byte("held\n"), 0o600); err != nil {
+	if err = run.host.Files.WriteFile(filepath.Join(root, capacityHoldName), []byte("held\n"), system.OwnerReadWrite); err != nil {
 		return application.ConformanceDeferralFixture{}, errors.Join(errDeferralRetryProbeRootCould, fixture.Close())
 	}
-	if err = run.host.Files.WriteFile(filepath.Join(root, neverStartedReceiptName), neverStartedReceiptDocument, 0o600); err != nil {
+	if err = run.host.Files.WriteFile(filepath.Join(root, neverStartedReceiptName), neverStartedReceiptDocument, system.OwnerReadWrite); err != nil {
 		return application.ConformanceDeferralFixture{}, errors.Join(errDeferralRetryProbeReceiptIs, fixture.Close())
 	}
 	return application.ConformanceDeferralFixture{Root: fixture.Root, Release: fixture.Release, Close: fixture.Close}, nil

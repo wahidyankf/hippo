@@ -80,7 +80,7 @@ func (writer *RunWriter) Finalize(
 	}
 	temporaryPath := file.Name()
 	defer func() { _ = port.Files.Remove(temporaryPath) }()
-	if err = file.Chmod(0o600); err != nil {
+	if err = file.Chmod(system.OwnerReadWrite); err != nil {
 		_ = file.Close()
 
 		return domain.RunSummary{}, err

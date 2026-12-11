@@ -120,11 +120,11 @@ func openReservationIdentity(port system.System, root, value string) (*os.File, 
 	if err != nil {
 		return nil, err
 	}
-	if err = os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+	if err = os.MkdirAll(filepath.Dir(path), system.OwnerAll); err != nil {
 		return nil, fmt.Errorf("%w", err)
 	}
 
-	identity, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0o600)
+	identity, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_RDWR, system.OwnerReadWrite)
 	if err != nil {
 		return nil, fmt.Errorf("%w", err)
 	}
@@ -153,7 +153,7 @@ func reservationIdentityUnverifiable(cause string) error {
 // judgement. A missing path is absent evidence, not an error; anything the
 // adapter cannot read stays closed without exposing what it saw.
 func observeReservationIdentity(candidate string) (coordination.ReservationIdentityEvidence, *os.File, error) {
-	opened, openError := os.OpenFile(candidate, os.O_RDWR, 0o600)
+	opened, openError := os.OpenFile(candidate, os.O_RDWR, system.OwnerReadWrite)
 	if errors.Is(openError, os.ErrNotExist) {
 		return coordination.ReservationIdentityEvidence{}, nil, nil
 	}
@@ -330,8 +330,10 @@ func initializeMissingReservationLedger(port system.System, root string) (reserv
 		identityLockEntry = 1 << iota
 		identityAnchorEntry
 		completeIdentityEntries = identityLockEntry | identityAnchorEntry
+		// identityFilesPerRun are the lock and the anchor each live run keeps.
+		identityFilesPerRun = 2
 	)
-	identities := make(map[string]int, len(entries)/2)
+	identities := make(map[string]int, len(entries)/identityFilesPerRun)
 	for _, entry := range entries {
 		name := entry.Name()
 		if entry.IsDir() {
@@ -418,7 +420,7 @@ func writeReservationLedger(root string, ledger reservationLedger) (returnError 
 		}
 	}()
 
-	if err = temporary.Chmod(0o600); err != nil {
+	if err = temporary.Chmod(system.OwnerReadWrite); err != nil {
 		return fmt.Errorf("%w", err)
 	}
 	if err = json.NewEncoder(temporary).Encode(ledger); err != nil {
@@ -837,7 +839,7 @@ func retainReservationOwnerUntilRelease(
 
 // ReservationStatus reads a reconciled, privacy-safe shared-root summary.
 func ReservationStatus(ctx context.Context, root string) (ReservationTotals, error) {
-	totals := ReservationTotals{SchemaVersion: 5, Mode: "exclusive"}
+	totals := ReservationTotals{SchemaVersion: coordination.ReservationTotalsSchemaVersion, Mode: "exclusive"}
 	marker, present, err := readCoordinationMarker(root)
 	if err != nil || !present || marker.Mode != coordinationModeReservation {
 		return totals, err

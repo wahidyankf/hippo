@@ -15,6 +15,12 @@ import (
 	domain "github.com/wahidyankf/hippo/internal/domain/evidence"
 )
 
+// Raw evidence is kept for a week and run summaries for thirty days.
+const (
+	rawRetention     = 7 * 24 * time.Hour
+	summaryRetention = 30 * 24 * time.Hour
+)
+
 const (
 	maximumInactiveBytes          int64 = 50 * 1024 * 1024
 	atomicWriteTemporaryRetention       = domain.TemporaryRetention
@@ -147,9 +153,9 @@ func cleanupLocked(port system.System, root string, now time.Time, preserve ...s
 			continue
 		}
 
-		retention := 7 * 24 * time.Hour
+		retention := rawRetention
 		if strings.HasSuffix(entry.Name(), ".summary.json") {
-			retention = 30 * 24 * time.Hour
+			retention = summaryRetention
 		}
 
 		protected := preserved[path] || protectedByActiveWriter(path, active)
@@ -202,10 +208,10 @@ func cleanup(port system.System, root string, now time.Time, preserve ...string)
 		return errEvidenceRootIsEmpty
 	}
 
-	if err := port.Files.MkdirAll(root, 0o700); err != nil {
+	if err := port.Files.MkdirAll(root, system.OwnerAll); err != nil {
 		return err
 	}
-	if err := port.Files.Chmod(root, 0o700); err != nil {
+	if err := port.Files.Chmod(root, system.OwnerAll); err != nil {
 		return err
 	}
 

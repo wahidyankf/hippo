@@ -20,6 +20,9 @@ import (
 	"github.com/wahidyankf/hippo/internal/policy"
 )
 
+// minimumEmergencyMemoryMiB is the smallest emergency memory floor a schema 3 configuration may set.
+const minimumEmergencyMemoryMiB = 256
+
 const (
 	schemaVersionExclusive   = 1
 	schemaVersionReservation = 2
@@ -198,7 +201,7 @@ func adaptiveCoordination(decoded file, result Coordination, configured *coordin
 		MinimumAvailableMemoryBytes: minimumAvailable,
 		MaximumCPUP95Percent:        promotion.MaximumCPUP95Percent,
 	}
-	if configured.EmergencyMemoryMiB < 256 {
+	if configured.EmergencyMemoryMiB < minimumEmergencyMemoryMiB {
 		return Coordination{}, errSchema3EmergencyMemoryFloor
 	}
 	result.EmergencyAvailableMemoryBytes, err = policy.MiBToBytes(configured.EmergencyMemoryMiB)

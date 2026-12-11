@@ -110,7 +110,7 @@ func writeReleaseSummary(port system.System, path string, destination io.Writer,
 		return fmt.Errorf("%w", err)
 	}
 
-	file, err := port.Files.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	file, err := port.Files.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, system.OwnerReadWrite)
 	if err != nil {
 		return err
 	}

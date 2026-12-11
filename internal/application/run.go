@@ -14,6 +14,15 @@ import (
 	"github.com/wahidyankf/hippo/internal/status"
 )
 
+const (
+	// victimReleasePoll is how often a run checks whether the victim it selected has released its reservation.
+	victimReleasePoll = 10 * time.Millisecond
+	// trendWindowMarginSamples are the two samples that bracket the trend window.
+	trendWindowMarginSamples = 2
+	// victimObservationRounds is how many sample intervals and termination graces a victim gets to stop.
+	victimObservationRounds = 2
+)
+
 // EnvironmentValue resolves name against the duplicate-key semantics the child
 // actually observes: os/exec dedupes Cmd.Env keeping the last occurrence, and
 // WithEnvironment produces that same layout by stripping prior matches before
@@ -283,7 +292,7 @@ func (services RunServices) WaitVictimRelease(parent context.Context, root strin
 		if err != nil || !present {
 			return err
 		}
-		if err = services.Clock.Wait(ctx, 10*time.Millisecond, nil); err != nil {
+		if err = services.Clock.Wait(ctx, victimReleasePoll, nil); err != nil {
 			return errSelectedReservationVictimRemainedOwned
 		}
 	}
@@ -758,7 +767,7 @@ admission:
 
 			previous = reading.CPUState
 			samples = append(samples, reading.Sample)
-			limit := int(config.Policy.TrendWindow/config.Policy.SampleInterval) + 2
+			limit := int(config.Policy.TrendWindow/config.Policy.SampleInterval) + trendWindowMarginSamples
 			if len(samples) > limit {
 				samples = samples[len(samples)-limit:]
 			}
@@ -856,7 +865,7 @@ admission:
 						_, _ = fmt.Fprintln(config.Stderr, "HIPPO emergency safety stop selected transactional work; it will not retry automatically.")
 					}
 					if victim.Token != session.Token {
-						observation := 2*config.Policy.SampleInterval + 2*config.Policy.TerminationGrace
+						observation := victimObservationRounds*config.Policy.SampleInterval + victimObservationRounds*config.Policy.TerminationGrace
 						if remoteError := services.WaitVictimRelease(ctx, config.EvidenceRoot, victim, observation); remoteError != nil {
 							_, stopError := stopLifetime()
 

@@ -8,6 +8,9 @@ import (
 	"github.com/wahidyankf/hippo/internal/status"
 )
 
+// monitorWindowSamples is how many recent samples the release monitor keeps for its trend.
+const monitorWindowSamples = 17
+
 // MonitorRequest describes the observation interval and resource-policy selection.
 type MonitorRequest struct {
 	ConfigPath, DiskPath string
@@ -50,8 +53,8 @@ func (services ObservationServices) Monitor(ctx context.Context, request Monitor
 
 		previous = reading.CPUState
 		samples = append(samples, reading.Sample)
-		if len(samples) > 17 {
-			samples = samples[len(samples)-17:]
+		if len(samples) > monitorWindowSamples {
+			samples = samples[len(samples)-monitorWindowSamples:]
 		}
 
 		resolution, resolveError := configuration.Catalog.Resolve(request.RequestedProfile, policy.TaskEphemeral, reading.Sample)

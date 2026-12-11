@@ -12,6 +12,12 @@ import (
 	"github.com/wahidyankf/hippo/internal/policy"
 )
 
+// The v0.8.4 ledger codes for a shed cause: storage, and any other pressure.
+const (
+	ledgerCodeStorage  = 73
+	ledgerCodePressure = 75
+)
+
 var tokenPattern = regexp.MustCompile(`^[0-9a-f]{32}$`)
 
 // ErrCoordinationProtocolMismatch is valid state whose protocol cannot be joined.
@@ -141,9 +147,9 @@ func (cause ShedCause) LedgerCode() (int, error) {
 	case ShedCauseNone:
 		return 0, nil
 	case ShedCauseStorage:
-		return 73, nil
+		return ledgerCodeStorage, nil
 	case ShedCausePressure:
-		return 75, nil
+		return ledgerCodePressure, nil
 	}
 
 	return 0, fmt.Errorf("shed cause %d %w", uint8(cause), errIsNotOneTheLedger)
@@ -230,6 +236,9 @@ type Ledger struct {
 	Owners        []ReservationOwner `json:"owners"`
 	Waiters       []Waiter           `json:"waiters"`
 }
+
+// ReservationTotalsSchemaVersion is the schema of the reservation totals a status reader decodes.
+const ReservationTotalsSchemaVersion = 5
 
 // ReservationTotals is the schema-stable coordination view exposed by status.
 type ReservationTotals struct {

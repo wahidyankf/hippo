@@ -22,6 +22,9 @@ import (
 	"github.com/wahidyankf/hippo/internal/identity"
 )
 
+// displayTemporarySuffixBytes is the random length that keeps concurrent temporary display files apart.
+const displayTemporarySuffixBytes = 8
+
 const maximumDisplayBytes = 512
 
 var displayTokenPattern = regexp.MustCompile(`^[0-9a-f]{32}$`)
@@ -44,7 +47,7 @@ func openDisplayDirectory(port system.System, root string, create bool) (system.
 	}
 	defer func() { _ = rootDirectory.Close() }()
 	if create {
-		if err = rootDirectory.Mkdir("run-display", 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
+		if err = rootDirectory.Mkdir("run-display", system.OwnerAll); err != nil && !errors.Is(err, fs.ErrExist) {
 			return nil, err
 		}
 	}
@@ -53,7 +56,7 @@ func openDisplayDirectory(port system.System, root string, create bool) (system.
 		return nil, err
 	}
 	if create {
-		if err = directory.Chmod(0o700); err != nil {
+		if err = directory.Chmod(system.OwnerAll); err != nil {
 			return nil, errors.Join(err, directory.Close())
 		}
 	}
@@ -201,13 +204,13 @@ func writeDisplay(port system.System, root, runID string, label identity.Display
 		return err
 	}
 	defer func() { returnError = errors.Join(returnError, directory.Close()) }()
-	random := make([]byte, 8)
+	random := make([]byte, displayTemporarySuffixBytes)
 	if _, err = port.Random.Read(random); err != nil {
 		return err
 	}
 	temporaryName := ".run-display-" + runID + "-" + hex.EncodeToString(random) + ".tmp"
 	temporary, err := directory.OpenFile(
-		temporaryName, os.O_WRONLY|os.O_CREATE|os.O_EXCL|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0o600,
+		temporaryName, os.O_WRONLY|os.O_CREATE|os.O_EXCL|unix.O_NOFOLLOW|unix.O_CLOEXEC, system.OwnerReadWrite,
 	)
 	if err != nil {
 		return err
@@ -220,7 +223,7 @@ func writeDisplay(port system.System, root, runID string, label identity.Display
 			returnError = errors.Join(returnError, removeError)
 		}
 	}()
-	if err = temporary.Chmod(0o600); err != nil {
+	if err = temporary.Chmod(system.OwnerReadWrite); err != nil {
 		return err
 	}
 	record := displayRecord{SchemaVersion: 1, RunID: runID, Label: label.String()}

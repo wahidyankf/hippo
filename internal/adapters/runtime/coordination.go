@@ -90,7 +90,7 @@ func coordinationMarkerPath(root string) string {
 }
 
 func openCoordinationLock(root string) (*os.File, error) {
-	lock, err := os.OpenFile(filepath.Join(root, "coordination.lock"), os.O_CREATE|os.O_RDWR, 0o600)
+	lock, err := os.OpenFile(filepath.Join(root, "coordination.lock"), os.O_CREATE|os.O_RDWR, system.OwnerReadWrite)
 	if err != nil {
 		return lock, fmt.Errorf("%w", err)
 	}
@@ -370,7 +370,7 @@ func writeCoordinationMarker(root string, marker coordinationMarker) (returnErro
 		}
 	}()
 
-	if err = temporary.Chmod(0o600); err != nil {
+	if err = temporary.Chmod(system.OwnerReadWrite); err != nil {
 		return fmt.Errorf("%w", err)
 	}
 	// CoordinationMarkerRecord.Encode never fails (see its proof), so the error

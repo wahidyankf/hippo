@@ -7,6 +7,9 @@ import (
 	"strings"
 )
 
+// keyValueFields is a counter line: a name and its value.
+const keyValueFields = 2
+
 // LinuxMemory contains normalized /proc/meminfo values.
 type LinuxMemory struct {
 	Total, Available, SwapTotal, SwapFree int64
@@ -24,7 +27,7 @@ func ParseMemInfo(data string) (LinuxMemory, error) {
 
 	for line := range strings.Lines(data) {
 		fields := strings.Fields(line)
-		if len(fields) < 2 {
+		if len(fields) < keyValueFields {
 			continue
 		}
 
@@ -126,7 +129,7 @@ func ParseMemoryEvents(data string) map[string]int64 {
 
 	for line := range strings.Lines(data) {
 		fields := strings.Fields(line)
-		if len(fields) != 2 {
+		if len(fields) != keyValueFields {
 			continue
 		}
 
@@ -218,7 +221,7 @@ func ParseLinuxVMStat(data string) (int64, int64) {
 
 	for line := range strings.Lines(data) {
 		fields := strings.Fields(line)
-		if len(fields) != 2 {
+		if len(fields) != keyValueFields {
 			continue
 		}
 

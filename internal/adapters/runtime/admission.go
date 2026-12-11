@@ -56,7 +56,7 @@ func (engine *Engine) BeginAdmission(ctx context.Context, config application.Run
 		state.cleanupWait = config.AdmissionCleanupWait
 	}
 	if !config.ReservationPolicy.Enabled {
-		if err := os.MkdirAll(config.EvidenceRoot, 0o700); err != nil {
+		if err := os.MkdirAll(config.EvidenceRoot, system.OwnerAll); err != nil {
 			return application.Admission{}, fmt.Errorf("%w", err)
 		}
 		return application.Admission{Attempt: state.attemptExclusive, Receipt: state.receipt, Close: state.close}, nil
@@ -66,7 +66,7 @@ func (engine *Engine) BeginAdmission(ctx context.Context, config application.Run
 		return application.Admission{}, err
 	}
 	state.minimum, state.maximum = minimum, maximum
-	if err = os.MkdirAll(config.EvidenceRoot, 0o700); err != nil {
+	if err = os.MkdirAll(config.EvidenceRoot, system.OwnerAll); err != nil {
 		return application.Admission{}, fmt.Errorf("%w", err)
 	}
 	inheritedToken := environmentValue(config.Environment, "HIPPO_SESSION")

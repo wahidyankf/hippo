@@ -53,7 +53,7 @@ func writeReservationMetadata(
 	if err != nil {
 		return err
 	}
-	if err = port.Files.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+	if err = port.Files.MkdirAll(filepath.Dir(path), system.OwnerAll); err != nil {
 		return err
 	}
 	value := reservationMetadataFile{
@@ -74,7 +74,7 @@ func writeReservationMetadata(
 			returnError = errors.Join(returnError, removeError)
 		}
 	}()
-	if err = temporary.Chmod(0o600); err != nil {
+	if err = temporary.Chmod(system.OwnerReadWrite); err != nil {
 		return err
 	}
 	if err = json.NewEncoder(temporary).Encode(value); err != nil {

@@ -12,6 +12,9 @@ import (
 	"github.com/wahidyankf/hippo/internal/status"
 )
 
+// hoursPerDay converts a whole-day suffix to hours.
+const hoursPerDay = 24
+
 // HistoryFlags carries invocation text until it is parsed into an evidence query.
 type HistoryFlags struct {
 	Since, Source, Tier, ClassFlag, OutcomeFlag string
@@ -32,7 +35,7 @@ func ParseRollingDuration(value string) (time.Duration, error) {
 			return 0, fmt.Errorf("%w", err)
 		}
 
-		return parsed * 24, nil
+		return parsed * hoursPerDay, nil
 	}
 
 	duration, parseError := time.ParseDuration(value)

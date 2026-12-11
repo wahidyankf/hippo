@@ -283,7 +283,7 @@ func (engine *Engine) Activate(config application.RunConfig, lease *application.
 
 // Snapshot reconciles shared coordination using the existing serialized path.
 func (*Engine) Snapshot(ctx context.Context, root, mode string) (coordination.ReservationTotals, error) {
-	totals := coordination.ReservationTotals{SchemaVersion: 5, Mode: mode}
+	totals := coordination.ReservationTotals{SchemaVersion: coordination.ReservationTotalsSchemaVersion, Mode: mode}
 	if root == "" {
 		return totals, nil
 	}
@@ -364,7 +364,7 @@ func (engine *Engine) BeginPort(config application.RunConfig) (application.PortA
 	if err := ValidatePortLeaseRequest(config.LeasePort, config.LeaseOwner, config.LeaseMinimum, config.LeaseMaximum); err != nil {
 		return application.PortAdmission{}, err
 	}
-	if err := os.MkdirAll(config.PortLeaseRoot, 0o700); err != nil {
+	if err := os.MkdirAll(config.PortLeaseRoot, system.OwnerAll); err != nil {
 		return application.PortAdmission{}, fmt.Errorf("%w", err)
 	}
 	return application.PortAdmission{Attempt: func() (application.PortResult, error) {

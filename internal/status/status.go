@@ -30,6 +30,14 @@ import (
 	"fmt"
 )
 
+const (
+	// SignalStatusBase is added to a signal number to give the exit status of a process that signal ended.
+	SignalStatusBase = 128
+	// signalInterrupt and signalTerminate are the POSIX numbers of SIGINT and SIGTERM.
+	signalInterrupt = 2
+	signalTerminate = 15
+)
+
 // The closed exit vocabulary. Nothing else is ever returned, except a status
 // the operating system produced: a started child's own status passes through
 // verbatim, and a death by signal N surfaces as 128+N.
@@ -268,9 +276,9 @@ func (interruption Interruption) Error() string {
 	name := interruption.Name
 	if name == "" {
 		switch interruption.Signal {
-		case 2:
+		case signalInterrupt:
 			name = "interrupt"
-		case 15:
+		case signalTerminate:
 			name = "terminated"
 		default:
 			name = fmt.Sprintf("signal %d", interruption.Signal)
@@ -280,7 +288,7 @@ func (interruption Interruption) Error() string {
 }
 
 // Status is the exit status a signal-ended process reports: 128+N.
-func (interruption Interruption) Status() int { return 128 + interruption.Signal }
+func (interruption Interruption) Status() int { return SignalStatusBase + interruption.Signal }
 
 // Interrupted reports the interruption that cancelled ctx, if a signal did.
 // A context cancelled for any other reason reports none.

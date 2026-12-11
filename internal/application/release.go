@@ -15,6 +15,15 @@ import (
 	"github.com/wahidyankf/hippo/internal/policy"
 )
 
+const (
+	// releaseReadySamples is how many consecutive samples must admit the release.
+	releaseReadySamples = 3
+	// releaseReadyAttempts is how many samples the release check takes before it gives up.
+	releaseReadyAttempts = 30
+	// releaseSampleInterval spaces the release check's samples.
+	releaseSampleInterval = 500 * time.Millisecond
+)
+
 // ReleaseLimits bounds one release evidence stream.
 type ReleaseLimits = evidence.Limits
 
@@ -136,12 +145,12 @@ func checkWithPolicyWait(ctx context.Context, collector policy.Collector, diskPa
 			consecutive = 0
 		}
 
-		if consecutive >= 3 {
+		if consecutive >= releaseReadySamples {
 			return nil
 		}
 
-		if attempt < 30 {
-			if err := wait(ctx, 500*time.Millisecond); err != nil {
+		if attempt < releaseReadyAttempts {
+			if err := wait(ctx, releaseSampleInterval); err != nil {
 				return err
 			}
 		}

@@ -19,6 +19,21 @@ import (
 	"github.com/wahidyankf/hippo/internal/adapters/system"
 )
 
+// The private launcher's descriptors: the parent passes the report pipe and the capability pipe first, then up to two
+// identity locks, so they arrive as descriptors 3 to 6.
+const (
+	lifetimeReportDescriptor     = 3
+	lifetimeCapabilityDescriptor = 4
+	lifetimeFirstLockDescriptor  = 5
+	lifetimeSecondLockDescriptor = 6
+	// lifetimeLaunchArguments are the sentinel, the working directory and the executable ahead of the payload's own.
+	lifetimeLaunchArguments = 3
+	// lifetimeCapabilityReadLimit is one byte past the 32-character capability, so a longer one is caught.
+	lifetimeCapabilityReadLimit = 33
+	// forwardedSignalBuffer holds a signal that arrives while the previous one is being forwarded.
+	forwardedSignalBuffer = 2
+)
+
 const (
 	lifetimeLauncherArgument      = "--hippo-internal-lifetime-launcher"
 	lifetimeLauncherEnvironment   = "HIPPO_INTERNAL_LIFETIME_LAUNCHER"
@@ -99,7 +114,7 @@ func descriptorIsPipe(descriptor uintptr) bool {
 
 func lifetimeLauncherAuthorized(arguments, environment []string, isPipe func(descriptor uintptr) bool) bool {
 	return lifetimeLauncherInputsAuthorized(
-		arguments, environment, isPipe(3), isPipe(4),
+		arguments, environment, isPipe(lifetimeReportDescriptor), isPipe(lifetimeCapabilityDescriptor),
 	)
 }
 
@@ -234,7 +249,7 @@ func startSupervisedLifetimeWithLauncher(
 		return nil, fmt.Errorf("%w", err)
 	}
 	_ = capabilityWriter.Close()
-	arguments := make([]string, 0, 3+len(config.Arguments))
+	arguments := make([]string, 0, lifetimeLaunchArguments+len(config.Arguments))
 	arguments = append(arguments, lifetimeLauncherArgument, config.WorkingDirectory, executable)
 	arguments = append(arguments, config.Arguments...)
 	command := exec.Command(launcher, arguments...)
@@ -300,7 +315,8 @@ func waitForProcessGroupRetirement(processGroup int) error {
 
 func runLifetimeLauncher(workingDirectory, executable string, arguments []string) int {
 	return runLifetimeLauncherFiles(
-		os.NewFile(3, "hippo-lifetime-report"), os.NewFile(4, "hippo-lifetime-capability"),
+		os.NewFile(lifetimeReportDescriptor, "hippo-lifetime-report"),
+		os.NewFile(lifetimeCapabilityDescriptor, "hippo-lifetime-capability"),
 		workingDirectory, executable, arguments,
 	)
 }
@@ -317,7 +333,7 @@ func runLifetimeLauncherFiles(
 	defer func() { _ = report.Close() }()
 	defer func() { _ = capabilityReader.Close() }()
 	expectedCapability := os.Getenv(lifetimeCapabilityEnvironment)
-	actualCapability, err := io.ReadAll(io.LimitReader(capabilityReader, 33))
+	actualCapability, err := io.ReadAll(io.LimitReader(capabilityReader, lifetimeCapabilityReadLimit))
 	if err != nil || len(actualCapability) != len(expectedCapability) ||
 		subtle.ConstantTimeCompare(actualCapability, []byte(expectedCapability)) != 1 {
 		_ = reportLifetimeHandshake(report, lifetimeHandshake{Failure: "launcher capability failed"})
@@ -329,11 +345,11 @@ func runLifetimeLauncherFiles(
 	// descriptions. None may cross the next exec boundary into arbitrary
 	// payload code, where a forged handshake or explicit unlock could corrupt
 	// supervision and kernel ownership.
-	syscall.CloseOnExec(3)
-	syscall.CloseOnExec(5)
-	syscall.CloseOnExec(6)
+	syscall.CloseOnExec(lifetimeReportDescriptor)
+	syscall.CloseOnExec(lifetimeFirstLockDescriptor)
+	syscall.CloseOnExec(lifetimeSecondLockDescriptor)
 
-	forwardedSignals := make(chan os.Signal, 2)
+	forwardedSignals := make(chan os.Signal, forwardedSignalBuffer)
 	signal.Notify(forwardedSignals, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	defer signal.Stop(forwardedSignals)
 

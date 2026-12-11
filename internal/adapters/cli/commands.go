@@ -11,6 +11,9 @@ import (
 	"github.com/wahidyankf/hippo/internal/status"
 )
 
+// defaultWatchInterval is the shortest gap between watch snapshots when --interval is not given.
+const defaultWatchInterval = 5 * time.Second
+
 type configOptions struct {
 	configPath string
 	// requestedProfileFlag is the text of --profile, which names no profile
@@ -301,7 +304,7 @@ func (application Application) watchCommand(execution *commandExecution) *cobra.
 			})
 		},
 	}
-	command.Flags().DurationVar(&options.interval, "interval", 5*time.Second, "minimum interval between snapshots")
+	command.Flags().DurationVar(&options.interval, "interval", defaultWatchInterval, "minimum interval between snapshots")
 	command.Flags().BoolVar(&options.jsonOutput, "json", false, "emit one JSON object per changed snapshot")
 	command.Flags().StringVar(&options.diskPath, "disk-path", ".", "path whose free space is measured")
 	command.Flags().StringVar(&options.source, "source", "", "filter owner and waiter rows by source")

@@ -6,6 +6,15 @@ import (
 	"math"
 )
 
+// The integers v0.8.4 carried for each reason.
+const (
+	legacyExitStorageBlocked   = 73
+	legacyExitPressureShed     = 74
+	legacyExitCapacityDeferred = 75
+	legacyExitProtocolMismatch = 76
+	legacyExitReplanRequired   = 78
+)
+
 // Reason is why one of HIPPO's own layers stopped work. It is the closed set of
 // causes the guard, the policy, and the command handlers hand each other, and
 // the command-line boundary alone turns one into a status code and an exit
@@ -64,15 +73,15 @@ func (reason Reason) legacyExitCode() (int, error) {
 	case ReasonNone:
 		return 0, nil
 	case ReasonStorageBlocked:
-		return 73, nil
+		return legacyExitStorageBlocked, nil
 	case ReasonPressureShed:
-		return 74, nil
+		return legacyExitPressureShed, nil
 	case ReasonCapacityDeferred:
-		return 75, nil
+		return legacyExitCapacityDeferred, nil
 	case ReasonProtocolMismatch:
-		return 76, nil
+		return legacyExitProtocolMismatch, nil
 	case ReasonReplanRequired:
-		return 78, nil
+		return legacyExitReplanRequired, nil
 	}
 
 	return 0, fmt.Errorf("reason %d %w", uint8(reason), errIsNotOneHippoCarries)

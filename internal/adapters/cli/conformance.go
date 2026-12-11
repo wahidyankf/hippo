@@ -18,7 +18,7 @@ func ConformanceMain(ctx context.Context, arguments []string, stdout, stderr io.
 	if len(arguments) != 1 {
 		_, _ = fmt.Fprintln(stderr, "usage: hippo-conformance <manifest.json>")
 
-		return 2
+		return status.CallerError
 	}
 	err := service.Run(ctx, arguments[0], stdout)
 	if err != nil {

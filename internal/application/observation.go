@@ -13,6 +13,9 @@ import (
 	"github.com/wahidyankf/hippo/internal/status"
 )
 
+// statusViewSchemaVersion is the schema of the status view that status and watch print.
+const statusViewSchemaVersion = 5
+
 // CoordinationSnapshot observes and reconciles the shared coordination state atomically.
 type CoordinationSnapshot interface {
 	Snapshot(ctx context.Context, root, mode string) (coordination.ReservationTotals, error)
@@ -76,7 +79,7 @@ func (services ObservationServices) EvaluatePromotion(
 		BaseOwners: configuration.MaxActiveOwners, MaximumOwners: configuration.MaxActiveOwners,
 		EffectiveOwners: configuration.MaxActiveOwners,
 	}
-	if configuration.SchemaVersion < 3 {
+	if configuration.SchemaVersion < adaptiveSchemaVersion {
 		status.Reason = "not-configured"
 
 		return status, nil
@@ -262,6 +265,6 @@ func (services ObservationServices) ObserveSnapshot(ctx context.Context, request
 		code, failure := CoordinationFailure("read coordination status", snapshotError)
 		return ObservationSnapshot{}, code, failure
 	}
-	view := StatusView{Sample: second.Sample, SchemaVersion: 5, Resource: assessment, Profile: resolution, Coordination: FilterCoordinationRows(totals, request.source, request.tags), Promotion: promotion, ConfigHash: configuration.Hash}
+	view := StatusView{Sample: second.Sample, SchemaVersion: statusViewSchemaVersion, Resource: assessment, Profile: resolution, Coordination: FilterCoordinationRows(totals, request.source, request.tags), Promotion: promotion, ConfigHash: configuration.Hash}
 	return services.projectObservation(ctx, root, view), 0, nil
 }

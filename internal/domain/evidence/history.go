@@ -10,6 +10,12 @@ import (
 	"github.com/wahidyankf/hippo/internal/policy"
 )
 
+// A history aggregate key holds the source, class, tier and outcome, then a key and a value for each tag.
+const (
+	aggregateKeyFields = 4
+	tagKeyFields       = 2
+)
+
 const (
 	// RawRetention is the rolling lifetime of compressed raw evidence.
 	RawRetention = 7 * 24 * time.Hour
@@ -176,7 +182,7 @@ func AggregateHistoryRows(rows []Summary) []Summary {
 			tagKeys = append(tagKeys, tagKey)
 		}
 		sort.Strings(tagKeys)
-		parts := make([]string, 0, 4+2*len(tagKeys))
+		parts := make([]string, 0, aggregateKeyFields+tagKeyFields*len(tagKeys))
 		parts = append(parts, row.Source, row.TaskClass.String(), row.ResourceTier, row.Outcome.String())
 		for _, tagKey := range tagKeys {
 			parts = append(parts, tagKey, row.Tags[tagKey])
@@ -185,7 +191,7 @@ func AggregateHistoryRows(rows []Summary) []Summary {
 		aggregate := groups[key]
 		if aggregate.AggregateCount == 0 {
 			aggregate = Summary{
-				SchemaVersion: 5, Source: row.Source, Tags: row.Tags, TaskClass: row.TaskClass,
+				SchemaVersion: summarySchemaVersion, Source: row.Source, Tags: row.Tags, TaskClass: row.TaskClass,
 				ResourceTier: row.ResourceTier, Outcome: row.Outcome,
 				StartedAt: row.StartedAt, FinishedAt: row.FinishedAt,
 			}
