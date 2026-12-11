@@ -120,6 +120,28 @@ func (failure *commandError) Unwrap() error {
 	return failure.cause
 }
 
+// consumeManifestObject consumes the members of an object whose opening brace was read, refusing a duplicate key.
+func consumeManifestObject(decoder *json.Decoder) error {
+	seen := map[string]bool{}
+	for decoder.More() {
+		keyToken, keyError := decoder.Token()
+		if keyError != nil {
+			return fmt.Errorf("%w", keyError)
+		}
+		// Token returns a string for every object key; any other token is the keyError above.
+		key := keyToken.(string) //nolint:forcetypeassert,errcheck // Token returns a string for every object key.
+		if seen[key] {
+			return fmt.Errorf("%w %q", errDuplicateConformanceManifestField, key)
+		}
+		seen[key] = true
+		if valueError := consumeManifestJSON(decoder); valueError != nil {
+			return valueError
+		}
+	}
+
+	return nil
+}
+
 func consumeManifestJSON(decoder *json.Decoder) error {
 	token, err := decoder.Token()
 	if err != nil {
@@ -131,21 +153,8 @@ func consumeManifestJSON(decoder *json.Decoder) error {
 	}
 	switch delimiter {
 	case '{':
-		seen := map[string]bool{}
-		for decoder.More() {
-			keyToken, keyError := decoder.Token()
-			if keyError != nil {
-				return fmt.Errorf("%w", keyError)
-			}
-			// Token returns a string for every object key; any other token is the keyError above.
-			key := keyToken.(string) //nolint:forcetypeassert,errcheck // Token returns a string for every object key.
-			if seen[key] {
-				return fmt.Errorf("%w %q", errDuplicateConformanceManifestField, key)
-			}
-			seen[key] = true
-			if valueError := consumeManifestJSON(decoder); valueError != nil {
-				return valueError
-			}
+		if objectError := consumeManifestObject(decoder); objectError != nil {
+			return objectError
 		}
 	case '[':
 		for decoder.More() {
@@ -211,6 +220,27 @@ func absolutePath(port system.System, path string) (string, error) {
 	return filepath.Join(working, path), nil
 }
 
+// nearestExistingAncestor walks up from absolute to the nearest path that exists. It returns that path and the
+// missing components below it, nearest to absolute first; missing is the error when no ancestor exists.
+func nearestExistingAncestor(port system.System, absolute string, missing error) (string, []string, error) {
+	ancestor, suffix := absolute, []string{}
+	for {
+		_, statError := port.Files.Lstat(ancestor)
+		if statError == nil {
+			return ancestor, suffix, nil
+		}
+		if !errors.Is(statError, fs.ErrNotExist) {
+			return "", nil, statError
+		}
+		parent := filepath.Dir(ancestor)
+		if parent == ancestor {
+			return "", nil, missing
+		}
+		suffix = append(suffix, filepath.Base(ancestor))
+		ancestor = parent
+	}
+}
+
 func canonicalPath(port system.System, base, value string, mustExist bool) (string, error) {
 	path := value
 	if !filepath.IsAbs(path) {
@@ -227,19 +257,9 @@ func canonicalPath(port system.System, base, value string, mustExist bool) (stri
 	if mustExist || !errors.Is(err, fs.ErrNotExist) {
 		return "", err
 	}
-	ancestor, suffix := absolute, []string{}
-	for {
-		if _, statError := port.Files.Lstat(ancestor); statError == nil {
-			break
-		} else if !errors.Is(statError, fs.ErrNotExist) {
-			return "", statError
-		}
-		parent := filepath.Dir(ancestor)
-		if parent == ancestor {
-			return "", err
-		}
-		suffix = append(suffix, filepath.Base(ancestor))
-		ancestor = parent
+	ancestor, suffix, err := nearestExistingAncestor(port, absolute, err)
+	if err != nil {
+		return "", err
 	}
 	ancestor, err = port.Files.EvalSymlinks(ancestor)
 	if err != nil {
@@ -282,6 +302,41 @@ func canonicalizeManifest(port system.System, manifest Manifest, base string) (M
 	return manifest, nil
 }
 
+// validateConsumer refuses a consumer with a missing or repeated name or path, a checkout that overlaps the
+// shared root or is unavailable, no gate, or an invalid command. It records the consumer's name and path.
+func validateConsumer(port system.System, sharedRoot string, consumer Consumer, names, paths map[string]bool) error {
+	if consumer.Name == "" || consumer.Path == "" || names[consumer.Name] {
+		return errConsumerNamesAndPathsMust
+	}
+	if paths[consumer.Path] {
+		return errConsumerNamesAndPathsMust
+	}
+	if pathsOverlap(sharedRoot, consumer.Path) {
+		return errSharedRootAndConsumerCheckout
+	}
+	names[consumer.Name], paths[consumer.Path] = true, true
+	info, err := port.Files.Stat(consumer.Path)
+	if err != nil || !info.IsDir() {
+		return fmt.Errorf("consumer %q %w", consumer.Name, errCheckoutIsUnavailable)
+	}
+	if len(consumer.Gates) == 0 {
+		return fmt.Errorf("consumer %q %w", consumer.Name, errRequiresAtLeastOneGate)
+	}
+
+	return validateConsumerCommands(consumer)
+}
+
+// validateConsumerCommands refuses a consumer whose bootstrap or gate commands include an invalid one.
+func validateConsumerCommands(consumer Consumer) error {
+	for _, command := range slices.Concat(consumer.Bootstrap, consumer.Gates) {
+		if err := validateCommand(command); err != nil {
+			return fmt.Errorf("consumer %q: %w", consumer.Name, err)
+		}
+	}
+
+	return nil
+}
+
 func validateManifest(port system.System, manifest Manifest) error {
 	if manifest.SchemaVersion != manifestSchemaVersion {
 		return fmt.Errorf("%w %d", errUnsupportedConformanceManifestSchema, manifest.SchemaVersion)
@@ -294,29 +349,15 @@ func validateManifest(port system.System, manifest Manifest) error {
 	}
 	names, paths := map[string]bool{}, map[string]bool{}
 	for _, consumer := range manifest.Consumers {
-		if consumer.Name == "" || consumer.Path == "" || names[consumer.Name] {
-			return errConsumerNamesAndPathsMust
-		}
-		if paths[consumer.Path] {
-			return errConsumerNamesAndPathsMust
-		}
-		if pathsOverlap(manifest.SharedRoot, consumer.Path) {
-			return errSharedRootAndConsumerCheckout
-		}
-		names[consumer.Name], paths[consumer.Path] = true, true
-		info, err := port.Files.Stat(consumer.Path)
-		if err != nil || !info.IsDir() {
-			return fmt.Errorf("consumer %q %w", consumer.Name, errCheckoutIsUnavailable)
-		}
-		if len(consumer.Gates) == 0 {
-			return fmt.Errorf("consumer %q %w", consumer.Name, errRequiresAtLeastOneGate)
-		}
-		for _, command := range slices.Concat(consumer.Bootstrap, consumer.Gates) {
-			if err = validateCommand(command); err != nil {
-				return fmt.Errorf("consumer %q: %w", consumer.Name, err)
-			}
+		if err := validateConsumer(port, manifest.SharedRoot, consumer, names, paths); err != nil {
+			return err
 		}
 	}
+	return validateCoordinationChecks(manifest, names)
+}
+
+// validateCoordinationChecks refuses a coordination check that names an unknown consumer or an invalid command.
+func validateCoordinationChecks(manifest Manifest, names map[string]bool) error {
 	for _, check := range manifest.CoordinationChecks {
 		if !names[check.Consumer] {
 			return fmt.Errorf("%w %q", errCoordinationCheckNamesUnknownConsumer, check.Consumer)
@@ -410,33 +451,51 @@ func captureBinaryIdentity(port system.System, manifest Manifest) (binaryIdentit
 	if checksum != manifest.HIPPOSHA256 {
 		return binaryIdentity{}, errHippoBinaryChecksumDoesNot
 	}
+	stored, err := storeVerifiedBinary(port, content)
+	if err != nil {
+		return binaryIdentity{}, err
+	}
+
+	return binaryIdentity{
+		path: manifest.HIPPOBinary, executablePath: stored.executablePath, checksum: checksum, info: info,
+		executableInfo: stored.executableInfo, temporaryRoot: stored.temporaryRoot, content: content,
+	}, nil
+}
+
+// storedBinary is the read-only private copy of a verified binary that conformance commands execute.
+type storedBinary struct {
+	executablePath string
+	executableInfo os.FileInfo
+	temporaryRoot  string
+}
+
+// storeVerifiedBinary writes content to a new private directory and makes the copy and its directory read-only.
+// On any failure it removes what it wrote and reports the storage as unavailable.
+func storeVerifiedBinary(port system.System, content []byte) (storedBinary, error) {
 	temporaryRoot, err := port.Files.MkdirTemp("", "hippo-conformance-bin.")
 	if err != nil {
-		return binaryIdentity{}, errHippoVerifiedBinaryStorageIs
+		return storedBinary{}, errHippoVerifiedBinaryStorageIs
 	}
 	executablePath := filepath.Join(temporaryRoot, "hippo")
 	if err = port.Files.WriteFile(executablePath, content, system.OwnerAll); err != nil {
 		_ = port.Files.RemoveAll(temporaryRoot) //nolint:errcheck // Cleanup on a failure path: the error returned beside it already decides the outcome.
 
-		return binaryIdentity{}, errHippoVerifiedBinaryStorageIs
+		return storedBinary{}, errHippoVerifiedBinaryStorageIs
 	}
 	executableInfo, err := port.Files.Stat(executablePath)
 	if err != nil {
 		_ = port.Files.RemoveAll(temporaryRoot) //nolint:errcheck // Cleanup on a failure path: the error returned beside it already decides the outcome.
 
-		return binaryIdentity{}, errHippoVerifiedBinaryStorageIs
+		return storedBinary{}, errHippoVerifiedBinaryStorageIs
 	}
 	if err = port.Files.Chmod(executablePath, system.OwnerReadExecute); err != nil || port.Files.Chmod(temporaryRoot, system.OwnerReadExecute) != nil {
 		_ = port.Files.Chmod(temporaryRoot, system.OwnerAll) //nolint:errcheck // Cleanup on a failure path: the error returned beside it already decides the outcome.
 		_ = port.Files.RemoveAll(temporaryRoot)              //nolint:errcheck // Cleanup on a failure path: the error returned beside it already decides the outcome.
 
-		return binaryIdentity{}, errHippoVerifiedBinaryStorageIs
+		return storedBinary{}, errHippoVerifiedBinaryStorageIs
 	}
 
-	return binaryIdentity{
-		path: manifest.HIPPOBinary, executablePath: executablePath, checksum: checksum, info: info,
-		executableInfo: executableInfo, temporaryRoot: temporaryRoot, content: content,
-	}, nil
+	return storedBinary{executablePath: executablePath, executableInfo: executableInfo, temporaryRoot: temporaryRoot}, nil
 }
 
 func verifyBinaryObject(port system.System, path string, expected os.FileInfo, checksum string) error {
@@ -639,6 +698,33 @@ func receiptSnapshot(port system.System, root string) (map[string]struct{}, erro
 	return names, nil
 }
 
+// checkNeverStartedReceipt refuses a receipt that is not a small regular file holding exactly one schema 1
+// never-started record.
+func checkNeverStartedReceipt(port system.System, path string) error {
+	pathInfo, lstatError := port.Files.Lstat(path)
+	if lstatError != nil || !pathInfo.Mode().IsRegular() || pathInfo.Size() > maximumReceiptBytes {
+		return errNewCapacityReceiptIsInvalid
+	}
+	data, readError := port.Files.ReadFile(path)
+	if readError != nil {
+		return errNewCapacityReceiptIsUnavailable
+	}
+	var receipt struct {
+		SchemaVersion int    `json:"schemaVersion"`
+		State         string `json:"state"`
+	}
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decodeError := decoder.Decode(&receipt)
+	var trailing any
+	trailingError := decoder.Decode(&trailing)
+	if decodeError != nil || !errors.Is(trailingError, io.EOF) ||
+		receipt.SchemaVersion != 1 || receipt.State != "never-started" {
+		return errNewCapacityReceiptDoesNot
+	}
+
+	return nil
+}
+
 func newNeverStartedReceipt(port system.System, root string, before map[string]struct{}) (bool, error) {
 	entries, err := port.Files.ReadDir(filepath.Join(root, "receipts"))
 	if errors.Is(err, fs.ErrNotExist) {
@@ -656,26 +742,8 @@ func newNeverStartedReceipt(port system.System, root string, before map[string]s
 		if _, existed := before[entry.Name()]; existed {
 			continue
 		}
-		path := filepath.Join(root, "receipts", entry.Name())
-		pathInfo, lstatError := port.Files.Lstat(path)
-		if lstatError != nil || !pathInfo.Mode().IsRegular() || pathInfo.Size() > maximumReceiptBytes {
-			return false, errNewCapacityReceiptIsInvalid
-		}
-		data, readError := port.Files.ReadFile(path)
-		if readError != nil {
-			return false, errNewCapacityReceiptIsUnavailable
-		}
-		var receipt struct {
-			SchemaVersion int    `json:"schemaVersion"`
-			State         string `json:"state"`
-		}
-		decoder := json.NewDecoder(bytes.NewReader(data))
-		decodeError := decoder.Decode(&receipt)
-		var trailing any
-		trailingError := decoder.Decode(&trailing)
-		if decodeError != nil || !errors.Is(trailingError, io.EOF) ||
-			receipt.SchemaVersion != 1 || receipt.State != "never-started" {
-			return false, errNewCapacityReceiptDoesNot
+		if err := checkNeverStartedReceipt(port, filepath.Join(root, "receipts", entry.Name())); err != nil {
+			return false, err
 		}
 		found = true
 	}
@@ -733,42 +801,60 @@ func executeWithRuntime(port system.System, ctx context.Context, directory strin
 
 		return commandResult(err)
 	case <-ctx.Done():
-		termError := runtime.signal(process.Process, syscall.SIGTERM)
-		timer := port.Clock.After(commandStopGrace)
-		select {
-		case <-done: //nolint:errcheck // After cancellation the cancellation result replaces the command result read here.
-			retired, observeError := observeCommandGroupRetirement(port, runtime, process.Process, commandStopGrace)
-			if retired {
-				return &commandError{category: commandCancelled, exitCode: -1, cause: errors.Join(ctx.Err(), termError, observeError)}
-			}
-			killError := runtime.signal(process.Process, syscall.SIGKILL)
-			retired, reapError := observeCommandGroupRetirement(port, runtime, process.Process, commandReapGrace)
-			if !retired {
-				return &commandError{category: commandReapTimedOut, exitCode: -1, cause: ctx.Err()}
-			}
-			if killError != nil {
-				return &commandError{category: "force-stop signal failed", exitCode: -1, cause: errors.Join(ctx.Err(), killError)}
-			}
+		return stopCancelledCommand(ctx, port, runtime, process.Process, done)
+	}
+}
 
-			return &commandError{category: commandCancelled, exitCode: -1, cause: errors.Join(ctx.Err(), termError, observeError, reapError)}
-		case <-timer:
-			killError := runtime.signal(process.Process, syscall.SIGKILL)
-			reapTimer := port.Clock.After(commandReapGrace)
-			select {
-			case <-done: //nolint:errcheck // After cancellation the cancellation result replaces the command result read here.
-				retired, observeError := observeCommandGroupRetirement(port, runtime, process.Process, commandReapGrace)
-				if !retired {
-					return &commandError{category: commandReapTimedOut, exitCode: -1, cause: ctx.Err()}
-				}
-				if killError != nil {
-					return &commandError{category: "force-stop signal failed", exitCode: -1, cause: errors.Join(ctx.Err(), killError)}
-				}
+// stopCancelledCommand stops a command whose caller cancelled it: SIGTERM to its process group, then SIGKILL once
+// the stop grace passes.
+func stopCancelledCommand(ctx context.Context, port system.System, runtime commandRuntime, process *os.Process, done <-chan error) error {
+	termError := runtime.signal(process, syscall.SIGTERM)
+	timer := port.Clock.After(commandStopGrace)
+	select {
+	case <-done: //nolint:errcheck // After cancellation the cancellation result replaces the command result read here.
+		return retireTerminatedCommand(ctx, port, runtime, process, termError)
+	case <-timer:
+		return forceStopCommand(ctx, port, runtime, process, done, termError)
+	}
+}
 
-				return &commandError{category: commandCancelled, exitCode: -1, cause: errors.Join(ctx.Err(), termError, observeError)}
-			case <-reapTimer:
-				return &commandError{category: commandReapTimedOut, exitCode: -1, cause: ctx.Err()}
-			}
+// retireTerminatedCommand waits for the group of a command that exited after SIGTERM, and kills what remains of it
+// after the stop grace.
+func retireTerminatedCommand(ctx context.Context, port system.System, runtime commandRuntime, process *os.Process, termError error) error {
+	retired, observeError := observeCommandGroupRetirement(port, runtime, process, commandStopGrace)
+	if retired {
+		return &commandError{category: commandCancelled, exitCode: -1, cause: errors.Join(ctx.Err(), termError, observeError)}
+	}
+	killError := runtime.signal(process, syscall.SIGKILL)
+	retired, reapError := observeCommandGroupRetirement(port, runtime, process, commandReapGrace)
+	if !retired {
+		return &commandError{category: commandReapTimedOut, exitCode: -1, cause: ctx.Err()}
+	}
+	if killError != nil {
+		return &commandError{category: "force-stop signal failed", exitCode: -1, cause: errors.Join(ctx.Err(), killError)}
+	}
+
+	return &commandError{category: commandCancelled, exitCode: -1, cause: errors.Join(ctx.Err(), termError, observeError, reapError)}
+}
+
+// forceStopCommand kills the group of a command that outlived its stop grace, and waits a bounded time for it to
+// be reaped.
+func forceStopCommand(ctx context.Context, port system.System, runtime commandRuntime, process *os.Process, done <-chan error, termError error) error {
+	killError := runtime.signal(process, syscall.SIGKILL)
+	reapTimer := port.Clock.After(commandReapGrace)
+	select {
+	case <-done: //nolint:errcheck // After cancellation the cancellation result replaces the command result read here.
+		retired, observeError := observeCommandGroupRetirement(port, runtime, process, commandReapGrace)
+		if !retired {
+			return &commandError{category: commandReapTimedOut, exitCode: -1, cause: ctx.Err()}
 		}
+		if killError != nil {
+			return &commandError{category: "force-stop signal failed", exitCode: -1, cause: errors.Join(ctx.Err(), killError)}
+		}
+
+		return &commandError{category: commandCancelled, exitCode: -1, cause: errors.Join(ctx.Err(), termError, observeError)}
+	case <-reapTimer:
+		return &commandError{category: commandReapTimedOut, exitCode: -1, cause: ctx.Err()}
 	}
 }
 
