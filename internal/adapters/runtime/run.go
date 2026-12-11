@@ -145,7 +145,7 @@ func waitStatusCode(err error) int {
 
 func signalGroup(port system.System, processGroup int, signal syscall.Signal) error {
 	if processGroup <= 0 {
-		return errors.New("child process group is unavailable")
+		return errChildProcessGroupIsUnavailable
 	}
 
 	groupError := port.Processes.Kill(-processGroup, signal)

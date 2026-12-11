@@ -112,7 +112,7 @@ func (services ReleaseServices) AssessRelease(request ReleaseAssessRequest) (Rel
 func validateServicePorts(servicePorts []int) error {
 	for _, port := range servicePorts {
 		if port <= 0 || port > 65_535 {
-			return errors.New("service port must be between 1 and 65535")
+			return errServicePortMustBeBetween
 		}
 	}
 

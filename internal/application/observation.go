@@ -150,7 +150,7 @@ func WithAssessmentDecision(resolution policy.Resolution, path policy.AdmissionP
 	case policy.AdmissionUnset:
 	}
 
-	return resolution, errors.New("admission path is unset")
+	return resolution, errAdmissionPathIsUnset
 }
 
 // CoordinationFailure is what a failed read of the shared root's coordination

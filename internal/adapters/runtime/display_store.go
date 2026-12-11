@@ -147,7 +147,7 @@ func parseDisplayRecord(data []byte) (displayRecord, error) {
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	start, err := decoder.Token()
 	if err != nil || start != json.Delim('{') {
-		return displayRecord{}, errors.New("display annotation must be an object")
+		return displayRecord{}, errDisplayAnnotationMustBeAn
 	}
 	seen := map[string]bool{}
 	var record displayRecord
@@ -155,7 +155,7 @@ func parseDisplayRecord(data []byte) (displayRecord, error) {
 		value, readError := decoder.Token()
 		key, valid := value.(string)
 		if readError != nil || !valid || seen[key] {
-			return displayRecord{}, errors.New("display annotation field is invalid or duplicated")
+			return displayRecord{}, errDisplayAnnotationFieldIsInvalid
 		}
 		seen[key] = true
 		switch key {
@@ -166,7 +166,7 @@ func parseDisplayRecord(data []byte) (displayRecord, error) {
 		case "label":
 			err = decoder.Decode(&record.Label)
 		default:
-			return displayRecord{}, errors.New("display annotation field is unknown")
+			return displayRecord{}, errDisplayAnnotationFieldIsUnknown
 		}
 		if err != nil {
 			return displayRecord{}, err
@@ -176,7 +176,7 @@ func parseDisplayRecord(data []byte) (displayRecord, error) {
 		return displayRecord{}, err
 	}
 	if err = decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) || len(seen) != 3 {
-		return displayRecord{}, errors.New("display annotation must contain exactly one complete record")
+		return displayRecord{}, errDisplayAnnotationMustContainExactly
 	}
 
 	return record, nil
@@ -190,7 +190,7 @@ func WriteDisplay(root, runID string, label identity.DisplayLabel) error {
 
 func writeDisplay(port system.System, root, runID string, label identity.DisplayLabel) (returnError error) {
 	if !displayTokenPattern.MatchString(runID) {
-		return errors.New("display annotation token is invalid")
+		return errDisplayAnnotationTokenIsInvalid
 	}
 	if _, err := identity.ParseDisplayLabel(label.String()); err != nil {
 		return err
@@ -249,7 +249,7 @@ func removeDisplayAt(directory system.Directory, name string) error {
 		return err
 	}
 	if !info.Mode().IsRegular() {
-		return errors.New("display annotation is not a regular file")
+		return errDisplayAnnotationIsNotA
 	}
 	err = directory.Remove(name)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -266,7 +266,7 @@ func RemoveDisplay(root, runID string) error {
 
 func removeDisplay(port system.System, root, runID string) (returnError error) {
 	if !displayTokenPattern.MatchString(runID) {
-		return errors.New("display annotation token is invalid")
+		return errDisplayAnnotationTokenIsInvalid
 	}
 	directory, err := openDisplayDirectory(port, root, false)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -330,7 +330,7 @@ func pruneDisplay(port system.System, root string, provenStaleRunIDs []string, n
 	defer func() { returnError = errors.Join(returnError, directory.Close()) }()
 	for _, runID := range provenStaleRunIDs {
 		if !displayTokenPattern.MatchString(runID) {
-			return errors.New("display annotation stale token is invalid")
+			return errDisplayAnnotationStaleTokenIs
 		}
 		returnError = errors.Join(returnError, removeDisplayAt(directory, runID+".json"))
 	}

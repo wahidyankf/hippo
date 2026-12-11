@@ -109,7 +109,7 @@ func sessionRecordPath(root, sessionToken string) (string, bool) {
 func readSessionRecord(root, sessionToken string) (*leaseOwner, error) {
 	path, valid := sessionRecordPath(root, sessionToken)
 	if !valid {
-		return nil, errors.New("invalid resource session token")
+		return nil, errInvalidResourceSessionToken
 	}
 
 	data, err := os.ReadFile(path)
@@ -128,7 +128,7 @@ func readSessionRecord(root, sessionToken string) (*leaseOwner, error) {
 func writeSessionRecord(root string, owner leaseOwner) (string, error) {
 	path, valid := sessionRecordPath(root, owner.Token)
 	if !valid {
-		return "", errors.New("invalid resource session token")
+		return "", errInvalidResourceSessionToken
 	}
 
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
@@ -157,10 +157,10 @@ func validSessionRecord(owner *leaseOwner, recordToken string) bool {
 
 func compatibilityOwnerAlive(port system.System, root string, owner *leaseOwner) (bool, error) {
 	if owner == nil {
-		return false, errors.New("compatibility owner is missing")
+		return false, errCompatibilityOwnerIsMissing
 	}
 	if (owner.IdentityDevice == 0) != (owner.IdentityInode == 0) {
-		return false, errors.New("compatibility owner identity metadata is invalid")
+		return false, errCompatibilityOwnerIdentityMetadataIs
 	}
 	if owner.IdentityDevice == 0 {
 		return livePID(port, owner.PID), nil
@@ -170,7 +170,7 @@ func compatibilityOwnerAlive(port system.System, root string, owner *leaseOwner)
 }
 
 func compatibilityStateError(reason string) error {
-	return fmt.Errorf("shared coordination state is unverifiable: %s; inspect the private HIPPO state", reason)
+	return fmt.Errorf("%w: %s; inspect the private HIPPO state", errSharedCoordinationStateIsUnverifiable, reason)
 }
 
 // pruneSessionRecords removes only structurally valid records whose owning process is gone.
@@ -518,7 +518,7 @@ func releaseSessionOwnershipLocked(port system.System, root string, session *Ses
 	if session.RecordPath != "" {
 		expectedRecord, valid := sessionRecordPath(root, session.Token)
 		if !valid || session.RecordPath != expectedRecord {
-			return errors.New("refusing to release an invalid resource session")
+			return errRefusingToReleaseAnInvalid
 		}
 		if err = os.Remove(session.RecordPath); err != nil && !os.IsNotExist(err) {
 			return err
@@ -531,7 +531,7 @@ func releaseSessionOwnershipLocked(port system.System, root string, session *Ses
 
 	expected := filepath.Join(root, "heavy.lock")
 	if session.Path != expected {
-		return errors.New("refusing to release an invalid resource session")
+		return errRefusingToReleaseAnInvalid
 	}
 
 	owner, err := readLeaseOwner(expected)
@@ -539,7 +539,7 @@ func releaseSessionOwnershipLocked(port system.System, root string, session *Ses
 		return err
 	}
 	if owner.PID != os.Getpid() || owner.Token != session.Token {
-		return errors.New("refusing to release a resource session owned by another process")
+		return errRefusingToReleaseAResource
 	}
 
 	if err = os.RemoveAll(expected); err != nil {
@@ -569,14 +569,14 @@ func portLeaseIdentityLive(port system.System, path string, owner *leaseOwner) (
 		return livePID(port, owner.PID), nil
 	}
 	if !sessionTokenPattern.MatchString(owner.Token) {
-		return true, errors.New("port lease identity is unverifiable")
+		return true, errPortLeaseIdentityIsUnverifiable
 	}
 	identity, err := os.OpenFile(filepath.Join(path, "identity.lock"), os.O_RDWR, 0o600)
 	if errors.Is(err, os.ErrNotExist) {
-		return true, errors.New("port lease identity is unverifiable")
+		return true, errPortLeaseIdentityIsUnverifiable
 	}
 	if err != nil {
-		return true, errors.New("port lease identity is unverifiable")
+		return true, errPortLeaseIdentityIsUnverifiable
 	}
 	defer func() { _ = identity.Close() }()
 	var identityInfo unix.Stat_t
@@ -588,13 +588,13 @@ func portLeaseIdentityLive(port system.System, path string, owner *leaseOwner) (
 	inode, inodeError := filesystemIdentifier(identityInfo.Ino)
 	if deviceError != nil || inodeError != nil || owner.IdentityDevice == 0 || owner.IdentityInode == 0 ||
 		owner.IdentityDevice != device || owner.IdentityInode != inode {
-		return true, errors.New("port lease identity is unverifiable")
+		return true, errPortLeaseIdentityIsUnverifiable
 	}
 	if err = port.Files.Flock(identity, unix.LOCK_EX|unix.LOCK_NB); errors.Is(err, unix.EWOULDBLOCK) {
 		return true, nil
 	}
 	if err != nil {
-		return true, errors.New("port lease identity is unverifiable")
+		return true, errPortLeaseIdentityIsUnverifiable
 	}
 	unlockError := port.Files.Flock(identity, unix.LOCK_UN)
 
@@ -662,11 +662,11 @@ func attemptPortLease(
 
 	marker, markerError := readLeaseOwner(path)
 	if markerError != nil || marker.SchemaVersion != 1 || marker.Port != leasePort {
-		return nil, false, fmt.Errorf("port %d is already leased", leasePort)
+		return nil, false, fmt.Errorf("port %d %w", leasePort, errIsAlreadyLeased)
 	}
 	live, identityError := portLeaseIdentityLive(port, path, marker)
 	if identityError != nil {
-		return nil, false, fmt.Errorf("port %d is already leased", leasePort)
+		return nil, false, fmt.Errorf("port %d %w", leasePort, errIsAlreadyLeased)
 	}
 	if live {
 		// A live peer owning this port is retryable lease pressure, which the
@@ -689,7 +689,7 @@ func ReleasePortLease(root string, lease *PortLease) error {
 
 	expected := filepath.Join(root, fmt.Sprintf("%d.lock", lease.Port))
 	if lease.Path != expected {
-		return errors.New("refusing to release an invalid port lease")
+		return errRefusingToReleaseAnInvalid2
 	}
 
 	owner, err := readLeaseOwner(expected)
@@ -697,7 +697,7 @@ func ReleasePortLease(root string, lease *PortLease) error {
 		return err
 	}
 	if owner.PID != os.Getpid() || owner.Port != lease.Port || owner.Owner != lease.Owner || owner.Token != lease.Token {
-		return errors.New("refusing to release a port lease owned by another process")
+		return errRefusingToReleaseAPort
 	}
 	var releaseError error
 	if lease.identityLock != nil {

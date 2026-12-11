@@ -1,7 +1,6 @@
 package coordination
 
 import (
-	"errors"
 	"slices"
 
 	"github.com/wahidyankf/hippo/internal/policy"
@@ -49,7 +48,7 @@ func AdmitHead(ledger *Ledger, token string, minimum, maximum ReservationVector,
 // ElectVictim marks one newest revocable owner without signaling a process.
 func ElectVictim(ledger *Ledger, cause ShedCause, includeTransactional bool) (ReservationOwner, bool, error) {
 	if cause.Reason() == policy.ReasonNone {
-		return ReservationOwner{}, false, errors.New("reservation shed cause is invalid")
+		return ReservationOwner{}, false, errReservationShedCauseIsInvalid
 	}
 	if slices.ContainsFunc(ledger.Owners, func(owner ReservationOwner) bool { return owner.Shedding }) {
 		return ReservationOwner{}, false, nil

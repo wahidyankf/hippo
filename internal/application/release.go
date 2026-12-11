@@ -65,7 +65,7 @@ type ReleaseServices struct {
 // AssessFile reads and assesses one completed release summary.
 func (services ReleaseServices) AssessFile(path string) (policy.ReleaseSummary, error) {
 	if services.Evidence == nil {
-		return policy.ReleaseSummary{}, errors.New("release evidence repository is required")
+		return policy.ReleaseSummary{}, errReleaseEvidenceRepositoryIsRequired
 	}
 	data, err := services.Evidence.ReadReleaseSummary(path)
 	if err != nil {
@@ -104,7 +104,7 @@ func CheckWithPolicy(ctx context.Context, collector policy.Collector, diskPath s
 
 func checkWithPolicyWait(ctx context.Context, collector policy.Collector, diskPath string, resourcePolicy policy.Policy, wait func(context.Context, time.Duration) error) error {
 	if collector == nil {
-		return errors.New("host collector is required")
+		return errHostCollectorIsRequired
 	}
 
 	var previous policy.CPUState
@@ -239,10 +239,10 @@ func (services ReleaseServices) normalizeMonitorConfig(config MonitorConfig) (Mo
 		return MonitorConfig{}, err
 	}
 	if config.Collector == nil {
-		return MonitorConfig{}, errors.New("host collector is required")
+		return MonitorConfig{}, errHostCollectorIsRequired
 	}
 	if config.Interval < 0 {
-		return MonitorConfig{}, errors.New("release monitor interval must be nonnegative")
+		return MonitorConfig{}, errReleaseMonitorIntervalMustBe
 	}
 	needsHealthProbe := config.ServiceRSS == nil || config.Health == nil || config.RoutedHealth == nil || config.LoadAverage == nil
 
@@ -265,13 +265,13 @@ func (services ReleaseServices) normalizeMonitorConfig(config MonitorConfig) (Mo
 	}
 
 	if services.Health == nil && needsHealthProbe {
-		return MonitorConfig{}, errors.New("release health probe is required")
+		return MonitorConfig{}, errReleaseHealthProbeIsRequired
 	}
 	if config.LoadAverage == nil {
 		config.LoadAverage = services.Health.LoadAverage
 	}
 	if services.Clock == nil {
-		return MonitorConfig{}, errors.New("release clock is required")
+		return MonitorConfig{}, errReleaseClockIsRequired
 	}
 	if config.Interval == 0 {
 		config.Interval = time.Second
@@ -358,7 +358,7 @@ func (services ReleaseServices) RunMonitor(ctx context.Context, config MonitorCo
 	}
 
 	if services.Evidence == nil {
-		return errors.New("release evidence repository is required")
+		return errReleaseEvidenceRepositoryIsRequired
 	}
 
 	if err = ctx.Err(); err != nil {

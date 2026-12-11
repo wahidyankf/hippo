@@ -71,7 +71,7 @@ func exclusiveMarkerPresent(root string) (bool, error) {
 		return present, err
 	}
 	if marker.Mode != coordinationModeExclusive {
-		return false, errors.New("coordination mode changed while reading exclusive status")
+		return false, errCoordinationModeChangedWhileReading
 	}
 
 	return true, nil

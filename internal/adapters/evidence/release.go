@@ -2,7 +2,6 @@ package evidence
 
 import (
 	"encoding/json"
-	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -80,7 +79,7 @@ func (ReleaseRepository) WriteReleaseSummary(path string, destination io.Writer,
 
 func writeReleaseSummary(port system.System, path string, destination io.Writer, summary policy.ReleaseSummary) error {
 	if summary.SampleCount == 0 {
-		return errors.New("release monitor has no samples")
+		return errReleaseMonitorHasNoSamples
 	}
 
 	if destination != nil {

@@ -42,7 +42,7 @@ func (engine *Engine) BeginAdmission(ctx context.Context, config application.Run
 	}
 	wait := config.Policy.LeaseWait
 	if wait < 0 {
-		return application.Admission{}, errors.New(map[bool]string{true: "reservation wait must be nonnegative", false: "lease wait must be nonnegative"}[config.ReservationPolicy.Enabled])
+		return application.Admission{}, map[bool]error{true: errReservationWaitMustBeNonnegative, false: errLeaseWaitMustBeNonnegative}[config.ReservationPolicy.Enabled]
 	}
 	if config.Now == nil {
 		config.Now = time.Now

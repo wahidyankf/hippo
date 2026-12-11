@@ -1,7 +1,6 @@
 package system
 
 import (
-	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -35,7 +34,7 @@ func createTemp(dir, pattern string) (File, error) { //nolint:ireturn // Callers
 func flock(file File, how int) error {
 	handle, ok := file.(*os.File)
 	if !ok {
-		return errors.New("system: only an operating-system file can be locked")
+		return errSystemOnlyAnOperatingSystem
 	}
 
 	return unix.Flock(int(handle.Fd()), how)

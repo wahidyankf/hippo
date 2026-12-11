@@ -14,5 +14,5 @@ func (services RunServices) AcquirePort(config RunConfig) (*PortLease, error) {
 			return result.Lease, attemptError
 		}
 	}
-	return nil, fmt.Errorf("port %d could not be leased", config.LeasePort)
+	return nil, fmt.Errorf("port %d %w", config.LeasePort, errCouldNotBeLeased)
 }

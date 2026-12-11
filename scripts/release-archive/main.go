@@ -44,7 +44,7 @@ func run(files system.FileSystem, arguments []string) error {
 		return err
 	}
 	if *binary == "" || *output == "" || *modified < 0 || flags.NArg() != 0 {
-		return errors.New("usage: release-archive -binary <path> -mtime <unix-seconds> -output <path>")
+		return errUsageReleaseArchiveBinaryPath
 	}
 
 	return write(files, *binary, time.Unix(*modified, 0), *output)

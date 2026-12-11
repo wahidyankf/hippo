@@ -30,7 +30,7 @@ func (source Environment) Open(_ context.Context, manifestPath string) (applicat
 	host := source.Host
 	data, err := host.Files.ReadFile(filepath.Clean(manifestPath))
 	if err != nil {
-		return application.ConformanceSession{}, errors.New("conformance manifest is unavailable")
+		return application.ConformanceSession{}, errConformanceManifestIsUnavailable
 	}
 	manifest, err := decodeManifest(data)
 	if err != nil {
@@ -55,7 +55,7 @@ func (source Environment) Open(_ context.Context, manifestPath string) (applicat
 		return application.ConformanceSession{}, err
 	}
 	if err = host.Files.MkdirAll(filepath.Clean(manifest.SharedRoot), 0o700); err != nil {
-		return application.ConformanceSession{}, errors.Join(errors.New("conformance shared root is unavailable"), cleanupBinary(host, identity))
+		return application.ConformanceSession{}, errors.Join(errConformanceSharedRootIsUnavailable, cleanupBinary(host, identity))
 	}
 	sharedIdentity, err := captureSharedRootIdentity(host, manifest.SharedRoot)
 	if err != nil {
@@ -69,7 +69,7 @@ func (source Environment) Open(_ context.Context, manifestPath string) (applicat
 
 func cleanupBinary(host system.System, identity binaryIdentity) error {
 	if err := identity.cleanup(host); err != nil {
-		return errors.New("verified HIPPO binary cleanup failed")
+		return errVerifiedHippoBinaryCleanupFailed
 	}
 	return nil
 }
@@ -128,28 +128,28 @@ type deferralFixture struct {
 func (run *session) DeferralFixture() (application.ConformanceDeferralFixture, error) {
 	root, err := run.host.Files.MkdirTemp("", "hippo-deferral-probe-")
 	if err != nil {
-		return application.ConformanceDeferralFixture{}, errors.New("deferral retry probe root is unavailable")
+		return application.ConformanceDeferralFixture{}, errDeferralRetryProbeRootIs
 	}
 	fixture := &deferralFixture{host: run.host, root: root}
 	if err = run.host.Files.WriteFile(filepath.Join(root, capacityHoldName), []byte("held\n"), 0o600); err != nil {
-		return application.ConformanceDeferralFixture{}, errors.Join(errors.New("deferral retry probe root could not be saturated"), fixture.Close())
+		return application.ConformanceDeferralFixture{}, errors.Join(errDeferralRetryProbeRootCould, fixture.Close())
 	}
 	if err = run.host.Files.WriteFile(filepath.Join(root, neverStartedReceiptName), neverStartedReceiptDocument, 0o600); err != nil {
-		return application.ConformanceDeferralFixture{}, errors.Join(errors.New("deferral retry probe receipt is unavailable"), fixture.Close())
+		return application.ConformanceDeferralFixture{}, errors.Join(errDeferralRetryProbeReceiptIs, fixture.Close())
 	}
 	return application.ConformanceDeferralFixture{Root: fixture.Root, Release: fixture.Release, Close: fixture.Close}, nil
 }
 func (fixture *deferralFixture) Root() string { return fixture.root }
 func (fixture *deferralFixture) Release() error {
 	if err := fixture.host.Files.Remove(filepath.Join(fixture.root, capacityHoldName)); err != nil {
-		return errors.New("deferral retry probe capacity release failed")
+		return errDeferralRetryProbeCapacityRelease
 	}
 	return nil
 }
 
 func (fixture *deferralFixture) Close() error {
 	if err := fixture.host.Files.RemoveAll(fixture.root); err != nil {
-		return errors.New("deferral retry probe cleanup failed")
+		return errDeferralRetryProbeCleanupFailed
 	}
 	return nil
 }

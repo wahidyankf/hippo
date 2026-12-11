@@ -174,7 +174,7 @@ func (application RunEntryServices) executePrepared(ctx context.Context, options
 
 	root := application.Configuration.StateRoot(environmentMap(application.Environment))
 	if root == "" {
-		return 1, errors.New("resource evidence root is unavailable")
+		return 1, errResourceEvidenceRootIsUnavailable
 	}
 
 	configuration, configError := application.Configuration.Load(options.ConfigPath, environmentMap(application.Environment))
@@ -241,10 +241,7 @@ func (application RunEntryServices) executePrepared(ctx context.Context, options
 			return CoordinationFailure("verify schema-3 activation", coordinationError)
 		}
 		if coordination.LegacyEntries > 0 {
-			return 0, policy.Stopped(policy.ReasonProtocolMismatch, fmt.Errorf(
-				"schema 3 activation requires legacy owners and waiters to drain (remaining=%d)",
-				coordination.LegacyEntries,
-			))
+			return 0, policy.Stopped(policy.ReasonProtocolMismatch, fmt.Errorf("%w=%d)", errSchema3ActivationRequiresLegacy, coordination.LegacyEntries))
 		}
 	}
 

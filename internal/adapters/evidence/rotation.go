@@ -59,7 +59,7 @@ func normalizeLimits(limits Limits) (Limits, error) {
 		limits.Chunks = defaults.Chunks
 	}
 	if limits.ChunkBytes < 0 || limits.Chunks < 1 {
-		return Limits{}, errors.New("evidence rotation limits must be positive")
+		return Limits{}, errEvidenceRotationLimitsMustBe
 	}
 
 	return limits, nil
@@ -107,7 +107,7 @@ func newWriter(port system.System, path string, limits Limits) (*Writer, error) 
 			return activeError
 		}
 		if len(active) >= maximumLiveWriters {
-			return fmt.Errorf("live evidence session limit reached (%d)", maximumLiveWriters)
+			return fmt.Errorf("%w (%d)", errLiveEvidenceSessionLimitReached, maximumLiveWriters)
 		}
 
 		file, readError = port.Files.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
@@ -183,7 +183,7 @@ func (writer *Writer) rotate() error {
 // AppendJSON writes one complete JSON line, rotating before it crosses the cap.
 func (writer *Writer) AppendJSON(value any) error {
 	if writer == nil || writer.file == nil {
-		return errors.New("evidence writer is closed")
+		return errEvidenceWriterIsClosed
 	}
 
 	encoded, err := json.Marshal(value)
@@ -193,7 +193,7 @@ func (writer *Writer) AppendJSON(value any) error {
 	encoded = append(encoded, '\n')
 
 	if int64(len(encoded)) > writer.limits.ChunkBytes {
-		return errors.New("one evidence sample exceeds the chunk limit")
+		return errOneEvidenceSampleExceedsThe
 	}
 	if writer.written > 0 && writer.written+int64(len(encoded)) > writer.limits.ChunkBytes {
 		if err := writer.rotate(); err != nil {
@@ -212,7 +212,7 @@ func (writer *Writer) AppendJSON(value any) error {
 // Close closes the current chunk and removes its live-owner marker.
 func (writer *Writer) Close() error {
 	if writer == nil || writer.file == nil {
-		return errors.New("evidence writer is closed")
+		return errEvidenceWriterIsClosed
 	}
 
 	closeError := writer.file.Close()

@@ -1,7 +1,6 @@
 package identity
 
 import (
-	"errors"
 	"path"
 	"strings"
 )
@@ -13,7 +12,7 @@ type DisplayLabel struct{ value string }
 // ParseDisplayLabel accepts the same bounded ASCII words as identity tag values.
 func ParseDisplayLabel(value string) (DisplayLabel, error) {
 	if !valuePattern.MatchString(value) || strings.Contains(value, "..") {
-		return DisplayLabel{}, errors.New("display label must contain 1-64 safe ASCII characters and must not be path-like")
+		return DisplayLabel{}, errDisplayLabelMustContain1
 	}
 	return DisplayLabel{value: value}, nil
 }

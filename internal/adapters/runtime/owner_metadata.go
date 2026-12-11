@@ -31,7 +31,7 @@ type reservationMetadataFile struct {
 
 func reservationMetadataPath(root, token string) (string, error) {
 	if !sessionTokenPattern.MatchString(token) {
-		return "", errors.New("invalid reservation metadata token")
+		return "", errInvalidReservationMetadataToken
 	}
 
 	return filepath.Join(root, "owner-metadata", token+".json"), nil
@@ -106,7 +106,7 @@ func readReservationMetadata(port system.System, root, token string) (reservatio
 		return reservationMetadataFile{}, false, err
 	}
 	if value.SchemaVersion != reservationMetadataSchemaVersion || value.RunID != token {
-		return reservationMetadataFile{}, false, errors.New("reservation metadata identity is invalid")
+		return reservationMetadataFile{}, false, errReservationMetadataIdentityIsInvalid
 	}
 	if err = identity.Validate(identity.Value{
 		SchemaVersion: identity.SchemaVersion, Source: value.Source, Tags: value.Tags,

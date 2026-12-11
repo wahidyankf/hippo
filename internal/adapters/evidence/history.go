@@ -533,7 +533,7 @@ func copyGzip(port system.System, destination io.Writer, source string) error {
 		return err
 	}
 
-	return errors.New("raw gzip expands beyond the shared evidence cap")
+	return errRawGzipExpandsBeyondThe
 }
 
 // EvaluatePromotion reads retained rows and delegates their pure evaluation.

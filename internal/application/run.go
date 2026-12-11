@@ -130,7 +130,7 @@ func ReservationEnvironment(
 	names []string,
 ) ([]string, error) {
 	if allocation.CPU < coordination.MinimumReservationCPU || allocation.MemoryBytes < coordination.MinimumReservationMemoryBytes {
-		return nil, errors.New("reservation allocation is below the immutable floor")
+		return nil, errReservationAllocationIsBelowThe
 	}
 
 	concurrency := strconv.Itoa(allocation.CPU)
@@ -146,7 +146,7 @@ func ReservationEnvironment(
 		}
 		parsed, err := strconv.Atoi(value)
 		if err != nil || parsed <= 0 {
-			return nil, fmt.Errorf("concurrency environment %q must be a positive integer", name)
+			return nil, fmt.Errorf("concurrency environment %q %w", name, errMustBeAPositiveInteger)
 		}
 		if parsed > allocation.CPU {
 			environment = WithEnvironment(environment, name, concurrency)
@@ -161,11 +161,16 @@ func ReservationEnvironment(
 // write say that nothing was started, and here something was.
 func lostAfterLaunch(err error) error {
 	if failure, classified := errors.AsType[status.Failure](err); classified {
-		return errors.New(failure.Message)
+		return launchLossError{message: failure.Message}
 	}
 
 	return err
 }
+
+// launchLossError keeps a classified failure's message and drops its status code, because the child had already started.
+type launchLossError struct{ message string }
+
+func (loss launchLossError) Error() string { return loss.message }
 
 // FinalOutcome is the outcome a run's lifetime summary records. A run whose
 // lifetime ended with no outcome decided is a supervision failure, never a
@@ -279,7 +284,7 @@ func (services RunServices) WaitVictimRelease(parent context.Context, root strin
 			return err
 		}
 		if err = services.Clock.Wait(ctx, 10*time.Millisecond, nil); err != nil {
-			return errors.New("selected reservation victim remained owned after bounded observation")
+			return errSelectedReservationVictimRemainedOwned
 		}
 	}
 }
@@ -290,7 +295,7 @@ func (services RunServices) Run(ctx context.Context, config RunConfig) (exitCode
 		return 1, err
 	}
 	if config.Command == "" {
-		return 1, errors.New("guarded command is empty")
+		return 1, errGuardedCommandIsEmpty
 	}
 	if failure := services.Workload.ValidateCommand(config.Command); failure != nil {
 		return failure.Status(), *failure
@@ -299,18 +304,18 @@ func (services RunServices) Run(ctx context.Context, config RunConfig) (exitCode
 		config.TaskClass = policy.TaskEphemeral
 	}
 	if config.TaskClass != policy.TaskEphemeral && config.TaskClass != policy.TaskService && config.TaskClass != policy.TaskTransactional {
-		return 1, errors.New("class must be ephemeral, service, or transactional")
+		return 1, errClassMustBeEphemeralService
 	}
 
 	if config.Policy.SampleInterval == 0 {
 		config.Policy = policy.DefaultPolicy()
 	}
 	if config.Policy.SampleInterval <= 0 || config.Policy.TerminationGrace < 0 || config.Policy.AdmissionWindow < 0 || config.Policy.LeaseWait < 0 {
-		return 1, errors.New("resource policy durations are invalid")
+		return 1, errResourcePolicyDurationsAreInvalid
 	}
 
 	if config.Collector == nil {
-		return 1, errors.New("host collector is required")
+		return 1, errHostCollectorIsRequired
 	}
 
 	config = services.Workload.Normalize(config)

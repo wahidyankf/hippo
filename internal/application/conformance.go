@@ -154,7 +154,7 @@ func reconcileConformanceCheckouts(ctx context.Context, session ConformanceSessi
 			continue
 		}
 		if after != states[consumer.Name] {
-			result = errors.Join(result, fmt.Errorf("consumer %q checkout changed during conformance", consumer.Name))
+			result = errors.Join(result, fmt.Errorf("consumer %q %w", consumer.Name, errCheckoutChangedDuringConformance))
 		}
 	}
 	return result
@@ -212,7 +212,7 @@ func (service ConformanceService) verifyDeferralRetry(ctx context.Context, sessi
 		return fmt.Errorf("consumer %q did not survive a capacity deferral, so it would read exit 124 as an admission: %w", consumer.Name, executeError)
 	}
 	if elapsed < conformanceDeferralProbeHold {
-		return fmt.Errorf("consumer %q probe returned in %s, before capacity could free, so it never waited on HIPPO admission", consumer.Name, elapsed.Round(time.Millisecond))
+		return fmt.Errorf("consumer %q probe returned in %s, %w", consumer.Name, elapsed.Round(time.Millisecond), errBeforeCapacityCouldFreeSo)
 	}
 	_, err = fmt.Fprintf(output, "consumer %q retried a capacity deferral instead of reading it as an admission\n", consumer.Name)
 	return err

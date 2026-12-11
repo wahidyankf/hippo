@@ -198,7 +198,7 @@ func Cleanup(root string, now time.Time, preserve ...string) error {
 
 func cleanup(port system.System, root string, now time.Time, preserve ...string) error {
 	if root == "" {
-		return errors.New("evidence root is empty")
+		return errEvidenceRootIsEmpty
 	}
 
 	if err := port.Files.MkdirAll(root, 0o700); err != nil {

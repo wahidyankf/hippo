@@ -77,7 +77,7 @@ func displayRegularPath(port system.System, path string) (bool, error) {
 		return false, err
 	}
 	if !info.Mode().IsRegular() {
-		return false, errors.New("display census record is not a regular file")
+		return false, errDisplayCensusRecordIsNot
 	}
 	return true, nil
 }
@@ -96,7 +96,7 @@ func readDisplayCensusRecord(port system.System, path string, destination any) (
 		return false, err
 	}
 	if _, err = unique.Token(); !errors.Is(err, io.EOF) {
-		return false, errors.New("display census record contains multiple values")
+		return false, errDisplayCensusRecordContainsMultiple
 	}
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.DisallowUnknownFields()
@@ -140,12 +140,12 @@ func displayExclusiveCensus(port system.System, root string, live *[]application
 	for _, entry := range entries {
 		runID, suffix := strings.CutSuffix(entry.Name(), ".json")
 		if !suffix || !sessionTokenPattern.MatchString(runID) || !entry.Type().IsRegular() {
-			return errors.New("display census session inventory is unverifiable")
+			return errDisplayCensusSessionInventoryIs
 		}
 		var owner leaseOwner
 		present, readError := readDisplayCensusRecord(port, filepath.Join(root, "sessions", entry.Name()), &owner)
 		if readError != nil || !present || !validSessionRecord(&owner, runID) {
-			return errors.New("display census session record is unverifiable")
+			return errDisplayCensusSessionRecordIs
 		}
 		alive, aliveError := compatibilityOwnerAlive(port, root, &owner)
 		if aliveError != nil {
@@ -160,7 +160,7 @@ func displayExclusiveCensus(port system.System, root string, live *[]application
 	}
 	for _, entry := range heavyEntries {
 		if entry.Name() != "owner.json" || !entry.Type().IsRegular() {
-			return errors.New("display census heavy inventory is unverifiable")
+			return errDisplayCensusHeavyInventoryIs
 		}
 	}
 	present, err := readDisplayCensusRecord(port, filepath.Join(root, "heavy.lock", "owner.json"), &heavy)
@@ -169,12 +169,12 @@ func displayExclusiveCensus(port system.System, root string, live *[]application
 	}
 	if !present {
 		if _, statError := port.Files.Lstat(filepath.Join(root, "heavy.lock")); !errors.Is(statError, os.ErrNotExist) {
-			return errors.New("display census heavy ownership is unverifiable")
+			return errDisplayCensusHeavyOwnershipIs
 		}
 		return nil
 	}
 	if !sessionTokenPattern.MatchString(heavy.Token) || !validSessionRecord(&heavy, heavy.Token) {
-		return errors.New("display census heavy owner is unverifiable")
+		return errDisplayCensusHeavyOwnerIs
 	}
 	alive, err := compatibilityOwnerAlive(port, root, &heavy)
 	if err != nil {
@@ -193,7 +193,7 @@ func displayDirectoryEntries(port system.System, directory string) ([]fs.DirEntr
 		return nil, err
 	}
 	if !info.IsDir() || info.Mode()&fs.ModeSymlink != 0 {
-		return nil, errors.New("display census inventory is not a directory")
+		return nil, errDisplayCensusInventoryIsNot
 	}
 	return port.Files.ReadDir(directory)
 }
@@ -208,7 +208,7 @@ func displayIdentityCensus(port system.System, root string, live *[]application.
 		extension := filepath.Ext(entry.Name())
 		runID := strings.TrimSuffix(entry.Name(), extension)
 		if !entry.Type().IsRegular() || !sessionTokenPattern.MatchString(runID) {
-			return errors.New("display census identity inventory is unverifiable")
+			return errDisplayCensusIdentityInventoryIs
 		}
 		switch extension {
 		case ".lock":
@@ -216,12 +216,12 @@ func displayIdentityCensus(port system.System, root string, live *[]application.
 		case ".anchor":
 			parts[runID] |= 2
 		default:
-			return errors.New("display census identity filename is unverifiable")
+			return errDisplayCensusIdentityFilenameIs
 		}
 	}
 	for runID, pair := range parts {
 		if pair != 3 {
-			return errors.New("display census identity pair is incomplete")
+			return errDisplayCensusIdentityPairIs
 		}
 		alive, aliveError := reservationIdentityAlive(port, root, runID, 0, 0)
 		if aliveError != nil {

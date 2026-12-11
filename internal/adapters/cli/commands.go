@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -359,10 +358,10 @@ func (application Application) monitorCommand(execution *commandExecution) *cobr
 func requireGuardedCommand(command *cobra.Command, arguments []string) error {
 	separator := command.ArgsLenAtDash()
 	if separator < 0 || separator >= len(arguments) {
-		return errors.New("run requires -- followed by a command")
+		return errRunRequiresFollowedByA
 	}
 	if separator != 0 {
-		return fmt.Errorf("unknown run arguments: %v", arguments[:separator])
+		return fmt.Errorf("%w: %v", errUnknownRunArguments, arguments[:separator])
 	}
 
 	return nil

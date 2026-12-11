@@ -45,7 +45,7 @@ func newRunWriter(port system.System, root, identifier string, limits Limits) (*
 // Append records one sample before updating its lifetime aggregates.
 func (writer *RunWriter) Append(sample policy.Sample) error {
 	if writer == nil || writer.output == nil {
-		return errors.New("evidence writer is closed")
+		return errEvidenceWriterIsClosed
 	}
 	if err := writer.output.AppendJSON(sample); err != nil {
 		return err
@@ -59,7 +59,7 @@ func (writer *RunWriter) Finalize(
 	taskClass policy.TaskClass, outcome domain.Outcome, healthFailures int,
 ) (domain.RunSummary, error) {
 	if writer == nil || writer.output == nil {
-		return domain.RunSummary{}, errors.New("evidence writer is closed")
+		return domain.RunSummary{}, errEvidenceWriterIsClosed
 	}
 
 	if err := writer.output.Close(); err != nil {

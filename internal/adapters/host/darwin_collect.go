@@ -2,7 +2,6 @@ package host
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"math"
 	"strconv"
@@ -107,7 +106,7 @@ func (collector SystemCollector) collectDarwin(
 
 	physicalBytes, valid := int64FromUint64(physical)
 	if !valid {
-		return Reading{}, errors.New("physical memory exceeds supported range")
+		return Reading{}, errPhysicalMemoryExceedsSupportedRange
 	}
 
 	parallelism := collector.cpuCount()
@@ -134,7 +133,7 @@ func (collector SystemCollector) collectDarwin(
 		estimate = ParseAvailableEstimate(string(pressureOutput), physicalBytes)
 	}
 	if estimate == nil {
-		return Reading{}, errors.New("available memory estimate is unavailable")
+		return Reading{}, errAvailableMemoryEstimateIsUnavailable
 	}
 
 	sample := policy.Sample{

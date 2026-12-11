@@ -84,7 +84,7 @@ func (outcome Outcome) MarshalText() ([]byte, error) {
 		// Neither is a word a run records; the refusal below says so.
 	}
 
-	return nil, fmt.Errorf("outcome %d is not one a run records", uint8(outcome))
+	return nil, fmt.Errorf("outcome %d %w", uint8(outcome), errIsNotOneARun)
 }
 
 // String is the wire string of a recordable outcome, and Outcome(n) for any
@@ -108,7 +108,7 @@ func ParseOutcome(text string) (Outcome, error) {
 		}
 	}
 
-	return OutcomeUnset, fmt.Errorf("unknown outcome %q", text)
+	return OutcomeUnset, fmt.Errorf("%w %q", errUnknownOutcome, text)
 }
 
 // UnmarshalText decodes strictly: text that ParseOutcome refuses is refused. It
@@ -211,7 +211,7 @@ func (budget BudgetOutcome) MarshalText() ([]byte, error) {
 		// Neither is a word a run records; the refusal below says so.
 	}
 
-	return nil, fmt.Errorf("budget outcome %d is not one a run records", uint8(budget))
+	return nil, fmt.Errorf("budget outcome %d %w", uint8(budget), errIsNotOneARun)
 }
 
 // String is the wire string of a recordable budget outcome, and
@@ -232,7 +232,7 @@ func parseBudgetOutcome(text string) (BudgetOutcome, error) {
 		return BudgetOutcomeAdmitted, nil
 	}
 
-	return BudgetOutcomeUnset, fmt.Errorf("unknown budget outcome %q", text)
+	return BudgetOutcomeUnset, fmt.Errorf("%w %q", errUnknownBudgetOutcome, text)
 }
 
 // UnmarshalText decodes strictly: any text but the one a run writes is refused.

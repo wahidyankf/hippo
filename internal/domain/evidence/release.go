@@ -137,7 +137,7 @@ var ErrReleaseHeadroomExhausted = errors.New("release overlap exhausted resource
 // ValidateReleaseSummary checks the supported evidence shape and release envelope.
 func ValidateReleaseSummary(summary policy.ReleaseSummary) error {
 	if summary.SchemaVersion < 2 || summary.SchemaVersion > 5 || summary.SampleCount <= 0 || summary.AvailableParallelism <= 0 {
-		return errors.New("resource evidence summary is invalid")
+		return errResourceEvidenceSummaryIsInvalid
 	}
 	if !policy.ReleaseHeadroomAvailable(summary) {
 		return ErrReleaseHeadroomExhausted

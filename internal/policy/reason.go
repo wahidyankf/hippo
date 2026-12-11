@@ -75,7 +75,7 @@ func (reason Reason) legacyExitCode() (int, error) {
 		return 78, nil
 	}
 
-	return 0, fmt.Errorf("reason %d is not one hippo carries", uint8(reason))
+	return 0, fmt.Errorf("reason %d %w", uint8(reason), errIsNotOneHippoCarries)
 }
 
 // MarshalJSON writes the integer v0.8.4 published for the reason, and refuses a
@@ -109,7 +109,7 @@ func (reason *Reason) UnmarshalJSON(data []byte) error {
 		}
 	}
 
-	return fmt.Errorf("%d is not an integer hippo carries for a reason", code)
+	return fmt.Errorf("%d %w", code, errIsNotAnIntegerHippo)
 }
 
 // Stop is an error that says a layer stopped for a Reason, with the cause it

@@ -146,7 +146,7 @@ func (cause ShedCause) LedgerCode() (int, error) {
 		return 75, nil
 	}
 
-	return 0, fmt.Errorf("shed cause %d is not one the ledger records", uint8(cause))
+	return 0, fmt.Errorf("shed cause %d %w", uint8(cause), errIsNotOneTheLedger)
 }
 
 // MarshalJSON writes the integer the ledger records for the cause, and refuses
@@ -180,7 +180,7 @@ func (cause *ShedCause) UnmarshalJSON(data []byte) error {
 		}
 	}
 
-	return fmt.Errorf("sheddingExitCode %d is neither 73 nor 75", code)
+	return fmt.Errorf("sheddingExitCode %d %w", code, errIsNeither73Nor75)
 }
 
 // ReservationOwner is a privacy-safe shared owner record. PID is diagnostic only;
@@ -444,10 +444,10 @@ func ValidReservationClass(class policy.TaskClass) bool {
 // ValidateReservationVector checks a persisted vector against immutable bounds.
 func ValidateReservationVector(name string, vector, capacity ReservationVector) error {
 	if vector.CPU < MinimumReservationCPU || vector.MemoryBytes < MinimumReservationMemoryBytes {
-		return fmt.Errorf("reservation ledger %s is below immutable floors", name)
+		return fmt.Errorf("reservation ledger %s %w", name, errIsBelowImmutableFloors)
 	}
 	if vector.CPU > capacity.CPU || vector.MemoryBytes > capacity.MemoryBytes {
-		return fmt.Errorf("reservation ledger %s exceeds capacity", name)
+		return fmt.Errorf("%w %s exceeds capacity", errReservationLedger, name)
 	}
 
 	return nil
@@ -460,14 +460,14 @@ func ValidateLedger(ledger Ledger) error { //nolint:cyclop,gocognit,gocyclo // V
 			return ProtocolMismatch(fmt.Sprintf("unsupported reservation ledger schema %d", ledger.SchemaVersion))
 		}
 
-		return errors.New("reservation ledger schema must be positive")
+		return errReservationLedgerSchemaMustBe
 	}
 	if ledger.Capacity.CPU < 0 || ledger.Capacity.MemoryBytes < 0 {
-		return errors.New("reservation ledger capacity must be nonnegative")
+		return errReservationLedgerCapacityMustBe
 	}
 	if len(ledger.Owners)+len(ledger.Waiters) > 0 &&
 		(ledger.Capacity.CPU < MinimumReservationCPU || ledger.Capacity.MemoryBytes < MinimumReservationMemoryBytes) {
-		return errors.New("reservation ledger active capacity is below immutable floors")
+		return errReservationLedgerActiveCapacityIs
 	}
 
 	tokens := map[string]bool{}
@@ -476,33 +476,33 @@ func ValidateLedger(ledger Ledger) error { //nolint:cyclop,gocognit,gocyclo // V
 	var lastOwnerSequence uint64
 	for index, owner := range ledger.Owners {
 		if !tokenPattern.MatchString(owner.Token) || tokens[owner.Token] {
-			return errors.New("reservation ledger owner token is invalid or duplicated")
+			return errReservationLedgerOwnerTokenIs
 		}
 		if owner.PID <= 0 {
-			return errors.New("reservation ledger owner PID is invalid")
+			return errReservationLedgerOwnerPidIs
 		}
 		if !ValidReservationClass(owner.Class) {
-			return errors.New("reservation ledger owner class is invalid")
+			return errReservationLedgerOwnerClassIs
 		}
 		if owner.Profile == "" {
-			return errors.New("reservation ledger owner profile is invalid")
+			return errReservationLedgerOwnerProfileIs
 		}
 		if owner.MaxOwners < 1 || owner.MaxOwners > MaximumOwners {
-			return errors.New("reservation ledger owner maximum is invalid")
+			return errReservationLedgerOwnerMaximumIs
 		}
 		if (owner.IdentityDevice == 0) != (owner.IdentityInode == 0) {
-			return errors.New("reservation ledger owner identity metadata is invalid")
+			return errReservationLedgerOwnerIdentityMetadata
 		}
 		if owner.PeakOwners < 0 || owner.PeakOwners > MaximumOwners {
-			return errors.New("reservation ledger owner peak is invalid")
+			return errReservationLedgerOwnerPeakIs
 		}
 		if owner.Sequence == 0 || owner.Sequence > ledger.NextSequence || sequences[owner.Sequence] ||
 			index > 0 && owner.Sequence <= lastOwnerSequence {
-			return errors.New("reservation ledger owner sequence is invalid")
+			return errReservationLedgerOwnerSequenceIs
 		}
 		if owner.ProcessGroup < 0 || owner.Shedding && owner.ProcessGroup == 0 ||
 			owner.Shedding && owner.SheddingCause == ShedCauseNone || !owner.Shedding && owner.SheddingCause != ShedCauseNone {
-			return errors.New("reservation ledger owner process state is invalid")
+			return errReservationLedgerOwnerProcessState
 		}
 		if err := ValidateReservationVector("owner request", owner.Requested, ledger.Capacity); err != nil {
 			return err
@@ -511,11 +511,11 @@ func ValidateLedger(ledger Ledger) error { //nolint:cyclop,gocognit,gocyclo // V
 			return err
 		}
 		if owner.Requested != owner.Allocated {
-			return errors.New("reservation ledger owner allocation differs from its immutable request")
+			return errReservationLedgerOwnerAllocationDiffers
 		}
 		if used.CPU > ledger.Capacity.CPU-owner.Allocated.CPU ||
 			used.MemoryBytes > ledger.Capacity.MemoryBytes-owner.Allocated.MemoryBytes {
-			return errors.New("reservation ledger allocated totals exceed capacity")
+			return errReservationLedgerAllocatedTotalsExceed
 		}
 		used.CPU += owner.Allocated.CPU
 		used.MemoryBytes += owner.Allocated.MemoryBytes
@@ -525,26 +525,26 @@ func ValidateLedger(ledger Ledger) error { //nolint:cyclop,gocognit,gocyclo // V
 	lastWaiterSequence := lastOwnerSequence
 	for _, waiter := range ledger.Waiters {
 		if !tokenPattern.MatchString(waiter.Token) || tokens[waiter.Token] {
-			return errors.New("reservation ledger waiter token is invalid or duplicated")
+			return errReservationLedgerWaiterTokenIs
 		}
 		if waiter.PID <= 0 {
-			return errors.New("reservation ledger waiter PID is invalid")
+			return errReservationLedgerWaiterPidIs
 		}
 		if !ValidReservationClass(waiter.Class) {
-			return errors.New("reservation ledger waiter class is invalid")
+			return errReservationLedgerWaiterClassIs
 		}
 		if waiter.Profile == "" {
-			return errors.New("reservation ledger waiter profile is invalid")
+			return errReservationLedgerWaiterProfileIs
 		}
 		if waiter.MaxOwners < 1 || waiter.MaxOwners > MaximumOwners {
-			return errors.New("reservation ledger waiter maximum is invalid")
+			return errReservationLedgerWaiterMaximumIs
 		}
 		if (waiter.IdentityDevice == 0) != (waiter.IdentityInode == 0) {
-			return errors.New("reservation ledger waiter identity metadata is invalid")
+			return errReservationLedgerWaiterIdentityMetadata
 		}
 		if waiter.Sequence == 0 || waiter.Sequence > ledger.NextSequence || sequences[waiter.Sequence] ||
 			waiter.Sequence <= lastWaiterSequence {
-			return errors.New("reservation ledger waiter sequence is invalid or not FIFO")
+			return errReservationLedgerWaiterSequenceIs
 		}
 		if err := ValidateReservationVector("waiter request", waiter.Requested, ledger.Capacity); err != nil {
 			return err
@@ -559,7 +559,7 @@ func ValidateLedger(ledger Ledger) error { //nolint:cyclop,gocognit,gocyclo // V
 func CheckedAddVector(total *ReservationVector, addition ReservationVector) error {
 	if addition.CPU < 0 || addition.MemoryBytes < 0 || total.CPU > int(^uint(0)>>1)-addition.CPU ||
 		total.MemoryBytes > int64(^uint64(0)>>1)-addition.MemoryBytes {
-		return errors.New("reservation vector aggregate exceeds representable totals")
+		return errReservationVectorAggregateExceedsRepresentable
 	}
 	total.CPU += addition.CPU
 	total.MemoryBytes += addition.MemoryBytes

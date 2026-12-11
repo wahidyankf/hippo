@@ -140,7 +140,7 @@ func (environment *Environment) port() system.Environment {
 		},
 		UserHomeDir: func() (string, error) {
 			if environment.Home == "" {
-				return "", errors.New("systemtest: no home directory configured")
+				return "", errSystemtestNoHomeDirectoryConfigured
 			}
 
 			return environment.Home, nil
@@ -765,7 +765,7 @@ func (random *Random) port() system.TokenSource {
 	return system.TokenSource{
 		Read: func(buffer []byte) (int, error) {
 			if len(random.Bytes) == 0 {
-				return 0, errors.New("systemtest: no random bytes configured")
+				return 0, errSystemtestNoRandomBytesConfigured
 			}
 			for index := range buffer {
 				buffer[index] = random.Bytes[index%len(random.Bytes)]

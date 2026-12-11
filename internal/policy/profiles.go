@@ -1,7 +1,6 @@
 package policy
 
 import (
-	"errors"
 	"fmt"
 	"math"
 	"slices"
@@ -123,7 +122,7 @@ func TaskClasses() []TaskClass {
 func ParseTaskClass(text string) (TaskClass, error) {
 	class := TaskClass(text)
 	if !slices.Contains(TaskClasses(), class) {
-		return "", fmt.Errorf("unknown task class %q", text)
+		return "", fmt.Errorf("%w %q", errUnknownTaskClass, text)
 	}
 
 	return class, nil
@@ -400,17 +399,17 @@ func (catalog Catalog) Resolve(requested ProfileName, taskClass TaskClass, sampl
 
 	for current != "" {
 		if seen[current] {
-			return Resolution{}, fmt.Errorf("profile fallback cycle at %q", current)
+			return Resolution{}, fmt.Errorf("%w %q", errProfileFallbackCycleAt, current)
 		}
 
 		seen[current] = true
 		profile, exists := catalog.Profiles[current]
 		if !exists {
-			return Resolution{}, fmt.Errorf("unknown resource profile %q", current)
+			return Resolution{}, fmt.Errorf("%w %q", errUnknownResourceProfile, current)
 		}
 
 		if profile.Lineage == LineageUnset {
-			return Resolution{}, fmt.Errorf("resource profile %q has no lineage", current)
+			return Resolution{}, fmt.Errorf("%w %q has no lineage", errResourceProfile, current)
 		}
 
 		chain = append(chain, current)
@@ -454,5 +453,5 @@ func (catalog Catalog) Resolve(requested ProfileName, taskClass TaskClass, sampl
 		current = profile.Fallback
 	}
 
-	return Resolution{}, errors.New("resource profile has no usable fallback")
+	return Resolution{}, errResourceProfileHasNoUsable
 }

@@ -258,10 +258,10 @@ func startSupervisedLifetimeWithLauncher(
 	}()
 	handshake, handshakeError := awaitLifetimeHandshake(ctx, reportReader, handshakeTimeout)
 	if handshakeError != nil {
-		return lifetime, errors.New("lifetime launcher did not confirm payload activation")
+		return lifetime, errLifetimeLauncherDidNotConfirm
 	}
 	if handshake.Failure != "" || handshake.ProcessGroup <= 0 {
-		return lifetime, errors.New("lifetime launcher could not activate the payload")
+		return lifetime, errLifetimeLauncherCouldNotActivate
 	}
 	lifetime.processGroup = handshake.ProcessGroup
 
@@ -270,7 +270,7 @@ func startSupervisedLifetimeWithLauncher(
 
 func processGroupAlive(processGroup int) (bool, error) {
 	if processGroup <= 0 {
-		return false, errors.New("invalid child process group")
+		return false, errInvalidChildProcessGroup
 	}
 	err := syscall.Kill(-processGroup, 0)
 	if err == nil || errors.Is(err, syscall.EPERM) {

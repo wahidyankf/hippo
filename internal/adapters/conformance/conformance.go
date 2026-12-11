@@ -137,7 +137,7 @@ func consumeManifestJSON(decoder *json.Decoder) error {
 			// Token returns a string for every object key; any other token is the keyError above.
 			key := keyToken.(string) //nolint:forcetypeassert // Token returns a string for every object key.
 			if seen[key] {
-				return fmt.Errorf("duplicate conformance manifest field %q", key)
+				return fmt.Errorf("%w %q", errDuplicateConformanceManifestField, key)
 			}
 			seen[key] = true
 			if valueError := consumeManifestJSON(decoder); valueError != nil {
@@ -162,7 +162,7 @@ func decodeManifest(data []byte) (Manifest, error) {
 		return Manifest{}, err
 	}
 	if _, err := duplicateDecoder.Token(); !errors.Is(err, io.EOF) {
-		return Manifest{}, errors.New("conformance manifest must contain one JSON value")
+		return Manifest{}, errConformanceManifestMustContainOne
 	}
 
 	decoder := json.NewDecoder(bytes.NewReader(data))
@@ -177,7 +177,7 @@ func decodeManifest(data []byte) (Manifest, error) {
 
 func validateCommand(command Command) error {
 	if len(command.Arguments) == 0 || command.Arguments[0] == "" {
-		return errors.New("conformance command must contain an executable")
+		return errConformanceCommandMustContainAn
 	}
 
 	return nil
@@ -185,11 +185,11 @@ func validateCommand(command Command) error {
 
 func validateRawManifest(manifest Manifest) error {
 	if manifest.HIPPOBinary == "" || manifest.HIPPOSHA256 == "" || manifest.SharedRoot == "" {
-		return errors.New("hippoBinary, hippoSha256, and sharedRoot are required")
+		return errHippobinaryHipposha256AndSharedrootAre
 	}
 	for _, consumer := range manifest.Consumers {
 		if consumer.Name == "" || consumer.Path == "" {
-			return errors.New("consumer names and paths are required")
+			return errConsumerNamesAndPathsAre
 		}
 	}
 
@@ -264,16 +264,16 @@ func canonicalizeManifest(port system.System, manifest Manifest, base string) (M
 	var err error
 	manifest.HIPPOBinary, err = canonicalPath(port, base, manifest.HIPPOBinary, true)
 	if err != nil {
-		return Manifest{}, errors.New("HIPPO binary identity is unavailable")
+		return Manifest{}, errHippoBinaryIdentityIsUnavailable
 	}
 	manifest.SharedRoot, err = canonicalPath(port, base, manifest.SharedRoot, false)
 	if err != nil {
-		return Manifest{}, errors.New("shared root identity is unavailable")
+		return Manifest{}, errSharedRootIdentityIsUnavailable
 	}
 	for index := range manifest.Consumers {
 		manifest.Consumers[index].Path, err = canonicalPath(port, base, manifest.Consumers[index].Path, true)
 		if err != nil {
-			return Manifest{}, fmt.Errorf("consumer %q checkout is unavailable", manifest.Consumers[index].Name)
+			return Manifest{}, fmt.Errorf("consumer %q %w", manifest.Consumers[index].Name, errCheckoutIsUnavailable)
 		}
 	}
 
@@ -282,32 +282,32 @@ func canonicalizeManifest(port system.System, manifest Manifest, base string) (M
 
 func validateManifest(port system.System, manifest Manifest) error {
 	if manifest.SchemaVersion != manifestSchemaVersion {
-		return fmt.Errorf("unsupported conformance manifest schema %d", manifest.SchemaVersion)
+		return fmt.Errorf("%w %d", errUnsupportedConformanceManifestSchema, manifest.SchemaVersion)
 	}
 	if len(manifest.Consumers) != 4 {
-		return errors.New("conformance manifest requires exactly four consumers")
+		return errConformanceManifestRequiresExactlyFour
 	}
 	if manifest.HIPPOBinary == "" || manifest.HIPPOSHA256 == "" || manifest.SharedRoot == "" {
-		return errors.New("hippoBinary, hippoSha256, and sharedRoot are required")
+		return errHippobinaryHipposha256AndSharedrootAre
 	}
 	names, paths := map[string]bool{}, map[string]bool{}
 	for _, consumer := range manifest.Consumers {
 		if consumer.Name == "" || consumer.Path == "" || names[consumer.Name] {
-			return errors.New("consumer names and paths must be present and unique")
+			return errConsumerNamesAndPathsMust
 		}
 		if paths[consumer.Path] {
-			return errors.New("consumer names and paths must be present and unique")
+			return errConsumerNamesAndPathsMust
 		}
 		if pathsOverlap(manifest.SharedRoot, consumer.Path) {
-			return errors.New("shared root and consumer checkout scopes must not overlap")
+			return errSharedRootAndConsumerCheckout
 		}
 		names[consumer.Name], paths[consumer.Path] = true, true
 		info, err := port.Files.Stat(consumer.Path)
 		if err != nil || !info.IsDir() {
-			return fmt.Errorf("consumer %q checkout is unavailable", consumer.Name)
+			return fmt.Errorf("consumer %q %w", consumer.Name, errCheckoutIsUnavailable)
 		}
 		if len(consumer.Gates) == 0 {
-			return fmt.Errorf("consumer %q requires at least one gate", consumer.Name)
+			return fmt.Errorf("consumer %q %w", consumer.Name, errRequiresAtLeastOneGate)
 		}
 		for _, command := range slices.Concat(consumer.Bootstrap, consumer.Gates) {
 			if err = validateCommand(command); err != nil {
@@ -317,7 +317,7 @@ func validateManifest(port system.System, manifest Manifest) error {
 	}
 	for _, check := range manifest.CoordinationChecks {
 		if !names[check.Consumer] {
-			return fmt.Errorf("coordination check names unknown consumer %q", check.Consumer)
+			return fmt.Errorf("%w %q", errCoordinationCheckNamesUnknownConsumer, check.Consumer)
 		}
 		if err := validateCommand(check.Command); err != nil {
 			return err
@@ -332,7 +332,7 @@ func captureCheckoutIdentities(port system.System, consumers []Consumer) (map[st
 	for _, consumer := range consumers {
 		info, err := port.Files.Stat(consumer.Path)
 		if err != nil || !info.IsDir() {
-			return nil, fmt.Errorf("consumer %q checkout identity is unavailable", consumer.Name)
+			return nil, fmt.Errorf("consumer %q %w", consumer.Name, errCheckoutIdentityIsUnavailable)
 		}
 		identities[consumer.Name] = checkoutIdentity{info: info}
 	}
@@ -343,10 +343,10 @@ func captureCheckoutIdentities(port system.System, consumers []Consumer) (map[st
 func verifyCheckoutIdentity(port system.System, consumer Consumer, identity checkoutIdentity) error {
 	info, err := port.Files.Stat(consumer.Path)
 	if err != nil || !info.IsDir() {
-		return fmt.Errorf("consumer %q checkout identity is unavailable", consumer.Name)
+		return fmt.Errorf("consumer %q %w", consumer.Name, errCheckoutIdentityIsUnavailable)
 	}
 	if !port.Files.SameFile(identity.info, info) {
-		return fmt.Errorf("consumer %q checkout identity changed", consumer.Name)
+		return fmt.Errorf("consumer %q %w", consumer.Name, errCheckoutIdentityChanged)
 	}
 
 	return nil
@@ -355,7 +355,7 @@ func verifyCheckoutIdentity(port system.System, consumer Consumer, identity chec
 func captureSharedRootIdentity(port system.System, path string) (checkoutIdentity, error) {
 	info, err := port.Files.Stat(path)
 	if err != nil || !info.IsDir() {
-		return checkoutIdentity{}, errors.New("conformance shared-root identity is unavailable")
+		return checkoutIdentity{}, errConformanceSharedRootIdentityIs
 	}
 
 	return checkoutIdentity{info: info}, nil
@@ -364,10 +364,10 @@ func captureSharedRootIdentity(port system.System, path string) (checkoutIdentit
 func verifySharedRootIdentity(port system.System, path string, identity checkoutIdentity) error {
 	info, err := port.Files.Stat(path)
 	if err != nil || !info.IsDir() {
-		return errors.New("conformance shared-root identity is unavailable")
+		return errConformanceSharedRootIdentityIs
 	}
 	if !port.Files.SameFile(identity.info, info) {
-		return errors.New("conformance shared-root identity changed")
+		return errConformanceSharedRootIdentityChanged
 	}
 
 	return nil
@@ -379,7 +379,7 @@ func openBinaryObject(port system.System, path string) ([]byte, os.FileInfo, err
 	cleaned := filepath.Clean(path)
 	info, err := port.Files.Stat(cleaned)
 	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0o111 == 0 {
-		return nil, nil, errors.New("binary object must be a regular executable file")
+		return nil, nil, errBinaryObjectMustBeA
 	}
 	content, err := port.Files.ReadFile(cleaned)
 	if err != nil {
@@ -398,37 +398,37 @@ func checksumContent(content []byte) string {
 func captureBinaryIdentity(port system.System, manifest Manifest) (binaryIdentity, error) {
 	decoded, err := hex.DecodeString(manifest.HIPPOSHA256)
 	if err != nil || len(decoded) != sha256.Size || strings.ToLower(manifest.HIPPOSHA256) != manifest.HIPPOSHA256 {
-		return binaryIdentity{}, errors.New("HIPPO binary checksum must be full lowercase SHA-256")
+		return binaryIdentity{}, errHippoBinaryChecksumMustBe
 	}
 	content, info, err := openBinaryObject(port, manifest.HIPPOBinary)
 	if err != nil {
-		return binaryIdentity{}, errors.New("HIPPO binary identity is unavailable")
+		return binaryIdentity{}, errHippoBinaryIdentityIsUnavailable
 	}
 	checksum := checksumContent(content)
 	if checksum != manifest.HIPPOSHA256 {
-		return binaryIdentity{}, errors.New("HIPPO binary checksum does not match the manifest")
+		return binaryIdentity{}, errHippoBinaryChecksumDoesNot
 	}
 	temporaryRoot, err := port.Files.MkdirTemp("", "hippo-conformance-bin.")
 	if err != nil {
-		return binaryIdentity{}, errors.New("HIPPO verified binary storage is unavailable")
+		return binaryIdentity{}, errHippoVerifiedBinaryStorageIs
 	}
 	executablePath := filepath.Join(temporaryRoot, "hippo")
 	if err = port.Files.WriteFile(executablePath, content, 0o700); err != nil {
 		_ = port.Files.RemoveAll(temporaryRoot)
 
-		return binaryIdentity{}, errors.New("HIPPO verified binary storage is unavailable")
+		return binaryIdentity{}, errHippoVerifiedBinaryStorageIs
 	}
 	executableInfo, err := port.Files.Stat(executablePath)
 	if err != nil {
 		_ = port.Files.RemoveAll(temporaryRoot)
 
-		return binaryIdentity{}, errors.New("HIPPO verified binary storage is unavailable")
+		return binaryIdentity{}, errHippoVerifiedBinaryStorageIs
 	}
 	if err = port.Files.Chmod(executablePath, 0o500); err != nil || port.Files.Chmod(temporaryRoot, 0o500) != nil {
 		_ = port.Files.Chmod(temporaryRoot, 0o700)
 		_ = port.Files.RemoveAll(temporaryRoot)
 
-		return binaryIdentity{}, errors.New("HIPPO verified binary storage is unavailable")
+		return binaryIdentity{}, errHippoVerifiedBinaryStorageIs
 	}
 
 	return binaryIdentity{
@@ -440,10 +440,10 @@ func captureBinaryIdentity(port system.System, manifest Manifest) (binaryIdentit
 func verifyBinaryObject(port system.System, path string, expected os.FileInfo, checksum string) error {
 	content, info, err := openBinaryObject(port, path)
 	if err != nil || !port.Files.SameFile(expected, info) {
-		return errors.New("HIPPO binary identity changed during conformance")
+		return errHippoBinaryIdentityChangedDuring
 	}
 	if checksumContent(content) != checksum {
-		return errors.New("HIPPO binary identity changed during conformance")
+		return errHippoBinaryIdentityChangedDuring
 	}
 
 	return nil
@@ -472,25 +472,25 @@ func (identity binaryIdentity) cleanup(port system.System) error {
 func (identity binaryIdentity) materializeCommandBinary(port system.System) (commandBinaryIdentity, error) {
 	temporaryRoot, err := port.Files.MkdirTemp("", "hippo-conformance-command.")
 	if err != nil {
-		return commandBinaryIdentity{}, errors.New("HIPPO verified command binary storage is unavailable")
+		return commandBinaryIdentity{}, errHippoVerifiedCommandBinaryStorage
 	}
 	executablePath := filepath.Join(temporaryRoot, "hippo")
 	if err = port.Files.WriteFile(executablePath, identity.content, 0o700); err != nil {
 		_ = port.Files.RemoveAll(temporaryRoot)
 
-		return commandBinaryIdentity{}, errors.New("HIPPO verified command binary storage is unavailable")
+		return commandBinaryIdentity{}, errHippoVerifiedCommandBinaryStorage
 	}
 	info, err := port.Files.Stat(executablePath)
 	if err != nil {
 		_ = port.Files.RemoveAll(temporaryRoot)
 
-		return commandBinaryIdentity{}, errors.New("HIPPO verified command binary storage is unavailable")
+		return commandBinaryIdentity{}, errHippoVerifiedCommandBinaryStorage
 	}
 	if err = port.Files.Chmod(executablePath, 0o500); err != nil || port.Files.Chmod(temporaryRoot, 0o500) != nil {
 		_ = port.Files.Chmod(temporaryRoot, 0o700)
 		_ = port.Files.RemoveAll(temporaryRoot)
 
-		return commandBinaryIdentity{}, errors.New("HIPPO verified command binary storage is unavailable")
+		return commandBinaryIdentity{}, errHippoVerifiedCommandBinaryStorage
 	}
 
 	return commandBinaryIdentity{
@@ -601,7 +601,7 @@ func retireCompletedCommandGroup(port system.System, runtime commandRuntime, pro
 	killError := runtime.signal(process, syscall.SIGKILL)
 	retired, reapError := observeCommandGroupRetirement(port, runtime, process, commandReapGrace)
 	if !retired {
-		return errors.Join(termError, observeError, killError, reapError, errors.New("command group retirement timed out"))
+		return errors.Join(termError, observeError, killError, reapError, errCommandGroupRetirementTimedOut)
 	}
 
 	return errors.Join(termError, observeError, killError, reapError)
@@ -624,7 +624,7 @@ func receiptSnapshot(port system.System, root string) (map[string]struct{}, erro
 		return map[string]struct{}{}, nil
 	}
 	if err != nil {
-		return nil, errors.New("capacity receipt inventory is unavailable")
+		return nil, errCapacityReceiptInventoryIsUnavailable
 	}
 
 	names := make(map[string]struct{}, len(entries))
@@ -643,7 +643,7 @@ func newNeverStartedReceipt(port system.System, root string, before map[string]s
 		return false, nil
 	}
 	if err != nil {
-		return false, errors.New("capacity receipt inventory is unavailable")
+		return false, errCapacityReceiptInventoryIsUnavailable
 	}
 
 	found := false
@@ -657,11 +657,11 @@ func newNeverStartedReceipt(port system.System, root string, before map[string]s
 		path := filepath.Join(root, "receipts", entry.Name())
 		pathInfo, lstatError := port.Files.Lstat(path)
 		if lstatError != nil || !pathInfo.Mode().IsRegular() || pathInfo.Size() > maximumReceiptBytes {
-			return false, errors.New("new capacity receipt is invalid")
+			return false, errNewCapacityReceiptIsInvalid
 		}
 		data, readError := port.Files.ReadFile(path)
 		if readError != nil {
-			return false, errors.New("new capacity receipt is unavailable")
+			return false, errNewCapacityReceiptIsUnavailable
 		}
 		var receipt struct {
 			SchemaVersion int    `json:"schemaVersion"`
@@ -673,7 +673,7 @@ func newNeverStartedReceipt(port system.System, root string, before map[string]s
 		trailingError := decoder.Decode(&trailing)
 		if decodeError != nil || !errors.Is(trailingError, io.EOF) ||
 			receipt.SchemaVersion != 1 || receipt.State != "never-started" {
-			return false, errors.New("new capacity receipt does not prove a never-started run")
+			return false, errNewCapacityReceiptDoesNot
 		}
 		found = true
 	}
@@ -703,7 +703,7 @@ func executeVerifiedCommand(
 	verifyError := executionIdentity.verify(port)
 	cleanupError := executionIdentity.cleanup(port)
 	if cleanupError != nil {
-		cleanupError = errors.New("verified HIPPO binary cleanup failed")
+		cleanupError = errVerifiedHippoBinaryCleanupFailed
 	}
 
 	return errors.Join(executeError, verifyError, cleanupError)
@@ -778,10 +778,10 @@ func gitOutput(port system.System, ctx context.Context, directory string, argume
 			return "", ctx.Err()
 		}
 		if exitError, ok := errors.AsType[*exec.ExitError](err); ok {
-			return "", fmt.Errorf("git command exited with status %d", exitError.ExitCode())
+			return "", fmt.Errorf("%w %d", errGitCommandExitedWithStatus, exitError.ExitCode())
 		}
 
-		return "", errors.New("git command start failed")
+		return "", errGitCommandStartFailed
 	}
 
 	return string(bytes.TrimSpace(output)), nil

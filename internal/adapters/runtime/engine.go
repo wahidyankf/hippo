@@ -224,7 +224,7 @@ func (engine *Engine) AbandonPort(port *application.PortLease) error {
 func (engine *Engine) Start(ctx context.Context, config application.RunConfig, lease *application.Lease, port *application.PortLease) (*application.Workload, error) {
 	session := engine.leases[lease.Token]
 	if session == nil {
-		return nil, errors.New("owned session is unavailable")
+		return nil, errOwnedSessionIsUnavailable
 	}
 	var portLease *PortLease
 	if port != nil {
@@ -256,7 +256,7 @@ func (engine *Engine) Start(ctx context.Context, config application.RunConfig, l
 func (engine *Engine) Stop(config application.RunConfig, workload *application.Workload) (application.ChildCompletion, error) {
 	entry := engine.workloads[workload.ID]
 	if entry == nil {
-		return application.ChildCompletion{}, errors.New("owned workload is unavailable")
+		return application.ChildCompletion{}, errOwnedWorkloadIsUnavailable
 	}
 	lifetime := *entry.lifetime
 	lifetime.exited = entry.stopExited
@@ -276,7 +276,7 @@ func (engine *Engine) Stop(config application.RunConfig, workload *application.W
 func (engine *Engine) Activate(config application.RunConfig, lease *application.Lease, workload *application.Workload) error {
 	entry := engine.workloads[workload.ID]
 	if entry == nil {
-		return errors.New("owned workload is unavailable")
+		return errOwnedWorkloadIsUnavailable
 	}
 	return ActivateReservation(config.EvidenceRoot, engine.leases[lease.Token], entry.lifetime.processGroup)
 }

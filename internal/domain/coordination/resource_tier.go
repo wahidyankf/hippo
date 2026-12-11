@@ -42,7 +42,7 @@ func KnownResourceTiers() []ResourceTier {
 func ParseResourceTier(text string) (ResourceTier, error) {
 	tier := ResourceTier(text)
 	if !slices.Contains(KnownResourceTiers(), tier) {
-		return "", fmt.Errorf("unknown resource tier %q", text)
+		return "", fmt.Errorf("%w %q", errUnknownResourceTier, text)
 	}
 
 	return tier, nil

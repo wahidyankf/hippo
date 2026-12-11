@@ -3,7 +3,6 @@
 package host
 
 import (
-	"errors"
 	"math"
 
 	"golang.org/x/sys/unix"
@@ -22,12 +21,12 @@ func diskCapacity(path string) (*int64, *int64, error) {
 // a product that would overflow int64 is refused rather than wrapped. The block size type differs by platform.
 func blockCapacity[Size int32 | int64 | uint32](blockSize Size, available, blocks uint64) (*int64, *int64, error) {
 	if blockSize <= 0 {
-		return nil, nil, errors.New("disk block size is invalid")
+		return nil, nil, errDiskBlockSizeIsInvalid
 	}
 
 	size := uint64(blockSize)
 	if available > math.MaxInt64/size || blocks > math.MaxInt64/size {
-		return nil, nil, errors.New("disk capacity exceeds supported range")
+		return nil, nil, errDiskCapacityExceedsSupportedRange
 	}
 
 	free := int64(available * size) //nolint:gosec // Multiplication is bounded above by math.MaxInt64.

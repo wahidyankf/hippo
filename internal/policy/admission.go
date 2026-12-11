@@ -1,7 +1,5 @@
 package policy
 
-import "errors"
-
 // AdmissionPath is the one way host evidence admits, defers, or refuses work.
 // run, status, and the behaviour driver each act on the path DecideAdmission
 // returns, so none keeps a rule of its own. The zero value, AdmissionUnset, is
@@ -102,7 +100,7 @@ func DecideAdmission(input AdmissionInput) (AdmissionPath, error) {
 	case WindowUnset:
 	}
 
-	return AdmissionUnset, errors.New("admission window is not a snapshot or a sampling window")
+	return AdmissionUnset, errAdmissionWindowIsNotA
 }
 
 // SparesStableWarning reports whether a stable macOS warning never counts

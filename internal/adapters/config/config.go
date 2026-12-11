@@ -64,7 +64,7 @@ func (mode *coordinationMode) UnmarshalText(text []byte) error {
 	case reservationModeName:
 		*mode = coordinationModeReservation
 	default:
-		return fmt.Errorf("unsupported coordination mode %q", text)
+		return fmt.Errorf("%w %q", errUnsupportedCoordinationMode, text)
 	}
 
 	return nil
@@ -158,7 +158,7 @@ func adaptiveCoordination(decoded file, result Coordination, configured *coordin
 		return nonAdaptiveCoordination(configured, result)
 	}
 	if decoded.Coordination == nil {
-		return Coordination{}, errors.New("schema 3 requires adaptive coordination")
+		return Coordination{}, errSchema3RequiresAdaptiveCoordination
 	}
 	result.SchemaVersion = schemaVersionAdaptive
 	result.CountSwap = countSwapSetting(configured)
@@ -174,20 +174,20 @@ func adaptiveCoordination(decoded file, result Coordination, configured *coordin
 	result.SwapUsedWarningMiB = warningMiB
 	if configured.MaxCPU <= 0 || configured.MaxMemoryMiB <= 0 || configured.BaseActiveOwners <= 0 ||
 		configured.MaxActiveOwners <= 0 {
-		return Coordination{}, errors.New("schema 3 requires positive pool and owner limits")
+		return Coordination{}, errSchema3RequiresPositivePool
 	}
 	if configured.BaseActiveOwners > configured.MaxActiveOwners {
-		return Coordination{}, errors.New("baseActiveOwners cannot exceed maxActiveOwners")
+		return Coordination{}, errBaseactiveownersCannotExceedMaxactiveowners
 	}
 	result.BaseActiveOwners = configured.BaseActiveOwners
 	if configured.Promotion == nil {
-		return Coordination{}, errors.New("schema 3 requires a promotion gate")
+		return Coordination{}, errSchema3RequiresAPromotion
 	}
 	promotion := configured.Promotion
 	if promotion.CompletedRuns < 1 || promotion.MinimumSources < 1 ||
 		promotion.MinimumSources > promotion.CompletedRuns || promotion.MinimumAvailableMemoryMiB < 256 ||
 		promotion.MaximumCPUP95Percent <= 0 || promotion.MaximumCPUP95Percent > 98 {
-		return Coordination{}, errors.New("schema 3 promotion gate is invalid")
+		return Coordination{}, errSchema3PromotionGateIs
 	}
 	minimumAvailable, err := policy.MiBToBytes(promotion.MinimumAvailableMemoryMiB)
 	if err != nil {
@@ -199,7 +199,7 @@ func adaptiveCoordination(decoded file, result Coordination, configured *coordin
 		MaximumCPUP95Percent:        promotion.MaximumCPUP95Percent,
 	}
 	if configured.EmergencyMemoryMiB < 256 {
-		return Coordination{}, errors.New("schema 3 emergency memory floor is invalid")
+		return Coordination{}, errSchema3EmergencyMemoryFloor
 	}
 	result.EmergencyAvailableMemoryBytes, err = policy.MiBToBytes(configured.EmergencyMemoryMiB)
 	if err != nil {
@@ -209,7 +209,7 @@ func adaptiveCoordination(decoded file, result Coordination, configured *coordin
 	for _, name := range coordination.RequiredResourceTiers() {
 		configuredTier, exists := configured.Tiers[name.String()]
 		if !exists {
-			return Coordination{}, fmt.Errorf("schema 3 requires %s resource tier", name)
+			return Coordination{}, fmt.Errorf("%w %s resource tier", errSchema3Requires, name)
 		}
 		tier, tierError := buildTier(name, configuredTier, result)
 		if tierError != nil {
@@ -222,7 +222,7 @@ func adaptiveCoordination(decoded file, result Coordination, configured *coordin
 	}
 	// A key that no known tier names, such as a typo, is refused here.
 	if len(configured.Tiers) != len(result.Tiers) {
-		return Coordination{}, errors.New("schema 3 contains an unknown resource tier")
+		return Coordination{}, errSchema3ContainsAnUnknown
 	}
 
 	return result, nil
@@ -241,7 +241,7 @@ func swapWarningSetting(configured *coordinationFile) (int64, error) {
 		return 0, nil
 	}
 	if *configured.SwapUsedWarningMiB < 1 {
-		return 0, errors.New("schema 3 swap used warning must be positive")
+		return 0, errSchema3SwapUsedWarning
 	}
 	if _, err := policy.MiBToBytes(*configured.SwapUsedWarningMiB); err != nil {
 		return 0, err
@@ -256,16 +256,16 @@ func swapWarningSetting(configured *coordinationFile) (int64, error) {
 // changing nothing.
 func nonAdaptiveCoordination(configured *coordinationFile, result Coordination) (Coordination, error) {
 	if configured.CountSwap != nil {
-		return Coordination{}, errors.New("countSwap requires schema 3")
+		return Coordination{}, errCountswapRequiresSchema3
 	}
 	if configured.MemoryPolicy != nil {
-		return Coordination{}, errors.New("memoryPolicy requires schema 3")
+		return Coordination{}, errMemorypolicyRequiresSchema3
 	}
 	if configured.SwapUsedMaxMultiple != nil {
-		return Coordination{}, errors.New("swapUsedMaxMultiple requires schema 3")
+		return Coordination{}, errSwapusedmaxmultipleRequiresSchema3
 	}
 	if configured.SwapUsedWarningMiB != nil {
-		return Coordination{}, errors.New("swapUsedWarningMiB requires schema 3")
+		return Coordination{}, errSwapusedwarningmibRequiresSchema3
 	}
 
 	return result, nil
@@ -297,13 +297,13 @@ func memoryPolicySetting(configured *coordinationFile) (policy.MemoryPolicy, err
 	block := configured.MemoryPolicy
 	if block.WarningPercent != nil {
 		if *block.WarningPercent <= 0 || *block.WarningPercent > 100 {
-			return policy.MemoryPolicy{}, errors.New("schema 3 warning memory percent is invalid")
+			return policy.MemoryPolicy{}, errSchema3WarningMemoryPercent
 		}
 		setting.WarningPercent = *block.WarningPercent
 	}
 	if block.CriticalPercent != nil {
 		if *block.CriticalPercent <= 0 || *block.CriticalPercent > 100 {
-			return policy.MemoryPolicy{}, errors.New("schema 3 critical memory percent is invalid")
+			return policy.MemoryPolicy{}, errSchema3CriticalMemoryPercent
 		}
 		setting.CriticalPercent = *block.CriticalPercent
 	}
@@ -332,7 +332,7 @@ func swapMultipleSetting(configured *coordinationFile) (float64, error) {
 		return 0, nil
 	}
 	if *configured.SwapUsedMaxMultiple <= 0 {
-		return 0, errors.New("schema 3 swap used multiple must be positive")
+		return 0, errSchema3SwapUsedMultiple
 	}
 
 	return *configured.SwapUsedMaxMultiple, nil
@@ -376,11 +376,11 @@ func buildTier(name coordination.ResourceTier, configured tierFile, pool Coordin
 		tier.Minimum.MemoryBytes < coordination.MinimumReservationMemoryBytes ||
 		tier.Maximum.CPU < tier.Minimum.CPU || tier.Maximum.MemoryBytes < tier.Minimum.MemoryBytes ||
 		tier.Maximum.CPU > pool.MaxCPU || tier.Maximum.MemoryBytes > pool.MaxMemoryBytes {
-		return coordination.ResourceTierPolicy{}, fmt.Errorf("schema 3 %s resource tier is outside the pool", name)
+		return coordination.ResourceTierPolicy{}, fmt.Errorf("schema 3 %s %w", name, errResourceTierIsOutsideThe)
 	}
 	deadline, durationError := time.ParseDuration(configured.QueueDeadline)
 	if durationError != nil || deadline <= 0 {
-		return coordination.ResourceTierPolicy{}, fmt.Errorf("schema 3 %s queue deadline is invalid", name)
+		return coordination.ResourceTierPolicy{}, fmt.Errorf("schema 3 %s %w", name, errQueueDeadlineIsInvalid)
 	}
 	tier.QueueDeadline = deadline
 
@@ -390,13 +390,13 @@ func buildTier(name coordination.ResourceTier, configured tierFile, pool Coordin
 func buildCoordination(decoded file, catalog policy.Catalog) (Coordination, error) { //nolint:cyclop,gocognit // Validation enumerates schema compatibility and profile inheritance invariants.
 	if decoded.SchemaVersion == schemaVersionExclusive {
 		if decoded.Coordination != nil {
-			return Coordination{}, errors.New("schema 1 does not support reservation coordination")
+			return Coordination{}, errSchema1DoesNotSupport
 		}
 
 		return exclusiveCoordination(), nil
 	}
 	if decoded.SchemaVersion != schemaVersionReservation && decoded.SchemaVersion != schemaVersionAdaptive {
-		return Coordination{}, fmt.Errorf("unsupported configuration schema %d", decoded.SchemaVersion)
+		return Coordination{}, fmt.Errorf("%w %d", errUnsupportedConfigurationSchema, decoded.SchemaVersion)
 	}
 
 	result := reservationCoordination()
@@ -405,13 +405,13 @@ func buildCoordination(decoded file, catalog policy.Catalog) (Coordination, erro
 		configured = &coordinationFile{}
 	}
 	if configured.MaxCPU < 0 || configured.MaxMemoryMiB < 0 || configured.MaxActiveOwners < 0 {
-		return Coordination{}, errors.New("reservation limits must be nonnegative")
+		return Coordination{}, errReservationLimitsMustBeNonnegative
 	}
 	if configured.MaxMemoryMiB > 0 && configured.MaxMemoryMiB < 256 {
-		return Coordination{}, errors.New("maximum memory weakens the immutable 256 MiB floor")
+		return Coordination{}, errMaximumMemoryWeakensTheImmutable
 	}
 	if configured.MaxActiveOwners > defaultMaxActiveOwners {
-		return Coordination{}, fmt.Errorf("maxActiveOwners cannot exceed %d", defaultMaxActiveOwners)
+		return Coordination{}, fmt.Errorf("%w %d", errMaxactiveownersCannotExceed, defaultMaxActiveOwners)
 	}
 
 	if configured.MaxCPU > 0 {
@@ -429,10 +429,10 @@ func buildCoordination(decoded file, catalog policy.Catalog) (Coordination, erro
 	}
 	for name, shares := range configured.AutomaticOwnerShares {
 		if _, exists := catalog.Profiles[name]; !exists {
-			return Coordination{}, fmt.Errorf("automatic owner shares name unknown profile %q", name)
+			return Coordination{}, fmt.Errorf("%w %q", errAutomaticOwnerSharesNameUnknown, name)
 		}
 		if shares < 1 || shares > defaultMaxActiveOwners {
-			return Coordination{}, fmt.Errorf("automatic owner shares for %q must be between 1 and %d", name, defaultMaxActiveOwners)
+			return Coordination{}, fmt.Errorf("%w %q must be between 1 and %d", errAutomaticOwnerSharesFor, name, defaultMaxActiveOwners)
 		}
 		result.OwnerShares[name] = shares
 	}
@@ -443,12 +443,12 @@ func buildCoordination(decoded file, catalog policy.Catalog) (Coordination, erro
 			return shares, nil
 		}
 		if visiting[name] {
-			return 0, fmt.Errorf("automatic owner shares inheritance cycle at %q", name)
+			return 0, fmt.Errorf("%w %q", errAutomaticOwnerSharesInheritanceCycle, name)
 		}
 		visiting[name] = true
 		override := decoded.Profiles[name]
 		if override.Extends == "" {
-			return 0, fmt.Errorf("automatic owner shares unavailable for profile %q", name)
+			return 0, fmt.Errorf("%w %q", errAutomaticOwnerSharesUnavailableFor, name)
 		}
 		shares, err := inheritShares(override.Extends)
 		delete(visiting, name)
@@ -489,10 +489,10 @@ func consumeJSON(decoder *json.Decoder) error {
 
 			key, ok := keyToken.(string)
 			if !ok {
-				return errors.New("JSON object key is not a string")
+				return errJSONObjectKeyIsNot
 			}
 			if seen[key] {
-				return fmt.Errorf("duplicate JSON field %q", key)
+				return fmt.Errorf("%w %q", errDuplicateJSONField, key)
 			}
 
 			seen[key] = true
@@ -519,7 +519,7 @@ func decode(data []byte) (file, error) {
 	}
 
 	if _, err := duplicateDecoder.Token(); !errors.Is(err, io.EOF) {
-		return file{}, errors.New("configuration must contain one JSON value")
+		return file{}, errConfigurationMustContainOneJSON
 	}
 
 	decoder := json.NewDecoder(bytes.NewReader(data))
@@ -593,23 +593,23 @@ func apply(name policy.ProfileName, base policy.Profile, override profileOverrid
 
 func validateProfile(profile policy.Profile) error {
 	if profile.MemoryReservePercent <= 0 || profile.NoSwapMemoryReservePercent <= 0 || profile.DiskReservePercent <= 0 {
-		return errors.New("reserve percentages must be positive")
+		return errReservePercentagesMustBePositive
 	}
 
 	if profile.MemoryReserveMinBytes < 128*policy.MiB ||
 		profile.NoSwapMemoryReserveMinBytes < 256*policy.MiB ||
 		profile.DiskReserveMinBytes < policy.HardDiskFloorBytes {
-		return errors.New("profile weakens immutable safety floors")
+		return errProfileWeakensImmutableSafetyFloors
 	}
 
 	if profile.MemoryReserveMaxBytes < profile.MemoryReserveMinBytes ||
 		profile.NoSwapMemoryReserveMaxBytes < profile.NoSwapMemoryReserveMinBytes ||
 		profile.DiskReserveMaxBytes < profile.DiskReserveMinBytes {
-		return errors.New("profile reserve maximum is below its minimum")
+		return errProfileReserveMaximumIsBelow
 	}
 
 	if profile.MaxConcurrency < 0 || profile.MaxCPUUtilizationPercent <= 0 || profile.MaxCPUUtilizationPercent > 98 {
-		return errors.New("profile CPU limits are invalid")
+		return errProfileCPULimitsAreInvalid
 	}
 
 	return nil
@@ -618,7 +618,7 @@ func validateProfile(profile policy.Profile) error {
 func buildCatalog(decoded file) (policy.Catalog, error) { //nolint:gocognit // Recursive inheritance and fallback validation deliberately share one graph walk.
 	if decoded.SchemaVersion != schemaVersionExclusive && decoded.SchemaVersion != schemaVersionReservation &&
 		decoded.SchemaVersion != schemaVersionAdaptive {
-		return policy.Catalog{}, fmt.Errorf("unsupported configuration schema %d", decoded.SchemaVersion)
+		return policy.Catalog{}, fmt.Errorf("%w %d", errUnsupportedConfigurationSchema, decoded.SchemaVersion)
 	}
 
 	catalog := policy.BuiltinCatalog()
@@ -631,14 +631,14 @@ func buildCatalog(decoded file) (policy.Catalog, error) { //nolint:gocognit // R
 			return catalog.Profiles[name], nil
 		}
 		if visiting[name] {
-			return policy.Profile{}, fmt.Errorf("profile inheritance cycle at %q", name)
+			return policy.Profile{}, fmt.Errorf("%w %q", errProfileInheritanceCycleAt, name)
 		}
 
 		override, configured := decoded.Profiles[name]
 		base, builtin := catalog.Profiles[name]
 		if !configured {
 			if !builtin {
-				return policy.Profile{}, fmt.Errorf("unknown profile %q", name)
+				return policy.Profile{}, fmt.Errorf("%w %q", errUnknownProfile, name)
 			}
 			resolved[name] = true
 
@@ -653,7 +653,7 @@ func buildCatalog(decoded file) (policy.Catalog, error) { //nolint:gocognit // R
 			}
 			base = parent
 		} else if !builtin {
-			return policy.Profile{}, fmt.Errorf("custom profile %q requires extends", name)
+			return policy.Profile{}, fmt.Errorf("custom profile %q %w", name, errRequiresExtends)
 		}
 
 		base, err := apply(name, base, override)
@@ -687,7 +687,7 @@ func buildCatalog(decoded file) (policy.Catalog, error) { //nolint:gocognit // R
 	for name, profile := range catalog.Profiles {
 		if profile.Fallback != "" {
 			if _, exists := catalog.Profiles[profile.Fallback]; !exists {
-				return policy.Catalog{}, fmt.Errorf("profile %q has unknown fallback %q", name, profile.Fallback)
+				return policy.Catalog{}, fmt.Errorf("profile %q %w %q", name, errHasUnknownFallback, profile.Fallback)
 			}
 		}
 	}
@@ -697,7 +697,7 @@ func buildCatalog(decoded file) (policy.Catalog, error) { //nolint:gocognit // R
 		current := name
 		for current != "" {
 			if seen[current] {
-				return policy.Catalog{}, fmt.Errorf("profile fallback cycle at %q", current)
+				return policy.Catalog{}, fmt.Errorf("%w %q", errProfileFallbackCycleAt, current)
 			}
 			seen[current] = true
 			current = catalog.Profiles[current].Fallback
@@ -710,7 +710,7 @@ func buildCatalog(decoded file) (policy.Catalog, error) { //nolint:gocognit // R
 	}
 
 	if _, exists := catalog.Profiles[defaultProfile]; !exists {
-		return policy.Catalog{}, fmt.Errorf("unknown default profile %q", defaultProfile)
+		return policy.Catalog{}, fmt.Errorf("%w %q", errUnknownDefaultProfile, defaultProfile)
 	}
 
 	catalog.DefaultProfile = defaultProfile

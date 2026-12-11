@@ -100,7 +100,7 @@ func reservationLedgerPath(root string) string {
 
 func reservationIdentityPath(root, value string) (string, error) {
 	if !sessionTokenPattern.MatchString(value) {
-		return "", errors.New("invalid reservation identity token")
+		return "", errInvalidReservationIdentityToken
 	}
 
 	return filepath.Join(root, "reservation-identities", value+".lock"), nil
@@ -140,13 +140,13 @@ func openReservationIdentity(port system.System, root, value string) (*os.File, 
 		_ = os.Remove(path)
 		_ = os.Remove(anchor)
 
-		return nil, errors.New("reservation identity anchor could not be created")
+		return nil, errReservationIdentityAnchorCouldNot
 	}
 	return identity, nil
 }
 
 func reservationIdentityUnverifiable(cause string) error {
-	return errors.New("reservation identity state is unverifiable: " + cause)
+	return fmt.Errorf("%w: %s", errReservationIdentityStateIsUnverifiable, cause)
 }
 
 // observeReservationIdentity stats one identity path for the coordination-domain
@@ -238,7 +238,7 @@ func reservationIdentityAlive(
 
 func reservationIdentityMetadata(identity *os.File) (uint64, uint64, error) {
 	if identity == nil {
-		return 0, 0, errors.New("reservation identity is missing")
+		return 0, 0, errReservationIdentityIsMissing
 	}
 	var info unix.Stat_t
 	if err := unix.Fstat(int(identity.Fd()), &info); err != nil {
@@ -257,10 +257,10 @@ func reservationIdentityMetadata(identity *os.File) (uint64, uint64, error) {
 
 func ensureReservationIdentityLocked(port system.System, identity *os.File) error {
 	if identity == nil {
-		return errors.New("reservation identity is missing")
+		return errReservationIdentityIsMissing
 	}
 	if err := port.Files.Flock(identity, unix.LOCK_EX|unix.LOCK_NB); err != nil {
-		return errors.New("reservation identity ownership could not be retained")
+		return errReservationIdentityOwnershipCouldNot
 	}
 
 	return nil
@@ -289,7 +289,7 @@ func consumeUniqueReservationJSON(decoder *json.Decoder) error {
 			key := keyValue.(string) //nolint:forcetypeassert // Token guarantees a string key when it returns nil.
 
 			if seen[key] {
-				return fmt.Errorf("duplicate reservation ledger field %q", key)
+				return fmt.Errorf("%w %q", errDuplicateReservationLedgerField, key)
 			}
 			seen[key] = true
 			if valueError := consumeUniqueReservationJSON(decoder); valueError != nil {
@@ -321,7 +321,7 @@ func initializeMissingReservationLedger(port system.System, root string) (reserv
 		return reservationLedger{SchemaVersion: reservationLedgerSchemaVersion}, nil
 	}
 	if err != nil {
-		return reservationLedger{}, errors.New("reservation identity state is unverifiable")
+		return reservationLedger{}, errReservationIdentityStateIsUnverifiable
 	}
 	const (
 		identityLockEntry = 1 << iota
@@ -332,12 +332,12 @@ func initializeMissingReservationLedger(port system.System, root string) (reserv
 	for _, entry := range entries {
 		name := entry.Name()
 		if entry.IsDir() {
-			return reservationLedger{}, errors.New("reservation accounting is missing with unverifiable identity state")
+			return reservationLedger{}, errReservationAccountingIsMissingWith
 		}
 		extension := filepath.Ext(name)
 		value := strings.TrimSuffix(name, extension)
 		if !sessionTokenPattern.MatchString(value) {
-			return reservationLedger{}, errors.New("reservation accounting is missing with unverifiable identity state")
+			return reservationLedger{}, errReservationAccountingIsMissingWith
 		}
 		switch extension {
 		case ".lock":
@@ -345,13 +345,13 @@ func initializeMissingReservationLedger(port system.System, root string) (reserv
 		case ".anchor":
 			identities[value] |= identityAnchorEntry
 		default:
-			return reservationLedger{}, errors.New("reservation accounting is missing with unverifiable identity state")
+			return reservationLedger{}, errReservationAccountingIsMissingWith
 		}
 	}
 	tokens := make([]string, 0, len(identities))
 	for value, parts := range identities {
 		if parts != completeIdentityEntries {
-			return reservationLedger{}, errors.New("reservation accounting is missing with unverifiable identity state")
+			return reservationLedger{}, errReservationAccountingIsMissingWith
 		}
 		tokens = append(tokens, value)
 	}
@@ -362,10 +362,10 @@ func initializeMissingReservationLedger(port system.System, root string) (reserv
 			return reservationLedger{}, aliveError
 		}
 		if alive {
-			return reservationLedger{}, errors.New("reservation accounting is missing while an owner identity remains live")
+			return reservationLedger{}, errReservationAccountingIsMissingWhile
 		}
 		if removeError := removeReservationIdentity(root, value); removeError != nil {
-			return reservationLedger{}, errors.New("reservation stale identity could not be reconciled")
+			return reservationLedger{}, errReservationStaleIdentityCouldNot
 		}
 	}
 
@@ -386,7 +386,7 @@ func readReservationLedger(port system.System, root string) (reservationLedger, 
 		return reservationLedger{}, fmt.Errorf("decode reservation ledger: %w", err)
 	}
 	if _, err = uniqueDecoder.Token(); !errors.Is(err, io.EOF) {
-		return reservationLedger{}, errors.New("reservation ledger must contain one JSON value")
+		return reservationLedger{}, errReservationLedgerMustContainOne
 	}
 
 	decoder := json.NewDecoder(bytes.NewReader(data))
@@ -482,11 +482,11 @@ func reconcileReservationLedger(port system.System, root string, ledger *reserva
 	// paths. A failed ledger write must leave the old identity evidence intact;
 	// otherwise a later reader would see a live record pointing at missing state.
 	if err := writeReservationLedger(root, *ledger); err != nil {
-		return errors.New("reservation stale accounting could not be reconciled")
+		return errReservationStaleAccountingCouldNot
 	}
 	for _, value := range staleTokens {
 		if err := removeReservationIdentity(root, value); err != nil {
-			return errors.New("reservation stale identity could not be reconciled")
+			return errReservationStaleIdentityCouldNot
 		}
 	}
 
@@ -680,7 +680,7 @@ func ActivateReservation(root string, session *Session, processGroup int) (retur
 		}
 	}
 
-	return errors.New("reservation owner disappeared before child activation")
+	return errReservationOwnerDisappearedBeforeChild
 }
 
 func releaseReservationIdentity(root string, session *Session) error {
@@ -778,7 +778,7 @@ func releaseReservationOwnershipLocked(port system.System, root string, session 
 		return false
 	})
 	if !found {
-		return errors.New("refusing to release a reservation owned by another process")
+		return errRefusingToReleaseAReservation
 	}
 	if err = writeReservationLedger(root, ledger); err != nil {
 		return err
@@ -927,7 +927,7 @@ func ReservationOwnerPeak(ctx context.Context, root string, session *Session) (i
 		}
 	}
 
-	return 0, errors.New("reservation owner disappeared during peak observation")
+	return 0, errReservationOwnerDisappearedDuringPeak
 }
 
 func reservationVictimPresent(
@@ -953,7 +953,7 @@ func reservationVictimPresent(
 			continue
 		}
 		if owner.ProcessGroup != victim.ProcessGroup || !owner.Shedding || owner.SheddingCause != victim.SheddingCause {
-			return finish(false, errors.New("selected reservation victim ownership changed during shedding"))
+			return finish(false, errSelectedReservationVictimOwnershipChanged)
 		}
 
 		return finish(true, nil)
@@ -989,7 +989,7 @@ func ReservationSheddingSelection(root string, session *Session) (bool, ShedCaus
 		}
 	}
 
-	return finish(false, ShedCauseNone, errors.New("reservation owner disappeared during supervision"))
+	return finish(false, ShedCauseNone, errReservationOwnerDisappearedDuringSupervision)
 }
 
 // SelectPressureVictim atomically selects at most one newest revocable owner.
@@ -1007,7 +1007,7 @@ func selectPressureVictim(
 	port system.System, root string, cause ShedCause, includeTransactional bool,
 ) (ReservationOwner, bool, error) {
 	if cause.Reason() == policy.ReasonNone {
-		return ReservationOwner{}, false, errors.New("reservation shed cause is invalid")
+		return ReservationOwner{}, false, errReservationShedCauseIsInvalid
 	}
 	lock, err := acquireCoordinationLock(port, context.Background(), root, coordinationSelectionWait)
 	if err != nil {

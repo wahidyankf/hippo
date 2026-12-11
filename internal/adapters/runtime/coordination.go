@@ -276,7 +276,7 @@ func readCoordinationMarker(root string) (coordinationMarker, bool, error) {
 	}
 	delimiter, ok := token.(json.Delim)
 	if !ok || delimiter != '{' {
-		return coordinationMarker{}, false, errors.New("coordination marker must be a JSON object")
+		return coordinationMarker{}, false, errCoordinationMarkerMustBeA
 	}
 
 	seen := map[string]bool{}
@@ -290,7 +290,7 @@ func readCoordinationMarker(root string) (coordinationMarker, bool, error) {
 		key := keyToken.(string) //nolint:forcetypeassert // Token guarantees a string key when it returns nil.
 
 		if seen[key] {
-			return coordinationMarker{}, false, fmt.Errorf("duplicate coordination marker field %q", key)
+			return coordinationMarker{}, false, fmt.Errorf("%w %q", errDuplicateCoordinationMarkerField, key)
 		}
 		seen[key] = true
 
@@ -300,7 +300,7 @@ func readCoordinationMarker(root string) (coordinationMarker, bool, error) {
 		case "mode":
 			err = decoder.Decode(&marker.Mode)
 		default:
-			return coordinationMarker{}, false, fmt.Errorf("unknown coordination marker field %q", key)
+			return coordinationMarker{}, false, fmt.Errorf("%w %q", errUnknownCoordinationMarkerField, key)
 		}
 		if err != nil {
 			return coordinationMarker{}, false, fmt.Errorf("decode coordination marker field %q: %w", key, err)
@@ -311,7 +311,7 @@ func readCoordinationMarker(root string) (coordinationMarker, bool, error) {
 		return coordinationMarker{}, false, fmt.Errorf("decode coordination marker end: %w", err)
 	}
 	if err = decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
-		return coordinationMarker{}, false, errors.New("coordination marker must contain one JSON value")
+		return coordinationMarker{}, false, errCoordinationMarkerMustContainOne
 	}
 	if marker.SchemaVersion != coordinationSchemaVersion {
 		if marker.SchemaVersion > 0 {
@@ -320,7 +320,7 @@ func readCoordinationMarker(root string) (coordinationMarker, bool, error) {
 			)
 		}
 
-		return coordinationMarker{}, false, errors.New("coordination marker schema must be positive")
+		return coordinationMarker{}, false, errCoordinationMarkerSchemaMustBe
 	}
 	if marker.Mode != coordinationModeExclusive && marker.Mode != coordinationModeReservation {
 		if marker.Mode != "" {
@@ -329,7 +329,7 @@ func readCoordinationMarker(root string) (coordinationMarker, bool, error) {
 			)
 		}
 
-		return coordinationMarker{}, false, errors.New("coordination marker mode is missing")
+		return coordinationMarker{}, false, errCoordinationMarkerModeIsMissing
 	}
 
 	return marker, true, nil
