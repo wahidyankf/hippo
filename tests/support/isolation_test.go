@@ -149,7 +149,7 @@ func runIsolationProbe(t *testing.T, environment map[string]string) map[string]s
 	t.Helper()
 
 	output := filepath.Join(t.TempDir(), "probe-report")
-	command := exec.Command(os.Args[0], "-test.run=^TestIsolationProbe$", "-test.count=1") //nolint:gosec // The current test binary is the intentional subprocess boundary.
+	command := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestIsolationProbe$", "-test.count=1") //nolint:gosec // The current test binary is the intentional subprocess boundary.
 	command.Env = []string{probeOutputVariable + "=" + output}
 	for _, entry := range os.Environ() {
 		if !strings.HasPrefix(entry, "HIPPO_") {
@@ -174,7 +174,7 @@ func readProbeReport(t *testing.T, path string) map[string]string {
 	if err != nil {
 		t.Fatalf("the probe wrote no report: %v", err)
 	}
-	defer func() { _ = file.Close() }() //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
+	defer func() { _ = file.Close() }() //nolint:errcheck // Closing at teardown only releases the descriptor; the test has already checked what it needed.
 
 	report := map[string]string{}
 	scanner := bufio.NewScanner(file)

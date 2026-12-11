@@ -3,6 +3,7 @@ package support
 import (
 	"bytes"
 	"cmp"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -429,7 +430,7 @@ func analyzeDomainLiterals(root string) ([]domainFinding, error) {
 // export file, and -export without -deps lists none for the dependencies. A
 // pattern that matches no directory is an error, not a warning.
 func listDomainPackages(root string) ([]listedPackage, error) {
-	command := exec.Command("go", "list", "-export", "-deps", "-json", "./cmd/...", "./internal/...")
+	command := exec.CommandContext(context.Background(), "go", "list", "-export", "-deps", "-json", "./cmd/...", "./internal/...")
 	command.Dir = root
 
 	var stdout, stderr bytes.Buffer

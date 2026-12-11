@@ -71,7 +71,7 @@ func runHIPPOPTYCase(t *testing.T, scriptPath, mode string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = inputReader.Close() }() //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
+	defer func() { _ = inputReader.Close() }() //nolint:errcheck // Closing at teardown only releases the descriptor; the test has already checked what it needed.
 	command.Stdin = inputReader
 	go func() {
 		// Wait for the child to announce it is about to read rather than guessing
@@ -91,7 +91,7 @@ func runHIPPOPTYCase(t *testing.T, scriptPath, mode string) {
 	// Closing the write end early can hand `script` an EOF that tears the PTY
 	// session down before the child consumes the line, so it stays open until
 	// the guarded command has exited.
-	defer func() { _ = inputWriter.Close() }() //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
+	defer func() { _ = inputWriter.Close() }() //nolint:errcheck // Closing at teardown only releases the descriptor; the test has already checked what it needed.
 
 	output, runErr := command.CombinedOutput()
 	if ctx.Err() != nil {

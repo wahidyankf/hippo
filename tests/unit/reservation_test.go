@@ -417,7 +417,7 @@ func TestSchemaThreeMetadataSurvivesSchemaTwoLedgerRewrite(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = guard.ReleaseReservation(root, session) }) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
+	t.Cleanup(func() { _ = guard.ReleaseReservation(root, session) }) //nolint:errcheck // Teardown after the assertions; the code under test may already have released it.
 
 	ledgerPath := filepath.Join(root, "reservations.json")
 	ledger, err := os.ReadFile(ledgerPath)
@@ -442,7 +442,7 @@ func TestAdmissionDeadlineWritesNeverStartedReceipt(t *testing.T) {
 	root := t.TempDir()
 	plan := fixedPlan(1, 256*policy.MiB, 1, 256*policy.MiB)
 	owner := acquireReservation(t, root, policy.TaskEphemeral, plan)
-	t.Cleanup(func() { _ = guard.ReleaseReservation(root, owner) }) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
+	t.Cleanup(func() { _ = guard.ReleaseReservation(root, owner) }) //nolint:errcheck // Teardown after the assertions; the code under test may already have released it.
 	_, err := runtimewiring.AcquireReservationWithOptions(
 		context.Background(), root, "", policy.TaskTransactional, "balanced", "", plan, 2, 0,
 		guard.ReservationAdmissionOptions{Metadata: guard.ReservationMetadata{
@@ -473,7 +473,7 @@ func TestBoundedWaitDefersOnCapacityWhenBudgetIsNearlySpent(t *testing.T) {
 
 	root := t.TempDir()
 	owner := acquireReservation(t, root, policy.TaskService, fixedPlan(4, policy.GiB, 4, policy.GiB))
-	t.Cleanup(func() { _ = guard.ReleaseReservation(root, owner) }) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
+	t.Cleanup(func() { _ = guard.ReleaseReservation(root, owner) }) //nolint:errcheck // Teardown after the assertions; the code under test may already have released it.
 
 	const wait = 30 * time.Millisecond
 	started := time.Now()
@@ -517,7 +517,7 @@ func TestHeldCoordinationLockWithRefusedReceiptReportsTheRefusal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = lock.Close() }) //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
+	t.Cleanup(func() { _ = lock.Close() }) //nolint:errcheck // Closing at teardown only releases the descriptor; the test has already checked what it needed.
 	if err = syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
 		t.Fatal(err)
 	}
@@ -651,7 +651,7 @@ func TestReservationAdmissionArithmeticCannotOverflow(t *testing.T) {
 	owner := acquireReservation(t, root, policy.TaskService, guard.ReservationPlan{
 		Capacity: maximum, Requested: maximum, Allocated: maximum,
 	})
-	t.Cleanup(func() { _ = guard.ReleaseReservation(root, owner) }) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
+	t.Cleanup(func() { _ = guard.ReleaseReservation(root, owner) }) //nolint:errcheck // Teardown after the assertions; the code under test may already have released it.
 	minimum := guard.ReservationVector{CPU: 1, MemoryBytes: 256 * policy.MiB}
 	candidate, err := runtimewiring.AcquireReservation(
 		context.Background(), root, "", policy.TaskEphemeral, "balanced", "",
@@ -687,7 +687,7 @@ func TestReservationOwnerLimitIsConservativeAcrossLiveOwnersAndWaiters(t *testin
 	if strictError != nil || strict == nil {
 		t.Fatalf("strict waiter was not admitted: session=%+v error=%v", strict, strictError)
 	}
-	t.Cleanup(func() { _ = guard.ReleaseReservation(root, strict) }) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
+	t.Cleanup(func() { _ = guard.ReleaseReservation(root, strict) }) //nolint:errcheck // Teardown after the assertions; the code under test may already have released it.
 	loose, err = runtimewiring.AcquireReservation(
 		context.Background(), root, "", policy.TaskTransactional, "balanced", "", plan, 20, 0,
 	)
@@ -720,7 +720,7 @@ func TestCPUAndMemoryExhaustionNeverPartiallyAllocate(t *testing.T) {
 
 			root := t.TempDir()
 			owner := acquireReservation(t, root, policy.TaskService, testCase.owner)
-			defer func() { _ = guard.ReleaseReservation(root, owner) }() //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
+			defer func() { _ = guard.ReleaseReservation(root, owner) }() //nolint:errcheck // Teardown after the assertions; the code under test may already have released it.
 			other, err := runtimewiring.AcquireReservation(
 				context.Background(), root, "", policy.TaskEphemeral, "balanced", "",
 				testCase.other, 20, 0,
@@ -746,7 +746,7 @@ func TestPressureVictimOrderingNeverSelectsTransactional(t *testing.T) {
 	ephemeral := acquireReservation(t, root, policy.TaskEphemeral, plan)
 	t.Cleanup(func() {
 		for _, session := range []*guard.Session{transactional, service, ephemeral} {
-			_ = guard.ReleaseReservation(root, session) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
+			_ = guard.ReleaseReservation(root, session) //nolint:errcheck // Teardown in this step: its result is already decided, and the code under test may have released it.
 		}
 	})
 	for index, session := range []*guard.Session{transactional, service, ephemeral} {
@@ -839,7 +839,7 @@ func TestEachShedWritesItsV084LedgerCode(t *testing.T) {
 
 			root := t.TempDir()
 			session := acquireReservation(t, root, policy.TaskEphemeral, fixedPlan(1, 256*policy.MiB, 4, policy.GiB))
-			defer func() { _ = guard.ReleaseReservation(root, session) }() //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
+			defer func() { _ = guard.ReleaseReservation(root, session) }() //nolint:errcheck // Teardown after the assertions; the code under test may already have released it.
 			if err := guard.ActivateReservation(root, session, 10_000); err != nil {
 				t.Fatal(err)
 			}
@@ -904,7 +904,7 @@ func TestEmergencyPressureSelectsTransactionalLast(t *testing.T) {
 	transactional := acquireReservation(
 		t, root, policy.TaskTransactional, fixedPlan(1, 256*policy.MiB, 4, policy.GiB),
 	)
-	t.Cleanup(func() { _ = guard.ReleaseReservation(root, transactional) }) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
+	t.Cleanup(func() { _ = guard.ReleaseReservation(root, transactional) }) //nolint:errcheck // Teardown after the assertions; the code under test may already have released it.
 	if err := guard.ActivateReservation(root, transactional, 12_345); err != nil {
 		t.Fatal(err)
 	}

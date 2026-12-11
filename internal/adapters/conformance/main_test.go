@@ -73,7 +73,7 @@ func initializeFixtureCheckout(t *testing.T, path string) {
 		{"init", "-q", "-b", "main"},
 		{"-c", "user.name=HIPPO fixture", "-c", "user.email=fixture@example.invalid", "commit", "--allow-empty", "-q", "-m", "fixture"},
 	} {
-		command := exec.Command("git", append([]string{"-C", path}, arguments...)...)
+		command := exec.CommandContext(t.Context(), "git", append([]string{"-C", path}, arguments...)...)
 		// A hook's GIT_DIR would redirect this at the repository under test.
 		command.Env = removeEnvironment(os.Environ(), "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR")
 		if output, err := command.CombinedOutput(); err != nil {

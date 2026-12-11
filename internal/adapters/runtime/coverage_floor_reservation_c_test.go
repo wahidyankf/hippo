@@ -26,8 +26,8 @@ func floorStatusRoot(t *testing.T, tokens ...string) (string, []func()) {
 			t.Fatal(err)
 		}
 		releases = append(releases, func() {
-			_ = identity.Close()                       //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
-			_ = removeReservationIdentity(root, token) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
+			_ = identity.Close()                       //nolint:errcheck // Closing at teardown only releases the descriptor; the test has already checked what it needed.
+			_ = removeReservationIdentity(root, token) //nolint:errcheck // Teardown after the assertions; the code under test may already have released it.
 		})
 		device, inode, err := reservationIdentityMetadata(identity)
 		if err != nil {
@@ -85,7 +85,7 @@ func TestFloorExclusiveStatusReportsChangedMarker(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = lock.Close() }() //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
+	defer func() { _ = lock.Close() }() //nolint:errcheck // Closing at teardown only releases the descriptor; the test has already checked what it needed.
 	if err := system.Production.Files.Flock(lock, syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
 		t.Fatal(err)
 	}
@@ -306,8 +306,8 @@ func TestFloorReservationStatusReportsWaiterEntryFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() {
-		_ = identity.Close()                           //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
-		_ = removeReservationIdentity(root, floorDead) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
+		_ = identity.Close()                           //nolint:errcheck // Closing at teardown only releases the descriptor; the test has already checked what it needed.
+		_ = removeReservationIdentity(root, floorDead) //nolint:errcheck // Teardown after the assertions; the code under test may already have released it.
 	}()
 	device, inode, err := reservationIdentityMetadata(identity)
 	if err != nil {
@@ -428,8 +428,8 @@ func TestFloorReservationVictimPresentMatrix(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer func() {
-			_ = identity.Close()                           //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
-			_ = removeReservationIdentity(root, floorDead) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
+			_ = identity.Close()                           //nolint:errcheck // Closing at teardown only releases the descriptor; the test has already checked what it needed.
+			_ = removeReservationIdentity(root, floorDead) //nolint:errcheck // Teardown after the assertions; the code under test may already have released it.
 		}()
 		device, inode, err := reservationIdentityMetadata(identity)
 		if err != nil {
@@ -458,8 +458,8 @@ func TestFloorReservationVictimPresentMatrix(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer func() {
-			_ = identity.Close()                            //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
-			_ = removeReservationIdentity(root, floorToken) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
+			_ = identity.Close()                            //nolint:errcheck // Closing at teardown only releases the descriptor; the test has already checked what it needed.
+			_ = removeReservationIdentity(root, floorToken) //nolint:errcheck // Teardown after the assertions; the code under test may already have released it.
 		}()
 		device, inode, err := reservationIdentityMetadata(identity)
 		if err != nil {

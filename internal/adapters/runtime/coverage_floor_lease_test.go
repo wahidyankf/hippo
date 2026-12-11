@@ -527,7 +527,7 @@ func TestFloorOpenPortLeaseIdentityMatrix(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		t.Cleanup(func() { _ = holder.Close() }) //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
+		t.Cleanup(func() { _ = holder.Close() }) //nolint:errcheck // Closing at teardown only releases the descriptor; the test has already checked what it needed.
 		if flockError := system.Production.Files.Flock(holder, syscall.LOCK_EX|syscall.LOCK_NB); flockError != nil {
 			t.Fatal(flockError)
 		}
@@ -575,7 +575,7 @@ func TestFloorPortLeaseIdentityLiveMatrix(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		t.Cleanup(func() { _ = holder.Close() }) //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
+		t.Cleanup(func() { _ = holder.Close() }) //nolint:errcheck // Closing at teardown only releases the descriptor; the test has already checked what it needed.
 		if flockError := system.Production.Files.Flock(holder, syscall.LOCK_EX|syscall.LOCK_NB); flockError != nil {
 			t.Fatal(flockError)
 		}
@@ -600,7 +600,7 @@ func TestFloorPortLeaseIdentityLiveMatrix(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		t.Cleanup(func() { _ = holder.Close() }) //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
+		t.Cleanup(func() { _ = holder.Close() }) //nolint:errcheck // Closing at teardown only releases the descriptor; the test has already checked what it needed.
 		var info syscall.Stat_t
 		if err := syscall.Fstat(int(holder.Fd()), &info); err != nil {
 			t.Fatal(err)

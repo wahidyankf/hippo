@@ -20,7 +20,7 @@ import (
 // runCompiledHIPPO runs the built binary in environment and returns its exit status and output.
 func runCompiledHIPPO(t *testing.T, binary string, environment []string, arguments ...string) (int, string) {
 	t.Helper()
-	command := exec.Command(binary, arguments...)
+	command := exec.CommandContext(t.Context(), binary, arguments...)
 	command.Env = environment
 	var output bytes.Buffer
 	command.Stdout, command.Stderr = &output, &output
@@ -49,7 +49,7 @@ func TestCompiledClientLargerThanSharedPoolDefersWithoutPoisoningRoot(t *testing
 	// host, so only the shared ledger decides admission here. Against the live host,
 	// the CPU that parallel test packages use on a small runner defers the final run
 	// at the host profile's admission, and that says nothing about the shared pool.
-	build := exec.Command("go", "build", "-ldflags", support.StampedBuildLinkerFlags(), "-o", binary, "./cmd/hippo")
+	build := exec.CommandContext(t.Context(), "go", "build", "-ldflags", support.StampedBuildLinkerFlags(), "-o", binary, "./cmd/hippo")
 	build.Dir = integrationModuleRoot(t)
 	if output, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("build HIPPO: %s: %v", output, err)
@@ -75,7 +75,7 @@ func TestCompiledClientLargerThanSharedPoolDefersWithoutPoisoningRoot(t *testing
 	if err != nil || owner == nil {
 		t.Fatalf("smaller client did not hold the shared root: session=%+v error=%v", owner, err)
 	}
-	t.Cleanup(func() { _ = guard.ReleaseReservation(shared, owner) }) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
+	t.Cleanup(func() { _ = guard.ReleaseReservation(shared, owner) }) //nolint:errcheck // Teardown after the assertions; the code under test may already have released it.
 
 	// The outcome does not depend on the deadline: this minimum cannot fit while the
 	// owner lives, so the request defers at whichever deadline it is given. A short

@@ -136,7 +136,7 @@ func floorHeldLock(t *testing.T, root string) {
 	if err != nil {
 		t.Fatalf("seed coordination lock: %v", err)
 	}
-	t.Cleanup(func() { _ = releaseCoordinationLock(system.Production, first) }) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
+	t.Cleanup(func() { _ = releaseCoordinationLock(system.Production, first) }) //nolint:errcheck // Teardown after the assertions; the code under test may already have released it.
 }
 
 //nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
@@ -178,7 +178,7 @@ func floorOpenLock(t *testing.T, root string) *os.File {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = file.Close() }) //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
+	t.Cleanup(func() { _ = file.Close() }) //nolint:errcheck // Closing at teardown only releases the descriptor; the test has already checked what it needed.
 
 	return file
 }

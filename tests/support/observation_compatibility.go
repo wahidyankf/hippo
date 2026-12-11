@@ -287,7 +287,7 @@ func (driver *Driver) readCompatibilityWatch() error {
 			return err
 		}
 		defer func() { _ = os.Chdir(workingDirectory) }()                 //nolint:errcheck // This restores shared state on the way out; the step result is already decided.
-		_, _ = bootstrap.WithDefaults(system.Production, cli.Application{ //nolint:errcheck // The exit status is what this check asserts; the error carries the same outcome.
+		_, _ = bootstrap.WithDefaults(system.Production, cli.Application{ //nolint:errcheck // The watch runs until its context ends; the step asserts the output it printed.
 			Stdout: &stdout, Stderr: &stderr, Environment: environment,
 		}).Run(ctx, arguments)
 	}

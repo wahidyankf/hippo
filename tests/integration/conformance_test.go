@@ -45,7 +45,7 @@ func integrationModuleRoot(t *testing.T) string {
 func buildConformanceBinary(t *testing.T, root string) string {
 	t.Helper()
 	binary := filepath.Join(root, "hippo-conformance")
-	command := exec.Command("go", "build", "-o", binary, "./cmd/hippo-conformance")
+	command := exec.CommandContext(t.Context(), "go", "build", "-o", binary, "./cmd/hippo-conformance")
 	command.Dir = integrationModuleRoot(t)
 	if output, err := command.CombinedOutput(); err != nil {
 		t.Fatalf("build conformance binary: %s: %v", output, err)
@@ -122,7 +122,7 @@ func TestCompiledConformanceRejectsReplacedCheckoutDirectory(t *testing.T) {
 	}}}
 	writeCompiledConformanceManifest(t, manifestPath, manifest)
 
-	command := exec.Command(runner, manifestPath)
+	command := exec.CommandContext(t.Context(), runner, manifestPath)
 	output, err := command.CombinedOutput()
 	if err == nil {
 		t.Fatal("compiled conformance accepted a replacement checkout directory")
@@ -166,7 +166,7 @@ func TestCompiledConformanceRejectsReplacedSharedRoot(t *testing.T) {
 			}}
 			writeCompiledConformanceManifest(t, manifestPath, manifest)
 
-			command := exec.Command(runner, manifestPath)
+			command := exec.CommandContext(t.Context(), runner, manifestPath)
 			output, err := command.CombinedOutput()
 			if err == nil {
 				t.Fatalf("compiled conformance accepted a replacement shared root: %s", output)
@@ -201,7 +201,7 @@ func TestCompiledConformanceScrubsCallerReservationEnvironment(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = guard.ReleaseReservation(manifest.SharedRoot, caller) }) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
+	t.Cleanup(func() { _ = guard.ReleaseReservation(manifest.SharedRoot, caller) }) //nolint:errcheck // Teardown after the assertions; the code under test may already have released it.
 	explicitConfig := filepath.Join(root, "operator-override.json")
 	for index := range manifest.Consumers {
 		manifest.Consumers[index].Gates = []conformance.Command{{Arguments: []string{
@@ -212,7 +212,7 @@ func TestCompiledConformanceScrubsCallerReservationEnvironment(t *testing.T) {
 	}
 	writeCompiledConformanceManifest(t, manifestPath, manifest)
 
-	command := exec.Command(runner, manifestPath)
+	command := exec.CommandContext(t.Context(), runner, manifestPath)
 	command.Env = append(os.Environ(),
 		"HIPPO_SESSION="+caller.Token,
 		"HIPPO_PROFILE=balanced",
@@ -247,7 +247,7 @@ func TestCompiledConformancePinsVerifiedBinaryBytes(t *testing.T) {
 		"conformance", ready, continued,
 	}}}
 	writeCompiledConformanceManifest(t, manifestPath, manifest)
-	command := exec.Command(runner, manifestPath)
+	command := exec.CommandContext(t.Context(), runner, manifestPath)
 	var output bytes.Buffer
 	command.Stdout, command.Stderr = &output, &output
 	if err := command.Start(); err != nil {
@@ -300,7 +300,7 @@ func TestCompiledConformanceStartErrorsStayPrivate(t *testing.T) {
 	privateExecutable := filepath.Join(root, "private-missing-command")
 	manifest.Consumers[0].Gates = []conformance.Command{{Arguments: []string{privateExecutable}}}
 	writeCompiledConformanceManifest(t, manifestPath, manifest)
-	command := exec.Command(runner, manifestPath)
+	command := exec.CommandContext(t.Context(), runner, manifestPath)
 	output, err := command.CombinedOutput()
 	if err == nil {
 		t.Fatal("compiled conformance accepted a missing command")
@@ -330,7 +330,7 @@ func TestCompiledConformanceSignalCleansDescendantsAndReconciles(t *testing.T) {
 		"conformance", mutation, childPIDPath,
 	}}}
 	writeCompiledConformanceManifest(t, manifestPath, manifest)
-	command := exec.Command(runner, manifestPath)
+	command := exec.CommandContext(t.Context(), runner, manifestPath)
 	var output bytes.Buffer
 	command.Stdout, command.Stderr = &output, &output
 	if err := command.Start(); err != nil {
@@ -400,7 +400,7 @@ func TestCompiledConformanceLeaderFirstCancellationRetiresDescendant(t *testing.
 		"conformance", mutation, childPIDPath, leaderExitPath,
 	}}}
 	writeCompiledConformanceManifest(t, manifestPath, manifest)
-	command := exec.Command(runner, manifestPath)
+	command := exec.CommandContext(t.Context(), runner, manifestPath)
 	var output bytes.Buffer
 	command.Stdout, command.Stderr = &output, &output
 	if err := command.Start(); err != nil {
@@ -454,7 +454,7 @@ func TestCompiledConformanceCompletedLeaderRetiresDescendant(t *testing.T) {
 				"/bin/sh", "-c", script, "conformance", childPIDPath, mutation,
 			}}}
 			writeCompiledConformanceManifest(t, manifestPath, manifest)
-			command := exec.Command(runner, manifestPath)
+			command := exec.CommandContext(t.Context(), runner, manifestPath)
 			var output bytes.Buffer
 			command.Stdout, command.Stderr = &output, &output
 			if err := command.Start(); err != nil {
@@ -510,7 +510,7 @@ func TestCompiledConformanceRejectsTamperedPinnedBinary(t *testing.T) {
 	}}}
 	manifest.Consumers[0].Gates = []conformance.Command{{Arguments: []string{"/bin/sh", "-c", `"$HIPPO_BIN"`}}}
 	writeCompiledConformanceManifest(t, manifestPath, manifest)
-	command := exec.Command(runner, manifestPath)
+	command := exec.CommandContext(t.Context(), runner, manifestPath)
 	output, err := command.CombinedOutput()
 	if err == nil {
 		t.Fatalf("tampered pinned binary was accepted: %s: %v", output, err)
@@ -554,7 +554,7 @@ func TestCompiledConformanceParallelGateCannotReplacePinnedBinary(t *testing.T) 
 		"conformance", ready, replaced,
 	}}}
 	writeCompiledConformanceManifest(t, manifestPath, manifest)
-	command := exec.Command(runner, manifestPath)
+	command := exec.CommandContext(t.Context(), runner, manifestPath)
 	output, runError := command.CombinedOutput()
 	if runError == nil || !strings.Contains(string(output), "checkout changed") {
 		t.Fatalf("parallel replacement attempt was not reconciled: %s: %v", output, runError)
@@ -606,7 +606,7 @@ func TestCompiledConformanceCapacitySkipDoesNotHideIntegrity(t *testing.T) {
 				Command: conformance.Command{Arguments: []string{"/bin/sh", "-c", fixture.command, "conformance", privateSentinel}},
 			}}
 			writeCompiledConformanceManifest(t, manifestPath, manifest)
-			command := exec.Command(runner, manifestPath)
+			command := exec.CommandContext(t.Context(), runner, manifestPath)
 			output, err := command.CombinedOutput()
 			if err == nil || strings.Contains(string(output), "skipped") {
 				t.Fatalf("integrity failure was treated as a capacity skip: %s: %v", output, err)
@@ -639,7 +639,7 @@ func TestCompiledConformanceProtocolMismatchIsNotCapacitySkip(t *testing.T) {
 		"/bin/sh", "-c", `printf started > "$1"`, "conformance", gateMarker,
 	}}}
 	writeCompiledConformanceManifest(t, manifestPath, manifest)
-	command := exec.Command(runner, manifestPath)
+	command := exec.CommandContext(t.Context(), runner, manifestPath)
 	output, runError := command.CombinedOutput()
 	if runError == nil || strings.Contains(string(output), "skipped") {
 		t.Fatalf("protocol mismatch passed as a capacity skip: %s: %v", output, runError)
@@ -686,7 +686,7 @@ func TestCompiledConformancePressureShedIsNotCapacitySkip(t *testing.T) {
 			}}}
 			writeCompiledConformanceManifest(t, manifestPath, manifest)
 
-			output, runError := exec.Command(runner, manifestPath).CombinedOutput()
+			output, runError := exec.CommandContext(t.Context(), runner, manifestPath).CombinedOutput()
 			if runError == nil || strings.Contains(string(output), "skipped") {
 				t.Fatalf("a pressure shed passed as a capacity skip: %s: %v", output, runError)
 			}
@@ -726,7 +726,7 @@ func TestCompiledConformanceCapacitySkipRequiresNewNeverStartedReceipt(t *testin
 			}}
 			writeCompiledConformanceManifest(t, manifestPath, manifest)
 
-			command := exec.Command(runner, manifestPath)
+			command := exec.CommandContext(t.Context(), runner, manifestPath)
 			output, runError := command.CombinedOutput()
 			accepted := runError == nil && strings.Contains(string(output), "skipped")
 			if accepted != testCase.wantAccepted {
@@ -784,7 +784,7 @@ func TestCompiledConformanceSetupErrorsStayPrivate(t *testing.T) {
 			if directError == nil || !strings.Contains(directError.Error(), fixture.category) || strings.Contains(directError.Error(), root) {
 				t.Fatalf("direct setup error was not private: %v", directError)
 			}
-			command := exec.Command(runner, manifestPath)
+			command := exec.CommandContext(t.Context(), runner, manifestPath)
 			output, runError := command.CombinedOutput()
 			if runError == nil || !strings.Contains(string(output), fixture.category) || strings.Contains(string(output), root) {
 				t.Fatalf("compiled setup error was not private: %s: %v", output, runError)
@@ -833,7 +833,7 @@ func TestCompiledConformanceCancellationPreventsNextBootstrapStart(t *testing.T)
 		{Arguments: []string{"/bin/sh", "-c", `printf started > "$1"`, "conformance", nextStarted}},
 	}
 	writeCompiledConformanceManifest(t, manifestPath, manifest)
-	command := exec.Command(runner, manifestPath)
+	command := exec.CommandContext(t.Context(), runner, manifestPath)
 	output, err := command.CombinedOutput()
 	if err == nil {
 		t.Fatal("compiled conformance ignored bootstrap cancellation")

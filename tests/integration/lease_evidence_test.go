@@ -707,7 +707,7 @@ func TestExclusiveStatusKeepsRefusingASessionRecordWhoseClassHasNoMember(t *test
 			if err != nil || session == nil {
 				t.Fatalf("acquire service session: session=%v error=%v", session != nil, err)
 			}
-			defer func() { _ = guard.ReleaseSession(root, session) }() //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
+			defer func() { _ = guard.ReleaseSession(root, session) }() //nolint:errcheck // Teardown after the assertions; the code under test may already have released it.
 			record := readOwnerDocument(t, session.RecordPath)
 			if class == nil {
 				delete(record, "class")

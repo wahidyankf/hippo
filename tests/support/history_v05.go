@@ -203,17 +203,17 @@ func requireEmergencyPressureV05(root string) error {
 	if err != nil {
 		return err
 	}
-	defer func() { _ = guard.ReleaseReservation(root, transactional) }() //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
+	defer func() { _ = guard.ReleaseReservation(root, transactional) }() //nolint:errcheck // Teardown after the assertions; the code under test may already have released it.
 	service, err := acquireV04Victim(root, policy.TaskService, 25_002)
 	if err != nil {
 		return err
 	}
-	defer func() { _ = guard.ReleaseReservation(root, service) }() //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
+	defer func() { _ = guard.ReleaseReservation(root, service) }() //nolint:errcheck // Teardown after the assertions; the code under test may already have released it.
 	ephemeral, err := acquireV04Victim(root, policy.TaskEphemeral, 25_003)
 	if err != nil {
 		return err
 	}
-	defer func() { _ = guard.ReleaseReservation(root, ephemeral) }() //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
+	defer func() { _ = guard.ReleaseReservation(root, ephemeral) }() //nolint:errcheck // Teardown after the assertions; the code under test may already have released it.
 
 	victim, selected, err := guard.SelectEmergencyPressureVictim(root, guard.ShedCausePressure)
 	if err != nil || !selected || victim.Token != ephemeral.Token {
@@ -360,7 +360,7 @@ func (driver *Driver) runBinaryWith(values map[string]string, arguments ...strin
 	if err != nil {
 		return err
 	}
-	command := exec.Command(driver.binary, arguments...)
+	command := exec.CommandContext(context.Background(), driver.binary, arguments...)
 	command.Env = environment
 	stdout, stderr := &bytes.Buffer{}, &bytes.Buffer{}
 	command.Stdout, command.Stderr = stdout, stderr

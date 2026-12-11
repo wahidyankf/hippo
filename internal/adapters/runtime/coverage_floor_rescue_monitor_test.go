@@ -89,9 +89,9 @@ func TestFloorRescueMonitorRetriesContestedIdentity(t *testing.T) {
 	released := false
 	defer func() {
 		if !released {
-			_ = syscall.Flock(int(contender.Fd()), syscall.LOCK_UN) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
+			_ = syscall.Flock(int(contender.Fd()), syscall.LOCK_UN) //nolint:errcheck // Teardown in this step: its result is already decided, and the code under test may have released it.
 		}
-		_ = contender.Close() //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
+		_ = contender.Close() //nolint:errcheck // Closing at teardown only releases the descriptor; the test has already checked what it needed.
 	}()
 	session := &Session{Token: floorToken, identityLock: identity}
 	err = retainReleaseForReconciliation(

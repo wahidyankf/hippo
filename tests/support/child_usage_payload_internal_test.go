@@ -23,7 +23,7 @@ type processRow struct {
 // processRows lists every process in the table.
 func processRows(t *testing.T) []processRow {
 	t.Helper()
-	output, err := exec.Command("/bin/ps", "-A", "-o", "pid=", "-o", "ppid=", "-o", "pgid=", "-o", "comm=").Output()
+	output, err := exec.CommandContext(t.Context(), "/bin/ps", "-A", "-o", "pid=", "-o", "ppid=", "-o", "pgid=", "-o", "comm=").Output()
 	if err != nil {
 		t.Fatalf("list processes: %v", err)
 	}
@@ -55,7 +55,7 @@ func processRows(t *testing.T) []processRow {
 //
 //nolint:paralleltest // The test installs or sends process-wide signals that a parallel test would receive.
 func TestUnreapedRoundHelperIsNotTheShellsChild(t *testing.T) {
-	shell := exec.Command(shellPath, "-c", unreapedRound)
+	shell := exec.CommandContext(t.Context(), shellPath, "-c", unreapedRound)
 	shell.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	if err := shell.Start(); err != nil {
 		t.Fatal(err)

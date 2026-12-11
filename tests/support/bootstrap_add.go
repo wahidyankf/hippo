@@ -2,6 +2,7 @@ package support
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -83,7 +84,7 @@ func (driver *Driver) runBootstrapTwice() error {
 		"PATH":                 runs.shim + string(os.PathListSeparator) + os.Getenv("PATH"),
 	}
 	for range 2 {
-		command := exec.Command(filepath.Join(repository, "hippo"), "version")
+		command := exec.CommandContext(context.Background(), filepath.Join(repository, "hippo"), "version")
 		command.Env = environmentWith(values)
 		stdout, stderr := &bytes.Buffer{}, &bytes.Buffer{}
 		command.Stdout, command.Stderr = stdout, stderr

@@ -52,7 +52,7 @@ func runGuardedAtBoundary(root, configDocument string, samples []policy.Sample, 
 	if err != nil {
 		return boundaryOutcome{}, err
 	}
-	defer func() { _ = os.RemoveAll(scratch) }() //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
+	defer func() { _ = os.RemoveAll(scratch) }() //nolint:errcheck // Teardown after the assertions; the code under test may already have released it.
 
 	configPath := filepath.Join(scratch, "hippo.local.json")
 	if err = os.WriteFile(configPath, []byte(configDocument), 0o600); err != nil {
@@ -295,7 +295,7 @@ func requireShedReasonsAtBoundary() error {
 	if err != nil {
 		return err
 	}
-	defer func() { _ = os.RemoveAll(root) }() //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
+	defer func() { _ = os.RemoveAll(root) }() //nolint:errcheck // Teardown after the assertions; the code under test may already have released it.
 	exhausted := capacitySample(policy.GiB, 512*policy.MiB)
 	exhausted.DiskFreeBytes = new(200 * policy.MiB)
 	exhausted.DiskTotalBytes = new(policy.GiB)

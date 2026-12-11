@@ -51,8 +51,8 @@ func floorLaunchChild(
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = devNull.Close() }() //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
-	command := exec.Command(self, lifetimeLauncherArgument, t.TempDir(), executable)
+	defer func() { _ = devNull.Close() }() //nolint:errcheck // Closing at teardown only releases the descriptor; the test has already checked what it needed.
+	command := exec.CommandContext(t.Context(), self, lifetimeLauncherArgument, t.TempDir(), executable)
 	command.Env = append(
 		os.Environ(), lifetimeLauncherEnvironment+"=1", lifetimeCapabilityEnvironment+"="+floorLauncherCapability,
 	)
@@ -212,7 +212,7 @@ func floorLauncherFiles(
 	os.Stdin = devNull
 	defer func() {
 		os.Stdin = oldStdin
-		_ = devNull.Close() //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
+		_ = devNull.Close() //nolint:errcheck // Closing at teardown only releases the descriptor; the test has already checked what it needed.
 	}()
 	return runLifetimeLauncherFiles(report, capability, t.TempDir(), executable, nil)
 }
@@ -239,8 +239,8 @@ func TestFloorRunLifetimeLauncherFilesRefusesNil(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() {
-		_ = reportReader.Close() //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
-		_ = reportWriter.Close() //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
+		_ = reportReader.Close() //nolint:errcheck // Closing at teardown only releases the descriptor; the test has already checked what it needed.
+		_ = reportWriter.Close() //nolint:errcheck // Closing at teardown only releases the descriptor; the test has already checked what it needed.
 	}()
 	if code := runLifetimeLauncherFiles(reportWriter, nil, t.TempDir(), "true", nil); code != 1 {
 		t.Fatalf("launcher files(report, nil) = %d, want 1", code)
@@ -250,8 +250,8 @@ func TestFloorRunLifetimeLauncherFilesRefusesNil(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() {
-		_ = capabilityReader.Close() //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
-		_ = capabilityWriter.Close() //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
+		_ = capabilityReader.Close() //nolint:errcheck // Closing at teardown only releases the descriptor; the test has already checked what it needed.
+		_ = capabilityWriter.Close() //nolint:errcheck // Closing at teardown only releases the descriptor; the test has already checked what it needed.
 	}()
 	if code := runLifetimeLauncherFiles(nil, capabilityReader, t.TempDir(), "true", nil); code != 1 {
 		t.Fatalf("launcher files(nil, capability) = %d, want 1", code)
@@ -390,7 +390,7 @@ func TestFloorStartSupervisedLifetimeReportsCapabilityWriteFailure(t *testing.T)
 			return nil, nil, err
 		}
 		if calls > 1 {
-			_ = writer.Close() //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
+			_ = writer.Close() //nolint:errcheck // The test is done with this descriptor; closing it cannot change what was already checked.
 		}
 		return reader, writer, nil
 	}

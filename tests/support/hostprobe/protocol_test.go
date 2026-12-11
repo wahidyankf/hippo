@@ -90,7 +90,7 @@ func TestClientRealConnectionRequiresOutputAckAndCommit(t *testing.T) {
 		t.Run(variant, func(t *testing.T) {
 			t.Parallel()
 
-			listener, err := net.Listen("tcp4", "127.0.0.1:0")
+			listener, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp4", "127.0.0.1:0")
 			if err != nil {
 				t.Fatal(err)
 			}

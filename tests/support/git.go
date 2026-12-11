@@ -1,6 +1,7 @@
 package support
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"strings"
@@ -25,7 +26,7 @@ func GitCommand(directory string, arguments ...string) *exec.Cmd {
 // gitCommandWithEnvironment is GitCommand over a supplied environment, so a
 // behavior can hand it the variables a hook exports and observe the result.
 func gitCommandWithEnvironment(environment []string, directory string, arguments ...string) *exec.Cmd {
-	command := exec.Command("git", arguments...)
+	command := exec.CommandContext(context.Background(), "git", arguments...)
 	command.Dir = directory
 	command.Env = withoutGitEnvironment(environment)
 

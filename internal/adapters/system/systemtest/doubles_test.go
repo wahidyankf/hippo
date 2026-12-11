@@ -524,7 +524,7 @@ func TestTerminalAnswersTheConfiguredForegroundGroup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = probe.Close() }() //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
+	defer func() { _ = probe.Close() }() //nolint:errcheck // Closing at teardown only releases the descriptor; the test has already checked what it needed.
 	if _, err := port.Terminal.ForegroundGroup(probe); err == nil {
 		t.Fatal("foreground of an unconfigured file = nil, want an error")
 	}
@@ -557,7 +557,7 @@ func TestFilesCreateTempWithoutAStarAppendsTheCounter(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = first.Close() }) //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
+	t.Cleanup(func() { _ = first.Close() }) //nolint:errcheck // Closing at teardown only releases the descriptor; the test has already checked what it needed.
 	if first.Name() != "work/run-1" {
 		t.Fatalf("starless temp = %q, want work/run-1", first.Name())
 	}
@@ -565,7 +565,7 @@ func TestFilesCreateTempWithoutAStarAppendsTheCounter(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = second.Close() }) //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
+	t.Cleanup(func() { _ = second.Close() }) //nolint:errcheck // Closing at teardown only releases the descriptor; the test has already checked what it needed.
 	if second.Name() != "work/run-2" {
 		t.Fatalf("star temp = %q, want work/run-2", second.Name())
 	}

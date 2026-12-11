@@ -108,7 +108,7 @@ func moduleRoot(t *testing.T) string {
 // 128+N rather than a missing value some default stands in for.
 func invoke(t *testing.T, binary string, arguments ...string) observed {
 	t.Helper()
-	command := exec.Command(binary, arguments...)
+	command := exec.CommandContext(t.Context(), binary, arguments...)
 	command.Stdin = nil
 	var out, errOut strings.Builder
 	command.Stdout = &out
@@ -138,7 +138,7 @@ func invoke(t *testing.T, binary string, arguments ...string) observed {
 // assertion that asks what a failure does with a credential it could see.
 func invokeWithEnvironment(t *testing.T, binary string, environment []string, arguments ...string) observed {
 	t.Helper()
-	command := exec.Command(binary, arguments...)
+	command := exec.CommandContext(t.Context(), binary, arguments...)
 	command.Stdin = nil
 	command.Env = append(os.Environ(), environment...)
 	var out, errOut strings.Builder
@@ -173,7 +173,7 @@ func firstLine(text string) string {
 // the runner rather than the executable. Closing first removes the race.
 func invokeWithClosedReader(t *testing.T, binary string, arguments ...string) observed {
 	t.Helper()
-	command := exec.Command(binary, arguments...)
+	command := exec.CommandContext(t.Context(), binary, arguments...)
 	command.Stdin = nil
 	var errOut strings.Builder
 	command.Stderr = &errOut
@@ -229,7 +229,7 @@ func probeInterrupt(t *testing.T, binary string) outcome {
 // the status a shell would see.
 func interruptAfterFirstLine(t *testing.T, binary string, signal syscall.Signal, arguments ...string) observed {
 	t.Helper()
-	command := exec.Command(binary, arguments...)
+	command := exec.CommandContext(t.Context(), binary, arguments...)
 	command.Stdin = nil
 	command.Env = []string{"HIPPO_ROOT=" + t.TempDir()}
 	for _, entry := range os.Environ() {
@@ -804,7 +804,7 @@ func TestCommandLineInterfaceContract(t *testing.T) {
 
 	root := moduleRoot(t)
 	binary := filepath.Join(t.TempDir(), "hippo")
-	build := exec.Command("go", "build", "-o", binary, "./cmd/hippo")
+	build := exec.CommandContext(t.Context(), "go", "build", "-o", binary, "./cmd/hippo")
 	build.Dir = root
 	if output, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("build HIPPO: %s: %v", output, err)
@@ -907,7 +907,7 @@ func TestHelpExitBlockAgreesWithTheReference(t *testing.T) {
 
 	root := moduleRoot(t)
 	binary := filepath.Join(t.TempDir(), "hippo")
-	build := exec.Command("go", "build", "-o", binary, "./cmd/hippo")
+	build := exec.CommandContext(t.Context(), "go", "build", "-o", binary, "./cmd/hippo")
 	build.Dir = root
 	if output, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("build HIPPO: %s: %v", output, err)

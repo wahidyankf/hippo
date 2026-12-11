@@ -32,7 +32,7 @@ func TestStatusExposesLiveExclusiveOwnerWithoutMutation(t *testing.T) {
 	if err != nil || owner == nil {
 		t.Fatalf("acquire exclusive owner: session=%v error=%v", owner != nil, err)
 	}
-	t.Cleanup(func() { _ = guard.ReleaseSession(root, owner) }) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
+	t.Cleanup(func() { _ = guard.ReleaseSession(root, owner) }) //nolint:errcheck // Teardown after the assertions; the code under test may already have released it.
 	paths := []string{
 		filepath.Join(root, "coordination-mode.json"),
 		filepath.Join(root, "heavy.lock", "owner.json"),
@@ -104,7 +104,7 @@ func TestStatusClassifiesExclusiveCompatibilityState(t *testing.T) {
 			if err != nil || owner == nil {
 				t.Fatalf("acquire exclusive owner: session=%v error=%v", owner != nil, err)
 			}
-			defer func() { _ = guard.ReleaseSession(root, owner) }() //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
+			defer func() { _ = guard.ReleaseSession(root, owner) }() //nolint:errcheck // Teardown after the assertions; the code under test may already have released it.
 			contents := []byte(testCase.contents + "\n")
 			if err = os.WriteFile(owner.RecordPath, contents, 0o600); err != nil {
 				t.Fatal(err)
@@ -192,7 +192,7 @@ func TestSchemaThreeRefusesLiveLegacyOwnerWithProtocolMismatch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = guard.ReleaseReservation(root, owner) }) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
+	t.Cleanup(func() { _ = guard.ReleaseReservation(root, owner) }) //nolint:errcheck // Teardown after the assertions; the code under test may already have released it.
 
 	workingDirectory := t.TempDir()
 	identityPath := filepath.Join(workingDirectory, "hippo.identity.json")

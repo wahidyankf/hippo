@@ -221,7 +221,7 @@ func TestInheritedGuardRunsDirectlyAndKeepsPortLease(t *testing.T) {
 		t.Fatalf("acquire session: session=%v error=%v", session != nil, err)
 	}
 
-	t.Cleanup(func() { _ = guard.ReleaseSession(root, session) }) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
+	t.Cleanup(func() { _ = guard.ReleaseSession(root, session) }) //nolint:errcheck // Teardown after the assertions; the code under test may already have released it.
 
 	code, err := support.RunGuard(context.Background(), guard.RunConfig{
 		Command:       "/bin/sh",

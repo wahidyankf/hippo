@@ -158,7 +158,7 @@ func (driver *Driver) lockDirectory(path string) error {
 	}
 	driver.interruption.locked = append(driver.interruption.locked, path)
 	if probe, err := os.CreateTemp(path, "probe"); err == nil {
-		_ = probe.Close() //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
+		_ = probe.Close() //nolint:errcheck // Cleanup on a failure path: the error returned below already decides the result.
 
 		return errors.New("this user can write a read-only directory, so a refused write cannot be staged")
 	}
@@ -203,7 +203,7 @@ func (driver *Driver) requestAgainstUnreadableHostV082(command string) error {
 // with only the scenario's environment, and records what it returned.
 func (driver *Driver) runRefusal(arguments []string, collector policy.Collector) error {
 	if driver.mode == contract.E2E {
-		command := exec.Command(driver.binary, arguments...)
+		command := exec.CommandContext(context.Background(), driver.binary, arguments...)
 		command.Env = driver.interruptionEnvironment()
 		command.Dir = filepath.Dir(driver.interruption.childMarker)
 		stdout, stderr := &bytes.Buffer{}, &bytes.Buffer{}
@@ -374,7 +374,7 @@ func (driver *Driver) refuseFile(path string) error {
 	}
 	driver.interruption.locked = append(driver.interruption.locked, path)
 	if probe, err := os.OpenFile(path, os.O_RDWR, 0); err == nil {
-		_ = probe.Close() //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
+		_ = probe.Close() //nolint:errcheck // Cleanup on a failure path: the error returned below already decides the result.
 
 		return errors.New("this user can write a read-only file, so a refused write cannot be staged")
 	}

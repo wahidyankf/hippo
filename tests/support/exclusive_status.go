@@ -55,7 +55,7 @@ func (driver *Driver) inspectExclusiveStatusOwner() error {
 	arguments := []string{statusCommandName, jsonFlag, diskPathFlag, "."}
 	if driver.mode == e2eMode {
 		commandEnvironment := environmentWith(map[string]string{hippoRootEnvironment: driver.evidenceRoot})
-		command := exec.Command(driver.binary, arguments...)
+		command := exec.CommandContext(context.Background(), driver.binary, arguments...)
 		command.Env = commandEnvironment
 		stdout, stderr := &bytes.Buffer{}, &bytes.Buffer{}
 		command.Stdout, command.Stderr = stdout, stderr

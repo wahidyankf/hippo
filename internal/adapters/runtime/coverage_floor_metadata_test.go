@@ -41,8 +41,8 @@ func floorProductionWithTemp(t *testing.T, wrap func(file *os.File) system.File)
 			return nil, err
 		}
 		t.Cleanup(func() {
-			_ = backing.Close()           //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
-			_ = os.Remove(backing.Name()) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
+			_ = backing.Close()           //nolint:errcheck // Closing at teardown only releases the descriptor; the test has already checked what it needed.
+			_ = os.Remove(backing.Name()) //nolint:errcheck // Teardown after the assertions; the code under test may already have released it.
 		})
 		if wrap == nil {
 			return backing, nil

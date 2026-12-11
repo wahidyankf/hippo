@@ -57,7 +57,7 @@ func TestCompiledReservationRejectsHIPPOConcurrencyMappingBeforeChild(t *testing
 
 	root := t.TempDir()
 	binary := filepath.Join(root, "hippo")
-	build := exec.Command("go", "build", "-o", binary, "./cmd/hippo")
+	build := exec.CommandContext(t.Context(), "go", "build", "-o", binary, "./cmd/hippo")
 	build.Dir = integrationModuleRoot(t)
 	if output, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("build HIPPO: %s: %v", output, err)
@@ -68,7 +68,7 @@ func TestCompiledReservationRejectsHIPPOConcurrencyMappingBeforeChild(t *testing
 	}
 	for _, name := range []string{"HIPPO_ROOT", "HIPPO_RESERVED_MEMORY_BYTES", "HIPPO_CONFIG", "HIPPO_DEFAULT_CONFIG"} {
 		marker := filepath.Join(root, name+"-started")
-		command := exec.Command(
+		command := exec.CommandContext(t.Context(),
 			binary, "run", "--config", configPath, "--disk-path", ".",
 			"--reserve-cpu", "1", "--reserve-memory-mib", "256", "--concurrency-env", name,
 			"--", "/bin/sh", "-c", `printf started > "$CHILD_MARKER"`,
@@ -104,7 +104,7 @@ func TestReservationRecoversOwnerWhosePIDWasReused(t *testing.T) {
 	}
 
 	root := t.TempDir()
-	command := exec.Command(os.Args[0], "-test.run=^TestReservationRecoversOwnerWhosePIDWasReused$") //nolint:gosec // The current signed test binary is the intentional subprocess boundary.
+	command := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestReservationRecoversOwnerWhosePIDWasReused$") //nolint:gosec // The current signed test binary is the intentional subprocess boundary.
 	command.Env = append(os.Environ(), "HIPPO_STALE_RESERVATION_HELPER=1", "HIPPO_STALE_RESERVATION_ROOT="+root)
 	if output, err := command.CombinedOutput(); err != nil {
 		t.Fatalf("stale owner helper failed: %s: %v", output, err)
@@ -359,7 +359,7 @@ func TestRemoteObservationTreatsReleasedOwnerAsCompleteWithoutSignaling(t *testi
 	if err != nil {
 		t.Fatal(err)
 	}
-	command := exec.Command("sh", "-c", `while :; do sleep 1; done`)
+	command := exec.CommandContext(t.Context(), "sh", "-c", `while :; do sleep 1; done`)
 	command.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	if err = command.Start(); err != nil {
 		t.Fatal(err)
@@ -399,13 +399,13 @@ func TestRemoteSelectorNeverSignalsUnresponsiveOwner(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	command := exec.Command("sh", "-c", `while :; do sleep 1; done`)
+	command := exec.CommandContext(t.Context(), "sh", "-c", `while :; do sleep 1; done`)
 	command.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	if err = command.Start(); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		_ = guard.ReleaseReservation(root, session)             //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
+		_ = guard.ReleaseReservation(root, session)             //nolint:errcheck // Teardown after the assertions; the code under test may already have released it.
 		_ = syscall.Kill(-command.Process.Pid, syscall.SIGKILL) //nolint:errcheck // The process may already have exited; this only makes sure it is gone.
 		_ = command.Wait()                                      //nolint:errcheck // Reaping a child that was killed or failed reports that as an error, which this test expects.
 	})

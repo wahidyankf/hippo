@@ -261,7 +261,7 @@ func TestSignalProcessGroupAcceptsAnExitedButUnreapedGroup(t *testing.T) {
 	// members have exited but have not been reaped yet, because no member is
 	// left that the caller may signal. Retiring a group that is already gone is
 	// not a failure of the conformance run that owned it.
-	command := exec.Command("/bin/sh", "-c", "sleep 60")
+	command := exec.CommandContext(t.Context(), "/bin/sh", "-c", "sleep 60")
 	command.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	if err := command.Start(); err != nil {
 		t.Fatal(err)

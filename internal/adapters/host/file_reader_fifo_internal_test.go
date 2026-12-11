@@ -144,8 +144,8 @@ func TestFIFOContextKillReadsTheRealWaitStatus(t *testing.T) {
 	t.Parallel()
 
 	// A child that kills itself with SIGKILL earns the terminal proof; one that exits with status 1 does not.
-	killed := exec.Command("/bin/sh", "-c", "kill -KILL $$").Run()
-	exited := exec.Command("/bin/false").Run()
+	killed := exec.CommandContext(t.Context(), "/bin/sh", "-c", "kill -KILL $$").Run()
+	exited := exec.CommandContext(t.Context(), "/bin/false").Run()
 	if !expectedFIFOContextKill(killed) || expectedFIFOContextKill(exited) {
 		t.Fatalf("kill proof: self-kill=%t exit-status=%t", expectedFIFOContextKill(killed), expectedFIFOContextKill(exited))
 	}

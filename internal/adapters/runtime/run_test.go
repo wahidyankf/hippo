@@ -890,7 +890,7 @@ func TestCoordinationLockSerializesSameProcessByRoot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = releaseCoordinationLock(system.Production, first) }() //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
+	defer func() { _ = releaseCoordinationLock(system.Production, first) }() //nolint:errcheck // Teardown after the assertions; the code under test may already have released it.
 
 	started := make(chan struct{})
 	acquired := make(chan *os.File, 1)
@@ -963,7 +963,7 @@ func TestCoordinationLockAllowsDistinctRootsInParallel(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = releaseCoordinationLock(system.Production, first) }() //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
+	defer func() { _ = releaseCoordinationLock(system.Production, first) }() //nolint:errcheck // Teardown after the assertions; the code under test may already have released it.
 
 	second, err := acquireCoordinationLock(system.Production, context.Background(), t.TempDir(), 0)
 	if err != nil {
@@ -1045,7 +1045,7 @@ func TestCoordinationLockUsesOneBoundedWaitBudget(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = releaseCoordinationLock(system.Production, first) }() //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
+	defer func() { _ = releaseCoordinationLock(system.Production, first) }() //nolint:errcheck // Teardown after the assertions; the code under test may already have released it.
 
 	start := time.Now()
 	second, err := acquireCoordinationLock(system.Production, context.Background(), root, 30*time.Millisecond)
@@ -1073,7 +1073,7 @@ func TestCoordinationIdentityProbeHelper(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = identity.Close() }) //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
+	t.Cleanup(func() { _ = identity.Close() }) //nolint:errcheck // Closing at teardown only releases the descriptor; the test has already checked what it needed.
 	err = unix.Flock(int(identity.Fd()), unix.LOCK_EX|unix.LOCK_NB)
 	if errors.Is(err, unix.EWOULDBLOCK) || errors.Is(err, unix.EAGAIN) {
 		return
@@ -1089,7 +1089,7 @@ func TestCoordinationIdentityProbeHelper(t *testing.T) {
 
 func probeReservationIdentityExternallyLocked(identityPath string) error {
 	//nolint:gosec // The fixture invokes only the current test binary with fixed arguments.
-	probe := exec.Command(os.Args[0], "-test.run=^TestCoordinationIdentityProbeHelper$")
+	probe := exec.CommandContext(context.Background(), os.Args[0], "-test.run=^TestCoordinationIdentityProbeHelper$")
 	probe.Env = append(os.Environ(), "HIPPO_COORDINATION_IDENTITY_PROBE="+identityPath)
 	if output, probeError := probe.CombinedOutput(); probeError != nil {
 		return fmt.Errorf("reservation identity was not retained: %s: %w", output, probeError)
@@ -1387,7 +1387,7 @@ func TestStalledLifetimeHandshakeRetainsOwnershipUntilLauncherExit(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = holdOpen.Close() }() //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
+	defer func() { _ = holdOpen.Close() }() //nolint:errcheck // Closing at teardown only releases the descriptor; the test has already checked what it needed.
 	launcher := filepath.Join(root, "stalled-launcher")
 	if err = os.WriteFile(launcher, []byte("#!/bin/sh\nread -r _\nexit 0\n"), 0o700); err != nil {
 		t.Fatal(err)
@@ -1785,7 +1785,7 @@ func inheritedCoordinationDescriptors(private map[string]struct{}) int {
 			continue
 		}
 		inherited++
-		_ = unix.Flock(descriptor, unix.LOCK_UN) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
+		_ = unix.Flock(descriptor, unix.LOCK_UN) //nolint:errcheck // Teardown in this step: its result is already decided, and the code under test may have released it.
 	}
 
 	return inherited
@@ -1794,7 +1794,8 @@ func inheritedCoordinationDescriptors(private map[string]struct{}) int {
 //nolint:paralleltest // The test changes the test process's own process group.
 func TestLifetimeIdentityPayloadHelper(t *testing.T) { //nolint:gocognit // The self-exec helper exercises private descriptor visibility and descendant lifetimes using test-owned paths.
 	if os.Getenv("HIPPO_LIFETIME_IDENTITY_KEEPER") == "1" { //nolint:nestif // This isolated helper owns its descendant startup, report, and bounded teardown.
-		descendant := exec.Command("/bin/sh", "-c", "while :; do sleep 1; done")
+		// The descendant must outlive this helper test function, so its context never cancels.
+		descendant := exec.CommandContext(context.WithoutCancel(t.Context()), "/bin/sh", "-c", "while :; do sleep 1; done")
 		if err := descendant.Start(); err != nil {
 			t.Fatal(err)
 		}
@@ -1832,7 +1833,8 @@ func TestLifetimeIdentityPayloadHelper(t *testing.T) { //nolint:gocognit // The 
 	}
 	if keeperPIDs := os.Getenv("HIPPO_IDENTITY_KEEPER_PIDS"); keeperPIDs != "" { //nolint:nestif // The helper owns bounded startup and cleanup of its nested descendant fixture.
 		//nolint:gosec // The fixture invokes only the current test binary with fixed arguments.
-		keeper := exec.Command(os.Args[0], "-test.run=^TestLifetimeIdentityPayloadHelper$", "-test.v=false")
+		// The keeper must outlive this helper test function, so its context never cancels.
+		keeper := exec.CommandContext(context.WithoutCancel(t.Context()), os.Args[0], "-test.run=^TestLifetimeIdentityPayloadHelper$", "-test.v=false")
 		keeper.Env = withEnvironment(os.Environ(), "HIPPO_LIFETIME_IDENTITY_KEEPER", "1")
 		if err := keeper.Start(); err != nil {
 			t.Fatal(err)
@@ -1849,7 +1851,8 @@ func TestLifetimeIdentityPayloadHelper(t *testing.T) { //nolint:gocognit // The 
 			time.Sleep(time.Millisecond)
 		}
 	} else {
-		descendant := exec.Command("/bin/sh", "-c", "sleep 0.4")
+		// The descendant must outlive this helper test function, so its context never cancels.
+		descendant := exec.CommandContext(context.WithoutCancel(t.Context()), "/bin/sh", "-c", "sleep 0.4")
 		if err := descendant.Start(); err != nil {
 			t.Fatal(err)
 		}
@@ -2049,7 +2052,7 @@ reportPipeFull:
 	keeperPIDsPath := filepath.Join(root, "failed-report-keeper-pids")
 	keeperReleasePath := filepath.Join(root, "failed-report-keeper-release")
 	//nolint:gosec // The fixture invokes only the current test binary with fixed arguments.
-	command := exec.Command(
+	command := exec.CommandContext(t.Context(),
 		os.Args[0], lifetimeLauncherArgument, "", os.Args[0],
 		"-test.run=^TestLifetimeIdentityPayloadHelper$", "-test.v=false",
 	)
@@ -2220,8 +2223,8 @@ func TestRunFailedActivationReportRetainsLauncherIdentity(t *testing.T) { //noli
 	reportPipeFull:
 		capabilityReader, capabilityWriter, err := os.Pipe()
 		if err != nil {
-			_ = reportReader.Close() //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
-			_ = reportWriter.Close() //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
+			_ = reportReader.Close() //nolint:errcheck // Cleanup on a failure path: the error returned below already decides the result.
+			_ = reportWriter.Close() //nolint:errcheck // Cleanup on a failure path: the error returned below already decides the result.
 
 			return nil, err
 		}
@@ -2229,14 +2232,14 @@ func TestRunFailedActivationReportRetainsLauncherIdentity(t *testing.T) { //noli
 		if _, err = capabilityWriter.WriteString(capability); err != nil {
 			return nil, err
 		}
-		_ = capabilityWriter.Close() //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
+		_ = capabilityWriter.Close() //nolint:errcheck // The test is done with this descriptor; closing it cannot change what was already checked.
 		launcher, err := os.Executable()
 		if err != nil {
 			return nil, err
 		}
 		arguments := []string{lifetimeLauncherArgument, config.WorkingDirectory, executable}
 		arguments = append(arguments, config.Arguments...)
-		command := exec.Command(launcher, arguments...)
+		command := exec.CommandContext(t.Context(), launcher, arguments...)
 		command.Env = withEnvironment(environment, lifetimeLauncherEnvironment, "1")
 		command.Env = withEnvironment(command.Env, lifetimeCapabilityEnvironment, capability)
 		command.Stdin, command.Stdout, command.Stderr = config.ChildStdin, config.ChildStdout, config.ChildStderr
@@ -2245,9 +2248,9 @@ func TestRunFailedActivationReportRetainsLauncherIdentity(t *testing.T) { //noli
 		if err = command.Start(); err != nil {
 			return nil, err
 		}
-		_ = reportWriter.Close()     //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
+		_ = reportWriter.Close()     //nolint:errcheck // The test is done with this descriptor; closing it cannot change what was already checked.
 		<-fillDone                   //nolint:errcheck // This waits for the goroutine to finish; the value it reports is not what this test asserts.
-		_ = capabilityReader.Close() //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
+		_ = capabilityReader.Close() //nolint:errcheck // The test is done with this descriptor; closing it cannot change what was already checked.
 		lifetime = &supervisedLifetime{command: command, exited: make(chan error, 1)}
 		go func() { lifetime.exited <- command.Wait() }()
 		deadline := time.Now().Add(3 * time.Second)
@@ -2256,13 +2259,13 @@ func TestRunFailedActivationReportRetainsLauncherIdentity(t *testing.T) { //noli
 				break
 			}
 			if time.Now().After(deadline) {
-				_ = reportReader.Close() //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
+				_ = reportReader.Close() //nolint:errcheck // Cleanup on a failure path: the error returned below already decides the result.
 
 				return lifetime, errors.New("failed-report payload did not start")
 			}
 			time.Sleep(time.Millisecond)
 		}
-		_ = reportReader.Close() //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
+		_ = reportReader.Close() //nolint:errcheck // The test is done with this descriptor; closing it cannot change what was already checked.
 
 		return lifetime, errors.New("lifetime launcher could not activate the payload")
 	}
@@ -2440,7 +2443,7 @@ func TestPayloadCannotForgeLifetimeActivationReport(t *testing.T) {
 	}
 	resultPath := filepath.Join(root, "activation-report-probe")
 	//nolint:gosec // The fixture invokes only the current test binary with fixed arguments.
-	command := exec.Command(
+	command := exec.CommandContext(t.Context(),
 		os.Args[0], lifetimeLauncherArgument, "", os.Args[0],
 		"-test.run=^TestLifetimeIdentityPayloadHelper$", "-test.v=false",
 	)
@@ -2505,7 +2508,7 @@ func mutateReservationIdentityPathForTest(t *testing.T, root, value, fault strin
 	}
 
 	return func() {
-		_ = os.Remove(path) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
+		_ = os.Remove(path) //nolint:errcheck // Teardown after the assertions; the code under test may already have released it.
 	}
 }
 
@@ -2648,9 +2651,9 @@ func TestSchemaOneOwnershipSurvivesSupervisorDeath(t *testing.T) { //nolint:goco
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer func() { _ = stderr.Close() }() //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
+			defer func() { _ = stderr.Close() }() //nolint:errcheck // Closing at teardown only releases the descriptor; the test has already checked what it needed.
 			//nolint:gosec // The fixture invokes only the current test binary with fixed arguments.
-			command := exec.Command(os.Args[0], "-test.run=^TestCompiledGuardHelper$", "-test.v=false")
+			command := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestCompiledGuardHelper$", "-test.v=false")
 			command.Env = append(os.Environ(),
 				"HIPPO_COMPILED_GUARD_HELPER=schema1-"+class,
 				"HIPPO_COMPILED_GUARD_ROOT="+sharedRoot,
@@ -2732,7 +2735,7 @@ func TestSchemaOneEmbeddedOwnershipRetiresAfterHolder(t *testing.T) {
 		// The fixture, not scheduler speed, decides when the inherited identity
 		// retires. A short sleep can finish while a loaded CI runner is still
 		// returning from cancellation and falsely look like premature release.
-		holder = exec.Command("/bin/sleep", "30")
+		holder = exec.CommandContext(t.Context(), "/bin/sleep", "30")
 		for _, identity := range identityFiles {
 			if identity == nil {
 				continue
@@ -2847,12 +2850,12 @@ func newRetainedHolder(t *testing.T) *retainedHolder {
 		t.Fatal(err)
 	}
 	holder := &retainedHolder{
-		command:      exec.Command("/bin/sh", "-c", "read -r released || true"),
+		command:      exec.CommandContext(t.Context(), "/bin/sh", "-c", "read -r released || true"),
 		releaseRead:  releaseRead,
 		releaseWrite: releaseWrite,
 	}
 	holder.command.Stdin = releaseRead
-	t.Cleanup(func() { _ = holder.release() }) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
+	t.Cleanup(func() { _ = holder.release() }) //nolint:errcheck // Teardown after the assertions; the code under test may already have released it.
 
 	return holder
 }
@@ -3098,7 +3101,7 @@ func assertTerminateAndWaitIsBounded(t *testing.T) {
 	host.Processes.Alive[-4242] = true
 	done := make(chan error, 1)
 	go func() {
-		_, stopError := terminateAndWait(port, &supervisedLifetime{ //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
+		_, stopError := terminateAndWait(port, &supervisedLifetime{ //nolint:errcheck // The test asserts the stop error; after a stop the child exit error is expected.
 			processGroup: 4242, exited: make(chan error),
 		}, 10*time.Millisecond, 0)
 		done <- stopError
@@ -3122,7 +3125,7 @@ func TestSignalGroupAcceptsAnExitedButUnreapedProcessGroup(t *testing.T) {
 	// members have exited but have not been reaped yet, because no member is
 	// left that the caller may signal. That state means the payload is already
 	// gone, so supervision must never report it as a stop failure.
-	command := exec.Command("/bin/sh", "-c", "sleep 60")
+	command := exec.CommandContext(t.Context(), "/bin/sh", "-c", "sleep 60")
 	command.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	if err := command.Start(); err != nil {
 		t.Fatal(err)
@@ -3323,7 +3326,7 @@ func holdCoordinationLock(t *testing.T, root string, after, duration time.Durati
 			return
 		}
 		time.Sleep(duration)
-		_ = releaseCoordinationLock(system.Production, lock) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
+		_ = releaseCoordinationLock(system.Production, lock) //nolint:errcheck // A helper goroutine tears down what it opened; the test observes the outcome elsewhere.
 	}()
 	if after == 0 {
 		<-ready
@@ -3487,7 +3490,7 @@ func TestRunDefersWhenTheRequestedPortIsHeldByALiveOwner(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = ReleasePortLease(leaseRoot, held) }) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
+	t.Cleanup(func() { _ = ReleasePortLease(leaseRoot, held) }) //nolint:errcheck // Teardown after the assertions; the code under test may already have released it.
 
 	settings := policy.DefaultPolicy()
 	settings.SampleInterval = 10 * time.Millisecond

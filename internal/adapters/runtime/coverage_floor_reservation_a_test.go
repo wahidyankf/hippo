@@ -19,8 +19,8 @@ func floorReservationOwner(t *testing.T, root, token string, sequence uint64) Re
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		_ = identity.Close()                       //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
-		_ = removeReservationIdentity(root, token) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
+		_ = identity.Close()                       //nolint:errcheck // Closing at teardown only releases the descriptor; the test has already checked what it needed.
+		_ = removeReservationIdentity(root, token) //nolint:errcheck // Teardown after the assertions; the code under test may already have released it.
 	})
 	device, inode, err := reservationIdentityMetadata(identity)
 	if err != nil {
@@ -164,8 +164,8 @@ func TestFloorReservationIdentityAliveMatrix(t *testing.T) {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() {
-			_ = identity.Close()                            //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
-			_ = removeReservationIdentity(root, floorToken) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
+			_ = identity.Close()                            //nolint:errcheck // Closing at teardown only releases the descriptor; the test has already checked what it needed.
+			_ = removeReservationIdentity(root, floorToken) //nolint:errcheck // Teardown after the assertions; the code under test may already have released it.
 		})
 		anchor, err := reservationIdentityAnchorPath(root, floorToken)
 		if err != nil {
@@ -319,8 +319,8 @@ func TestFloorInitializeMissingReservationLedgerMatrix(t *testing.T) { //nolint:
 			t.Fatal(err)
 		}
 		defer func() {
-			_ = identity.Close()                            //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
-			_ = removeReservationIdentity(root, floorToken) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
+			_ = identity.Close()                            //nolint:errcheck // Closing at teardown only releases the descriptor; the test has already checked what it needed.
+			_ = removeReservationIdentity(root, floorToken) //nolint:errcheck // Teardown after the assertions; the code under test may already have released it.
 		}()
 		if _, err := initializeMissingReservationLedger(system.Production, root); err == nil {
 			t.Fatal("initializeMissingReservationLedger with a live owner = nil, want error")

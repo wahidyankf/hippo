@@ -125,7 +125,7 @@ func (driver *Driver) requireDeadlineReceiptV082() error {
 func (driver *Driver) signalHeldLockWaiterV082() error {
 	arguments := driver.heldLockRunArguments("1m")
 	if driver.mode == contract.E2E {
-		return driver.signalCompiledAfter(exec.Command(driver.binary, arguments...), syscall.SIGINT, heldLockSignalDelay)
+		return driver.signalCompiledAfter(exec.CommandContext(context.Background(), driver.binary, arguments...), syscall.SIGINT, heldLockSignalDelay)
 	}
 	ctx, interrupt := context.WithCancelCause(context.Background())
 	defer interrupt(nil)

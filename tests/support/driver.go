@@ -358,23 +358,23 @@ func (driver *Driver) cleanup() {
 	}
 	driver.stops = nil
 	if driver.exclusiveStatusSession != nil && driver.evidenceRoot != "" {
-		_ = guard.ReleaseSession(driver.evidenceRoot, driver.exclusiveStatusSession) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
+		_ = guard.ReleaseSession(driver.evidenceRoot, driver.exclusiveStatusSession) //nolint:errcheck // Teardown in this step: its result is already decided, and the code under test may have released it.
 		driver.exclusiveStatusSession = nil
 	}
 	if driver.admissionSession != nil && driver.leaseRoot != "" {
-		_ = guard.ReleaseReservation(driver.leaseRoot, driver.admissionSession) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
+		_ = guard.ReleaseReservation(driver.leaseRoot, driver.admissionSession) //nolint:errcheck // Teardown in this step: its result is already decided, and the code under test may have released it.
 		driver.admissionSession = nil
 	}
 	for _, session := range driver.ownedMixedSessions {
 		if driver.leaseRoot != "" {
-			_ = guard.ReleaseReservation(driver.leaseRoot, session) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
+			_ = guard.ReleaseReservation(driver.leaseRoot, session) //nolint:errcheck // Teardown in this step: its result is already decided, and the code under test may have released it.
 		}
 	}
 	driver.ownedMixedSessions = nil
 	driver.compatibilityBodies = nil
 	driver.compatibilityWatch = nil
 	for _, holder := range driver.interruption.holders {
-		_ = guard.ReleaseReservation(driver.interruption.root, holder) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
+		_ = guard.ReleaseReservation(driver.interruption.root, holder) //nolint:errcheck // Teardown in this step: its result is already decided, and the code under test may have released it.
 	}
 	driver.interruption.holders = nil
 	for _, path := range driver.interruption.locked {
@@ -382,12 +382,12 @@ func (driver *Driver) cleanup() {
 	}
 	driver.interruption.locked = nil
 	for _, writer := range driver.evidenceWriters {
-		_ = writer.Close() //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
+		_ = writer.Close() //nolint:errcheck // The test is done with this descriptor; closing it cannot change what was already checked.
 	}
 	driver.evidenceWriters = nil
 
 	for _, path := range driver.temporaryPaths {
-		_ = os.RemoveAll(path) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
+		_ = os.RemoveAll(path) //nolint:errcheck // Teardown in this step: its result is already decided, and the code under test may have released it.
 	}
 	driver.temporaryPaths = nil
 }
@@ -670,7 +670,7 @@ func (driver *Driver) recordGuardResult(code int, err error) error {
 	if stop, stopped := errors.AsType[*policy.Stop](err); stopped {
 		driver.reason = stop.Reason
 	}
-	if _, bare := policy.BareStop(err); bare { //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
+	if _, bare := policy.BareStop(err); bare { //nolint:errcheck // Only whether the error is a bare stop matters here, not the stop it carries.
 		return nil
 	}
 
@@ -924,7 +924,7 @@ func (driver *Driver) requestEveryCompatibilityClass() error {
 	for _, class := range classes {
 		session, err := runtimewiring.AcquireSession(context.Background(), driver.leaseRoot, "", class, 0)
 		if session != nil {
-			_ = guard.ReleaseSession(driver.leaseRoot, session) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
+			_ = guard.ReleaseSession(driver.leaseRoot, session) //nolint:errcheck // Teardown in this step: its result is already decided, and the code under test may have released it.
 		}
 		if err != nil && session == nil && strings.Contains(err.Error(), "reservation mode is active") {
 			driver.coordinationDeferrals++
@@ -959,7 +959,7 @@ func (driver *Driver) requestEveryCompatibilityClassE2E(classes []policy.TaskCla
 func (driver *Driver) requestCompatibilityClassE2E(class policy.TaskClass) error {
 	for attempt := range compatibilityDeferralAttempts {
 		stderr := &bytes.Buffer{}
-		command := exec.Command(
+		command := exec.CommandContext(context.Background(),
 			driver.binary,
 			"run",
 			"--class", string(class),
@@ -1250,7 +1250,7 @@ func (driver *Driver) childReservedCodeE2E(code int) error {
 		}
 		driver.temporaryPaths = append(driver.temporaryPaths, root)
 		stderr := &bytes.Buffer{}
-		command := exec.Command(
+		command := exec.CommandContext(context.Background(),
 			driver.binary, "run", "--profile", profileMinimal, "--class", string(taskClassEphemeral),
 			diskPathFlag, ".", "--", shellPath, "-c", fmt.Sprintf("exit %d", code),
 		)
@@ -1667,7 +1667,7 @@ func (driver *Driver) inactiveEvidenceAboveBudget() error {
 			return createError
 		}
 		if truncateError := file.Truncate(20 * 1024 * 1024); truncateError != nil {
-			_ = file.Close() //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
+			_ = file.Close() //nolint:errcheck // Cleanup on a failure path: the error returned below already decides the result.
 
 			return truncateError
 		}
@@ -1915,7 +1915,7 @@ func (driver *Driver) runBinary(arguments ...string) {
 }
 
 func (driver *Driver) runBinaryWithInput(input string, arguments ...string) {
-	command := exec.Command(driver.binary, arguments...)
+	command := exec.CommandContext(context.Background(), driver.binary, arguments...)
 	command.Stdin = strings.NewReader(input)
 	stdout, stderr := &bytes.Buffer{}, &bytes.Buffer{}
 	command.Stdout = stdout
@@ -2900,7 +2900,7 @@ func (driver *Driver) runCurrentBootstrap() error {
 		return writeFileError
 	}
 
-	command := exec.Command(filepath.Join(repository, "hippo"), "release", "assess", "--summary", summaryPath)
+	command := exec.CommandContext(context.Background(), filepath.Join(repository, "hippo"), "release", "assess", "--summary", summaryPath)
 	command.Env = environmentWith(map[string]string{"HIPPO_BUILD_CACHE": driver.cacheRoot})
 
 	output, err := command.CombinedOutput()

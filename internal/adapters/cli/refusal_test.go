@@ -179,7 +179,7 @@ func TestARefusedReceiptOutranksTheSignalThatStoppedAQueuedRun(t *testing.T) {
 		if err != nil || holder == nil {
 			t.Fatalf("hold the reservation capacity: session=%v error=%v", holder != nil, err)
 		}
-		t.Cleanup(func() { _ = guard.ReleaseReservation(root, holder) }) //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
+		t.Cleanup(func() { _ = guard.ReleaseReservation(root, holder) }) //nolint:errcheck // Teardown after the assertions; the code under test may already have released it.
 	}
 	readOnlyDirectory(t, filepath.Join(root, "receipts"))
 

@@ -171,8 +171,8 @@ func TestAwaitLifetimeHandshakeDecodesTheReport(t *testing.T) {
 //nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestAwaitLifetimeHandshakeHonoursCancellation(t *testing.T) {
 	reader, writer := io.Pipe()
-	defer func() { _ = writer.Close() }() //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
-	defer func() { _ = reader.Close() }() //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
+	defer func() { _ = writer.Close() }() //nolint:errcheck // Closing at teardown only releases the descriptor; the test has already checked what it needed.
+	defer func() { _ = reader.Close() }() //nolint:errcheck // Closing at teardown only releases the descriptor; the test has already checked what it needed.
 	cancelled, cancel := context.WithCancel(context.Background())
 	cancel()
 	before := time.Now()

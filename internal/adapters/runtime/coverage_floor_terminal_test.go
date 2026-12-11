@@ -17,7 +17,7 @@ func TestFloorForegroundProcessGroupReportsNonTerminal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = file.Close() }) //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
+	t.Cleanup(func() { _ = file.Close() }) //nolint:errcheck // Closing at teardown only releases the descriptor; the test has already checked what it needed.
 	if _, err := ForegroundProcessGroup(file); err == nil {
 		t.Fatal("ForegroundProcessGroup on a regular file = nil, want error")
 	}
@@ -56,7 +56,7 @@ func TestFloorReportLifetimeHandshakeEncodes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = file.Close() }) //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
+	t.Cleanup(func() { _ = file.Close() }) //nolint:errcheck // Closing at teardown only releases the descriptor; the test has already checked what it needed.
 	if err := reportLifetimeHandshake(file, lifetimeHandshake{ProcessGroup: 42}); err != nil {
 		t.Fatalf("reportLifetimeHandshake: %v", err)
 	}
@@ -83,7 +83,7 @@ func TestFloorProcessGroupAliveRefusesInvalidGroups(t *testing.T) {
 
 //nolint:paralleltest // The test installs or sends process-wide signals that a parallel test would receive.
 func TestFloorProcessGroupAliveSeesARunningGroup(t *testing.T) {
-	command := exec.Command("sleep", "30")
+	command := exec.CommandContext(t.Context(), "sleep", "30")
 	command.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	if err := command.Start(); err != nil {
 		t.Skipf("sleep unavailable: %v", err)
@@ -115,7 +115,7 @@ func TestFloorWaitForProcessGroupRetirementOnAbsentGroup(t *testing.T) {
 
 //nolint:paralleltest // The test installs or sends process-wide signals that a parallel test would receive.
 func TestFloorWaitForProcessGroupRetirementWaitsOutAGroup(t *testing.T) {
-	command := exec.Command("sleep", "30")
+	command := exec.CommandContext(t.Context(), "sleep", "30")
 	command.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	if err := command.Start(); err != nil {
 		t.Skipf("sleep unavailable: %v", err)
@@ -139,7 +139,7 @@ func TestFloorWaitForProcessGroupRetirementWaitsOutAGroup(t *testing.T) {
 func TestFloorWaitStatusCodeReportsExitStatus(t *testing.T) {
 	t.Parallel()
 
-	command := exec.Command("sh", "-c", "exit 3")
+	command := exec.CommandContext(t.Context(), "sh", "-c", "exit 3")
 	err := command.Run()
 	if err == nil {
 		t.Fatal("sh -c 'exit 3' succeeded, want an exit error")
@@ -158,7 +158,7 @@ func TestFloorWaitStatusCodeReportsExitStatus(t *testing.T) {
 func TestFloorWaitStatusCodeReportsSignal(t *testing.T) {
 	t.Parallel()
 
-	command := exec.Command("sh", "-c", "kill -TERM $$")
+	command := exec.CommandContext(t.Context(), "sh", "-c", "kill -TERM $$")
 	err := command.Run()
 	if err == nil {
 		t.Fatal("sh -c 'kill -TERM $$' succeeded, want an exit error")
@@ -174,7 +174,7 @@ func TestFloorSystemForegroundGroupReportsNonTerminal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = file.Close() }) //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
+	t.Cleanup(func() { _ = file.Close() }) //nolint:errcheck // Closing at teardown only releases the descriptor; the test has already checked what it needed.
 	port := system.Production
 	if _, err := port.Terminal.ForegroundGroup(file); err == nil {
 		t.Fatal("foregroundGroup on a regular file = nil, want error")

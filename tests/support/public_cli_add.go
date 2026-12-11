@@ -123,7 +123,7 @@ func (driver *Driver) buildUnstampedPackage(pkg, name string) (string, error) {
 		goBinary = "go"
 	}
 	binary := filepath.Join(directory, name)
-	build := exec.Command(goBinary, "build", "-p=1", "-trimpath", "-o", binary, pkg) //nolint:gosec // HIPPO_GO_BINARY is the harness input naming the Go toolchain, as the binary builder reads it.
+	build := exec.CommandContext(context.Background(), goBinary, "build", "-p=1", "-trimpath", "-o", binary, pkg) //nolint:gosec // HIPPO_GO_BINARY is the harness input naming the Go toolchain, as the binary builder reads it.
 	build.Dir = repository
 	build.Env = append(os.Environ(), "GOMAXPROCS=2")
 	if output, buildError := build.CombinedOutput(); buildError != nil {
@@ -159,7 +159,7 @@ func (driver *Driver) conformanceUsageRequested(arguments string) error {
 	stdout, stderr := &bytes.Buffer{}, &bytes.Buffer{}
 	code := 0
 	if driver.mode == contract.E2E {
-		command := exec.Command(driver.addCLI.conformanceBinary, operands...)
+		command := exec.CommandContext(context.Background(), driver.addCLI.conformanceBinary, operands...)
 		command.Stdout, command.Stderr = stdout, stderr
 		if err := command.Run(); err != nil {
 			exitError := &exec.ExitError{}
@@ -385,7 +385,7 @@ func (driver *Driver) usageMistakeWithColour(colour string) error {
 		return nil
 	}
 	environment := filterEnvironment(environmentWith(driver.addCLI.colourValues), driver.addCLI.colourRemoved)
-	command := exec.Command(driver.binary, arguments...)
+	command := exec.CommandContext(context.Background(), driver.binary, arguments...)
 	command.Env = environment
 	stdout, stderr := &bytes.Buffer{}, &bytes.Buffer{}
 	command.Stdout, command.Stderr = stdout, stderr

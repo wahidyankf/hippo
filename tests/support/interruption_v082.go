@@ -231,7 +231,7 @@ func (driver *Driver) watchStartedV082() error {
 func (driver *Driver) signalWatchV082(name string) error {
 	if driver.mode == contract.E2E {
 		return driver.signalCompiled(
-			exec.Command(driver.binary, watchCommandName, intervalFlagName, "1h"), signalNamed(name), readsFirstStdoutLine,
+			exec.CommandContext(context.Background(), driver.binary, watchCommandName, intervalFlagName, "1h"), signalNamed(name), readsFirstStdoutLine,
 		)
 	}
 	ctx, interrupt := context.WithCancelCause(context.Background())
@@ -427,7 +427,7 @@ func (driver *Driver) endReleaseCaptureV082(end string) error {
 	}
 	root := driver.interruption.root
 	stdout, stderr := &bytes.Buffer{}, &bytes.Buffer{}
-	code, _ := bootstrap.WithDefaults(system.Production, cli.Application{ //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
+	code, _ := bootstrap.WithDefaults(system.Production, cli.Application{ //nolint:errcheck // The exit status is what this check asserts; the error carries the same outcome.
 		Stdout: stdout, Stderr: stderr, Environment: driver.interruptionEnvironment(),
 		Collector: &sequenceCollector{samples: driver.samples},
 		MonitorRelease: func(monitorContext context.Context, _ releaseguard.MonitorConfig) error {
@@ -518,7 +518,7 @@ func (driver *Driver) interruptedRunArguments() []string {
 func (driver *Driver) signalQueuedRunV082() error {
 	if driver.mode == contract.E2E {
 		return driver.signalCompiled(
-			exec.Command(driver.binary, driver.interruptedRunArguments()...), syscall.SIGINT, readsQueuedNotice,
+			exec.CommandContext(context.Background(), driver.binary, driver.interruptedRunArguments()...), syscall.SIGINT, readsQueuedNotice,
 		)
 	}
 	ctx, interrupt := context.WithCancelCause(context.Background())

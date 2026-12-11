@@ -26,7 +26,7 @@ func TestBDDPublicTUIHostProbeHelper(_ *testing.T) {
 		if len(diagnostic) > 4096 {
 			diagnostic = diagnostic[:4096]
 		}
-		fmt.Fprintln(os.Stderr, diagnostic) //nolint:errcheck // A helper writes to its own stdio; a lost write shows up as missing output in the parent test.
+		fmt.Fprintln(os.Stderr, diagnostic) //nolint:errcheck // A diagnostic on stdio has nowhere to report its own write failure.
 		os.Exit(1)
 	}
 	os.Exit(0)

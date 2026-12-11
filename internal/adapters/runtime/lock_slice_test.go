@@ -110,7 +110,7 @@ func TestAcquireCoordinationLockReportsCancellationWhileWaiting(t *testing.T) {
 	if err != nil || holder == nil {
 		t.Fatalf("acquire coordination lock = %v, %v, want a held lock", holder, err)
 	}
-	defer func() { _ = releaseCoordinationLock(port, holder) }() //nolint:errcheck // Cleanup after the assertions; the code under test may already have released it.
+	defer func() { _ = releaseCoordinationLock(port, holder) }() //nolint:errcheck // Teardown after the assertions; the code under test may already have released it.
 	cancelled, cancel := context.WithCancel(context.Background())
 	waiter := make(chan error, 1)
 	go func() {
@@ -144,7 +144,7 @@ func TestOpenPortLeaseIdentityLocksThroughTheDouble(t *testing.T) {
 	if err != nil || identity == nil {
 		t.Fatalf("open port lease identity = %v, %v, want a lock", identity, err)
 	}
-	t.Cleanup(func() { _ = identity.Close() }) //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
+	t.Cleanup(func() { _ = identity.Close() }) //nolint:errcheck // Closing at teardown only releases the descriptor; the test has already checked what it needed.
 	device, inode, err := reservationIdentityMetadata(identity)
 	if err != nil || device == 0 || inode == 0 {
 		t.Fatalf("port lease identity = %d/%d, %v, want real file identity", device, inode, err)
@@ -160,7 +160,7 @@ func TestPortLeaseIdentityLiveThroughTheDouble(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = identity.Close() }) //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
+	t.Cleanup(func() { _ = identity.Close() }) //nolint:errcheck // Closing at teardown only releases the descriptor; the test has already checked what it needed.
 	device, inode, err := reservationIdentityMetadata(identity)
 	if err != nil {
 		t.Fatal(err)
@@ -249,7 +249,7 @@ func mustOpenForTest(t *testing.T, root, value string) *os.File {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = file.Close() }) //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
+	t.Cleanup(func() { _ = file.Close() }) //nolint:errcheck // Closing at teardown only releases the descriptor; the test has already checked what it needed.
 
 	return file
 }
@@ -262,7 +262,7 @@ func TestEnsureReservationIdentityLockedThroughTheDouble(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = file.Close() }) //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
+	t.Cleanup(func() { _ = file.Close() }) //nolint:errcheck // Closing at teardown only releases the descriptor; the test has already checked what it needed.
 	if err = ensureReservationIdentityLocked(port, file); err != nil {
 		t.Fatalf("ensure locked through the double: %v", err)
 	}

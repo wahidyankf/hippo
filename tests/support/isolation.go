@@ -58,13 +58,13 @@ func RunIsolated(m *testing.M) int {
 
 	root, err := os.MkdirTemp("", "hippo-root-")
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "isolate test coordination state: %v\n", err) //nolint:errcheck // A helper writes to its own stdio; a lost write shows up as missing output in the parent test.
+		fmt.Fprintf(os.Stderr, "isolate test coordination state: %v\n", err) //nolint:errcheck // A diagnostic on stdio has nowhere to report its own write failure.
 
 		return 1
 	}
 
 	if err := isolateEnvironment(root); err != nil {
-		fmt.Fprintf(os.Stderr, "isolate test coordination state: %v\n", err) //nolint:errcheck // A helper writes to its own stdio; a lost write shows up as missing output in the parent test.
+		fmt.Fprintf(os.Stderr, "isolate test coordination state: %v\n", err) //nolint:errcheck // A diagnostic on stdio has nowhere to report its own write failure.
 		_ = os.RemoveAll(root)                                               //nolint:errcheck // Setup has already failed; a leftover temporary root only costs disk space.
 
 		return 1
@@ -74,7 +74,7 @@ func RunIsolated(m *testing.M) int {
 	// A leftover root is reported rather than failed: it costs temporary space,
 	// not a verdict about the code under test.
 	if err := os.RemoveAll(root); err != nil {
-		fmt.Fprintf(os.Stderr, "remove isolated test root: %v\n", err) //nolint:errcheck // A helper writes to its own stdio; a lost write shows up as missing output in the parent test.
+		fmt.Fprintf(os.Stderr, "remove isolated test root: %v\n", err) //nolint:errcheck // A diagnostic on stdio has nowhere to report its own write failure.
 	}
 
 	return code

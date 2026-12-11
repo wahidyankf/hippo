@@ -4,6 +4,7 @@ import (
 	"archive/tar"
 	"bytes"
 	"compress/gzip"
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -63,13 +64,13 @@ func copyFixtureEntryV04(sourceRoot, targetRoot, name string) error {
 	if err != nil {
 		return err
 	}
-	defer func() { _ = input.Close() }() //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
+	defer func() { _ = input.Close() }() //nolint:errcheck // Closing at teardown only releases the descriptor; the test has already checked what it needed.
 	output, err := os.OpenFile(target, os.O_CREATE|os.O_EXCL|os.O_WRONLY, info.Mode().Perm())
 	if err != nil {
 		return err
 	}
 	if _, err = io.Copy(output, input); err != nil {
-		_ = output.Close() //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
+		_ = output.Close() //nolint:errcheck // Cleanup on a failure path: the error returned below already decides the result.
 
 		return err
 	}
@@ -217,7 +218,7 @@ func replaceEnvironmentV04(environment []string, name, value string) []string {
 }
 
 func invokeReleaseBuilderEnvironmentV04(repository, version, commit, output, fakeGo string, extra map[string]string) error {
-	command := exec.Command(filepath.Join(repository, "scripts", "build-release.sh"), version, commit, output)
+	command := exec.CommandContext(context.Background(), filepath.Join(repository, "scripts", "build-release.sh"), version, commit, output)
 	command.Dir = repository
 	command.Env = append([]string{}, os.Environ()...)
 	if fakeGo != "" {
@@ -537,7 +538,7 @@ func commitFixtureIgnoreV04(repository, pattern string) error {
 		return err
 	}
 	if _, err = fmt.Fprintln(file, pattern); err != nil {
-		_ = file.Close() //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
+		_ = file.Close() //nolint:errcheck // Cleanup on a failure path: the error returned below already decides the result.
 
 		return err
 	}
@@ -608,7 +609,7 @@ func requireV04ReleaseExactSource(root string) error {
 
 func invokeReleaseValidatorCustomV04(repository, output, commit, toolchain string, extra map[string]string) error {
 	validatorPath := filepath.Join(repository, "tests", "artifacts", "release-assets.sh")
-	validator := exec.Command(validatorPath, output, releaseFixtureVersion, commit)
+	validator := exec.CommandContext(context.Background(), validatorPath, output, releaseFixtureVersion, commit)
 	validator.Dir = repository
 	if toolchain != "" {
 		validator.Env = replaceEnvironmentV04(append([]string{}, os.Environ()...), "PATH", toolchain+string(os.PathListSeparator)+os.Getenv("PATH"))
@@ -735,7 +736,7 @@ func requireV04ReleaseAssetSet(root string) error {
 }
 
 func regenerateChecksumsV04(output string) error {
-	command := exec.Command("sh", "-c", `if command -v sha256sum >/dev/null 2>&1; then sha256sum hippo_*.tar.gz >checksums.txt; else shasum -a 256 hippo_*.tar.gz >checksums.txt; fi`)
+	command := exec.CommandContext(context.Background(), "sh", "-c", `if command -v sha256sum >/dev/null 2>&1; then sha256sum hippo_*.tar.gz >checksums.txt; else shasum -a 256 hippo_*.tar.gz >checksums.txt; fi`)
 	command.Dir = output
 	combined, err := command.CombinedOutput()
 	if err != nil {
@@ -761,7 +762,7 @@ func requireV04ReleaseArchiveMember(root string) error {
 		return err
 	}
 	archive := filepath.Join(output, "hippo_"+releaseFixtureVersion+"_linux_amd64.tar.gz")
-	command := exec.Command("tar", "-C", staging, "-czf", archive, "hippo", "extra")
+	command := exec.CommandContext(context.Background(), "tar", "-C", staging, "-czf", archive, "hippo", "extra")
 	if combined, archiveError := command.CombinedOutput(); archiveError != nil {
 		return fmt.Errorf("create invalid archive: %s: %w", bytes.TrimSpace(combined), archiveError)
 	}
@@ -784,7 +785,7 @@ func requireV04ReleaseArchiveLink(root string) error {
 	if err = invokeReleaseBuilderV04(repository, releaseFixtureVersion, head, output, ""); err != nil {
 		return err
 	}
-	nativeTargetCommand := exec.Command("go", "env", "GOOS", "GOARCH")
+	nativeTargetCommand := exec.CommandContext(context.Background(), "go", "env", "GOOS", "GOARCH")
 	platform, err := nativeTargetCommand.Output()
 	if err != nil {
 		return err
@@ -830,15 +831,15 @@ func rewriteReleaseArchiveOwnershipV04(path string) error {
 	}
 	compressed, err := gzip.NewReader(input)
 	if err != nil {
-		_ = input.Close() //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
+		_ = input.Close() //nolint:errcheck // Cleanup on a failure path: the error returned below already decides the result.
 
 		return err
 	}
 	reader := tar.NewReader(compressed)
 	header, err := reader.Next()
 	if err != nil {
-		_ = compressed.Close() //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
-		_ = input.Close()      //nolint:errcheck // Cleanup closes what the test may have closed already, and a second close fails harmlessly.
+		_ = compressed.Close() //nolint:errcheck // Cleanup on a failure path: the error returned below already decides the result.
+		_ = input.Close()      //nolint:errcheck // Cleanup on a failure path: the error returned below already decides the result.
 
 		return err
 	}

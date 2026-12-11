@@ -93,12 +93,12 @@ func (driver *Driver) signalCompiledConformance(signal syscall.Signal) error {
 		return err
 	}
 	binary := filepath.Join(driver.interruption.root, "hippo-conformance")
-	build := exec.Command("go", "build", "-o", binary, "./cmd/hippo-conformance")
+	build := exec.CommandContext(context.Background(), "go", "build", "-o", binary, "./cmd/hippo-conformance")
 	build.Dir = moduleRoot
 	if output, buildError := build.CombinedOutput(); buildError != nil {
 		return fmt.Errorf("build hippo-conformance: %s: %w", output, buildError)
 	}
-	command := exec.Command(binary, driver.interruption.command)
+	command := exec.CommandContext(context.Background(), binary, driver.interruption.command)
 	stdout, stderr := &bytes.Buffer{}, &bytes.Buffer{}
 	command.Stdout, command.Stderr = stdout, stderr
 	if err = command.Start(); err != nil {
