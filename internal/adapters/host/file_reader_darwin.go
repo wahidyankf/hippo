@@ -21,7 +21,7 @@ func readFileContext(ctx context.Context, path string) ([]byte, error) {
 }
 
 func newDarwinFIFOCommand(ctx context.Context, path string, output *bytes.Buffer) *exec.Cmd {
-	command := exec.CommandContext(ctx, "/bin/cat", "--", path)
+	command := exec.CommandContext(ctx, "/bin/cat", "--", path) //nolint:gosec // The program is the fixed /bin/cat, and the path follows "--" as one argument.
 	command.Stdout = output
 	command.Stderr = io.Discard
 	return command

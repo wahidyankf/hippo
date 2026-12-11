@@ -2,7 +2,7 @@ package system_test
 
 import (
 	"io/fs"
-	"net"
+	"net" //nolint:depguard // The host file port must refuse a real socket file, so the test creates one.
 	"os"
 	"path/filepath"
 	"testing"

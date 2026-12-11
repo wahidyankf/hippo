@@ -14,7 +14,7 @@ import (
 // legacyReasons is every internal reason with the integer v0.8.4 carried for it.
 // The integers survive only where the public contract publishes them: status
 // JSON's profile.exitCode, and the reservation ledger's shedding code.
-var legacyReasons = []struct {
+var legacyReasons = []struct { //nolint:gochecknoglobals // A fixed table that the tests only read.
 	reason policy.Reason
 	code   int
 }{

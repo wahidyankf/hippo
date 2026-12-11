@@ -299,7 +299,7 @@ func (services RunServices) WaitVictimRelease(parent context.Context, root strin
 }
 
 // Run admits, supervises, and records one child process without touching unrelated processes.
-func (services RunServices) Run(ctx context.Context, config RunConfig) (exitCode int, returnError error) {
+func (services RunServices) Run(ctx context.Context, config RunConfig) (exitCode int, returnError error) { //nolint:nonamedreturns // The deferred release and finalize promotions rewrite the result on the way out, which needs named results.
 	if err := ctx.Err(); err != nil {
 		return 1, fmt.Errorf("%w", err)
 	}

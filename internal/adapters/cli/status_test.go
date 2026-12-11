@@ -13,7 +13,7 @@ import (
 // the exit status, and the sentence a stop with no error of its own carries.
 // They are the v0.8.4 statuses, codes, and messages, which docs/reference/
 // exit-codes.md publishes and the contract scenarios hold.
-var reasonReports = []struct {
+var reasonReports = []struct { //nolint:gochecknoglobals // A fixed table that the tests only read.
 	reason  policy.Reason
 	code    status.Code
 	status  int

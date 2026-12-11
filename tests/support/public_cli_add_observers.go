@@ -54,14 +54,14 @@ func (driver *Driver) publicCLIAddObserverBindings() []contract.StepBinding {
 // configurationSources lists, for each source the scenario can name, the default
 // profile its file declares. Each source gets a different profile, so the
 // profile status reports names the one source that was read.
-var configurationSources = map[string]string{
+var configurationSources = map[string]string{ //nolint:gochecknoglobals // A fixed table that the steps only read.
 	configFlag:               "constrained",
 	tierEnvironmentConfig:    "minimal",
 	defaultConfigEnvironment: profileBalanced,
 }
 
 // configurationSourceSets names which sources each scenario row sets.
-var configurationSourceSets = map[string][]string{
+var configurationSourceSets = map[string][]string{ //nolint:gochecknoglobals // A fixed table that the steps only read.
 	"every source":                          {configFlag, tierEnvironmentConfig, defaultConfigEnvironment},
 	"HIPPO_CONFIG and HIPPO_DEFAULT_CONFIG": {tierEnvironmentConfig, defaultConfigEnvironment},
 	"HIPPO_DEFAULT_CONFIG alone":            {defaultConfigEnvironment},

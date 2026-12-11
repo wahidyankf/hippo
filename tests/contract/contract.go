@@ -83,7 +83,7 @@ const (
 )
 
 // ApprovedExemptions is the reviewed, exact adapter exemption inventory.
-var ApprovedExemptions = map[string][]Exemption{
+var ApprovedExemptions = map[string][]Exemption{ //nolint:gochecknoglobals // A fixed table that the tests only read.
 	Unit:        {},
 	Integration: {},
 	E2E: {

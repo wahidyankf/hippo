@@ -2,7 +2,7 @@ package runtime //nolint:testpackage // Floor leg adds the missing unit branches
 
 import (
 	"os"
-	"os/exec"
+	"os/exec" //nolint:depguard // Terminal foreground handoff needs a real process group.
 	"syscall"
 	"testing"
 	"time"

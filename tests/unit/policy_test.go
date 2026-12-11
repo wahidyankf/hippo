@@ -526,7 +526,7 @@ func TestWarningAdmissionRequiresStableDarwinHeadroom(t *testing.T) {
 // capacity when nothing configures it. Balanced, constrained, and minimal carry
 // v0.8.4's answers; an unset lineage grants no privilege and keeps the share a
 // profile of an unknown name was given.
-var lineageAnswers = []struct {
+var lineageAnswers = []struct { //nolint:gochecknoglobals // A fixed table that the tests only read.
 	lineage  policy.Lineage
 	degraded bool
 	floor    bool

@@ -403,7 +403,7 @@ func (driver *Driver) Close() {
 // developerConfigurationNames are the configuration variables a developer's shell
 // may export. A child the harness starts never inherits them, so a scenario that
 // names no configuration cannot read the developer's file.
-var developerConfigurationNames = []string{tierEnvironmentConfig, defaultConfigEnvironment}
+var developerConfigurationNames = []string{tierEnvironmentConfig, defaultConfigEnvironment} //nolint:gochecknoglobals // A fixed table that the steps only read.
 
 func environmentWith(values map[string]string) []string {
 	prefixes := make([]string, 0, len(values)+len(developerConfigurationNames))
@@ -2658,7 +2658,7 @@ func (driver *Driver) runReleaseMonitoring(ctx context.Context) {
 		}
 	}
 	if driver.mode == contract.E2E {
-		driver.runBinary(arguments...)
+		driver.runBinary(arguments...) //nolint:contextcheck // The binary runs to completion on its own; the step context does not bound it, as before.
 
 		return
 	}
@@ -3114,7 +3114,7 @@ type pinnedValidator struct {
 
 // Pinned policy questions are listed rather than counted. A lifecycle that
 // silently drops one would otherwise report a false clean result.
-var pinnedValidators = []pinnedValidator{
+var pinnedValidators = []pinnedValidator{ //nolint:gochecknoglobals // A fixed table that the steps only read.
 	{gate: "repo-config", commands: []string{"literal: repo-config", literalValidate}},
 	{gate: "word-budget", commands: []string{"literal: governance", "literal: word-budget", literalValidate}},
 	{gate: "directory-map", commands: []string{"literal: governance", "literal: directory-map", literalValidate}},

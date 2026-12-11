@@ -19,7 +19,7 @@ const bddSuiteVariable = "HIPPO_BDD_SUITE"
 // shell that started it: each one chooses what the harness tests rather than
 // how the product behaves. Every other HIPPO_ variable is removed, so one the
 // product learns to read later is isolated without an edit here.
-var harnessInputs = map[string]bool{
+var harnessInputs = map[string]bool{ //nolint:gochecknoglobals // A fixed table that the steps only read.
 	"HIPPO_BIN":                          true, // the binary the adapters run
 	"HIPPO_BDD_ADAPTER":                  true, // the boundary the behaviour suite executes at
 	bddSuiteVariable:                     true, // the executing suite selected by the behaviour harness

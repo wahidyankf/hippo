@@ -90,7 +90,7 @@ func coordinationMarkerPath(root string) string {
 }
 
 func openCoordinationLock(root string) (*os.File, error) {
-	lock, err := os.OpenFile(filepath.Join(root, "coordination.lock"), os.O_CREATE|os.O_RDWR, system.OwnerReadWrite)
+	lock, err := os.OpenFile(filepath.Join(root, "coordination.lock"), os.O_CREATE|os.O_RDWR, system.OwnerReadWrite) //nolint:gosec // The path joins the configured coordination root with a fixed name or a validated token.
 	if err != nil {
 		return lock, fmt.Errorf("%w", err)
 	}

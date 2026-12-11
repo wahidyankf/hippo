@@ -133,7 +133,7 @@ const (
 
 // All is the published vocabulary in the order docs/reference/exit-codes.md
 // lists it.
-var All = []Code{
+var All = []Code{ //nolint:gochecknoglobals // A fixed table that nothing writes after initialization.
 	CodeArgsInvalid,
 	CodeConfigUnreadable,
 	CodeConfigUnresolvable,
@@ -157,7 +157,7 @@ var All = []Code{
 // statuses maps each code to the one status it returns. It is exhaustive by
 // construction: Status panics on a code that is missing, and a unit case walks
 // All so a new code cannot be added without landing here.
-var statuses = map[Code]int{
+var statuses = map[Code]int{ //nolint:gochecknoglobals // A fixed table that nothing writes after initialization.
 	CodeArgsInvalid:                  CallerError,
 	CodeConfigUnreadable:             GuardFailed,
 	CodeConfigUnresolvable:           GuardFailed,
@@ -183,7 +183,7 @@ var statuses = map[Code]int{
 // what error.retryable reports. Every code is listed, the false ones too, so a
 // new code cannot land without a decision on whether waiting helps; the
 // exhaustive linter refuses a map that omits one.
-var retryable = map[Code]bool{
+var retryable = map[Code]bool{ //nolint:gochecknoglobals // A fixed table that nothing writes after initialization.
 	CodeArgsInvalid:                  false,
 	CodeConfigUnreadable:             false,
 	CodeConfigUnresolvable:           false,

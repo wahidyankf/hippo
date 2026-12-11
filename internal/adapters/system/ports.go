@@ -174,7 +174,7 @@ type System struct {
 
 // Production binds every port to the standard library. Each field is a function value or a plain value, so this
 // literal holds no executable statement.
-var Production = System{
+var Production = System{ //nolint:gochecknoglobals // The one real host: entries and the composition root share this value, which holds only function references.
 	Files: FileSystem{
 		ReadFile: os.ReadFile, WriteFile: os.WriteFile, ReadDir: os.ReadDir, Stat: os.Stat, Lstat: os.Lstat,
 		Readlink: os.Readlink, Mkdir: os.Mkdir, MkdirAll: os.MkdirAll, MkdirTemp: os.MkdirTemp, Remove: os.Remove,
@@ -214,5 +214,5 @@ var Production = System{
 // standard-library function: os/exec returns the output from a method of its command value, so this adapter is the
 // one statement the runner port adds.
 func captureOutput(ctx context.Context, name string, arguments ...string) ([]byte, error) {
-	return exec.CommandContext(ctx, name, arguments...).Output()
+	return exec.CommandContext(ctx, name, arguments...).Output() //nolint:gosec // The runner port passes argv directly, with no shell; adapters name fixed tools.
 }

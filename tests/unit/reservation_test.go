@@ -781,7 +781,7 @@ func TestPressureVictimOrderingNeverSelectsTransactional(t *testing.T) {
 // legacyShedCauses is every shed cause with the integer v0.8.4 wrote for it in
 // the reservation ledger's sheddingExitCode: 73 for storage and 75 for any other
 // pressure, which is the integer the capacity deferral also carried.
-var legacyShedCauses = []struct {
+var legacyShedCauses = []struct { //nolint:gochecknoglobals // A fixed table that the tests only read.
 	cause  guard.ShedCause
 	code   int
 	reason policy.Reason

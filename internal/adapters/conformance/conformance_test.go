@@ -5,7 +5,7 @@ import (
 	"context"
 	"errors"
 	"os"
-	"os/exec"
+	"os/exec" //nolint:depguard // The conformance runner signals and reaps whole process groups, which only real processes show.
 	"path/filepath"
 	"strings"
 	"sync/atomic"

@@ -719,7 +719,7 @@ func executeWithRuntime(port system.System, ctx context.Context, directory strin
 	if err := ctx.Err(); err != nil {
 		return &commandError{category: "cancelled before start", exitCode: -1, cause: err}
 	}
-	process := exec.Command(command.Arguments[0], command.Arguments[1:]...) //nolint:noctx // The runner owns this child: on cancellation it signals the whole process group and reaps it, which a context kill of the leader alone would bypass.
+	process := exec.Command(command.Arguments[0], command.Arguments[1:]...) //nolint:noctx,gosec // The runner owns this child: on cancellation it signals the whole process group and reaps it, which a context kill of the leader alone would bypass.
 	process.Dir = directory
 	process.Env = environment
 	process.Stdout, process.Stderr = output, output

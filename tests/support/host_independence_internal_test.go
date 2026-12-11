@@ -13,7 +13,7 @@ import (
 // of memory: a low free percentage and a memory pressure warning. They are the
 // opposite of quietHostProbes, and a guarded run that samples the live host
 // through PATH defers under them, as it does on a loaded runner.
-var loadedHostProbes = map[string]string{
+var loadedHostProbes = map[string]string{ //nolint:gochecknoglobals // A fixed table that the steps only read.
 	darwinMemoryPressureTool: `if [ "$*" = "-Q" ]; then echo "System-wide memory free percentage: 6%"; exit 0; fi
 exec /usr/bin/memory_pressure "$@"`,
 	darwinSysctlTool: `if [ "$1" = "-n" ] && [ "$#" -eq 2 ] && [ "$2" = "kern.memorystatus_vm_pressure_level" ]; then

@@ -7,7 +7,7 @@ import (
 	"go/parser"
 	"go/token"
 	"os"
-	"os/exec"
+	"os/exec" //nolint:depguard // These tests run the real gate scripts, which a runner double cannot stand in for.
 	"path/filepath"
 	"regexp"
 	"slices"

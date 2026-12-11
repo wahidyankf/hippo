@@ -22,10 +22,10 @@ type sharedPoolState struct {
 // The live owner's pool holds one CPU and one GiB. The second client's pool holds
 // two CPUs and four GiB, and its minimum needs two CPUs, which only that pool holds.
 var (
-	smallerPoolCapacity = guard.ReservationVector{CPU: 1, MemoryBytes: policy.GiB}
-	smallerPoolRequest  = guard.ReservationVector{CPU: 1, MemoryBytes: 256 * policy.MiB}
-	largerPoolCapacity  = guard.ReservationVector{CPU: 2, MemoryBytes: 4 * policy.GiB}
-	largerPoolMinimum   = guard.ReservationVector{CPU: 2, MemoryBytes: 256 * policy.MiB}
+	smallerPoolCapacity = guard.ReservationVector{CPU: 1, MemoryBytes: policy.GiB}       //nolint:gochecknoglobals // A fixed table that the steps only read.
+	smallerPoolRequest  = guard.ReservationVector{CPU: 1, MemoryBytes: 256 * policy.MiB} //nolint:gochecknoglobals // A fixed table that the steps only read.
+	largerPoolCapacity  = guard.ReservationVector{CPU: 2, MemoryBytes: 4 * policy.GiB}   //nolint:gochecknoglobals // A fixed table that the steps only read.
+	largerPoolMinimum   = guard.ReservationVector{CPU: 2, MemoryBytes: 256 * policy.MiB} //nolint:gochecknoglobals // A fixed table that the steps only read.
 )
 
 func (driver *Driver) ledgerCapacityBindings() []contract.StepBinding {

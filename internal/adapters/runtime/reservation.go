@@ -124,7 +124,7 @@ func openReservationIdentity(port system.System, root, value string) (*os.File, 
 		return nil, fmt.Errorf("%w", err)
 	}
 
-	identity, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_RDWR, system.OwnerReadWrite)
+	identity, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_RDWR, system.OwnerReadWrite) //nolint:gosec // The path joins the configured coordination root with a fixed name or a validated token.
 	if err != nil {
 		return nil, fmt.Errorf("%w", err)
 	}
@@ -153,7 +153,7 @@ func reservationIdentityUnverifiable(cause string) error {
 // judgement. A missing path is absent evidence, not an error; anything the
 // adapter cannot read stays closed without exposing what it saw.
 func observeReservationIdentity(candidate string) (coordination.ReservationIdentityEvidence, *os.File, error) {
-	opened, openError := os.OpenFile(candidate, os.O_RDWR, system.OwnerReadWrite)
+	opened, openError := os.OpenFile(candidate, os.O_RDWR, system.OwnerReadWrite) //nolint:gosec // The path joins the configured coordination root with a fixed name or a validated token.
 	if errors.Is(openError, os.ErrNotExist) {
 		return coordination.ReservationIdentityEvidence{}, nil, nil
 	}

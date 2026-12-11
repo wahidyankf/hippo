@@ -3,7 +3,7 @@ package host
 import (
 	"context"
 	"errors"
-	"os/exec"
+	"os/exec" //nolint:depguard // The reader maps real exit errors and wait statuses, which only real processes produce.
 	"syscall"
 	"testing"
 )

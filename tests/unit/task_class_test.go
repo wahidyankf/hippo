@@ -92,7 +92,7 @@ func TestTaskClassDecodesOnlyItsMembers(t *testing.T) {
 }
 
 // Every text a class can be read from, the members and the words that are not.
-var classTexts = []string{"ephemeral", "service", "transactional", "release", "", "batch", "Ephemeral", " service", "release "}
+var classTexts = []string{"ephemeral", "service", "transactional", "release", "", "batch", "Ephemeral", " service", "release "} //nolint:gochecknoglobals // A fixed table that the tests only read.
 
 // TestStrictAndTolerantReadersAgreeOnWhatIsAMember holds the two readers to one
 // membership rule: the strict parse accepts exactly the texts the tolerant

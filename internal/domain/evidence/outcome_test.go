@@ -11,7 +11,7 @@ import (
 
 // wireOutcomes is every outcome a run's lifetime summary can record, with the
 // word v0.8.4 writes for it, in the order Outcomes lists them.
-var wireOutcomes = []struct {
+var wireOutcomes = []struct { //nolint:gochecknoglobals // A fixed table that the tests only read.
 	outcome evidence.Outcome
 	wire    string
 }{

@@ -15,7 +15,7 @@ import (
 
 // testRunningScripts are every script a gate runs `go test` from. A package
 // none of them names is compiled by the gate but its tests never execute.
-var testRunningScripts = []string{
+var testRunningScripts = []string{ //nolint:gochecknoglobals // A fixed table that the steps only read.
 	filepath.Join("scripts", "test-quick.sh"),
 	filepath.Join("scripts", "test-integration.sh"),
 	filepath.Join("tests", "e2e", "run.sh"),

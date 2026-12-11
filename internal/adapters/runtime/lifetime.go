@@ -252,7 +252,7 @@ func startSupervisedLifetimeWithLauncher(
 	arguments := make([]string, 0, lifetimeLaunchArguments+len(config.Arguments))
 	arguments = append(arguments, lifetimeLauncherArgument, config.WorkingDirectory, executable)
 	arguments = append(arguments, config.Arguments...)
-	command := exec.Command(launcher, arguments...) //nolint:noctx // The supervised lifetime owns the launcher: it signals the process group and reaps it, which a context kill of the leader alone would bypass.
+	command := exec.Command(launcher, arguments...) //nolint:noctx,gosec // The supervised lifetime owns the launcher: it signals the process group and reaps it, which a context kill of the leader alone would bypass.
 	command.Env = withEnvironment(environment, lifetimeLauncherEnvironment, "1")
 	command.Env = withEnvironment(command.Env, lifetimeCapabilityEnvironment, capability)
 	command.Stdin, command.Stdout, command.Stderr = config.ChildStdin, config.ChildStdout, config.ChildStderr

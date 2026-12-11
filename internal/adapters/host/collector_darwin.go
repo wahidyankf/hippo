@@ -11,7 +11,7 @@ import (
 )
 
 func command(ctx context.Context, name string, arguments ...string) ([]byte, error) {
-	output, err := exec.CommandContext(ctx, name, arguments...).Output()
+	output, err := exec.CommandContext(ctx, name, arguments...).Output() //nolint:gosec // Callers pass fixed system tool names; argv goes directly to the tool, with no shell.
 	if err != nil {
 		return output, fmt.Errorf("%w", err)
 	}

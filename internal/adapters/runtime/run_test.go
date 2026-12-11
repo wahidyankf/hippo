@@ -9,7 +9,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
-	"os/exec"
+	"os/exec" //nolint:depguard // Lifetime supervision, descriptor inheritance and process groups only show with real processes.
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -2239,7 +2239,7 @@ func TestRunFailedActivationReportRetainsLauncherIdentity(t *testing.T) { //noli
 		}
 		arguments := []string{lifetimeLauncherArgument, config.WorkingDirectory, executable}
 		arguments = append(arguments, config.Arguments...)
-		command := exec.CommandContext(t.Context(), launcher, arguments...)
+		command := exec.Command(launcher, arguments...) //nolint:noctx // The fake mirrors the supervised start, whose owner signals and reaps the process group.
 		command.Env = withEnvironment(environment, lifetimeLauncherEnvironment, "1")
 		command.Env = withEnvironment(command.Env, lifetimeCapabilityEnvironment, capability)
 		command.Stdin, command.Stdout, command.Stderr = config.ChildStdin, config.ChildStdout, config.ChildStderr
@@ -2735,7 +2735,7 @@ func TestSchemaOneEmbeddedOwnershipRetiresAfterHolder(t *testing.T) {
 		// The fixture, not scheduler speed, decides when the inherited identity
 		// retires. A short sleep can finish while a loaded CI runner is still
 		// returning from cancellation and falsely look like premature release.
-		holder = exec.CommandContext(t.Context(), "/bin/sleep", "30")
+		holder = exec.Command("/bin/sleep", "30") //nolint:noctx // The fake mirrors the supervised start, whose owner signals and reaps the process group.
 		for _, identity := range identityFiles {
 			if identity == nil {
 				continue

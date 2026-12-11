@@ -6,7 +6,7 @@ import (
 	"errors"
 	"io"
 	"os"
-	"os/exec"
+	"os/exec" //nolint:depguard // Lifetime supervision, descriptor inheritance and process groups only show with real processes.
 	"strings"
 	"testing"
 	"time"

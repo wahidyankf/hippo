@@ -6,7 +6,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
-	"os/exec"
+	"os/exec" //nolint:depguard // The doubles must report the same exec errors and command values as the real runner.
 	"slices"
 	"strings"
 	"syscall"
@@ -16,7 +16,7 @@ import (
 	"github.com/wahidyankf/hippo/internal/adapters/system/systemtest"
 )
 
-var start = time.Date(2026, 11, 22, 8, 0, 0, 0, time.UTC)
+var start = time.Date(2026, 11, 22, 8, 0, 0, 0, time.UTC) //nolint:gochecknoglobals // A fixed instant the fixtures share; nothing writes it.
 
 // NewHost builds the double host the tests share.
 func NewHost(start time.Time) *systemtest.Host {

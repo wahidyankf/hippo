@@ -33,7 +33,7 @@ const (
 )
 
 // tierDeclarations maps each phrase a scenario uses to the declaration it stands for.
-var tierDeclarations = map[string]string{
+var tierDeclarations = map[string]string{ //nolint:gochecknoglobals // A fixed table that the steps only read.
 	"a maximum CPU above the pool": `"very-heavy":{"minimumCpu":1,"maximumCpu":3,"minimumMemoryMiB":256,"maximumMemoryMiB":512,"queueDeadline":"4h"}`,
 	"null":                         `"very-heavy":null`,
 	"an empty object":              `"very-heavy":{}`,

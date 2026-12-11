@@ -12,7 +12,7 @@ import (
 // mixedVersionVeryHeavySelector is the v0.10.0 leaf that pins the very-heavy tier.
 const mixedVersionVeryHeavySelector = "^TestMixedVersionV0100VeryHeavyCompatibility$"
 
-var mixedVersionLeafSelectors = []string{mixedVersionVeryHeavySelector}
+var mixedVersionLeafSelectors = []string{mixedVersionVeryHeavySelector} //nolint:gochecknoglobals // A fixed table that the steps only read.
 
 // These recording-shell checks prove the pull-request gate's bounded share of
 // the v0.10.0 compatibility leaf. The main workflow still runs the same

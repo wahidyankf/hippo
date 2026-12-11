@@ -106,7 +106,7 @@ func coverageHasBody(source []byte) (bool, error) {
 	}
 	hasBody := false
 	ast.Inspect(file, func(node ast.Node) bool {
-		switch value := node.(type) {
+		switch value := node.(type) { //nolint:exhaustive // The walk acts on a few node kinds; every other kind needs nothing from it.
 		case *ast.FuncDecl:
 			hasBody = hasBody || value.Body != nil
 		case *ast.FuncLit:

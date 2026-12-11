@@ -61,7 +61,7 @@ func livePID(port system.System, pid int) bool {
 }
 
 func readLeaseOwner(path string) (*leaseOwner, error) {
-	data, err := os.ReadFile(filepath.Join(path, "owner.json"))
+	data, err := os.ReadFile(filepath.Join(path, "owner.json")) //nolint:gosec // The path joins the configured coordination root with a fixed name or a validated token.
 	if err != nil {
 		return nil, fmt.Errorf("%w", err)
 	}
@@ -115,7 +115,7 @@ func readSessionRecord(root, sessionToken string) (*leaseOwner, error) {
 		return nil, errInvalidResourceSessionToken
 	}
 
-	data, err := os.ReadFile(path)
+	data, err := os.ReadFile(path) //nolint:gosec // The path joins the configured coordination root with a fixed name or a validated token.
 	if err != nil {
 		return nil, fmt.Errorf("%w", err)
 	}
@@ -554,7 +554,7 @@ func releaseSessionOwnershipLocked(port system.System, root string, session *Ses
 
 func openPortLeaseIdentity(port system.System, path string) (*os.File, error) {
 	identityPath := filepath.Join(path, "identity.lock")
-	identity, err := os.OpenFile(identityPath, os.O_CREATE|os.O_RDWR, system.OwnerReadWrite)
+	identity, err := os.OpenFile(identityPath, os.O_CREATE|os.O_RDWR, system.OwnerReadWrite) //nolint:gosec // The path joins the configured coordination root with a fixed name or a validated token.
 	if err != nil {
 		return nil, fmt.Errorf("%w", err)
 	}
@@ -574,7 +574,7 @@ func portLeaseIdentityLive(port system.System, path string, owner *leaseOwner) (
 	if !sessionTokenPattern.MatchString(owner.Token) {
 		return true, errPortLeaseIdentityIsUnverifiable
 	}
-	identity, err := os.OpenFile(filepath.Join(path, "identity.lock"), os.O_RDWR, system.OwnerReadWrite)
+	identity, err := os.OpenFile(filepath.Join(path, "identity.lock"), os.O_RDWR, system.OwnerReadWrite) //nolint:gosec // The path joins the configured coordination root with a fixed name or a validated token.
 	if errors.Is(err, os.ErrNotExist) {
 		return true, errPortLeaseIdentityIsUnverifiable
 	}

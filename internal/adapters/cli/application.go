@@ -17,10 +17,10 @@ import (
 const unavailableValue = "unavailable"
 
 // Version is replaced by release builds through ldflags.
-var Version = "dev"
+var Version = "dev" //nolint:gochecknoglobals // Release builds set this with -ldflags -X, which needs a package variable.
 
 // Commit is replaced by release builds through ldflags.
-var Commit = "unknown"
+var Commit = "unknown" //nolint:gochecknoglobals // Release builds set this with -ldflags -X, which needs a package variable.
 
 // testBuildVersion is the identity only the repository's own test builds
 // stamp through ldflags. A release build carries its tag and a plain build

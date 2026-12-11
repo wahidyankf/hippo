@@ -16,7 +16,7 @@ import (
 )
 
 // redStart is the fixed clock every host-seam test reads.
-var redStart = time.Date(2026, time.November, 22, 0, 0, 0, 0, time.UTC)
+var redStart = time.Date(2026, time.November, 22, 0, 0, 0, 0, time.UTC) //nolint:gochecknoglobals // A fixed instant the fixtures share; nothing writes it.
 
 // redRoot is the evidence root the host-seam tests write under.
 const redRoot = "/hippo/evidence"

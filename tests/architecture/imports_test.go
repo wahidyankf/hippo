@@ -81,7 +81,7 @@ func forbiddenImport(owner, imported string) bool {
 	return false
 }
 
-var legacyPackages = []string{"guard", "cli", "config", "host", "evidence", "release", "conformance"}
+var legacyPackages = []string{"guard", "cli", "config", "host", "evidence", "release", "conformance"} //nolint:gochecknoglobals // A fixed table that the tests only read.
 
 func TestProductionDependencies(t *testing.T) {
 	t.Parallel()

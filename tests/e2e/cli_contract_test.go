@@ -32,7 +32,7 @@ import (
 // What this executable declares about itself, which decides the assertions that
 // apply. Colour is absent deliberately: it emits no escape sequences anywhere,
 // so the colour assertions are inapplicable rather than unmeasured.
-var capabilities = []string{
+var capabilities = []string{ //nolint:gochecknoglobals // A fixed table that the tests only read.
 	"starts-child-processes",
 	"machine-readable-output",
 	"reads-configuration",
@@ -40,7 +40,7 @@ var capabilities = []string{
 }
 
 // Not a harness callback, so no exempt class is claimed.
-var classes []string
+var classes []string //nolint:gochecknoglobals // A fixed table that the tests only read.
 
 // knownGaps records the assertions this executable does not yet satisfy. The
 // set is asserted exact in both directions: a gap fixed without being removed
@@ -51,7 +51,7 @@ var classes []string
 // would name a measured gap hippo has chosen not to close yet, and the runner
 // fails just as loudly when an entry starts passing, so a repaired gap cannot
 // sit here pretending to still be one.
-var knownGaps = map[string]string{}
+var knownGaps = map[string]string{} //nolint:gochecknoglobals // A fixed table that the tests only read.
 
 type assertion struct {
 	ID        string `json:"id"`

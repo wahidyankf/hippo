@@ -5,7 +5,7 @@ import (
 	"errors"
 	"io/fs"
 	"os"
-	"os/exec"
+	"os/exec" //nolint:depguard // The isolation probe runs in a fresh test process to see the environment it inherits.
 	"path/filepath"
 	"slices"
 	"strconv"

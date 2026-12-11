@@ -118,7 +118,7 @@ const (
 	neverStartedReceiptName = "conformance-never-started-receipt.json"
 )
 
-var neverStartedReceiptDocument = []byte("{\"schemaVersion\":1,\"state\":\"never-started\",\"reason\":\"capacity\"}\n")
+const neverStartedReceiptDocument = "{\"schemaVersion\":1,\"state\":\"never-started\",\"reason\":\"capacity\"}\n"
 
 type deferralFixture struct {
 	host system.System
@@ -134,7 +134,7 @@ func (run *session) DeferralFixture() (application.ConformanceDeferralFixture, e
 	if err = run.host.Files.WriteFile(filepath.Join(root, capacityHoldName), []byte("held\n"), system.OwnerReadWrite); err != nil {
 		return application.ConformanceDeferralFixture{}, errors.Join(errDeferralRetryProbeRootCould, fixture.Close())
 	}
-	if err = run.host.Files.WriteFile(filepath.Join(root, neverStartedReceiptName), neverStartedReceiptDocument, system.OwnerReadWrite); err != nil {
+	if err = run.host.Files.WriteFile(filepath.Join(root, neverStartedReceiptName), []byte(neverStartedReceiptDocument), system.OwnerReadWrite); err != nil {
 		return application.ConformanceDeferralFixture{}, errors.Join(errDeferralRetryProbeReceiptIs, fixture.Close())
 	}
 	return application.ConformanceDeferralFixture{Root: fixture.Root, Release: fixture.Release, Close: fixture.Close}, nil

@@ -238,7 +238,7 @@ func (driver *Driver) completionRequested(shell string) error {
 
 // completionMarkers holds, per shell, a line only that shell's generated script
 // contains, so a script for another shell cannot pass.
-var completionMarkers = map[string]string{
+var completionMarkers = map[string]string{ //nolint:gochecknoglobals // A fixed table that the steps only read.
 	"Bash":       "complete -o default -F __start_hippo hippo",
 	"Fish":       "complete -c hippo",
 	"PowerShell": "Register-ArgumentCompleter -CommandName 'hippo'",
@@ -336,7 +336,7 @@ const (
 // colourEnvironments names the environment each phrase of a colour scenario
 // sets, and the variables it removes, so the scenario never reads the runner's
 // own terminal settings.
-var colourEnvironments = map[string]struct {
+var colourEnvironments = map[string]struct { //nolint:gochecknoglobals // A fixed table that the steps only read.
 	set     map[string]string
 	removed []string
 }{

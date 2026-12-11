@@ -10,7 +10,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"os/exec"
+	"os/exec" //nolint:depguard // The conformance runner signals and reaps whole process groups, which only real processes show.
 	"slices"
 	"strings"
 	"syscall"
@@ -33,7 +33,7 @@ const (
 	redDeferralRoot = "hippo-deferral-probe-2"
 )
 
-var redStart = time.Date(2026, time.November, 22, 0, 0, 0, 0, time.UTC)
+var redStart = time.Date(2026, time.November, 22, 0, 0, 0, 0, time.UTC) //nolint:gochecknoglobals // A fixed instant the fixtures share; nothing writes it.
 
 // replacedDirectory reports the directory's name and size, but an identity that differs from the captured one.
 type replacedDirectory struct{ fs.FileInfo }

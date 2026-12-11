@@ -26,7 +26,7 @@ import (
 const unixOS = 3
 
 // process is the host the command runs against. A test replaces it with an in-memory host.
-var process = system.Production
+var process = system.Production //nolint:gochecknoglobals // The entry point's host seam: its tests swap this to run main against doubles.
 
 func main() {
 	if err := run(process.Files, process.Environment.Args[1:]); err != nil {

@@ -13,7 +13,7 @@ import (
 // openFile opens name with os.OpenFile. It returns a nil File on failure, so a failed open never yields an interface
 // that holds a nil *os.File.
 func openFile(name string, flag int, perm fs.FileMode) (File, error) { //nolint:ireturn // Callers share the File interface across host and double trees.
-	file, err := os.OpenFile(name, flag, perm)
+	file, err := os.OpenFile(name, flag, perm) //nolint:gosec // The file port opens what its adapter caller names; each caller builds the path from a configured root.
 	if err != nil {
 		return nil, fmt.Errorf("%w", err)
 	}

@@ -421,7 +421,7 @@ func (catalog Catalog) Resolve(requested ProfileName, taskClass TaskClass, sampl
 	}
 
 	strictClass := taskClass == TaskTransactional || taskClass == TaskRelease
-	seen := map[ProfileName]bool{}
+	seen := make(map[ProfileName]bool)
 	chain := []ProfileName{}
 	current := requested
 

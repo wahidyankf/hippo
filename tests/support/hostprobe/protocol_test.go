@@ -6,7 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"net"
+	"net" //nolint:depguard // The host probe protocol runs over a real loopback connection.
 	"os"
 	"slices"
 	"strings"

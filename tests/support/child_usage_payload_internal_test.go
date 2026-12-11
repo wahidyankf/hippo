@@ -1,7 +1,7 @@
 package support
 
 import (
-	"os/exec"
+	"os/exec" //nolint:depguard // The helper's real process tree is what this test checks.
 	"path/filepath"
 	"strconv"
 	"strings"

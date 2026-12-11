@@ -40,7 +40,7 @@ func TestStatusContractPublishedCodesHaveDeclaredStatusesAndRetryAdvice(t *testi
 	if len(cases) != len(status.All) {
 		t.Fatalf("published vocabulary=%d, documented cases=%d", len(status.All), len(cases))
 	}
-	seen := map[status.Code]bool{}
+	seen := make(map[status.Code]bool)
 	for _, test := range cases {
 		t.Run(string(test.code), func(t *testing.T) {
 			if !status.Known(test.code) || status.Status(test.code) != test.exit || status.Retryable(test.code) != test.retryable {

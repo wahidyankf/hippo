@@ -22,7 +22,7 @@ func TestPublishedVocabularyMatchesTheCodeTable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	published := map[status.Code]int{}
+	published := make(map[status.Code]int)
 	for _, row := range regexp.MustCompile("(?m)^\\| `(hippo\\.[a-z]+\\.[a-z-]+)` +\\| `([0-9]+)` +\\|").FindAllStringSubmatch(string(document), -1) {
 		value, convertError := strconv.Atoi(row[2])
 		if convertError != nil {
