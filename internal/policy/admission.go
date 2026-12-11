@@ -89,18 +89,24 @@ func DecideAdmission(input AdmissionInput) (AdmissionPath, error) {
 
 		return AdmissionWait, nil
 	case WindowSampling:
-		if AdmissionReady(input.Samples, input.Policy) {
-			return AdmissionNormal, nil
-		}
-		if SparesStableWarning(input.TaskClass, input.Resolution, input.Samples, input.Policy) {
-			return AdmissionDegraded, nil
-		}
-
-		return AdmissionWait, nil
+		return samplingAdmission(input), nil
 	case WindowUnset:
 	}
 
 	return AdmissionUnset, errAdmissionWindowIsNotA
+}
+
+// samplingAdmission decides a sampling window: ready is normal, a stable warning the task's lineage may be spared
+// is degraded, and anything else is wait.
+func samplingAdmission(input AdmissionInput) AdmissionPath {
+	if AdmissionReady(input.Samples, input.Policy) {
+		return AdmissionNormal
+	}
+	if SparesStableWarning(input.TaskClass, input.Resolution, input.Samples, input.Policy) {
+		return AdmissionDegraded
+	}
+
+	return AdmissionWait
 }
 
 // SparesStableWarning reports whether a stable macOS warning never counts

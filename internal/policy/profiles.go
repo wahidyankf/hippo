@@ -426,60 +426,88 @@ func (catalog Catalog) Resolve(requested ProfileName, taskClass TaskClass, sampl
 	current := requested
 
 	for current != "" {
-		if seen[current] {
-			return Resolution{}, fmt.Errorf("%w %q", errProfileFallbackCycleAt, current)
-		}
-
-		seen[current] = true
-		profile, exists := catalog.Profiles[current]
-		if !exists {
-			return Resolution{}, fmt.Errorf("%w %q", errUnknownResourceProfile, current)
-		}
-
-		if profile.Lineage == LineageUnset {
-			return Resolution{}, fmt.Errorf("%w %q has no lineage", errResourceProfile, current)
+		profile, err := catalog.chainProfile(current, seen)
+		if err != nil {
+			return Resolution{}, err
 		}
 
 		chain = append(chain, current)
-		policy, memoryReserve, diskReserve, concurrency := profilePolicy(profile, sample)
-		resolution := Resolution{
-			RequestedProfile:  requested,
-			ResolvedProfile:   current,
-			FallbackChain:     append([]ProfileName(nil), chain...),
-			Strict:            strictClass || profile.Strict,
-			Concurrency:       concurrency,
-			MemoryReserve:     memoryReserve,
-			DiskReserve:       diskReserve,
-			Decision:          DecisionRun,
-			DegradedAdmission: profile.Lineage.DegradedAdmission(),
-			Lineage:           profile.Lineage,
-			Policy:            policy,
-		}
-
-		if sample.DiskFreeBytes == nil || *sample.DiskFreeBytes < HardDiskFloorBytes {
-			resolution.Decision, resolution.Reason = DecisionCleanup, ReasonStorageBlocked
-
-			return resolution, nil
-		}
-
-		fits := profileFits(sample, policy)
-		if fits || profile.Lineage.LastResortFloor() && profile.Fallback == "" && !resolution.Strict {
-			if !fits {
-				resolution.Policy.AdmissionMemoryBytes = resolution.Policy.CriticalMemoryBytes
-				resolution.Policy.DiskWarningBytes = HardDiskFloorBytes
-			}
-
-			return resolution, nil
-		}
-
-		if resolution.Strict {
-			resolution.Decision, resolution.Reason = DecisionReplan, ReasonReplanRequired
-
-			return resolution, nil
+		resolution := profileResolution(profile, requested, current, chain, strictClass, sample)
+		if settled, decided := settleResolution(resolution, profile, sample); decided {
+			return settled, nil
 		}
 
 		current = profile.Fallback
 	}
 
 	return Resolution{}, errResourceProfileHasNoUsable
+}
+
+// chainProfile looks up the next profile of a fallback chain, refusing a cycle, an unknown profile, and one with no
+// lineage.
+func (catalog Catalog) chainProfile(current ProfileName, seen map[ProfileName]bool) (Profile, error) {
+	if seen[current] {
+		return Profile{}, fmt.Errorf("%w %q", errProfileFallbackCycleAt, current)
+	}
+
+	seen[current] = true
+	profile, exists := catalog.Profiles[current]
+	if !exists {
+		return Profile{}, fmt.Errorf("%w %q", errUnknownResourceProfile, current)
+	}
+
+	if profile.Lineage == LineageUnset {
+		return Profile{}, fmt.Errorf("%w %q has no lineage", errResourceProfile, current)
+	}
+
+	return profile, nil
+}
+
+// profileResolution is the run resolution one profile of the chain gives for the sample.
+func profileResolution(
+	profile Profile, requested, current ProfileName, chain []ProfileName, strictClass bool, sample Sample,
+) Resolution {
+	policy, memoryReserve, diskReserve, concurrency := profilePolicy(profile, sample)
+
+	return Resolution{
+		RequestedProfile:  requested,
+		ResolvedProfile:   current,
+		FallbackChain:     append([]ProfileName(nil), chain...),
+		Strict:            strictClass || profile.Strict,
+		Concurrency:       concurrency,
+		MemoryReserve:     memoryReserve,
+		DiskReserve:       diskReserve,
+		Decision:          DecisionRun,
+		DegradedAdmission: profile.Lineage.DegradedAdmission(),
+		Lineage:           profile.Lineage,
+		Policy:            policy,
+	}
+}
+
+// settleResolution decides whether the chain ends at this profile: below the hard disk floor is cleanup, a fit
+// or a non-strict last resort runs, and a strict misfit replans. Otherwise the chain falls back.
+func settleResolution(resolution Resolution, profile Profile, sample Sample) (Resolution, bool) {
+	if sample.DiskFreeBytes == nil || *sample.DiskFreeBytes < HardDiskFloorBytes {
+		resolution.Decision, resolution.Reason = DecisionCleanup, ReasonStorageBlocked
+
+		return resolution, true
+	}
+
+	fits := profileFits(sample, resolution.Policy)
+	if fits || profile.Lineage.LastResortFloor() && profile.Fallback == "" && !resolution.Strict {
+		if !fits {
+			resolution.Policy.AdmissionMemoryBytes = resolution.Policy.CriticalMemoryBytes
+			resolution.Policy.DiskWarningBytes = HardDiskFloorBytes
+		}
+
+		return resolution, true
+	}
+
+	if resolution.Strict {
+		resolution.Decision, resolution.Reason = DecisionReplan, ReasonReplanRequired
+
+		return resolution, true
+	}
+
+	return resolution, false
 }
