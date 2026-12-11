@@ -16,10 +16,19 @@ versions: [`go.mod`](../../../../../go.mod).
 ## golangci-lint Settings
 
 - linters: all enabled after `gofumpt`/`goimports`, stronger than the standard; disabled linters state reasons in
-  `.golangci.yml`.
+  `.golangci.yml`. golangci-lint is pinned in `go.mod`'s `tool` block and runs as `go tool golangci-lint`.
+- exclusions: each rule in `.golangci.yml` states its reason and stays narrow: tests skip `err113`, `mnd`, and
+  `wrapcheck`; the core-clock `forbidigo` rule judges only the domain and application; only `main` may call `os.Exit`,
+  and tests may read the clock and exit; tests skip the named `gosec` rules G101, G122, G204, G302, G304, G306, and
+  G703; the `internal/adapters/system` host seam returns the standard library's errors unwrapped; `mnd` skips a number
+  set on a keyed composite-literal field, which the key already names.
+- `errcheck`: blank assignments and unchecked type assertions count. A deliberate discard carries
+  `//nolint:errcheck // <reason>`; tests check setup and teardown errors with the test handle instead.
+- `noctx`: tests start commands under the test context. The production starts in `internal/adapters/conformance` and
+  `internal/adapters/runtime` keep `exec.Command`, because their owners signal and reap the whole process group.
 - `govet`: nondefault `nilness` detects dereferences of known-nil pointers.
-- `exhaustive`: `switch`/`map` require every enum member, forcing decisions on additions; see `retryable` in
-  `internal/status/status.go`.
+- `exhaustive`: `switch`, map literals (`mapliteral`), and type switches (`typeswitch`) require every member, forcing
+  decisions on additions; see `retryable` in `internal/status/status.go`. An empty map is made with `make`.
 - `exhaustruct_v5`: `explicit-mode: true`; one `enforce-patterns` regex per closed domain struct matches full
   `import/path.TypeName`. Missing fields forge values; checking every literal would restore the fixture brittleness
   behind disabled `exhaustruct`.

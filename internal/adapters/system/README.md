@@ -10,6 +10,9 @@ calling `os`, `syscall`, `time`, or `os/exec` directly, so a unit test can pass 
   standard library.
 - `files.go`: the adapters for the handle ports, `File` and `Directory` (the `*at` calls), and the `flock` lock, which
   have no standard-library function of their signature.
+- `modes.go`: the named file modes (`OwnerReadWrite`, `OwnerAll`, and the rest) every adapter creates files with.
+- `refusal.go`: `WriteRefused`, the shared check that an error is a refused write (permission, read-only file system, or
+  no space or quota left).
 - `ports_test.go`: fails when a `Production` field is unbound.
 - `systemtest/`: the in-memory doubles. See its own README.
 
