@@ -91,20 +91,12 @@ func coordinationMarkerPath(root string) string {
 
 func openCoordinationLock(root string) (*os.File, error) {
 	lock, err := os.OpenFile(filepath.Join(root, "coordination.lock"), os.O_CREATE|os.O_RDWR, system.OwnerReadWrite) //nolint:gosec // The path joins the configured coordination root with a fixed name or a validated token.
-	if err != nil {
-		return lock, fmt.Errorf("%w", err)
-	}
-
-	return lock, nil
+	return lock, errors.Join(err)
 }
 
 func filesystemIdentifier(value any) (uint64, error) {
 	identifier, err := strconv.ParseUint(fmt.Sprint(value), 10, 64)
-	if err != nil {
-		return identifier, fmt.Errorf("%w", err)
-	}
-
-	return identifier, nil
+	return identifier, errors.Join(err)
 }
 
 func acquireCoordinationProcessGate(ctx context.Context, lock *os.File, wait time.Duration) error {

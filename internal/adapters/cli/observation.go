@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 
@@ -39,11 +40,7 @@ func renderStatus(destination io.Writer, jsonOutput bool, view app.StatusView) (
 			return 1, fmt.Errorf("encode status JSON: %w", err)
 		}
 		_, err = fmt.Fprintln(destination, string(encoded))
-		if err != nil {
-			return 0, fmt.Errorf("%w", err)
-		}
-
-		return 0, nil
+		return 0, errors.Join(err)
 	}
 	available, disk, cpu := unavailableValue, unavailableValue, unavailableValue
 	availableBytes := view.AvailableMemoryBytes
@@ -109,20 +106,12 @@ func (application Application) monitor(ctx context.Context, options monitorOptio
 func writeMonitorTransition(destination io.Writer, jsonOutput bool, value app.MonitorTransition) error {
 	if !jsonOutput {
 		_, err := fmt.Fprintf(destination, "%s state=%s reason=%s profile=%s swap=%s\n", value.MeasuredAt, value.State, value.Reason, value.Profile, value.SwapState)
-		if err != nil {
-			return fmt.Errorf("%w", err)
-		}
-
-		return nil
+		return errors.Join(err)
 	}
 	encoded, err := json.Marshal(value)
 	if err != nil {
 		return fmt.Errorf("encode monitor transition JSON: %w", err)
 	}
 	_, err = fmt.Fprintln(destination, string(encoded))
-	if err != nil {
-		return fmt.Errorf("%w", err)
-	}
-
-	return nil
+	return errors.Join(err)
 }

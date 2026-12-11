@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -242,11 +243,7 @@ func (application Application) Run(ctx context.Context, arguments []string) (exi
 		return failure.Status(), *failure
 	}
 
-	if err != nil {
-		return execution.exitCode, fmt.Errorf("%w", err)
-	}
-
-	return execution.exitCode, nil
+	return execution.exitCode, errors.Join(err)
 }
 
 // helpRequested reports whether argv asks for help before any --. Cobra reads

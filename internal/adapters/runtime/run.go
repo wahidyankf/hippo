@@ -309,11 +309,7 @@ func (writer serialWriter) Write(data []byte) (int, error) {
 	defer writer.lock.Unlock()
 
 	written, err := writer.writer.Write(data)
-	if err != nil {
-		return written, fmt.Errorf("%w", err)
-	}
-
-	return written, nil
+	return written, errors.Join(err)
 }
 
 // serializeWriters puts every output that is not a file behind one lock. A

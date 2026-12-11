@@ -79,11 +79,7 @@ func consumeUniqueJSON(decoder *json.Decoder) error {
 	}
 
 	_, err = decoder.Token()
-	if err != nil {
-		return fmt.Errorf("%w", err)
-	}
-
-	return nil
+	return errors.Join(err)
 }
 
 // Decode validates strict identity document syntax.
@@ -165,11 +161,7 @@ func Validate(value Value) error {
 		return fmt.Errorf("%w %d encoded bytes", errIdentityExceeds, MaximumJSONBytes)
 	}
 
-	if err != nil {
-		return fmt.Errorf("%w", err)
-	}
-
-	return nil
+	return errors.Join(err)
 }
 
 // ValidateOverrides checks invocation overrides without reading any file, so

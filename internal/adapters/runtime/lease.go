@@ -718,9 +718,5 @@ func abandonPortLeaseIdentity(lease *PortLease) error {
 	err := lease.identityLock.Close()
 	lease.identityLock = nil
 
-	if err != nil {
-		return fmt.Errorf("%w", err)
-	}
-
-	return nil
+	return errors.Join(err)
 }

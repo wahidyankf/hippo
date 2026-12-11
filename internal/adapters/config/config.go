@@ -512,11 +512,7 @@ func consumeJSON(decoder *json.Decoder) error {
 	}
 
 	_, err = decoder.Token()
-	if err != nil {
-		return fmt.Errorf("%w", err)
-	}
-
-	return nil
+	return errors.Join(err)
 }
 
 func decode(data []byte) (file, error) {

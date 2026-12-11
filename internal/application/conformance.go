@@ -95,11 +95,7 @@ func (writer *conformanceLockedWriter) Write(data []byte) (int, error) {
 	writer.mutex.Lock()
 	defer writer.mutex.Unlock()
 	written, err := writer.target.Write(data)
-	if err != nil {
-		return written, fmt.Errorf("%w", err)
-	}
-
-	return written, nil
+	return written, errors.Join(err)
 }
 
 // CleanConformanceCapacitySkip accepts only an unwrapped command exit with proof of no start.
@@ -147,11 +143,7 @@ func (service ConformanceService) Run(ctx context.Context, path string, output i
 	if result == nil && output != nil {
 		_, result = fmt.Fprintln(output, "four-consumer conformance passed with unchanged checkouts")
 	}
-	if result != nil {
-		return fmt.Errorf("%w", result)
-	}
-
-	return nil
+	return errors.Join(result)
 }
 
 func reconcileConformanceCheckouts(ctx context.Context, session ConformanceSession, consumers []ConformanceConsumer, states map[string]ConformanceCheckoutState) error {
@@ -224,11 +216,7 @@ func (service ConformanceService) verifyDeferralRetry(ctx context.Context, sessi
 		return fmt.Errorf("consumer %q probe returned in %s, %w", consumer.Name, elapsed.Round(time.Millisecond), errBeforeCapacityCouldFreeSo)
 	}
 	_, err = fmt.Fprintf(output, "consumer %q retried a capacity deferral instead of reading it as an admission\n", consumer.Name)
-	if err != nil {
-		return fmt.Errorf("%w", err)
-	}
-
-	return nil
+	return errors.Join(err)
 }
 
 func executeConformanceCheck(ctx context.Context, session ConformanceSession, check ConformanceCheck, output io.Writer) error {
@@ -263,11 +251,7 @@ func executeConformanceCheck(ctx context.Context, session ConformanceSession, ch
 		}
 		if CleanConformanceCapacitySkip(joinedError, commandOutput.Bytes(), verified) {
 			_, err := fmt.Fprintf(output, "coordination check for consumer %q skipped: live host capacity is unsuitable\n", check.Consumer)
-			if err != nil {
-				return fmt.Errorf("%w", err)
-			}
-
-			return nil
+			return errors.Join(err)
 		}
 	}
 	return fmt.Errorf("coordination check for consumer %q failed: %w", check.Consumer, joinedError)

@@ -155,11 +155,7 @@ func consumeManifestJSON(decoder *json.Decoder) error {
 		}
 	}
 	_, err = decoder.Token()
-	if err != nil {
-		return fmt.Errorf("%w", err)
-	}
-
-	return nil
+	return errors.Join(err)
 }
 
 func decodeManifest(data []byte) (Manifest, error) {

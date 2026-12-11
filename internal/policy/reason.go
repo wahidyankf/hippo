@@ -2,6 +2,7 @@ package policy
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 )
@@ -96,11 +97,7 @@ func (reason Reason) MarshalJSON() ([]byte, error) {
 	}
 
 	data, err := json.Marshal(code)
-	if err != nil {
-		return data, fmt.Errorf("%w", err)
-	}
-
-	return data, nil
+	return data, errors.Join(err)
 }
 
 // UnmarshalJSON reads one of the integers MarshalJSON writes and refuses every

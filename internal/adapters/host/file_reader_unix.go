@@ -190,11 +190,7 @@ func pollFileDescriptor(descriptor, timeout int) (bool, error) {
 func pollRevents(descriptor, timeout int) (int16, error) {
 	value := []unix.PollFd{{Fd: int32(descriptor), Events: unix.POLLIN}} //nolint:gosec // Native open descriptors fit int32.
 	_, err := unix.Poll(value, timeout)
-	if err != nil {
-		return value[0].Revents, fmt.Errorf("%w", err)
-	}
-
-	return value[0].Revents, nil
+	return value[0].Revents, errors.Join(err)
 }
 
 // pollDescriptor classifies the readiness a poll reports, and a failed poll is returned as its error.

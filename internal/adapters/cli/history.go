@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 
 	app "github.com/wahidyankf/hippo/internal/application"
@@ -30,11 +31,7 @@ func (application Application) history(options historyOptions) (int, error) {
 			return 1, fmt.Errorf("%w", encodeError)
 		}
 		_, err = fmt.Fprintln(application.Stdout, string(encoded))
-		if err != nil {
-			return emptyResult, fmt.Errorf("%w", err)
-		}
-
-		return emptyResult, nil
+		return emptyResult, errors.Join(err)
 	}
 	for _, row := range rows {
 		if options.jsonLines {

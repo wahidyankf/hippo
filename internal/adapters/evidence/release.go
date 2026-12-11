@@ -2,6 +2,7 @@ package evidence
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -35,11 +36,7 @@ func (output *monitorOutput) Append(value domain.ReleaseSample) error {
 		return io.ErrShortWrite
 	}
 
-	if err != nil {
-		return fmt.Errorf("%w", err)
-	}
-
-	return nil
+	return errors.Join(err)
 }
 
 func (output *monitorOutput) Close() error {
@@ -98,11 +95,7 @@ func writeReleaseSummary(port system.System, path string, destination io.Writer,
 			return io.ErrShortWrite
 		}
 
-		if err != nil {
-			return fmt.Errorf("%w", err)
-		}
-
-		return nil
+		return errors.Join(err)
 	}
 
 	encoded, err := json.MarshalIndent(summary, "", "  ")

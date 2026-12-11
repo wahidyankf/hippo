@@ -114,9 +114,8 @@ func TestUnitExemptionTagIsRejected(t *testing.T) {
 	requireErrorContaining(t, errorsFound, "unknown exemption tag")
 }
 
+//nolint:paralleltest // The test swaps an entry of contract.ApprovedExemptions, which the parallel compliance tests read.
 func TestUnitExemptionInventoryIsRejected(t *testing.T) {
-	t.Parallel()
-
 	adapter, err := contract.AdapterByName(contract.Unit)
 	if err != nil {
 		t.Fatal(err)
@@ -134,9 +133,8 @@ func TestUnitExemptionInventoryIsRejected(t *testing.T) {
 	requireErrorContaining(t, errorsFound, "unit adapter does not permit exemptions")
 }
 
+//nolint:paralleltest // The test swaps an entry of contract.ApprovedExemptions, which the parallel compliance tests read.
 func TestExemptionRequiresBoundaryAndReason(t *testing.T) {
-	t.Parallel()
-
 	adapter, err := contract.AdapterByName(contract.Integration)
 	if err != nil {
 		t.Fatal(err)

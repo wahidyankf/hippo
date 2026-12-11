@@ -304,11 +304,7 @@ func consumeUniqueReservationJSON(decoder *json.Decoder) error {
 		}
 	}
 	_, err = decoder.Token()
-	if err != nil {
-		return fmt.Errorf("%w", err)
-	}
-
-	return nil
+	return errors.Join(err)
 }
 
 // coordination.ValidReservationClass reports whether a ledger may hold the class: ephemeral,
@@ -709,11 +705,7 @@ func abandonReservationIdentity(session *Session) error {
 	err := session.identityLock.Close()
 	session.identityLock = nil
 
-	if err != nil {
-		return fmt.Errorf("%w", err)
-	}
-
-	return nil
+	return errors.Join(err)
 }
 
 // retainReleaseForReconciliation keeps an unreleasable owner mark alive so a
