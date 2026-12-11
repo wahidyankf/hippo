@@ -70,6 +70,23 @@ func (accumulator *ReleaseAccumulator) Add(sample ReleaseSample) {
 	accumulator.last = &last
 	accumulator.summary.SampleCount++
 
+	accumulator.addHostReadings(sample)
+
+	accumulator.summary.ServiceRSSPeakBytes = max(accumulator.summary.ServiceRSSPeakBytes, sample.ServiceRSSBytes)
+	accumulator.summary.RoutedJourneyLatencyMaxMs = max(accumulator.summary.RoutedJourneyLatencyMaxMs, sample.RoutedJourneyLatencyMs)
+	accumulator.healthLatency.Add(min(sample.HealthLatencyMs, MaximumProbeLatencyMs))
+	accumulator.routedLatency.Add(min(sample.RoutedJourneyLatencyMs, MaximumProbeLatencyMs))
+
+	if sample.HealthStatus != httpStatusOK {
+		accumulator.summary.HealthFailures++
+	}
+	if sample.RoutedJourneyStatus != httpStatusOK {
+		accumulator.summary.RoutedJourneyFailures++
+	}
+}
+
+// addHostReadings folds the sample's optional host readings into the running extrema and CPU percentile.
+func (accumulator *ReleaseAccumulator) addHostReadings(sample ReleaseSample) {
 	available := sample.AvailableMemoryBytes
 	if available == nil {
 		available = sample.AvailableNonCompressedEstimateBytes
@@ -95,18 +112,6 @@ func (accumulator *ReleaseAccumulator) Add(sample ReleaseSample) {
 	}
 	if sample.SwapFreeBytes != nil {
 		accumulator.summary.SwapFreeMinBytes = min(accumulator.summary.SwapFreeMinBytes, *sample.SwapFreeBytes)
-	}
-
-	accumulator.summary.ServiceRSSPeakBytes = max(accumulator.summary.ServiceRSSPeakBytes, sample.ServiceRSSBytes)
-	accumulator.summary.RoutedJourneyLatencyMaxMs = max(accumulator.summary.RoutedJourneyLatencyMaxMs, sample.RoutedJourneyLatencyMs)
-	accumulator.healthLatency.Add(min(sample.HealthLatencyMs, MaximumProbeLatencyMs))
-	accumulator.routedLatency.Add(min(sample.RoutedJourneyLatencyMs, MaximumProbeLatencyMs))
-
-	if sample.HealthStatus != httpStatusOK {
-		accumulator.summary.HealthFailures++
-	}
-	if sample.RoutedJourneyStatus != httpStatusOK {
-		accumulator.summary.RoutedJourneyFailures++
 	}
 }
 

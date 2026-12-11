@@ -39,6 +39,30 @@ type Value struct {
 	Tags          map[string]string `json:"tags,omitempty"`
 }
 
+// consumeUniqueObject consumes the members of an object whose opening brace was read, refusing a duplicate key.
+func consumeUniqueObject(decoder *json.Decoder) error {
+	seen := map[string]bool{}
+	for decoder.More() {
+		keyToken, keyError := decoder.Token()
+		if keyError != nil {
+			return fmt.Errorf("%w", keyError)
+		}
+		key, ok := keyToken.(string)
+		if !ok {
+			return errIdentityObjectKeyIsNot
+		}
+		if seen[key] {
+			return fmt.Errorf("%w %q", errDuplicateIdentityField, key)
+		}
+		seen[key] = true
+		if err := consumeUniqueJSON(decoder); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
 func consumeUniqueJSON(decoder *json.Decoder) error {
 	token, err := decoder.Token()
 	if err != nil {
@@ -52,23 +76,8 @@ func consumeUniqueJSON(decoder *json.Decoder) error {
 
 	switch delimiter {
 	case '{':
-		seen := map[string]bool{}
-		for decoder.More() {
-			keyToken, keyError := decoder.Token()
-			if keyError != nil {
-				return fmt.Errorf("%w", keyError)
-			}
-			key, ok := keyToken.(string)
-			if !ok {
-				return errIdentityObjectKeyIsNot
-			}
-			if seen[key] {
-				return fmt.Errorf("%w %q", errDuplicateIdentityField, key)
-			}
-			seen[key] = true
-			if err = consumeUniqueJSON(decoder); err != nil {
-				return err
-			}
+		if err = consumeUniqueObject(decoder); err != nil {
+			return err
 		}
 	case '[':
 		for decoder.More() {
@@ -134,6 +143,23 @@ func ParseTags(raw []string) (map[string]string, error) {
 	return tags, nil
 }
 
+// validateTags refuses too many tags, an invalid key, and a value that is invalid or path-like.
+func validateTags(tags map[string]string) error {
+	if len(tags) > MaximumTags {
+		return fmt.Errorf("%w %d tags", errIdentityPermitsAtMost, MaximumTags)
+	}
+	for key, tagValue := range tags {
+		if !keyPattern.MatchString(key) {
+			return fmt.Errorf("tag key %q %w", key, errIsInvalid)
+		}
+		if !valuePattern.MatchString(tagValue) || strings.Contains(tagValue, "..") {
+			return fmt.Errorf("tag value for %q %w", key, errIsInvalidOrPathLike)
+		}
+	}
+
+	return nil
+}
+
 // Validate rejects labels that could reveal paths or grow shared records without bound.
 func Validate(value Value) error {
 	if value.SchemaVersion != SchemaVersion {
@@ -145,16 +171,8 @@ func Validate(value Value) error {
 	if !sourcePattern.MatchString(value.Source) || strings.Contains(value.Source, "..") {
 		return fmt.Errorf("identity source %q %w", value.Source, errIsInvalidOrPathLike)
 	}
-	if len(value.Tags) > MaximumTags {
-		return fmt.Errorf("%w %d tags", errIdentityPermitsAtMost, MaximumTags)
-	}
-	for key, tagValue := range value.Tags {
-		if !keyPattern.MatchString(key) {
-			return fmt.Errorf("tag key %q %w", key, errIsInvalid)
-		}
-		if !valuePattern.MatchString(tagValue) || strings.Contains(tagValue, "..") {
-			return fmt.Errorf("tag value for %q %w", key, errIsInvalidOrPathLike)
-		}
+	if err := validateTags(value.Tags); err != nil {
+		return err
 	}
 	encoded, err := json.Marshal(value)
 	if err == nil && len(encoded) > MaximumJSONBytes {
