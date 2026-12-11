@@ -77,14 +77,24 @@ linters:
         unit-scope:
           # A unit test starts no process and opens no socket. A host-seam test that must do either names the reason
           # beside its import.
-          files: [$test, "!**/*_integration_test.go", "!**/tests/integration/**", "!**/tests/e2e/**"]
+          files:
+            - $test
+            - "!**/*_integration_test.go"
+            - "!**/tests/integration/**"
+            - "!**/tests/e2e/**"
           deny:
-            - {pkg: os/exec, desc: "unit scope starts no process; inject a runner double"}
-            - {pkg: net, desc: "unit scope opens no socket"}
-            - {pkg: database/sql, desc: "unit scope opens no database"}
-            - {pkg: math/rand, desc: "unit scope is deterministic"}
-            - {pkg: math/rand/v2, desc: "unit scope is deterministic"}
-            - {pkg: crypto/rand, desc: "unit scope is deterministic"}
+            - pkg: os/exec
+              desc: unit scope starts no process; inject a runner double
+            - pkg: net
+              desc: unit scope opens no socket
+            - pkg: database/sql
+              desc: unit scope opens no database
+            - pkg: math/rand
+              desc: unit scope is deterministic
+            - pkg: math/rand/v2
+              desc: unit scope is deterministic
+            - pkg: crypto/rand
+              desc: unit scope is deterministic
         production-without-systemtest:
           # In-memory doubles stand in for the host only in _test.go files and the tests tree (C21).
           files:
