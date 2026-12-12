@@ -80,6 +80,7 @@ func identityPathsExist(root, token string) bool {
 	return err == nil
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestReservationIdentityDeviceChangeRetiresDeadOwner(t *testing.T) {
 	root := t.TempDir()
 	owner := acquireDeviceOwnerForTest(t, root)
@@ -106,17 +107,25 @@ func TestReservationIdentityDeviceChangeRetiresDeadOwner(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestReservationIdentityDeviceChangeKeepsLiveOwner(t *testing.T) {
 	root := t.TempDir()
 	owner := acquireDeviceOwnerForTest(t, root)
 	defer func() {
-		_ = ReleaseReservation(root, owner)
+		_ = ReleaseReservation(root, owner) //nolint:errcheck // Teardown after the assertions; the code under test may already have released it.
 	}()
 	rewriteReservationIdentityDeviceForTest(t, root, owner.Token)
 	before, err := os.ReadFile(reservationLedgerPath(root))
 	if err != nil {
 		t.Fatal(err)
 	}
+	reservationIdentityDeviceChangeKeepsLiveOwnerStep1(t, root, before, owner)
+}
+
+// reservationIdentityDeviceChangeKeepsLiveOwnerStep1 is one step of TestReservationIdentityDeviceChangeKeepsLiveOwner.
+func reservationIdentityDeviceChangeKeepsLiveOwnerStep1(t *testing.T, root string, before []byte, owner *Session) {
+	t.Helper()
+
 	totals, statusError := ReservationStatus(context.Background(), root)
 	if statusError != nil || totals.ActiveOwners != 1 {
 		t.Fatalf("drifted live owner was not kept: %+v error=%v", totals, statusError)
@@ -129,7 +138,9 @@ func TestReservationIdentityDeviceChangeKeepsLiveOwner(t *testing.T) {
 		context.Background(), root, "", policy.TaskEphemeral, "minimal", "blocked", reservationDevicePlan(), 1, 0,
 	)
 	if blocked != nil {
-		_ = ReleaseReservation(root, blocked)
+		if err := ReleaseReservation(root, blocked); err != nil {
+			t.Fatalf("ReleaseReservation: %v", err)
+		}
 	}
 	if blocked != nil || !errors.Is(blockedError, ErrReservationDeferred) {
 		t.Fatalf("competitor bypassed drifted live owner: session=%v error=%v", blocked != nil, blockedError)
@@ -152,37 +163,40 @@ func applyDeviceFaultForTest(t *testing.T, root, token, fault string) {
 		t.Fatal(err)
 	}
 	rewriteReservationIdentityDeviceForTest(t, root, token)
-	replaceLink := func(path string) {
-		t.Helper()
-		if err = os.Remove(path); err != nil {
-			t.Fatal(err)
-		}
-		if err = os.WriteFile(path, nil, 0o600); err != nil {
+	switch fault {
+	case "missing-lock":
+		removeIdentityLinksForTest(t, lock)
+	case "missing-anchor":
+		removeIdentityLinksForTest(t, anchor)
+	case "replaced-lock":
+		replaceIdentityLinkForTest(t, lock)
+	case "replaced-anchor":
+		replaceIdentityLinkForTest(t, anchor)
+	case "missing-pair":
+		removeIdentityLinksForTest(t, lock, anchor)
+	default:
+		t.Fatalf("unknown fault %q", fault)
+	}
+}
+
+// removeIdentityLinksForTest removes each identity link in turn.
+func removeIdentityLinksForTest(t *testing.T, paths ...string) {
+	t.Helper()
+	for _, path := range paths {
+		if err := os.Remove(path); err != nil {
 			t.Fatal(err)
 		}
 	}
-	switch fault {
-	case "missing-lock":
-		if err = os.Remove(lock); err != nil {
-			t.Fatal(err)
-		}
-	case "missing-anchor":
-		if err = os.Remove(anchor); err != nil {
-			t.Fatal(err)
-		}
-	case "replaced-lock":
-		replaceLink(lock)
-	case "replaced-anchor":
-		replaceLink(anchor)
-	case "missing-pair":
-		if err = os.Remove(lock); err != nil {
-			t.Fatal(err)
-		}
-		if err = os.Remove(anchor); err != nil {
-			t.Fatal(err)
-		}
-	default:
-		t.Fatalf("unknown fault %q", fault)
+}
+
+// replaceIdentityLinkForTest replaces an identity link with a new empty file, which has another inode.
+func replaceIdentityLinkForTest(t *testing.T, path string) {
+	t.Helper()
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -210,13 +224,15 @@ func requireDriftClosedForTest(t *testing.T, root, token string, before []byte, 
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestReservationIdentityDeviceChangeIncompleteStaysClosed(t *testing.T) {
+	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	for _, fault := range []string{"missing-lock", "missing-anchor", "replaced-lock", "replaced-anchor", "missing-pair"} {
 		t.Run(fault, func(t *testing.T) {
 			root := t.TempDir()
 			owner := acquireDeviceOwnerForTest(t, root)
 			defer func() {
-				_ = abandonReservationIdentity(owner)
+				_ = abandonReservationIdentity(owner) //nolint:errcheck // Teardown after the assertions; the code under test may already have released it.
 			}()
 			applyDeviceFaultForTest(t, root, owner.Token, fault)
 			before, err := os.ReadFile(reservationLedgerPath(root))
@@ -300,12 +316,12 @@ func checkDriftedWaiterForTest(t *testing.T, live bool) {
 	root := t.TempDir()
 	owner := acquireDeviceOwnerForTest(t, root)
 	defer func() {
-		_ = ReleaseReservation(root, owner)
+		_ = ReleaseReservation(root, owner) //nolint:errcheck // Teardown after the assertions; the code under test may already have released it.
 	}()
 	value, identity := fabricateReservationWaiterForTest(t, root, live)
 	if identity != nil {
 		defer func() {
-			_ = abandonReservationIdentity(&Session{identityLock: identity})
+			_ = abandonReservationIdentity(&Session{identityLock: identity}) //nolint:errcheck // Teardown after the assertions; the code under test may already have released it.
 		}()
 	}
 	rewriteReservationIdentityDeviceForTest(t, root, value)
@@ -328,15 +344,19 @@ func checkDriftedWaiterForTest(t *testing.T, live bool) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestReservationIdentityDeviceChangeWaiter(t *testing.T) {
+	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	t.Run("live", func(t *testing.T) {
 		checkDriftedWaiterForTest(t, true)
 	})
+	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	t.Run("dead", func(t *testing.T) {
 		checkDriftedWaiterForTest(t, false)
 	})
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestReservationIdentityDeviceChangeInheritance(t *testing.T) {
 	root := t.TempDir()
 	owner := acquireDeviceOwnerForTest(t, root)
@@ -347,6 +367,14 @@ func TestReservationIdentityDeviceChangeInheritance(t *testing.T) {
 	if err != nil || live == nil || !live.Inherited || live.Token != owner.Token {
 		t.Fatalf("drifted live owner refused inheritance: session=%+v error=%v", live, err)
 	}
+	reservationIdentityDeviceChangeInheritanceStep1(t, owner, root)
+}
+
+// reservationIdentityDeviceChangeInheritanceStep1 is one step of TestReservationIdentityDeviceChangeInheritance.
+func reservationIdentityDeviceChangeInheritanceStep1(t *testing.T, owner *Session, root string) {
+	t.Helper()
+
+	var err error
 	// The guard died with its lock while both identity links stayed intact.
 	if err = abandonReservationIdentity(owner); err != nil {
 		t.Fatal(err)

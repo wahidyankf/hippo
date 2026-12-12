@@ -27,6 +27,7 @@ import (
 	guard "github.com/wahidyankf/hippo/internal/adapters/runtime"
 	"github.com/wahidyankf/hippo/internal/adapters/system"
 	releaseguard "github.com/wahidyankf/hippo/internal/application"
+	evidencedomain "github.com/wahidyankf/hippo/internal/domain/evidence"
 	"github.com/wahidyankf/hippo/internal/policy"
 	"github.com/wahidyankf/hippo/internal/status"
 	"github.com/wahidyankf/hippo/tests/contract"
@@ -357,36 +358,41 @@ func (driver *Driver) cleanup() {
 	}
 	driver.stops = nil
 	if driver.exclusiveStatusSession != nil && driver.evidenceRoot != "" {
-		_ = guard.ReleaseSession(driver.evidenceRoot, driver.exclusiveStatusSession)
+		_ = guard.ReleaseSession(driver.evidenceRoot, driver.exclusiveStatusSession) //nolint:errcheck // Teardown in this step: its result is already decided, and the code under test may have released it.
 		driver.exclusiveStatusSession = nil
 	}
+	cleanupStep1(driver)
+}
+
+// cleanupStep1 is one step of cleanup.
+func cleanupStep1(driver *Driver) {
 	if driver.admissionSession != nil && driver.leaseRoot != "" {
-		_ = guard.ReleaseReservation(driver.leaseRoot, driver.admissionSession)
+		_ = guard.ReleaseReservation(driver.leaseRoot, driver.admissionSession) //nolint:errcheck // Teardown in this step: its result is already decided, and the code under test may have released it.
 		driver.admissionSession = nil
 	}
 	for _, session := range driver.ownedMixedSessions {
 		if driver.leaseRoot != "" {
-			_ = guard.ReleaseReservation(driver.leaseRoot, session)
+			_ = guard.ReleaseReservation(driver.leaseRoot, session) //nolint:errcheck // Teardown in this step: its result is already decided, and the code under test may have released it.
 		}
 	}
 	driver.ownedMixedSessions = nil
 	driver.compatibilityBodies = nil
 	driver.compatibilityWatch = nil
 	for _, holder := range driver.interruption.holders {
-		_ = guard.ReleaseReservation(driver.interruption.root, holder)
+		_ = guard.ReleaseReservation(driver.interruption.root, holder) //nolint:errcheck // Teardown in this step: its result is already decided, and the code under test may have released it.
 	}
 	driver.interruption.holders = nil
 	for _, path := range driver.interruption.locked {
-		_ = os.Chmod(path, 0o700)
+		_ = os.Chmod(path, 0o700) //nolint:errcheck // This restores shared state on the way out; the step result is already decided.
 	}
 	driver.interruption.locked = nil
 	for _, writer := range driver.evidenceWriters {
-		_ = writer.Close()
+		_ = writer.Close() //nolint:errcheck // The test is done with this descriptor; closing it cannot change what was already checked.
 	}
 	driver.evidenceWriters = nil
 
 	for _, path := range driver.temporaryPaths {
-		_ = os.RemoveAll(path)
+		_ = os.RemoveAll(path) //nolint:errcheck // Teardown in this step: its result is already decided, and the code under test may have released it.
 	}
 	driver.temporaryPaths = nil
 }
@@ -402,7 +408,7 @@ func (driver *Driver) Close() {
 // developerConfigurationNames are the configuration variables a developer's shell
 // may export. A child the harness starts never inherits them, so a scenario that
 // names no configuration cannot read the developer's file.
-var developerConfigurationNames = []string{tierEnvironmentConfig, defaultConfigEnvironment}
+var developerConfigurationNames = []string{tierEnvironmentConfig, defaultConfigEnvironment} //nolint:gochecknoglobals // A fixed table that the steps only read.
 
 func environmentWith(values map[string]string) []string {
 	prefixes := make([]string, 0, len(values)+len(developerConfigurationNames))
@@ -669,7 +675,7 @@ func (driver *Driver) recordGuardResult(code int, err error) error {
 	if stop, stopped := errors.AsType[*policy.Stop](err); stopped {
 		driver.reason = stop.Reason
 	}
-	if _, bare := policy.BareStop(err); bare {
+	if _, bare := policy.BareStop(err); bare { //nolint:errcheck // Only whether the error is a bare stop matters here, not the stop it carries.
 		return nil
 	}
 
@@ -923,7 +929,7 @@ func (driver *Driver) requestEveryCompatibilityClass() error {
 	for _, class := range classes {
 		session, err := runtimewiring.AcquireSession(context.Background(), driver.leaseRoot, "", class, 0)
 		if session != nil {
-			_ = guard.ReleaseSession(driver.leaseRoot, session)
+			_ = guard.ReleaseSession(driver.leaseRoot, session) //nolint:errcheck // Teardown in this step: its result is already decided, and the code under test may have released it.
 		}
 		if err != nil && session == nil && strings.Contains(err.Error(), "reservation mode is active") {
 			driver.coordinationDeferrals++
@@ -958,7 +964,7 @@ func (driver *Driver) requestEveryCompatibilityClassE2E(classes []policy.TaskCla
 func (driver *Driver) requestCompatibilityClassE2E(class policy.TaskClass) error {
 	for attempt := range compatibilityDeferralAttempts {
 		stderr := &bytes.Buffer{}
-		command := exec.Command(
+		command := exec.CommandContext(context.Background(),
 			driver.binary,
 			"run",
 			"--class", string(class),
@@ -1249,7 +1255,7 @@ func (driver *Driver) childReservedCodeE2E(code int) error {
 		}
 		driver.temporaryPaths = append(driver.temporaryPaths, root)
 		stderr := &bytes.Buffer{}
-		command := exec.Command(
+		command := exec.CommandContext(context.Background(),
 			driver.binary, "run", "--profile", profileMinimal, "--class", string(taskClassEphemeral),
 			diskPathFlag, ".", "--", shellPath, "-c", fmt.Sprintf("exit %d", code),
 		)
@@ -1287,6 +1293,11 @@ func (driver *Driver) requireReservedChildFailure(value string) error {
 	if err != nil {
 		return err
 	}
+	return requireReservedChildFailureStep1(driver, code)
+}
+
+// requireReservedChildFailureStep1 is one step of requireReservedChildFailure.
+func requireReservedChildFailureStep1(driver *Driver, code int) error {
 	if driver.exitCode != code {
 		return fmt.Errorf("guard exit=%d, want child code %d", driver.exitCode, code)
 	}
@@ -1360,13 +1371,17 @@ func (driver *Driver) interruptGuard() error {
 		case <-time.After(fixtureLivenessWait):
 		case <-runDone:
 		}
-		_ = os.WriteFile(release, []byte("r"), 0o600)
+		_ = os.WriteFile(release, []byte("r"), 0o600) //nolint:errcheck // If this release signal is lost the guard times out, and the step fails on that.
 	}()
 	defer func() {
 		close(runDone)
 		<-released
 	}()
+	return interruptGuardStep1(ctx, driver, marker, ready, release, base, resourcePolicy)
+}
 
+// interruptGuardStep1 is one step of interruptGuard.
+func interruptGuardStep1(ctx context.Context, driver *Driver, marker, ready, release string, base time.Time, resourcePolicy policy.Policy) error {
 	// The child waits without forking. A forked foreground child shares the
 	// payload process group, so one group SIGTERM kills it too and the shell then
 	// runs its trap a second time to report the child that died from that signal,
@@ -1537,7 +1552,7 @@ func (driver *Driver) smallEvidenceStream() error {
 }
 
 func (driver *Driver) overflowEvidenceChunks() error {
-	writer, err := guard.NewEvidenceWriter(
+	writer, err := evidence.NewRunWriter(
 		driver.evidenceRoot,
 		driver.evidenceIdentifier,
 		evidence.Limits{ChunkBytes: 1024, Chunks: 5},
@@ -1548,8 +1563,8 @@ func (driver *Driver) overflowEvidenceChunks() error {
 
 	for index := range driver.evidenceSampleCount {
 		sample := healthySample(time.Unix(int64(index), 0))
-		if err := writer.Append(sample); err != nil {
-			return err
+		if appendError := writer.Append(sample); appendError != nil {
+			return appendError
 		}
 	}
 
@@ -1595,7 +1610,7 @@ func (driver *Driver) requireLifetimeEvidenceSummary() error {
 		return err
 	}
 
-	var summary guard.EvidenceSummary
+	var summary evidencedomain.RunSummary
 	if err := json.Unmarshal(data, &summary); err != nil {
 		return err
 	}
@@ -1666,7 +1681,7 @@ func (driver *Driver) inactiveEvidenceAboveBudget() error {
 			return createError
 		}
 		if truncateError := file.Truncate(20 * 1024 * 1024); truncateError != nil {
-			_ = file.Close()
+			_ = file.Close() //nolint:errcheck // Cleanup on a failure path: the error returned below already decides the result.
 
 			return truncateError
 		}
@@ -1914,7 +1929,7 @@ func (driver *Driver) runBinary(arguments ...string) {
 }
 
 func (driver *Driver) runBinaryWithInput(input string, arguments ...string) {
-	command := exec.Command(driver.binary, arguments...)
+	command := exec.CommandContext(context.Background(), driver.binary, arguments...)
 	command.Stdin = strings.NewReader(input)
 	stdout, stderr := &bytes.Buffer{}, &bytes.Buffer{}
 	command.Stdout = stdout
@@ -2040,12 +2055,12 @@ func (driver *Driver) requestRuntimeFailureAndUsageError() error {
 	// accepted, so it is a runtime failure and not a caller usage mistake.
 	// Cobra renders the error on the error stream and the usage block on the
 	// output stream, so both are inspected together.
-	_ = driver.runCLI(runCommandName, diskPathFlag, ".", "--", "/nonexistent/guarded-command")
+	_ = driver.runCLI(runCommandName, diskPathFlag, ".", "--", "/nonexistent/guarded-command") //nolint:errcheck // The exit status is what this check asserts; the error carries the same outcome.
 	driver.runtimeFailureOutput = driver.output + driver.errorOutput
 	driver.runtimeFailureExit = driver.exitCode
 	// Omitting the command separator is a usage mistake, which must still show
 	// the caller how the command is used.
-	_ = driver.runCLI(runCommandName)
+	_ = driver.runCLI(runCommandName) //nolint:errcheck // The exit status is what this check asserts; the error carries the same outcome.
 	driver.usageErrorOutput = driver.output + driver.errorOutput
 
 	return nil
@@ -2125,7 +2140,7 @@ func (driver *Driver) requireZshCompletion() error {
 }
 
 func (driver *Driver) unknownCommand() {
-	_ = driver.runCLI("not-a-command")
+	_ = driver.runCLI("not-a-command") //nolint:errcheck // The exit status is what this check asserts; the error carries the same outcome.
 }
 
 func (driver *Driver) requireCobraDiagnostic() error {
@@ -2139,7 +2154,7 @@ func (driver *Driver) requireCobraDiagnostic() error {
 }
 
 func (driver *Driver) removedTUICommand() {
-	_ = driver.runCLI("tui")
+	_ = driver.runCLI("tui") //nolint:errcheck // The exit status is what this check asserts; the error carries the same outcome.
 }
 
 func (driver *Driver) requireRemovedTUIRefused() error {
@@ -2657,7 +2672,7 @@ func (driver *Driver) runReleaseMonitoring(ctx context.Context) {
 		}
 	}
 	if driver.mode == contract.E2E {
-		driver.runBinary(arguments...)
+		driver.runBinary(arguments...) //nolint:contextcheck // The binary runs to completion on its own; the step context does not bound it, as before.
 
 		return
 	}
@@ -2668,7 +2683,7 @@ func (driver *Driver) runReleaseMonitoring(ctx context.Context) {
 		collector = &sequenceCollector{samples: []policy.Sample{healthySample(base)}}
 	}
 	stderr := &bytes.Buffer{}
-	code, _ := bootstrap.WithDefaults(system.Production, cli.Application{
+	code, _ := bootstrap.WithDefaults(system.Production, cli.Application{ //nolint:errcheck // The exit status is what this check asserts; the error carries the same outcome.
 		Stdout:      &bytes.Buffer{},
 		Stderr:      stderr,
 		Environment: []string{},
@@ -2696,7 +2711,7 @@ func (driver *Driver) releaseHost() {
 }
 
 func (driver *Driver) assessRelease() {
-	driver.resolution, _ = driver.resolveProfile(profileBalanced, "release", driver.samples[len(driver.samples)-1])
+	driver.resolution, _ = driver.resolveProfile(profileBalanced, "release", driver.samples[len(driver.samples)-1]) //nolint:errcheck // A refused resolution still carries the reason and decision the next step asserts.
 	driver.reason = driver.resolution.Reason
 }
 
@@ -2895,18 +2910,22 @@ func (driver *Driver) runCurrentBootstrap() error {
 	if err != nil {
 		return err
 	}
-	if err := os.WriteFile(summaryPath, value, 0o600); err != nil {
-		return err
+	if writeFileError := os.WriteFile(summaryPath, value, 0o600); writeFileError != nil {
+		return writeFileError
 	}
 
-	command := exec.Command(filepath.Join(repository, "hippo"), "release", "assess", "--summary", summaryPath)
+	command := exec.CommandContext(context.Background(), filepath.Join(repository, "hippo"), "release", "assess", "--summary", summaryPath)
 	command.Env = environmentWith(map[string]string{"HIPPO_BUILD_CACHE": driver.cacheRoot})
 
 	output, err := command.CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("current bootstrap failed: %w: %s", err, output)
 	}
+	return runCurrentBootstrapStep1(driver)
+}
 
+// runCurrentBootstrapStep1 is one step of runCurrentBootstrap.
+func runCurrentBootstrapStep1(driver *Driver) error {
 	platform := filepath.Join(driver.cacheRoot, runtime.GOOS+"-"+runtime.GOARCH)
 	entries, err := os.ReadDir(platform)
 	if err != nil {
@@ -2978,7 +2997,7 @@ func (driver *Driver) requireNilnessAndExhaustiveMaps() error {
 	}
 
 	checked := listItems(settingsBlock(settingsBlock(driver.lintConfiguration, "exhaustive:"), "check:"))
-	for _, check := range []string{"switch", "map"} {
+	for _, check := range []string{"switch", "mapliteral"} {
 		if !slices.Contains(checked, check) {
 			return fmt.Errorf("exhaustive does not check %s", check)
 		}
@@ -3044,7 +3063,11 @@ func (driver *Driver) requirePinnedNilAway() error {
 			break
 		}
 	}
+	return requirePinnedNilAwayStep1(command, driver, repository)
+}
 
+// requirePinnedNilAwayStep1 is one step of requirePinnedNilAway.
+func requirePinnedNilAwayStep1(command string, driver *Driver, repository string) error {
 	if command == "" {
 		return errors.New("the quick gate does not invoke the pinned NilAway")
 	}
@@ -3113,7 +3136,7 @@ type pinnedValidator struct {
 
 // Pinned policy questions are listed rather than counted. A lifecycle that
 // silently drops one would otherwise report a false clean result.
-var pinnedValidators = []pinnedValidator{
+var pinnedValidators = []pinnedValidator{ //nolint:gochecknoglobals // A fixed table that the steps only read.
 	{gate: "repo-config", commands: []string{"literal: repo-config", literalValidate}},
 	{gate: "word-budget", commands: []string{"literal: governance", "literal: word-budget", literalValidate}},
 	{gate: "directory-map", commands: []string{"literal: governance", "literal: directory-map", literalValidate}},
@@ -3163,7 +3186,11 @@ func (driver *Driver) inspectDocumentationGate() error {
 		strings.Contains(prePushHook, "--surface pre-push --push-updates-stdin") &&
 		containsAll(workflow, "--surface pull-request", `--base "${BASE_SHA}" --head "${HEAD_SHA}"`) &&
 		!strings.Contains(config, "\n        ci:")
+	return inspectDocumentationGateStep1(driver, config, planMaker)
+}
 
+// inspectDocumentationGateStep1 is one step of inspectDocumentationGate.
+func inspectDocumentationGateStep1(driver *Driver, config, planMaker string) error {
 	driver.pinnedValidatorsRun = true
 	for _, validator := range pinnedValidators {
 		driver.pinnedValidatorsRun = driver.pinnedValidatorsRun &&

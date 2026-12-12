@@ -7,6 +7,13 @@ import (
 	"github.com/wahidyankf/hippo/internal/policy"
 )
 
+const (
+	// latencyResolutionMs bins the probe latency histograms.
+	latencyResolutionMs = 0.1
+	// httpStatusOK is the only probe status that counts as healthy.
+	httpStatusOK = 200
+)
+
 // MaximumProbeLatencyMs bounds the release health histograms.
 const MaximumProbeLatencyMs = 3000.0
 
@@ -43,9 +50,9 @@ func NewReleaseAccumulator() *ReleaseAccumulator {
 			DiskFreeMinBytes:                       math.MaxInt64,
 			SwapFreeMinBytes:                       math.MaxInt64,
 		},
-		cpu:           NewHistogram(100, 0.01),
-		healthLatency: NewHistogram(MaximumProbeLatencyMs, 0.1),
-		routedLatency: NewHistogram(MaximumProbeLatencyMs, 0.1),
+		cpu:           NewHistogram(cpuPercentCeiling, cpuPercentResolution),
+		healthLatency: NewHistogram(MaximumProbeLatencyMs, latencyResolutionMs),
+		routedLatency: NewHistogram(MaximumProbeLatencyMs, latencyResolutionMs),
 	}
 }
 
@@ -63,6 +70,23 @@ func (accumulator *ReleaseAccumulator) Add(sample ReleaseSample) {
 	accumulator.last = &last
 	accumulator.summary.SampleCount++
 
+	accumulator.addHostReadings(sample)
+
+	accumulator.summary.ServiceRSSPeakBytes = max(accumulator.summary.ServiceRSSPeakBytes, sample.ServiceRSSBytes)
+	accumulator.summary.RoutedJourneyLatencyMaxMs = max(accumulator.summary.RoutedJourneyLatencyMaxMs, sample.RoutedJourneyLatencyMs)
+	accumulator.healthLatency.Add(min(sample.HealthLatencyMs, MaximumProbeLatencyMs))
+	accumulator.routedLatency.Add(min(sample.RoutedJourneyLatencyMs, MaximumProbeLatencyMs))
+
+	if sample.HealthStatus != httpStatusOK {
+		accumulator.summary.HealthFailures++
+	}
+	if sample.RoutedJourneyStatus != httpStatusOK {
+		accumulator.summary.RoutedJourneyFailures++
+	}
+}
+
+// addHostReadings folds the sample's optional host readings into the running extrema and CPU percentile.
+func (accumulator *ReleaseAccumulator) addHostReadings(sample ReleaseSample) {
 	available := sample.AvailableMemoryBytes
 	if available == nil {
 		available = sample.AvailableNonCompressedEstimateBytes
@@ -89,18 +113,6 @@ func (accumulator *ReleaseAccumulator) Add(sample ReleaseSample) {
 	if sample.SwapFreeBytes != nil {
 		accumulator.summary.SwapFreeMinBytes = min(accumulator.summary.SwapFreeMinBytes, *sample.SwapFreeBytes)
 	}
-
-	accumulator.summary.ServiceRSSPeakBytes = max(accumulator.summary.ServiceRSSPeakBytes, sample.ServiceRSSBytes)
-	accumulator.summary.RoutedJourneyLatencyMaxMs = max(accumulator.summary.RoutedJourneyLatencyMaxMs, sample.RoutedJourneyLatencyMs)
-	accumulator.healthLatency.Add(min(sample.HealthLatencyMs, MaximumProbeLatencyMs))
-	accumulator.routedLatency.Add(min(sample.RoutedJourneyLatencyMs, MaximumProbeLatencyMs))
-
-	if sample.HealthStatus != 200 {
-		accumulator.summary.HealthFailures++
-	}
-	if sample.RoutedJourneyStatus != 200 {
-		accumulator.summary.RoutedJourneyFailures++
-	}
 }
 
 // Result returns the summary of all incorporated samples.
@@ -118,13 +130,13 @@ func (accumulator *ReleaseAccumulator) Result() policy.ReleaseSummary {
 		summary.SwapOutsDelta = max(0, *accumulator.last.SwapOuts-*accumulator.first.SwapOuts)
 	}
 
-	if value, ok := accumulator.cpu.Quantile(0.95); ok {
+	if value, ok := accumulator.cpu.Quantile(percentile95); ok {
 		summary.CPUUtilizationP95Percent = value
 	}
-	if value, ok := accumulator.healthLatency.Quantile(0.95); ok {
+	if value, ok := accumulator.healthLatency.Quantile(percentile95); ok {
 		summary.HealthLatencyP95Ms = value
 	}
-	if value, ok := accumulator.routedLatency.Quantile(0.95); ok {
+	if value, ok := accumulator.routedLatency.Quantile(percentile95); ok {
 		summary.RoutedJourneyLatencyP95Ms = value
 	}
 
@@ -137,7 +149,7 @@ var ErrReleaseHeadroomExhausted = errors.New("release overlap exhausted resource
 // ValidateReleaseSummary checks the supported evidence shape and release envelope.
 func ValidateReleaseSummary(summary policy.ReleaseSummary) error {
 	if summary.SchemaVersion < 2 || summary.SchemaVersion > 5 || summary.SampleCount <= 0 || summary.AvailableParallelism <= 0 {
-		return errors.New("resource evidence summary is invalid")
+		return errResourceEvidenceSummaryIsInvalid
 	}
 	if !policy.ReleaseHeadroomAvailable(summary) {
 		return ErrReleaseHeadroomExhausted

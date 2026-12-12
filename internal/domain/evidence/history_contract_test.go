@@ -17,6 +17,8 @@ func historyContractSummary() evidence.Summary {
 }
 
 func TestHistoryContractAggregationPreservesRepresentedRunsAndSafetyMetrics(t *testing.T) {
+	t.Parallel()
+
 	first := historyContractSummary()
 	second := historyContractSummary()
 	second.RunID = "run-two"
@@ -50,6 +52,13 @@ func TestHistoryContractAggregationPreservesRepresentedRunsAndSafetyMetrics(t *t
 	if result.FinishedAt != second.FinishedAt || *result.AvailableNonCompressedEstimateMinBytes != 8*policy.GiB || *result.MemoryPressureLevelMax != 4 || result.CPUUtilizationP95Percent != 60 || result.SwapOutsDelta != 14 || result.PeakOwnerCount != 3 {
 		t.Fatalf("aggregate lost safety extrema/counts: %+v", result)
 	}
+	historyContractAggregationPreservesRepresentedRunsAndSafetyMetricsStep1(t, rows, before, second, result)
+}
+
+// historyContractAggregationPreservesRepresentedRunsAndSafetyMetricsStep1 is one step of TestHistoryContractAggregationPreservesRepresentedRunsAndSafetyMetrics.
+func historyContractAggregationPreservesRepresentedRunsAndSafetyMetricsStep1(t *testing.T, rows []evidence.Summary, before []byte, second, result evidence.Summary) {
+	t.Helper()
+
 	after, err := json.Marshal(rows)
 	if err != nil || string(after) != string(before) {
 		t.Fatalf("aggregation changed source summaries: before=%s after=%s error=%v", before, after, err)
@@ -69,6 +78,8 @@ func assertHistoryContractAggregateIdentity(t *testing.T, actual, source evidenc
 }
 
 func TestHistoryContractAggregationSeparatesEveryIdentityDimension(t *testing.T) {
+	t.Parallel()
+
 	rows := make([]evidence.Summary, 0, 7)
 	rows = append(rows, historyContractSummary())
 	for _, dimension := range []string{"source", "tag-value", "tag-key", "class", "tier", "outcome"} {
@@ -89,6 +100,13 @@ func TestHistoryContractAggregationSeparatesEveryIdentityDimension(t *testing.T)
 		}
 		rows = append(rows, row)
 	}
+	historyContractAggregationSeparatesEveryIdentityDimensionStep1(t, rows)
+}
+
+// historyContractAggregationSeparatesEveryIdentityDimensionStep1 is one step of TestHistoryContractAggregationSeparatesEveryIdentityDimension.
+func historyContractAggregationSeparatesEveryIdentityDimensionStep1(t *testing.T, rows []evidence.Summary) {
+	t.Helper()
+
 	forward := evidence.AggregateHistoryRows(rows)
 	slices.Reverse(rows)
 	reverse := evidence.AggregateHistoryRows(rows)
@@ -105,6 +123,8 @@ func TestHistoryContractAggregationSeparatesEveryIdentityDimension(t *testing.T)
 }
 
 func TestHistoryContractAggregationKeepsUnavailableMetricsUnknown(t *testing.T) {
+	t.Parallel()
+
 	row := historyContractSummary()
 	row.AvailableNonCompressedEstimateMinBytes = nil
 	row.MemoryPressureLevelMax = nil
@@ -120,9 +140,13 @@ func TestHistoryContractAggregationKeepsUnavailableMetricsUnknown(t *testing.T) 
 }
 
 func TestHistoryContractSummaryTimeUsesOnlyValidEvidenceOrInjectedFallback(t *testing.T) {
+	t.Parallel()
+
 	fallback := time.Unix(123, 0).UTC()
 	for _, text := range []string{"", "invalid", "2026-10-01T03:00:00.123Z"} {
 		t.Run(text, func(t *testing.T) {
+			t.Parallel()
+
 			summary := evidence.Summary{FinishedAt: text}
 			actual := evidence.SummaryTime(summary, fallback)
 			want := fallback
@@ -136,7 +160,10 @@ func TestHistoryContractSummaryTimeUsesOnlyValidEvidenceOrInjectedFallback(t *te
 	}
 }
 
+//nolint:tparallel // The cases read row, which the test changes after them, so they run in turn; the test runs in parallel.
 func TestHistoryContractQueryRequiresEveryRequestedFilter(t *testing.T) {
+	t.Parallel()
+
 	row := historyContractSummary()
 	now := time.Date(2026, time.October, 2, 1, 0, 0, 0, time.UTC)
 	for _, test := range []struct {
@@ -160,6 +187,7 @@ func TestHistoryContractQueryRequiresEveryRequestedFilter(t *testing.T) {
 			}
 		})
 	}
+	//nolint:paralleltest // This loop changes row, which the cases above read; those cases stay serial so they see it unchanged.
 	for _, text := range []string{"", "invalid"} {
 		row.FinishedAt = text
 		if evidence.MatchesQuery(row, evidence.Query{Since: time.Hour, Now: now}) {
@@ -169,6 +197,8 @@ func TestHistoryContractQueryRequiresEveryRequestedFilter(t *testing.T) {
 }
 
 func TestHistoryContractFutureRecordedWordsSurviveUnfilteredQueries(t *testing.T) {
+	t.Parallel()
+
 	var row evidence.Summary
 	if err := json.Unmarshal([]byte(`{"schemaVersion":5,"source":"hippo","taskClass":"future-class","outcome":"future-outcome","budgetOutcome":"future-budget"}`), &row); err != nil {
 		t.Fatal(err)
@@ -187,32 +217,42 @@ func promotionContractCriteria() evidence.PromotionCriteria {
 	return evidence.PromotionCriteria{CompletedRuns: 2, MinimumSources: 2, MinimumAvailableMemoryBytes: 10 * policy.GiB, MaximumCPUP95Percent: 75}
 }
 
+// applyPromotionCondition changes the one summary field a promotion condition names.
+func applyPromotionCondition(row *evidence.Summary, condition string) error {
+	switch condition {
+	case "unknown-pressure":
+		row.MemoryPressureLevelMax = nil
+	case "failed":
+		row.Outcome = evidence.Recorded(evidence.OutcomeTaskFailed)
+	case "unknown-outcome":
+		return row.Outcome.UnmarshalText([]byte("future-outcome"))
+	case "aggregate":
+		row.AggregateCount = 2
+	case "missing-memory":
+		row.AvailableNonCompressedEstimateMinBytes = nil
+	case "low-memory":
+		row.AvailableNonCompressedEstimateMinBytes = new(9 * policy.GiB)
+	case "pressure":
+		row.MemoryPressureLevelMax = new(2)
+	case "cpu":
+		row.CPUUtilizationP95Percent = 76
+	case "swap":
+		row.SwapOutsDelta = 1
+	}
+	return nil
+}
+
 func TestHistoryContractPromotionRequiresRawPassedHealthySummaries(t *testing.T) {
+	t.Parallel()
+
 	for _, condition := range []string{"healthy", "unknown-pressure", "failed", "unknown-outcome", "aggregate", "missing-memory", "low-memory", "pressure", "cpu", "swap"} {
 		t.Run(condition, func(t *testing.T) {
+			t.Parallel()
+
 			row := historyContractSummary()
 			want := condition == "healthy" || condition == "unknown-pressure"
-			switch condition {
-			case "unknown-pressure":
-				row.MemoryPressureLevelMax = nil
-			case "failed":
-				row.Outcome = evidence.Recorded(evidence.OutcomeTaskFailed)
-			case "unknown-outcome":
-				if err := row.Outcome.UnmarshalText([]byte("future-outcome")); err != nil {
-					t.Fatal(err)
-				}
-			case "aggregate":
-				row.AggregateCount = 2
-			case "missing-memory":
-				row.AvailableNonCompressedEstimateMinBytes = nil
-			case "low-memory":
-				row.AvailableNonCompressedEstimateMinBytes = new(9 * policy.GiB)
-			case "pressure":
-				row.MemoryPressureLevelMax = new(2)
-			case "cpu":
-				row.CPUUtilizationP95Percent = 76
-			case "swap":
-				row.SwapOutsDelta = 1
+			if err := applyPromotionCondition(&row, condition); err != nil {
+				t.Fatal(err)
 			}
 			if condition != "swap" {
 				row.SwapOutsDelta = 0
@@ -225,8 +265,12 @@ func TestHistoryContractPromotionRequiresRawPassedHealthySummaries(t *testing.T)
 }
 
 func TestHistoryContractPromotionUsesOnlyNewestRawOverlapsAndDistinctSources(t *testing.T) {
+	t.Parallel()
+
 	for _, scenario := range []string{"insufficient-overlap", "unhealthy-recent", "unlabeled-sources", "duplicate-source", "healthy-newest"} {
 		t.Run(scenario, func(t *testing.T) {
+			t.Parallel()
+
 			rows, want := promotionContractRows(scenario)
 			actual, err := evidence.EvaluatePromotion(rows, promotionContractCriteria())
 			if err != nil || actual != want {

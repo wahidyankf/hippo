@@ -13,9 +13,10 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/wahidyankf/hippo/internal/adapters/conformance"
 	"github.com/wahidyankf/hippo/tests/support"
-	"golang.org/x/sys/unix" //nolint:depguard // Manifest identity fixtures require direct kernel metadata and flock probes.
 )
 
 func writeConformanceManifest(t *testing.T, manifest conformance.Manifest) string {
@@ -56,6 +57,8 @@ func validConformanceManifest(t *testing.T) conformance.Manifest {
 }
 
 func TestConformanceManifestRejectsMalformedAndAmbiguousInputs(t *testing.T) {
+	t.Parallel()
+
 	unknownPath := filepath.Join(t.TempDir(), "unknown.json")
 	if err := os.WriteFile(unknownPath, []byte(`{"schemaVersion":1,"unknown":true}`), 0o600); err != nil {
 		t.Fatal(err)
@@ -90,6 +93,8 @@ func TestConformanceManifestRejectsMalformedAndAmbiguousInputs(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
 			manifest := validConformanceManifest(t)
 			mutate(&manifest)
 			if err := support.RunConformance(context.Background(), writeConformanceManifest(t, manifest), &bytes.Buffer{}); err == nil {
@@ -100,6 +105,8 @@ func TestConformanceManifestRejectsMalformedAndAmbiguousInputs(t *testing.T) {
 }
 
 func TestConformanceErrorsDoNotExposeCheckoutPaths(t *testing.T) {
+	t.Parallel()
+
 	manifest := validConformanceManifest(t)
 	privatePath := filepath.Join(t.TempDir(), "private-checkout-name")
 	manifest.Consumers[0].Path = privatePath
@@ -137,6 +144,8 @@ func runnableConformanceManifest(t *testing.T) conformance.Manifest {
 }
 
 func TestConformanceRejectsUnsafeHIPPOBinaryObjects(t *testing.T) {
+	t.Parallel()
+
 	for _, testCase := range []struct {
 		name   string
 		create func(string) string
@@ -159,6 +168,8 @@ func TestConformanceRejectsUnsafeHIPPOBinaryObjects(t *testing.T) {
 		}},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
 			manifest := runnableConformanceManifest(t)
 			privatePath := filepath.Join(t.TempDir(), "private-binary")
 			manifest.HIPPOBinary = privatePath
@@ -175,6 +186,8 @@ func TestConformanceRejectsUnsafeHIPPOBinaryObjects(t *testing.T) {
 }
 
 func TestConformanceRejectsHIPPOBinaryFIFOWithoutBlocking(t *testing.T) {
+	t.Parallel()
+
 	manifest := runnableConformanceManifest(t)
 	privatePath := filepath.Join(t.TempDir(), "private-binary-fifo")
 	if err := unix.Mkfifo(privatePath, 0o600); err != nil {
@@ -195,13 +208,17 @@ func TestConformanceRejectsHIPPOBinaryFIFOWithoutBlocking(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_ = writer.Close()
-		<-done
+		if err := writer.Close(); err != nil {
+			t.Fatalf("writer.Close: %v", err)
+		}
+		<-done //nolint:errcheck // This waits for the goroutine to finish; the value it reports is not what this test asserts.
 		t.Fatal("FIFO validation blocked")
 	}
 }
 
 func TestConformanceStartErrorsDoNotExposeCommandPaths(t *testing.T) {
+	t.Parallel()
+
 	manifest := runnableConformanceManifest(t)
 	privateExecutable := filepath.Join(t.TempDir(), "private-missing-command")
 	manifest.Consumers[0].Gates = []conformance.Command{{Arguments: []string{privateExecutable}}}

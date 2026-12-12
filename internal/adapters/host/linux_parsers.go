@@ -1,12 +1,14 @@
 package host
 
 import (
-	"errors"
 	"fmt"
 	"path/filepath"
 	"strconv"
 	"strings"
 )
+
+// keyValueFields is a counter line: a name and its value.
+const keyValueFields = 2
 
 // LinuxMemory contains normalized /proc/meminfo values.
 type LinuxMemory struct {
@@ -18,6 +20,21 @@ type PSI struct {
 	SomeAvg10, FullAvg10 float64
 }
 
+// memInfoField parses one meminfo line's name and its value in bytes.
+func memInfoField(fields []string) (string, int64, error) {
+	name := strings.TrimSuffix(fields[0], ":")
+	value, err := strconv.ParseInt(fields[1], 10, 64)
+	if err != nil || value < 0 {
+		return "", 0, fmt.Errorf("%w %q", errInvalidMeminfoField, name)
+	}
+
+	if len(fields) > 2 && fields[2] == "kB" {
+		value *= 1024
+	}
+
+	return name, value, nil
+}
+
 // ParseMemInfo parses the required Linux memory capacity fields.
 func ParseMemInfo(data string) (LinuxMemory, error) {
 	values := map[string]int64{}
@@ -25,18 +42,13 @@ func ParseMemInfo(data string) (LinuxMemory, error) {
 
 	for line := range strings.Lines(data) {
 		fields := strings.Fields(line)
-		if len(fields) < 2 {
+		if len(fields) < keyValueFields {
 			continue
 		}
 
-		name := strings.TrimSuffix(fields[0], ":")
-		value, err := strconv.ParseInt(fields[1], 10, 64)
-		if err != nil || value < 0 {
-			return LinuxMemory{}, fmt.Errorf("invalid meminfo field %q", name)
-		}
-
-		if len(fields) > 2 && fields[2] == "kB" {
-			value *= 1024
+		name, value, err := memInfoField(fields)
+		if err != nil {
+			return LinuxMemory{}, err
 		}
 
 		values[name] = value
@@ -44,7 +56,7 @@ func ParseMemInfo(data string) (LinuxMemory, error) {
 	}
 
 	if !present["MemTotal"] || !present["MemAvailable"] || values["MemTotal"] <= 0 || values["MemAvailable"] < 0 {
-		return LinuxMemory{}, errors.New("MemTotal or MemAvailable is unavailable")
+		return LinuxMemory{}, errMemtotalOrMemavailableIsUnavailable
 	}
 
 	return LinuxMemory{values["MemTotal"], values["MemAvailable"], values["SwapTotal"], values["SwapFree"]}, nil
@@ -63,7 +75,7 @@ func ParseProcStat(data string) (CPUState, error) {
 		for _, field := range fields[1:] {
 			value, err := strconv.ParseUint(field, 10, 64)
 			if err != nil {
-				return nil, errors.New("aggregate CPU counters are invalid")
+				return nil, errAggregateCPUCountersAreInvalid
 			}
 			state = append(state, value)
 		}
@@ -71,7 +83,7 @@ func ParseProcStat(data string) (CPUState, error) {
 		return state, nil
 	}
 
-	return nil, errors.New("aggregate CPU counters are unavailable")
+	return nil, errAggregateCPUCountersAreUnavailable
 }
 
 func parsePSILine(line string) (float64, error) {
@@ -79,14 +91,14 @@ func parsePSILine(line string) (float64, error) {
 		if raw, found := strings.CutPrefix(field, "avg10="); found {
 			value, err := strconv.ParseFloat(raw, 64)
 			if err != nil || value < 0 || value > 100 {
-				return 0, errors.New("PSI avg10 is invalid")
+				return 0, errPsiAvg10IsInvalid
 			}
 
 			return value, nil
 		}
 	}
 
-	return 0, errors.New("PSI avg10 is unavailable")
+	return 0, errPsiAvg10IsUnavailable
 }
 
 // ParsePSI parses Linux pressure stall averages.
@@ -112,7 +124,7 @@ func ParsePSI(data string) (PSI, error) {
 	}
 
 	if !foundSome {
-		return PSI{}, errors.New("PSI some evidence is unavailable")
+		return PSI{}, errPsiSomeEvidenceIsUnavailable
 	}
 	if !foundFull {
 		result.FullAvg10 = 0
@@ -127,7 +139,7 @@ func ParseMemoryEvents(data string) map[string]int64 {
 
 	for line := range strings.Lines(data) {
 		fields := strings.Fields(line)
-		if len(fields) != 2 {
+		if len(fields) != keyValueFields {
 			continue
 		}
 
@@ -219,7 +231,7 @@ func ParseLinuxVMStat(data string) (int64, int64) {
 
 	for line := range strings.Lines(data) {
 		fields := strings.Fields(line)
-		if len(fields) != 2 {
+		if len(fields) != keyValueFields {
 			continue
 		}
 

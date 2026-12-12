@@ -16,6 +16,8 @@ import (
 )
 
 func TestInteractiveChildOwnsControllingTerminal(t *testing.T) {
+	t.Parallel()
+
 	if os.Getenv("HIPPO_PTY_HELPER") == "1" {
 		return
 	}
@@ -29,6 +31,8 @@ func TestInteractiveChildOwnsControllingTerminal(t *testing.T) {
 }
 
 func TestInteractiveChildRestoresTerminalOnEveryExitPath(t *testing.T) {
+	t.Parallel()
+
 	if os.Getenv("HIPPO_PTY_HELPER") == "1" {
 		return
 	}
@@ -37,7 +41,10 @@ func TestInteractiveChildRestoresTerminalOnEveryExitPath(t *testing.T) {
 		t.Skip("script utility is unavailable")
 	}
 	for _, mode := range []string{"failure", "cancel", "forced-stop"} {
-		t.Run(mode, func(t *testing.T) { runHIPPOPTYCase(t, scriptPath, mode) })
+		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
+			runHIPPOPTYCase(t, scriptPath, mode)
+		})
 	}
 }
 
@@ -64,7 +71,7 @@ func runHIPPOPTYCase(t *testing.T, scriptPath, mode string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = inputReader.Close() }()
+	defer func() { _ = inputReader.Close() }() //nolint:errcheck // Closing at teardown only releases the descriptor; the test has already checked what it needed.
 	command.Stdin = inputReader
 	go func() {
 		// Wait for the child to announce it is about to read rather than guessing
@@ -77,12 +84,14 @@ func runHIPPOPTYCase(t *testing.T, scriptPath, mode string) {
 			}
 			time.Sleep(2 * time.Millisecond)
 		}
-		_, _ = inputWriter.WriteString("terminal-input\n")
+		if _, writeStringError := inputWriter.WriteString("terminal-input\n"); writeStringError != nil {
+			t.Errorf("inputWriter.WriteString: %v", writeStringError)
+		}
 	}()
 	// Closing the write end early can hand `script` an EOF that tears the PTY
 	// session down before the child consumes the line, so it stays open until
 	// the guarded command has exited.
-	defer func() { _ = inputWriter.Close() }()
+	defer func() { _ = inputWriter.Close() }() //nolint:errcheck // Closing at teardown only releases the descriptor; the test has already checked what it needed.
 
 	output, runErr := command.CombinedOutput()
 	if ctx.Err() != nil {
@@ -98,6 +107,8 @@ func runHIPPOPTYCase(t *testing.T, scriptPath, mode string) {
 }
 
 func TestHIPPOPTYHelper(t *testing.T) {
+	t.Parallel()
+
 	if os.Getenv("HIPPO_PTY_HELPER") != "1" {
 		return
 	}
@@ -143,26 +154,14 @@ func TestHIPPOPTYHelper(t *testing.T) {
 		integrationSample(base.Add(2 * time.Millisecond)),
 	}}
 	ctx, cancel := context.WithTimeout(context.Background(), livenessLimit)
-	defer cancel()
-	if mode == "cancel" || mode == "forced-stop" {
-		go func() {
-			ticker := time.NewTicker(time.Millisecond)
-			defer ticker.Stop()
-			for {
-				select {
-				case <-ctx.Done():
-					return
-				case <-ticker.C:
-					result, readError := os.ReadFile(resultPath) //nolint:gosec // The probe reads only the fixture-owned temporary result path.
-					if readError == nil && len(result) > 0 {
-						cancel()
+	hippoptyHelperStep2(ctx, t, cancel, mode, resultPath)
+	hippoptyHelperStep1(ctx, t, childScript, collector, evidenceRoot, base, expectedExit)
+}
 
-						return
-					}
-				}
-			}
-		}()
-	}
+// hippoptyHelperStep1 is one step of TestHIPPOPTYHelper.
+func hippoptyHelperStep1(ctx context.Context, t *testing.T, childScript string, collector *integrationCollector, evidenceRoot string, base time.Time, expectedExit int) {
+	t.Helper()
+
 	ptyPolicy := fastPolicy()
 	ptyPolicy.TerminationGrace = 200 * time.Millisecond
 
@@ -196,6 +195,32 @@ func TestHIPPOPTYHelper(t *testing.T) {
 	foregroundGroup, err := guard.ForegroundProcessGroup(os.Stdin)
 	if err != nil || foregroundGroup != guard.CurrentProcessGroup() {
 		t.Fatalf("original foreground process group was not restored: foreground=%d process=%d error=%v", foregroundGroup, guard.CurrentProcessGroup(), err)
+	}
+}
+
+// hippoptyHelperStep2 is one step of TestHIPPOPTYHelper.
+func hippoptyHelperStep2(ctx context.Context, t *testing.T, cancel context.CancelFunc, mode, resultPath string) {
+	t.Helper()
+
+	t.Cleanup(cancel)
+	if mode == "cancel" || mode == "forced-stop" {
+		go func() {
+			ticker := time.NewTicker(time.Millisecond)
+			defer ticker.Stop()
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case <-ticker.C:
+					result, readError := os.ReadFile(resultPath)
+					if readError == nil && len(result) > 0 {
+						cancel()
+
+						return
+					}
+				}
+			}
+		}()
 	}
 }
 

@@ -12,6 +12,8 @@ import (
 )
 
 func TestWithDefaultsTakesUnsetOutputStreamsFromTheHost(t *testing.T) {
+	t.Parallel()
+
 	doubles := systemtest.NewHost(time.Date(2026, 9, 17, 8, 0, 0, 0, time.UTC))
 	application := bootstrap.WithDefaults(doubles.Port(), cli.Application{})
 
@@ -24,6 +26,8 @@ func TestWithDefaultsTakesUnsetOutputStreamsFromTheHost(t *testing.T) {
 }
 
 func TestExecuteRunsTheCommandOnTheHostStreams(t *testing.T) {
+	t.Parallel()
+
 	doubles := systemtest.NewHost(time.Date(2026, 9, 17, 8, 0, 0, 0, time.UTC))
 	code := bootstrap.Execute(t.Context(), doubles.Port(), []string{"version"})
 
@@ -33,6 +37,8 @@ func TestExecuteRunsTheCommandOnTheHostStreams(t *testing.T) {
 }
 
 func TestConformanceServiceReadsTheClockPort(t *testing.T) {
+	t.Parallel()
+
 	doubles := systemtest.NewHost(time.Date(2026, 9, 17, 8, 0, 0, 0, time.UTC))
 	service := bootstrap.ConformanceService(doubles.Port().Clock)
 	doubles.Clock.Current = doubles.Clock.Current.Add(time.Hour)

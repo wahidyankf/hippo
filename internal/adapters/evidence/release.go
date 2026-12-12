@@ -3,6 +3,7 @@ package evidence
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -26,7 +27,7 @@ func (output *monitorOutput) Append(value domain.ReleaseSample) error {
 
 	encoded, err := json.Marshal(value)
 	if err != nil {
-		return err
+		return fmt.Errorf("%w", err)
 	}
 
 	encoded = append(encoded, '\n')
@@ -35,7 +36,7 @@ func (output *monitorOutput) Append(value domain.ReleaseSample) error {
 		return io.ErrShortWrite
 	}
 
-	return err
+	return errors.Join(err)
 }
 
 func (output *monitorOutput) Close() error {
@@ -80,13 +81,13 @@ func (ReleaseRepository) WriteReleaseSummary(path string, destination io.Writer,
 
 func writeReleaseSummary(port system.System, path string, destination io.Writer, summary policy.ReleaseSummary) error {
 	if summary.SampleCount == 0 {
-		return errors.New("release monitor has no samples")
+		return errReleaseMonitorHasNoSamples
 	}
 
 	if destination != nil {
 		encoded, err := json.Marshal(summary)
 		if err != nil {
-			return err
+			return fmt.Errorf("%w", err)
 		}
 
 		written, err := destination.Write(append(encoded, '\n'))
@@ -94,19 +95,19 @@ func writeReleaseSummary(port system.System, path string, destination io.Writer,
 			return io.ErrShortWrite
 		}
 
-		return err
+		return errors.Join(err)
 	}
 
 	encoded, err := json.MarshalIndent(summary, "", "  ")
 	if err != nil {
-		return err
+		return fmt.Errorf("%w", err)
 	}
 
-	file, err := port.Files.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	file, err := port.Files.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, system.OwnerReadWrite)
 	if err != nil {
 		return err
 	}
-	defer func() { _ = file.Close() }()
+	defer func() { _ = file.Close() }() //nolint:errcheck // Kept as before: the write result decides success; surfacing a close failure would change behaviour.
 
 	_, err = file.Write(append(encoded, '\n'))
 

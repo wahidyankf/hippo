@@ -20,7 +20,7 @@ import (
 // runCompiledHIPPO runs the built binary in environment and returns its exit status and output.
 func runCompiledHIPPO(t *testing.T, binary string, environment []string, arguments ...string) (int, string) {
 	t.Helper()
-	command := exec.Command(binary, arguments...)
+	command := exec.CommandContext(t.Context(), binary, arguments...)
 	command.Env = environment
 	var output bytes.Buffer
 	command.Stdout, command.Stderr = &output, &output
@@ -41,13 +41,15 @@ func runCompiledHIPPO(t *testing.T, binary string, environment []string, argumen
 // holds. The request must be deferred and must not leave a ledger that the next
 // command or the owner's release cannot read.
 func TestCompiledClientLargerThanSharedPoolDefersWithoutPoisoningRoot(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	binary := filepath.Join(root, "hippo")
 	// A stamped test build samples the fixed host evidence below instead of the live
 	// host, so only the shared ledger decides admission here. Against the live host,
 	// the CPU that parallel test packages use on a small runner defers the final run
 	// at the host profile's admission, and that says nothing about the shared pool.
-	build := exec.Command("go", "build", "-ldflags", support.StampedBuildLinkerFlags(), "-o", binary, "./cmd/hippo")
+	build := exec.CommandContext(t.Context(), "go", "build", "-ldflags", support.StampedBuildLinkerFlags(), "-o", binary, "./cmd/hippo")
 	build.Dir = integrationModuleRoot(t)
 	if output, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("build HIPPO: %s: %v", output, err)
@@ -57,10 +59,17 @@ func TestCompiledClientLargerThanSharedPoolDefersWithoutPoisoningRoot(t *testing
 	if err != nil {
 		t.Fatalf("publish the fixed host evidence: %v", err)
 	}
-	defer releaseHost()
+	compiledClientLargerThanSharedPoolDefersWithoutPoisoningRootStep1(t, releaseHost, root, shared, binary, environment)
+}
+
+// compiledClientLargerThanSharedPoolDefersWithoutPoisoningRootStep1 is one step of TestCompiledClientLargerThanSharedPoolDefersWithoutPoisoningRoot.
+func compiledClientLargerThanSharedPoolDefersWithoutPoisoningRootStep1(t *testing.T, releaseHost func(), root, shared, binary string, environment []string) {
+	t.Helper()
+
+	t.Cleanup(releaseHost)
 	configPath := filepath.Join(root, "hippo.json")
-	if err := os.WriteFile(configPath, []byte(`{"schemaVersion":2,"coordination":{"maxCpu":2,"maxMemoryMiB":1024}}`), 0o600); err != nil {
-		t.Fatal(err)
+	if writeFileError := os.WriteFile(configPath, []byte(`{"schemaVersion":2,"coordination":{"maxCpu":2,"maxMemoryMiB":1024}}`), 0o600); writeFileError != nil {
+		t.Fatal(writeFileError)
 	}
 	owner, err := runtimewiring.AcquireReservation(
 		context.Background(), shared, "", policy.TaskService, "balanced", "",
@@ -73,7 +82,7 @@ func TestCompiledClientLargerThanSharedPoolDefersWithoutPoisoningRoot(t *testing
 	if err != nil || owner == nil {
 		t.Fatalf("smaller client did not hold the shared root: session=%+v error=%v", owner, err)
 	}
-	defer func() { _ = guard.ReleaseReservation(shared, owner) }()
+	t.Cleanup(func() { _ = guard.ReleaseReservation(shared, owner) }) //nolint:errcheck // Teardown after the assertions; the code under test may already have released it.
 
 	// The outcome does not depend on the deadline: this minimum cannot fit while the
 	// owner lives, so the request defers at whichever deadline it is given. A short

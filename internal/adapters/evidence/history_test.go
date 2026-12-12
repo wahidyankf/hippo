@@ -76,6 +76,13 @@ func TestCleanupCompactsRawAndPriorDaySummaries(t *testing.T) {
 	if err := Cleanup(root, now); err != nil {
 		t.Fatal(err)
 	}
+	cleanupCompactsRawAndPriorDaySummariesStep1(t, root, now)
+}
+
+// cleanupCompactsRawAndPriorDaySummariesStep1 is one step of TestCleanupCompactsRawAndPriorDaySummaries.
+func cleanupCompactsRawAndPriorDaySummariesStep1(t *testing.T, root string, now time.Time) {
+	t.Helper()
+
 	archivePath := filepath.Join(root, "history", "2026-09-15.jsonl.gz")
 	if _, err := os.Stat(archivePath); err != nil {
 		t.Fatalf("history archive: %v", err)
@@ -210,11 +217,15 @@ func TestHistoryListsAnUnknownOutcomeAsRecordedAndNeverPromotesOnIt(t *testing.T
 	if err != nil || len(rows) != 1 {
 		t.Fatalf("history rows=%+v error=%v", rows, err)
 	}
-	if rows[0].Outcome.String() != "future-outcome" || rows[0].Outcome.Outcome() != OutcomeUnknown ||
-		rows[0].BudgetOutcome.String() != "admitted" || rows[0].BudgetOutcome.BudgetOutcome() != BudgetOutcomeAdmitted {
-		t.Fatalf("the row reads outcome=%q (%d) budget=%q, want the recorded words", rows[0].Outcome.String(),
-			rows[0].Outcome.Outcome(), rows[0].BudgetOutcome.String())
-	}
+	historyListsAnUnknownOutcomeAsRecordedAndNeverPromotesOnItChecks(t, rows)
+	historyListsAnUnknownOutcomeAsRecordedAndNeverPromotesOnItStep1(t, rows, root, now, criteria)
+}
+
+// historyListsAnUnknownOutcomeAsRecordedAndNeverPromotesOnItStep1 is one step of TestHistoryListsAnUnknownOutcomeAsRecordedAndNeverPromotesOnIt.
+func historyListsAnUnknownOutcomeAsRecordedAndNeverPromotesOnItStep1(t *testing.T, rows []Summary, root string, now time.Time, criteria PromotionCriteria) {
+	t.Helper()
+
+	var evaluation PromotionEvaluation
 	listed, err := json.Marshal(rows[0])
 	if err != nil || !bytes.Contains(listed, []byte(`"outcome":"future-outcome"`)) ||
 		!bytes.Contains(listed, []byte(`"budgetOutcome":"admitted"`)) {
@@ -229,7 +240,20 @@ func TestHistoryListsAnUnknownOutcomeAsRecordedAndNeverPromotesOnIt(t *testing.T
 	}
 }
 
+// historyListsAnUnknownOutcomeAsRecordedAndNeverPromotesOnItChecks is the checks TestHistoryListsAnUnknownOutcomeAsRecordedAndNeverPromotesOnIt makes.
+func historyListsAnUnknownOutcomeAsRecordedAndNeverPromotesOnItChecks(t *testing.T, rows []Summary) {
+	t.Helper()
+
+	if rows[0].Outcome.String() != "future-outcome" || rows[0].Outcome.Outcome() != OutcomeUnknown ||
+		rows[0].BudgetOutcome.String() != "admitted" || rows[0].BudgetOutcome.BudgetOutcome() != BudgetOutcomeAdmitted {
+		t.Fatalf("the row reads outcome=%q (%d) budget=%q, want the recorded words", rows[0].Outcome.String(),
+			rows[0].Outcome.Outcome(), rows[0].BudgetOutcome.String())
+	}
+}
+
 func TestAggregationKeepsACancelledRunApartFromADeferral(t *testing.T) {
+	t.Parallel()
+
 	// A cancellation, a failed admission, and a capacity deferral never
 	// started anything, but they are different events, and aggregating the
 	// oldest day must not merge them or the aggregate would report one as
@@ -297,6 +321,13 @@ func TestHistoryListsAClassThisVersionHasNoMemberForAsRecorded(t *testing.T) {
 	} else if class, known := batch.TaskClass(); known || class != "" {
 		t.Errorf("an unknown class read as the member %q, want no member", class)
 	}
+	historyListsAClassThisVersionHasNoMemberForAsRecordedStep1(t, byRun)
+}
+
+// historyListsAClassThisVersionHasNoMemberForAsRecordedStep1 is one step of TestHistoryListsAClassThisVersionHasNoMemberForAsRecorded.
+func historyListsAClassThisVersionHasNoMemberForAsRecordedStep1(t *testing.T, byRun map[string]Summary) {
+	t.Helper()
+
 	if class, known := byRun["run-ephemeral"].TaskClass.TaskClass(); !known || class != policy.TaskEphemeral {
 		t.Errorf("a recorded ephemeral class read as %q (known=%t)", class, known)
 	}
@@ -339,6 +370,8 @@ func TestHistoryClassFilterSelectsOnlyAKnownClass(t *testing.T) {
 }
 
 func TestAggregationKeepsAClassItHasNoMemberForApartAndAsRecorded(t *testing.T) {
+	t.Parallel()
+
 	rows := domain.AggregateHistoryRows([]Summary{
 		{Source: "repo", TaskClass: policy.RecordedClass("batch"), ResourceTier: "light", Outcome: Recorded(OutcomePassed)},
 		{Source: "repo", TaskClass: policy.RecordedClass("batch"), ResourceTier: "light", Outcome: Recorded(OutcomePassed)},

@@ -18,4 +18,7 @@ import (
 // @scenario specs/behaviours/resource-tiers.feature: *
 // @scenario specs/behaviours/terminal.feature: *
 
-func TestIntegrationBehaviours(t *testing.T) { runBehaviours(t, contract.Integration) }
+func TestIntegrationBehaviours(t *testing.T) {
+	t.Parallel()
+	runBehaviours(t, contract.Integration)
+}

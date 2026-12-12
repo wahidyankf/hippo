@@ -23,6 +23,13 @@ func declaredTaskClasses(t *testing.T) []policy.TaskClass {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return declaredTaskClassesStep2(t, parsed)
+}
+
+// declaredTaskClassesStep2 is one step of declaredTaskClasses.
+func declaredTaskClassesStep2(t *testing.T, parsed *ast.File) []policy.TaskClass {
+	t.Helper()
+
 	var declared []policy.TaskClass
 	for _, declaration := range parsed.Decls {
 		group, isGroup := declaration.(*ast.GenDecl)
@@ -37,14 +44,7 @@ func declaredTaskClasses(t *testing.T) []policy.TaskClass {
 			if name, named := value.Type.(*ast.Ident); !named || name.Name != "TaskClass" {
 				continue
 			}
-			literal, isLiteral := value.Values[0].(*ast.BasicLit)
-			if !isLiteral || literal.Kind != token.STRING {
-				t.Fatalf("task class %s is not a string literal", value.Names[0].Name)
-			}
-			text, unquoteError := strconv.Unquote(literal.Value)
-			if unquoteError != nil {
-				t.Fatal(unquoteError)
-			}
+			text := declaredTaskClassesStep1(t, value)
 			declared = append(declared, policy.TaskClass(text))
 		}
 	}
@@ -52,11 +52,29 @@ func declaredTaskClasses(t *testing.T) []policy.TaskClass {
 	return declared
 }
 
+// declaredTaskClassesStep1 is one step of declaredTaskClasses.
+func declaredTaskClassesStep1(t *testing.T, value *ast.ValueSpec) string {
+	t.Helper()
+
+	literal, isLiteral := value.Values[0].(*ast.BasicLit)
+	if !isLiteral || literal.Kind != token.STRING {
+		t.Fatalf("task class %s is not a string literal", value.Names[0].Name)
+	}
+	text, unquoteError := strconv.Unquote(literal.Value)
+	if unquoteError != nil {
+		t.Fatal(unquoteError)
+	}
+
+	return text
+}
+
 // TestTaskClassesListsEveryDeclaredClass holds the one member list to the
 // constants beside it. The list is hand-kept because a defined string has no
 // iota to derive it from, so a class declared and not listed would be refused at
 // decode and absent from the history filter; this test is what fails instead.
 func TestTaskClassesListsEveryDeclaredClass(t *testing.T) {
+	t.Parallel()
+
 	declared := declaredTaskClasses(t)
 	if len(declared) == 0 {
 		t.Fatal("internal/policy declares no task class")
@@ -72,6 +90,8 @@ func TestTaskClassesListsEveryDeclaredClass(t *testing.T) {
 }
 
 func TestTaskClassDecodesOnlyItsMembers(t *testing.T) {
+	t.Parallel()
+
 	for _, class := range policy.TaskClasses() {
 		var decoded policy.TaskClass
 		if err := json.Unmarshal([]byte(strconv.Quote(string(class))), &decoded); err != nil || decoded != class {
@@ -88,12 +108,14 @@ func TestTaskClassDecodesOnlyItsMembers(t *testing.T) {
 }
 
 // Every text a class can be read from, the members and the words that are not.
-var classTexts = []string{"ephemeral", "service", "transactional", "release", "", "batch", "Ephemeral", " service", "release "}
+var classTexts = []string{"ephemeral", "service", "transactional", "release", "", "batch", "Ephemeral", " service", "release "} //nolint:gochecknoglobals // A fixed table that the tests only read.
 
 // TestStrictAndTolerantReadersAgreeOnWhatIsAMember holds the two readers to one
 // membership rule: the strict parse accepts exactly the texts the tolerant
 // reader reads with a member, and the tolerant reader keeps every text as it was.
 func TestStrictAndTolerantReadersAgreeOnWhatIsAMember(t *testing.T) {
+	t.Parallel()
+
 	for _, text := range classTexts {
 		parsed, parseError := policy.ParseTaskClass(text)
 		var recorded policy.RecordedTaskClass
@@ -117,6 +139,8 @@ func TestStrictAndTolerantReadersAgreeOnWhatIsAMember(t *testing.T) {
 }
 
 func TestRecordedTaskClassKeepsItsTextThroughJSON(t *testing.T) {
+	t.Parallel()
+
 	type row struct {
 		Class policy.RecordedTaskClass `json:"class,omitzero"`
 	}

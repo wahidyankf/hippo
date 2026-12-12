@@ -18,7 +18,7 @@ func (driver *Driver) helpPrecedenceBindings() []contract.StepBinding {
 
 // invokeAs runs hippo with a whitespace-separated argument vector.
 func (driver *Driver) invokeAs(arguments string) error {
-	_ = driver.runCLI(strings.Fields(arguments)...)
+	_ = driver.runCLI(strings.Fields(arguments)...) //nolint:errcheck // The exit status is what this check asserts; the error carries the same outcome.
 
 	return nil
 }

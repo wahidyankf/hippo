@@ -129,4 +129,7 @@ import (
 // @scenario specs/behaviours/resource-tiers.feature: *
 // @scenario specs/behaviours/terminal.feature: *
 
-func TestE2EBehaviours(t *testing.T) { runBehaviours(t, contract.E2E) }
+func TestE2EBehaviours(t *testing.T) {
+	t.Parallel()
+	runBehaviours(t, contract.E2E)
+}

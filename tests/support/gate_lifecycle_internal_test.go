@@ -12,6 +12,8 @@ func runWiringChecks(t *testing.T, checks []wiringCheck) {
 	t.Helper()
 	for _, check := range checks {
 		t.Run(check.name, func(t *testing.T) {
+			t.Parallel()
+
 			if err := check.run(); err != nil {
 				t.Error(err)
 			}
@@ -23,6 +25,8 @@ func runWiringChecks(t *testing.T, checks []wiringCheck) {
 // pull requests". The main workflow runs the full gate after every merge without cancelling any commit's run, and the
 // macOS reproducibility job runs there; the pull-request gate runs no full matrix.
 func TestFullGateRunsAfterMergeNotOnPullRequests(t *testing.T) {
+	t.Parallel()
+
 	driver := &Driver{}
 	if err := driver.inspectPostMergeGate(); err != nil {
 		t.Fatal(err)
@@ -39,6 +43,8 @@ func TestFullGateRunsAfterMergeNotOnPullRequests(t *testing.T) {
 // the pull-request caller dispatch only closed v0.4 surfaces, the declared runners keep every owned policy validator,
 // and the harness declaration owns three non-overlapping projections.
 func TestStableLifecycleWiringIsComplete(t *testing.T) {
+	t.Parallel()
+
 	driver := &Driver{}
 	if err := driver.inspectDocumentationGate(); err != nil {
 		t.Fatal(err)

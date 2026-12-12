@@ -35,6 +35,8 @@ func adaptiveSample(memory, available, diskFree, diskTotal int64, swapState stri
 // TestProfileConcurrencyOffersEveryHostCPU holds a profile's concurrency to the
 // host's CPUs, lowered only by the profile's own cap.
 func TestProfileConcurrencyOffersEveryHostCPU(t *testing.T) {
+	t.Parallel()
+
 	for _, row := range []struct {
 		profile policy.ProfileName
 		cpus    int
@@ -54,35 +56,22 @@ func TestProfileConcurrencyOffersEveryHostCPU(t *testing.T) {
 	}
 }
 
-func TestAdaptiveProfileSelectionAndThresholds(t *testing.T) { //nolint:cyclop // One table-like test proves every profile transition and terminal decision.
+func TestAdaptiveProfileSelectionAndThresholds(t *testing.T) {
+	t.Parallel()
+
 	catalog := policy.BuiltinCatalog()
 	balanced, err := catalog.Resolve("balanced", "ephemeral", adaptiveSample(32*policy.GiB, 20*policy.GiB, 100*policy.GiB, 512*policy.GiB, "active"))
 	if err != nil || balanced.ResolvedProfile != "balanced" || balanced.MemoryReserve != 4*policy.GiB || balanced.Concurrency != 4 {
 		t.Fatalf("unexpected balanced resolution %+v error=%v", balanced, err)
 	}
+	adaptiveProfileSelectionAndThresholdsStep3(t, balanced, catalog)
+	adaptiveProfileSelectionAndThresholdsStep2(t, catalog)
+	adaptiveProfileSelectionAndThresholdsStep1(t, catalog)
+}
 
-	if balanced.Policy.WarningAdmissionMemoryBytes != 8*policy.GiB ||
-		balanced.Policy.SwapOutWarningBytes != 128*policy.MiB ||
-		balanced.Policy.SwapOutCriticalBytes != 512*policy.MiB ||
-		balanced.Policy.CompressorWarningPayloadBytes != 12*policy.GiB ||
-		balanced.Policy.CompressorCriticalPayloadBytes != 16*policy.GiB {
-		t.Fatalf("unexpected dynamic signal thresholds %+v", balanced.Policy)
-	}
-
-	constrained, err := catalog.Resolve("balanced", "ephemeral", adaptiveSample(5*policy.GiB, 800*policy.MiB, 12*policy.GiB, 14*policy.GiB, "unavailable"))
-	if err != nil || constrained.ResolvedProfile != "constrained" || constrained.Concurrency != 2 {
-		t.Fatalf("unexpected constrained resolution %+v error=%v", constrained, err)
-	}
-
-	minimal, err := catalog.Resolve("balanced", "ephemeral", adaptiveSample(policy.GiB, 200*policy.MiB, policy.GiB, 4*policy.GiB, "unavailable"))
-	if err != nil || minimal.ResolvedProfile != "minimal" || minimal.Concurrency != 1 || minimal.Reason != policy.ReasonNone {
-		t.Fatalf("unexpected minimal resolution %+v error=%v", minimal, err)
-	}
-
-	strict, err := catalog.Resolve("balanced", "transactional", adaptiveSample(5*policy.GiB, 700*policy.MiB, 12*policy.GiB, 14*policy.GiB, "unavailable"))
-	if err != nil || strict.Reason != policy.ReasonReplanRequired || strict.Decision != "replan" {
-		t.Fatalf("unexpected strict resolution %+v error=%v", strict, err)
-	}
+// adaptiveProfileSelectionAndThresholdsStep1 is one step of TestAdaptiveProfileSelectionAndThresholds.
+func adaptiveProfileSelectionAndThresholdsStep1(t *testing.T, catalog policy.Catalog) {
+	t.Helper()
 
 	cleanup, err := catalog.Resolve("balanced", "ephemeral", adaptiveSample(policy.GiB, 800*policy.MiB, 200*policy.MiB, policy.GiB, "unavailable"))
 	if err != nil || cleanup.Reason != policy.ReasonStorageBlocked || cleanup.Decision != "cleanup" {
@@ -123,6 +112,39 @@ func TestAdaptiveProfileSelectionAndThresholds(t *testing.T) { //nolint:cyclop /
 	}
 }
 
+// adaptiveProfileSelectionAndThresholdsStep2 is one step of TestAdaptiveProfileSelectionAndThresholds.
+func adaptiveProfileSelectionAndThresholdsStep2(t *testing.T, catalog policy.Catalog) {
+	t.Helper()
+
+	minimal, err := catalog.Resolve("balanced", "ephemeral", adaptiveSample(policy.GiB, 200*policy.MiB, policy.GiB, 4*policy.GiB, "unavailable"))
+	if err != nil || minimal.ResolvedProfile != "minimal" || minimal.Concurrency != 1 || minimal.Reason != policy.ReasonNone {
+		t.Fatalf("unexpected minimal resolution %+v error=%v", minimal, err)
+	}
+
+	strict, err := catalog.Resolve("balanced", "transactional", adaptiveSample(5*policy.GiB, 700*policy.MiB, 12*policy.GiB, 14*policy.GiB, "unavailable"))
+	if err != nil || strict.Reason != policy.ReasonReplanRequired || strict.Decision != "replan" {
+		t.Fatalf("unexpected strict resolution %+v error=%v", strict, err)
+	}
+}
+
+// adaptiveProfileSelectionAndThresholdsStep3 is one step of TestAdaptiveProfileSelectionAndThresholds.
+func adaptiveProfileSelectionAndThresholdsStep3(t *testing.T, balanced policy.Resolution, catalog policy.Catalog) {
+	t.Helper()
+
+	if balanced.Policy.WarningAdmissionMemoryBytes != 8*policy.GiB ||
+		balanced.Policy.SwapOutWarningBytes != 128*policy.MiB ||
+		balanced.Policy.SwapOutCriticalBytes != 512*policy.MiB ||
+		balanced.Policy.CompressorWarningPayloadBytes != 12*policy.GiB ||
+		balanced.Policy.CompressorCriticalPayloadBytes != 16*policy.GiB {
+		t.Fatalf("unexpected dynamic signal thresholds %+v", balanced.Policy)
+	}
+
+	constrained, err := catalog.Resolve("balanced", "ephemeral", adaptiveSample(5*policy.GiB, 800*policy.MiB, 12*policy.GiB, 14*policy.GiB, "unavailable"))
+	if err != nil || constrained.ResolvedProfile != "constrained" || constrained.Concurrency != 2 {
+		t.Fatalf("unexpected constrained resolution %+v error=%v", constrained, err)
+	}
+}
+
 func writeConfig(t *testing.T, content string) string {
 	t.Helper()
 
@@ -135,6 +157,8 @@ func writeConfig(t *testing.T, content string) string {
 }
 
 func TestStrictLocalConfiguration(t *testing.T) { //nolint:cyclop,gocyclo,funlen // The strict table intentionally keeps all schema and precedence cases together.
+	t.Parallel()
+
 	valid := writeConfig(t, `{"schemaVersion":1,"defaultProfile":"local","profiles":{"local":{"extends":"constrained","fallback":"minimal","strict":true,"maxConcurrency":1,"maxCpuUtilizationPercent":90}}}`)
 	loaded, err := resourceconfig.Load(valid, true)
 	if err != nil ||
@@ -273,14 +297,16 @@ func TestStrictLocalConfiguration(t *testing.T) { //nolint:cyclop,gocyclo,funlen
 	}
 }
 
-func TestLinuxParsers(t *testing.T) { //nolint:cyclop,gocognit,gocyclo // Colocated parser cases share canonical Linux fixture vocabulary.
+func TestLinuxParsers(t *testing.T) {
+	t.Parallel()
+
 	memory, err := host.ParseMemInfo("ignored\nMemTotal: 16777216 kB\nMemAvailable: 8388608 kB\nSwapTotal: 0 kB\nSwapFree: 0 kB\n")
 	if err != nil || memory.Total != 16*policy.GiB || host.EffectiveMemoryLimit(memory.Total, 4*policy.GiB, 6*policy.GiB) != 4*policy.GiB {
 		t.Fatalf("unexpected Linux memory %+v error=%v", memory, err)
 	}
 
 	for _, invalid := range []string{"", "MemTotal: bad kB\nMemAvailable: 1 kB\n", "MemTotal: 0 kB\nMemAvailable: 0 kB\n", "MemTotal: 1 kB\n"} {
-		if _, err := host.ParseMemInfo(invalid); err == nil {
+		if _, parseMemInfoError := host.ParseMemInfo(invalid); parseMemInfoError == nil {
 			t.Fatalf("invalid meminfo accepted: %q", invalid)
 		}
 	}
@@ -289,43 +315,14 @@ func TestLinuxParsers(t *testing.T) { //nolint:cyclop,gocognit,gocyclo // Coloca
 	if err != nil || len(state) != 5 || state[3] != 40 {
 		t.Fatalf("unexpected CPU state %v error=%v", state, err)
 	}
+	linuxParsersStep3(t)
+	linuxParsersStep2(t)
+	linuxParsersStep1(t)
+}
 
-	for _, invalid := range []string{"", "cpu a 2 3 4"} {
-		if _, err := host.ParseProcStat(invalid); err == nil {
-			t.Fatalf("invalid proc stat accepted: %q", invalid)
-		}
-	}
-
-	psi, err := host.ParsePSI("some avg10=10.00 avg60=1.00 total=1\nfull avg10=5.00 avg60=1.00 total=1\n")
-	if err != nil || psi.SomeAvg10 != 10 || psi.FullAvg10 != 5 {
-		t.Fatalf("unexpected PSI %+v error=%v", psi, err)
-	}
-
-	for _, invalid := range []string{"", "some total=1", "some avg10=bad", "some avg10=101"} {
-		if _, err := host.ParsePSI(invalid); err == nil {
-			t.Fatalf("invalid PSI accepted: %q", invalid)
-		}
-	}
-	if psi, err := host.ParsePSI("some avg10=1 total=1\n"); err != nil || psi.FullAvg10 != 0 {
-		t.Fatalf("optional PSI full line failed: %+v %v", psi, err)
-	}
-	if _, err := host.ParsePSI("some avg10=1\nfull avg10=bad\n"); err == nil {
-		t.Fatal("invalid full PSI was accepted")
-	}
-
-	events := host.ParseMemoryEvents("low 1\noom 2\nbad\noom_kill nope\n")
-	if events["oom"] != 2 || len(events) != 2 {
-		t.Fatalf("unexpected events %+v", events)
-	}
-
-	if units, finite := host.ParseCPUMax("150000 100000"); !finite || units != 1 {
-		t.Fatalf("unexpected CPU quota %d %v", units, finite)
-	}
-	for _, unlimited := range []string{"max 100000", "bad", "0 100000"} {
-		if _, finite := host.ParseCPUMax(unlimited); finite {
-			t.Fatalf("invalid CPU quota accepted: %q", unlimited)
-		}
-	}
+// linuxParsersStep1 is one step of TestLinuxParsers.
+func linuxParsersStep1(t *testing.T) {
+	t.Helper()
 
 	if value, finite := host.ParseCgroupLimit([]byte("4096\n")); !finite || value != 4096 {
 		t.Fatalf("finite cgroup limit failed: %d %v", value, finite)
@@ -347,7 +344,57 @@ func TestLinuxParsers(t *testing.T) { //nolint:cyclop,gocognit,gocyclo // Coloca
 	}
 }
 
+// linuxParsersStep2 is one step of TestLinuxParsers.
+func linuxParsersStep2(t *testing.T) {
+	t.Helper()
+
+	if psi, err := host.ParsePSI("some avg10=1 total=1\n"); err != nil || psi.FullAvg10 != 0 {
+		t.Fatalf("optional PSI full line failed: %+v %v", psi, err)
+	}
+	if _, err := host.ParsePSI("some avg10=1\nfull avg10=bad\n"); err == nil {
+		t.Fatal("invalid full PSI was accepted")
+	}
+
+	events := host.ParseMemoryEvents("low 1\noom 2\nbad\noom_kill nope\n")
+	if events["oom"] != 2 || len(events) != 2 {
+		t.Fatalf("unexpected events %+v", events)
+	}
+
+	if units, finite := host.ParseCPUMax("150000 100000"); !finite || units != 1 {
+		t.Fatalf("unexpected CPU quota %d %v", units, finite)
+	}
+	for _, unlimited := range []string{"max 100000", "bad", "0 100000"} {
+		if _, finite := host.ParseCPUMax(unlimited); finite {
+			t.Fatalf("invalid CPU quota accepted: %q", unlimited)
+		}
+	}
+}
+
+// linuxParsersStep3 is one step of TestLinuxParsers.
+func linuxParsersStep3(t *testing.T) {
+	t.Helper()
+
+	for _, invalid := range []string{"", "cpu a 2 3 4"} {
+		if _, parseProcStatError := host.ParseProcStat(invalid); parseProcStatError == nil {
+			t.Fatalf("invalid proc stat accepted: %q", invalid)
+		}
+	}
+
+	psi, err := host.ParsePSI("some avg10=10.00 avg60=1.00 total=1\nfull avg10=5.00 avg60=1.00 total=1\n")
+	if err != nil || psi.SomeAvg10 != 10 || psi.FullAvg10 != 5 {
+		t.Fatalf("unexpected PSI %+v error=%v", psi, err)
+	}
+
+	for _, invalid := range []string{"", "some total=1", "some avg10=bad", "some avg10=101"} {
+		if _, err := host.ParsePSI(invalid); err == nil {
+			t.Fatalf("invalid PSI accepted: %q", invalid)
+		}
+	}
+}
+
 func TestNoSwapPSIAndOOMAssessment(t *testing.T) {
+	t.Parallel()
+
 	base := adaptiveSample(4*policy.GiB, 3*policy.GiB, 10*policy.GiB, 20*policy.GiB, "unavailable")
 	resolution, err := policy.BuiltinCatalog().Resolve("balanced", "ephemeral", base)
 	if err != nil {
@@ -382,6 +429,8 @@ func TestNoSwapPSIAndOOMAssessment(t *testing.T) {
 // and a configured override of balanced keep it; a profile derived from
 // constrained, and a balanced request that falls back, do not.
 func TestConfiguredProfilesInheritDegradedAdmission(t *testing.T) {
+	t.Parallel()
+
 	loaded, err := resourceconfig.Load(writeConfig(t, `{"schemaVersion":2,"profiles":{
   "local-balanced":{"extends":"balanced"},
   "local-balanced-child":{"extends":"local-balanced","maxConcurrency":2},
@@ -419,6 +468,8 @@ func TestConfiguredProfilesInheritDegradedAdmission(t *testing.T) {
 // shares its parent has, and that a profile named for a built-in one keeps that
 // built-in's lineage only while it starts from it.
 func TestConfiguredProfilesInheritTheirLineageAndOwnerShares(t *testing.T) {
+	t.Parallel()
+
 	loaded, err := resourceconfig.Load(writeConfig(t, `{"schemaVersion":2,"profiles":{
   "local-minimal":{"extends":"minimal"},
   "local-minimal-child":{"extends":"local-minimal","maxConcurrency":1},
@@ -463,6 +514,8 @@ func TestConfiguredProfilesInheritTheirLineageAndOwnerShares(t *testing.T) {
 // a fallback still falls back to it, at that profile's normal thresholds, as
 // v0.8.4 did for any profile that was not itself named minimal.
 func TestTheFloorEndsOnlyAChainThatEnds(t *testing.T) {
+	t.Parallel()
+
 	loaded, err := resourceconfig.Load(writeConfig(t, `{"schemaVersion":2,"profiles":{
   "tight":{"extends":"minimal","memoryReservePercent":60,"memoryReserveMaxMiB":6144,"fallback":"minimal"},
   "tight-alone":{"extends":"minimal","memoryReservePercent":60,"memoryReserveMaxMiB":6144}
@@ -480,6 +533,12 @@ func TestTheFloorEndsOnlyAChainThatEnds(t *testing.T) {
 		fallback.Policy.AdmissionMemoryBytes != fallback.MemoryReserve {
 		t.Errorf("a minimal-lineage profile with a fallback resolved to %+v error=%v, want minimal at its normal thresholds", fallback, err)
 	}
+	theFloorEndsOnlyAChainThatEndsStep1(t, loaded, host)
+}
+
+// theFloorEndsOnlyAChainThatEndsStep1 is one step of TestTheFloorEndsOnlyAChainThatEnds.
+func theFloorEndsOnlyAChainThatEndsStep1(t *testing.T, loaded resourceconfig.Result, host policy.Sample) {
+	t.Helper()
 
 	alone, err := loaded.Catalog.Resolve("tight-alone", "ephemeral", host)
 	if err != nil || alone.ResolvedProfile != "tight-alone" ||
@@ -494,6 +553,8 @@ func TestTheFloorEndsOnlyAChainThatEnds(t *testing.T) {
 // the name decides: a profile named minimal that starts from constrained has no
 // floor, and one named balanced that starts from minimal has it.
 func TestOverridingABuiltinNameFollowsTheLineageItNowStartsFrom(t *testing.T) {
+	t.Parallel()
+
 	tiny := adaptiveSample(policy.GiB, 200*policy.MiB, 20*policy.GiB, 40*policy.GiB, "unavailable")
 
 	noFloor, err := resourceconfig.Load(writeConfig(t, `{"schemaVersion":2,"profiles":{"minimal":{"extends":"constrained","fallback":""}}}`), true)

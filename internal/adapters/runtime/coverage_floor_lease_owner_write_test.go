@@ -8,6 +8,7 @@ import (
 	"testing"
 )
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestFloorAttemptPortLeaseReportsOwnerWriteFailure(t *testing.T) {
 	host, port := floorDoublesSystem()
 	host.Random.Bytes = []byte("0123456789abcdef")

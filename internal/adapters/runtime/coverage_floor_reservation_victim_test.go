@@ -8,12 +8,15 @@ import (
 	"github.com/wahidyankf/hippo/internal/adapters/system"
 )
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestFloorReservationVictimPresentReportsLockFailure(t *testing.T) {
 	marker, err := os.CreateTemp(t.TempDir(), "root-*")
 	if err != nil {
 		t.Fatal(err)
 	}
-	_ = marker.Close()
+	if err := marker.Close(); err != nil {
+		t.Fatalf("marker.Close: %v", err)
+	}
 	_, port := floorDoublesSystem()
 	if _, err := reservationVictimPresent(
 		port, context.Background(), marker.Name(), ReservationOwner{Token: floorToken},
@@ -22,6 +25,7 @@ func TestFloorReservationVictimPresentReportsLockFailure(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestFloorReservationVictimPresentConfirmsLiveVictim(t *testing.T) {
 	root := t.TempDir()
 	identity, err := openReservationIdentity(system.Production, root, floorToken)
@@ -29,8 +33,8 @@ func TestFloorReservationVictimPresentConfirmsLiveVictim(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() {
-		_ = identity.Close()
-		_ = removeReservationIdentity(root, floorToken)
+		_ = identity.Close()                            //nolint:errcheck // Closing at teardown only releases the descriptor; the test has already checked what it needed.
+		_ = removeReservationIdentity(root, floorToken) //nolint:errcheck // Teardown after the assertions; the code under test may already have released it.
 	}()
 	device, inode, err := reservationIdentityMetadata(identity)
 	if err != nil {

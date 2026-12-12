@@ -29,6 +29,8 @@ func redCompactionHost() *systemtest.Host {
 }
 
 func TestParseOutcomeReadsOnlyRecordableWords(t *testing.T) {
+	t.Parallel()
+
 	if outcome, err := ParseOutcome("passed"); err != nil || outcome != OutcomePassed {
 		t.Fatalf("passed parsed as %v with %v", outcome, err)
 	}
@@ -38,6 +40,8 @@ func TestParseOutcomeReadsOnlyRecordableWords(t *testing.T) {
 }
 
 func TestReadSummaryFileReportsAReadFailure(t *testing.T) {
+	t.Parallel()
+
 	port := redHost().Port()
 	port.Files.ReadFile = func(string) ([]byte, error) { return nil, errRed }
 	if _, err := readSummaryFile(port, redLooseRun, time.Time{}); !errors.Is(err, errRed) {
@@ -46,6 +50,8 @@ func TestReadSummaryFileReportsAReadFailure(t *testing.T) {
 }
 
 func TestReadSummaryFileRejectsMalformedJSON(t *testing.T) {
+	t.Parallel()
+
 	host := redHost()
 	host.Files.Contents[redLooseRun] = []byte("{")
 	if _, err := readSummaryFile(host.Port(), redLooseRun, time.Time{}); err == nil {
@@ -54,6 +60,8 @@ func TestReadSummaryFileRejectsMalformedJSON(t *testing.T) {
 }
 
 func TestReadSummaryFileTakesTheFallbackFinishTimeWhenTheRecordHasNone(t *testing.T) {
+	t.Parallel()
+
 	host := redHost()
 	host.Files.Contents[redLooseRun] = []byte(`{"schemaVersion":5,"runId":"run"}`)
 	fallback := redStart.Add(-time.Hour)
@@ -64,6 +72,8 @@ func TestReadSummaryFileTakesTheFallbackFinishTimeWhenTheRecordHasNone(t *testin
 }
 
 func TestReadGzipSummariesReportsAnOpenFailure(t *testing.T) {
+	t.Parallel()
+
 	port := redHost().Port()
 	port.Files.OpenFile = func(string, int, fs.FileMode) (system.File, error) { return nil, errRed }
 	if _, err := readGzipSummaries(port, redHistoryDay, time.Time{}); !errors.Is(err, errRed) {
@@ -72,6 +82,8 @@ func TestReadGzipSummariesReportsAnOpenFailure(t *testing.T) {
 }
 
 func TestReadGzipSummariesRejectsAnUnreadableRecord(t *testing.T) {
+	t.Parallel()
+
 	host := redHost()
 	host.Files.Contents[redHistoryDay] = redGzip(t, []byte("{"))
 	if _, err := readGzipSummaries(host.Port(), redHistoryDay, time.Time{}); err == nil {
@@ -80,6 +92,8 @@ func TestReadGzipSummariesRejectsAnUnreadableRecord(t *testing.T) {
 }
 
 func TestReadGzipSummariesTakesTheArchiveDayWhenARecordHasNoFinishTime(t *testing.T) {
+	t.Parallel()
+
 	host := redHost()
 	day := time.Date(2026, time.November, 20, 0, 0, 0, 0, time.UTC)
 	host.Files.Contents[redHistoryDay] = redGzip(t, []byte(`{"schemaVersion":5,"runId":"run"}`))
@@ -90,6 +104,8 @@ func TestReadGzipSummariesTakesTheArchiveDayWhenARecordHasNoFinishTime(t *testin
 }
 
 func TestReadHistoryUsesTheHostClockWhenTheQueryHasNoNow(t *testing.T) {
+	t.Parallel()
+
 	host := redHost()
 	redDirs(host, redRoot)
 	redPlace(host, redLooseRun, redMarshal(t, redSummary("run", redStart.Add(-time.Hour))), redStart)
@@ -107,6 +123,8 @@ func TestReadHistoryUsesTheHostClockWhenTheQueryHasNoNow(t *testing.T) {
 }
 
 func TestReadHistoryReturnsNoRowsWhenTheRootIsMissing(t *testing.T) {
+	t.Parallel()
+
 	rows, err := readHistory(redHost().Port(), "/hippo/missing", Query{Now: redStart})
 	if err != nil || len(rows) != 0 {
 		t.Fatalf("missing root read as %d rows with %v", len(rows), err)
@@ -114,6 +132,8 @@ func TestReadHistoryReturnsNoRowsWhenTheRootIsMissing(t *testing.T) {
 }
 
 func TestReadHistoryReportsAListingFailure(t *testing.T) {
+	t.Parallel()
+
 	host := redCompactionHost()
 	port := host.Port()
 	redReadDirFails(&port, redRoot, errRed)
@@ -123,6 +143,8 @@ func TestReadHistoryReportsAListingFailure(t *testing.T) {
 }
 
 func TestReadHistoryReportsAnEntryInfoFailure(t *testing.T) {
+	t.Parallel()
+
 	host := redCompactionHost()
 	redPlace(host, redLooseRun, redMarshal(t, redSummary("run", redStart)), redStart)
 	port := host.Port()
@@ -133,6 +155,8 @@ func TestReadHistoryReportsAnEntryInfoFailure(t *testing.T) {
 }
 
 func TestReadHistoryReportsAnUnreadableSummary(t *testing.T) {
+	t.Parallel()
+
 	host := redCompactionHost()
 	redPlace(host, redLooseRun, redMarshal(t, redSummary("run", redStart)), redStart)
 	port := host.Port()
@@ -143,6 +167,8 @@ func TestReadHistoryReportsAnUnreadableSummary(t *testing.T) {
 }
 
 func TestReadHistoryReportsAHistoryListingFailure(t *testing.T) {
+	t.Parallel()
+
 	host := redCompactionHost()
 	port := host.Port()
 	redReadDirFails(&port, redRoot+"/history", errRed)
@@ -152,6 +178,8 @@ func TestReadHistoryReportsAHistoryListingFailure(t *testing.T) {
 }
 
 func TestReadHistorySkipsHistoryEntriesThatAreNotArchives(t *testing.T) {
+	t.Parallel()
+
 	host := redCompactionHost()
 	archive := redRoot + "/history/2026-11-20.jsonl.gz"
 	host.Files.Contents[archive] = redGzip(t, redMarshal(t, redSummary("archived", redStart.Add(-48*time.Hour))))
@@ -165,6 +193,8 @@ func TestReadHistorySkipsHistoryEntriesThatAreNotArchives(t *testing.T) {
 }
 
 func TestAtomicGzipWriteReportsAMakeDirectoryFailure(t *testing.T) {
+	t.Parallel()
+
 	port := redHost().Port()
 	port.Files.MkdirAll = func(string, fs.FileMode) error { return errRed }
 	if err := atomicGzipWrite(port, redHistoryDay, nil, time.Time{}); !errors.Is(err, errRed) {
@@ -173,6 +203,8 @@ func TestAtomicGzipWriteReportsAMakeDirectoryFailure(t *testing.T) {
 }
 
 func TestAtomicGzipWriteReportsATemporaryCreationFailure(t *testing.T) {
+	t.Parallel()
+
 	port := redHost().Port()
 	port.Files.CreateTemp = func(string, string) (system.File, error) { return nil, errRed }
 	if err := atomicGzipWrite(port, redHistoryDay, nil, time.Time{}); !errors.Is(err, errRed) {
@@ -181,6 +213,8 @@ func TestAtomicGzipWriteReportsATemporaryCreationFailure(t *testing.T) {
 }
 
 func TestAtomicGzipWriteRemovesItsTemporaryWhenChmodFails(t *testing.T) {
+	t.Parallel()
+
 	host := redHost()
 	port := host.Port()
 	redWrapOpenFiles(&port, redFileFaults{chmod: errRed})
@@ -195,6 +229,8 @@ func TestAtomicGzipWriteRemovesItsTemporaryWhenChmodFails(t *testing.T) {
 }
 
 func TestAtomicGzipWriteJoinsATemporaryRemovalFailure(t *testing.T) {
+	t.Parallel()
+
 	host := redHost()
 	port := host.Port()
 	removeErr := errors.New("temporary removal refused")
@@ -207,6 +243,8 @@ func TestAtomicGzipWriteJoinsATemporaryRemovalFailure(t *testing.T) {
 }
 
 func TestAtomicGzipWriteReportsAWriteFailure(t *testing.T) {
+	t.Parallel()
+
 	port := redHost().Port()
 	redWrapOpenFiles(&port, redFileFaults{writeFrom: 1})
 	if err := atomicGzipWrite(port, redHistoryDay, [][]byte{[]byte("{}")}, time.Time{}); !errors.Is(err, errRed) {
@@ -215,6 +253,8 @@ func TestAtomicGzipWriteReportsAWriteFailure(t *testing.T) {
 }
 
 func TestAtomicGzipWriteReportsACompressorCloseFailure(t *testing.T) {
+	t.Parallel()
+
 	port := redHost().Port()
 	redWrapOpenFiles(&port, redFileFaults{writeFrom: 2})
 	if err := atomicGzipWrite(port, redHistoryDay, [][]byte{[]byte("{}")}, time.Time{}); !errors.Is(err, errRed) {
@@ -223,6 +263,8 @@ func TestAtomicGzipWriteReportsACompressorCloseFailure(t *testing.T) {
 }
 
 func TestAtomicGzipWriteReportsSyncAndCloseFailures(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name   string
 		faults redFileFaults
@@ -232,6 +274,8 @@ func TestAtomicGzipWriteReportsSyncAndCloseFailures(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			port := redHost().Port()
 			redWrapOpenFiles(&port, test.faults)
 			if err := atomicGzipWrite(port, redHistoryDay, nil, time.Time{}); !errors.Is(err, errRed) {
@@ -242,6 +286,8 @@ func TestAtomicGzipWriteReportsSyncAndCloseFailures(t *testing.T) {
 }
 
 func TestAtomicGzipWriteReportsARenameFailure(t *testing.T) {
+	t.Parallel()
+
 	port := redHost().Port()
 	port.Files.Rename = func(string, string) error { return errRed }
 	if err := atomicGzipWrite(port, redHistoryDay, nil, time.Time{}); !errors.Is(err, errRed) {
@@ -250,6 +296,8 @@ func TestAtomicGzipWriteReportsARenameFailure(t *testing.T) {
 }
 
 func TestAtomicGzipWriteSetsTheModificationTimeOnlyWhenOneIsGiven(t *testing.T) {
+	t.Parallel()
+
 	host := redHost()
 	if err := atomicGzipWrite(host.Port(), redHistoryDay, nil, time.Time{}); err != nil {
 		t.Fatal(err)
@@ -267,6 +315,8 @@ func TestAtomicGzipWriteSetsTheModificationTimeOnlyWhenOneIsGiven(t *testing.T) 
 }
 
 func TestAtomicGzipWriteReportsAModificationTimeFailure(t *testing.T) {
+	t.Parallel()
+
 	port := redHost().Port()
 	port.Files.Chtimes = func(string, time.Time, time.Time) error { return errRed }
 	if err := atomicGzipWrite(port, redHistoryDay, nil, redStart); !errors.Is(err, errRed) {
@@ -275,6 +325,8 @@ func TestAtomicGzipWriteReportsAModificationTimeFailure(t *testing.T) {
 }
 
 func TestCompressRawFileReportsAReadFailure(t *testing.T) {
+	t.Parallel()
+
 	host := redCompactionHost()
 	host.Files.Contents[redRoot+"/run.jsonl"] = []byte("{}\n")
 	port := host.Port()
@@ -285,6 +337,8 @@ func TestCompressRawFileReportsAReadFailure(t *testing.T) {
 }
 
 func TestCompressRawFileReportsACompressionFailure(t *testing.T) {
+	t.Parallel()
+
 	host := redCompactionHost()
 	host.Files.Contents[redRoot+"/run.jsonl"] = []byte("{}\n")
 	port := host.Port()
@@ -295,6 +349,8 @@ func TestCompressRawFileReportsACompressionFailure(t *testing.T) {
 }
 
 func TestSummaryArchiveDayReportsAnUnreadableSummary(t *testing.T) {
+	t.Parallel()
+
 	host := redCompactionHost()
 	host.Files.Contents[redLooseRun] = []byte("{")
 	info, err := host.Port().Files.Stat(redLooseRun)
@@ -307,6 +363,8 @@ func TestSummaryArchiveDayReportsAnUnreadableSummary(t *testing.T) {
 }
 
 func TestCompactSummariesReportsAListingFailure(t *testing.T) {
+	t.Parallel()
+
 	host := redCompactionHost()
 	port := host.Port()
 	redReadDirFails(&port, redRoot, errRed)
@@ -316,6 +374,8 @@ func TestCompactSummariesReportsAListingFailure(t *testing.T) {
 }
 
 func TestCompactSummariesLeavesProtectedSummariesAlone(t *testing.T) {
+	t.Parallel()
+
 	host := redCompactionHost()
 	protected := redRoot + "/keep.summary.json"
 	host.Files.Contents[protected] = []byte("{")
@@ -328,6 +388,8 @@ func TestCompactSummariesLeavesProtectedSummariesAlone(t *testing.T) {
 }
 
 func TestCompactSummariesReportsAnEntryInfoFailure(t *testing.T) {
+	t.Parallel()
+
 	host := redCompactionHost()
 	redPlace(host, redLooseRun, redMarshal(t, redSummary("run", redStart)), redStart)
 	port := host.Port()
@@ -338,6 +400,8 @@ func TestCompactSummariesReportsAnEntryInfoFailure(t *testing.T) {
 }
 
 func TestCompactSummariesReportsAFailedRemovalOfAnExpiredSummary(t *testing.T) {
+	t.Parallel()
+
 	host := redCompactionHost()
 	expired := redStart.Add(-(domain.HistoryRetention + time.Hour))
 	redPlace(host, redLooseRun, redMarshal(t, redSummary("run", expired)), expired)
@@ -349,6 +413,8 @@ func TestCompactSummariesReportsAFailedRemovalOfAnExpiredSummary(t *testing.T) {
 }
 
 func TestCompactSummariesReportsAnUnreadableRecentSummary(t *testing.T) {
+	t.Parallel()
+
 	host := redCompactionHost()
 	redPlace(host, redLooseRun, []byte("{"), redStart)
 	if err := compactSummaries(host.Port(), redRoot, redStart, map[string]bool{}); err == nil {
@@ -357,6 +423,8 @@ func TestCompactSummariesReportsAnUnreadableRecentSummary(t *testing.T) {
 }
 
 func TestCompactSummariesMergesIntoAnExistingArchive(t *testing.T) {
+	t.Parallel()
+
 	host := redCompactionHost()
 	day := time.Date(2026, time.November, 20, 0, 0, 0, 0, time.UTC)
 	host.Files.Contents[redHistoryDay] = redGzip(t, redMarshal(t, redSummary("old", day.Add(time.Hour))))
@@ -376,6 +444,8 @@ func TestCompactSummariesMergesIntoAnExistingArchive(t *testing.T) {
 }
 
 func TestCompactSummariesReportsAnArchiveReadFailure(t *testing.T) {
+	t.Parallel()
+
 	host := redCompactionHost()
 	day := time.Date(2026, time.November, 20, 0, 0, 0, 0, time.UTC)
 	host.Files.Contents[redHistoryDay] = redGzip(t, redMarshal(t, redSummary("old", day)))
@@ -388,6 +458,8 @@ func TestCompactSummariesReportsAnArchiveReadFailure(t *testing.T) {
 }
 
 func TestCompactSummariesReportsALooseSummaryReadFailureAfterTheDayIsKnown(t *testing.T) {
+	t.Parallel()
+
 	host := redCompactionHost()
 	day := time.Date(2026, time.November, 20, 0, 0, 0, 0, time.UTC)
 	loose := redRoot + "/new.summary.json"
@@ -400,6 +472,8 @@ func TestCompactSummariesReportsALooseSummaryReadFailureAfterTheDayIsKnown(t *te
 }
 
 func TestCompactSummariesRejectsALooseSummaryThatChangedToMalformedJSON(t *testing.T) {
+	t.Parallel()
+
 	host := redCompactionHost()
 	day := time.Date(2026, time.November, 20, 0, 0, 0, 0, time.UTC)
 	loose := redRoot + "/new.summary.json"
@@ -412,6 +486,8 @@ func TestCompactSummariesRejectsALooseSummaryThatChangedToMalformedJSON(t *testi
 }
 
 func TestCompactSummariesReportsAFailedDestinationWrite(t *testing.T) {
+	t.Parallel()
+
 	host := redCompactionHost()
 	day := time.Date(2026, time.November, 20, 0, 0, 0, 0, time.UTC)
 	redPlace(host, redRoot+"/new.summary.json", redMarshal(t, redSummary("new", day)), day)
@@ -423,6 +499,8 @@ func TestCompactSummariesReportsAFailedDestinationWrite(t *testing.T) {
 }
 
 func TestCompactSummariesReportsAFailedRemovalOfACompactedSource(t *testing.T) {
+	t.Parallel()
+
 	host := redCompactionHost()
 	day := time.Date(2026, time.November, 20, 0, 0, 0, 0, time.UTC)
 	loose := redRoot + "/new.summary.json"
@@ -441,6 +519,8 @@ func TestCompactSummariesReportsAFailedRemovalOfACompactedSource(t *testing.T) {
 }
 
 func TestCompactSummariesKeysAnonymousSummariesByTheirContentHash(t *testing.T) {
+	t.Parallel()
+
 	host := redCompactionHost()
 	day := time.Date(2026, time.November, 20, 0, 0, 0, 0, time.UTC)
 	anonymous := redSummary("", day)
@@ -455,6 +535,8 @@ func TestCompactSummariesKeysAnonymousSummariesByTheirContentHash(t *testing.T) 
 }
 
 func TestCompactRawReportsAListingFailure(t *testing.T) {
+	t.Parallel()
+
 	host := redCompactionHost()
 	port := host.Port()
 	redReadDirFails(&port, redRoot, errRed)
@@ -464,6 +546,8 @@ func TestCompactRawReportsAListingFailure(t *testing.T) {
 }
 
 func TestCompactRawReportsAnEntryInfoFailure(t *testing.T) {
+	t.Parallel()
+
 	host := redCompactionHost()
 	redPlace(host, redRoot+"/run.jsonl", []byte("{}\n"), redStart.Add(-48*time.Hour))
 	port := host.Port()
@@ -474,6 +558,8 @@ func TestCompactRawReportsAnEntryInfoFailure(t *testing.T) {
 }
 
 func TestCompactRawReportsAPriorDayCompressionFailure(t *testing.T) {
+	t.Parallel()
+
 	host := redCompactionHost()
 	redPlace(host, redRoot+"/run.jsonl", []byte("{}\n"), redStart.Add(-48*time.Hour))
 	port := host.Port()
@@ -484,6 +570,8 @@ func TestCompactRawReportsAPriorDayCompressionFailure(t *testing.T) {
 }
 
 func TestPruneDirectoryReportsAListingFailure(t *testing.T) {
+	t.Parallel()
+
 	host := redCompactionHost()
 	port := host.Port()
 	redReadDirFails(&port, redRoot+"/receipts", errRed)
@@ -493,6 +581,8 @@ func TestPruneDirectoryReportsAListingFailure(t *testing.T) {
 }
 
 func TestPruneDirectorySkipsEntriesThatAreNotRegularFiles(t *testing.T) {
+	t.Parallel()
+
 	host := redCompactionHost()
 	receipts := redRoot + "/receipts"
 	host.Files.Dirs[receipts+"/nested"] = true
@@ -505,6 +595,8 @@ func TestPruneDirectorySkipsEntriesThatAreNotRegularFiles(t *testing.T) {
 }
 
 func TestPruneDirectoryReportsAnEntryInfoFailure(t *testing.T) {
+	t.Parallel()
+
 	host := redCompactionHost()
 	receipts := redRoot + "/receipts"
 	redPlace(host, receipts+"/receipt.json", []byte("{}"), redStart)
@@ -516,6 +608,8 @@ func TestPruneDirectoryReportsAnEntryInfoFailure(t *testing.T) {
 }
 
 func TestPruneDirectoryRemovesOldTemporariesAndKeepsFreshOnes(t *testing.T) {
+	t.Parallel()
+
 	host := redCompactionHost()
 	receipts := redRoot + "/receipts"
 	old := redStart.Add(-2 * time.Hour)
@@ -533,6 +627,8 @@ func TestPruneDirectoryRemovesOldTemporariesAndKeepsFreshOnes(t *testing.T) {
 }
 
 func TestPruneDirectoryReportsAFailedTemporaryRemoval(t *testing.T) {
+	t.Parallel()
+
 	host := redCompactionHost()
 	receipts := redRoot + "/receipts"
 	redPlace(host, receipts+"/.old.tmp", []byte("x"), redStart.Add(-2*time.Hour))
@@ -544,6 +640,8 @@ func TestPruneDirectoryReportsAFailedTemporaryRemoval(t *testing.T) {
 }
 
 func TestPruneDirectoryReportsAFailedExpiredRemoval(t *testing.T) {
+	t.Parallel()
+
 	host := redCompactionHost()
 	receipts := redRoot + "/receipts"
 	redPlace(host, receipts+"/old.json", []byte("x"), redStart.Add(-(domain.HistoryRetention + time.Hour)))
@@ -555,6 +653,8 @@ func TestPruneDirectoryReportsAFailedExpiredRemoval(t *testing.T) {
 }
 
 func TestPruneDirectoryRemovesOldestFilesUntilUnderTheCap(t *testing.T) {
+	t.Parallel()
+
 	host := redCompactionHost()
 	receipts := redRoot + "/receipts"
 	redPlace(host, receipts+"/a.json", []byte("aa"), redStart.Add(-3*time.Hour))
@@ -571,6 +671,8 @@ func TestPruneDirectoryRemovesOldestFilesUntilUnderTheCap(t *testing.T) {
 }
 
 func TestPruneDirectoryReportsAFailedCapRemoval(t *testing.T) {
+	t.Parallel()
+
 	host := redCompactionHost()
 	receipts := redRoot + "/receipts"
 	redPlace(host, receipts+"/a.json", []byte("aa"), redStart.Add(-3*time.Hour))
@@ -583,6 +685,8 @@ func TestPruneDirectoryReportsAFailedCapRemoval(t *testing.T) {
 }
 
 func TestPruneTemporaryFilesReportsAListingFailure(t *testing.T) {
+	t.Parallel()
+
 	host := redCompactionHost()
 	port := host.Port()
 	redReadDirFails(&port, redRoot+"/owner-metadata", errRed)
@@ -592,6 +696,8 @@ func TestPruneTemporaryFilesReportsAListingFailure(t *testing.T) {
 }
 
 func TestPruneTemporaryFilesIgnoresOrdinaryFilesAndDirectories(t *testing.T) {
+	t.Parallel()
+
 	host := redCompactionHost()
 	metadata := redRoot + "/owner-metadata"
 	redPlace(host, metadata+"/record.json", []byte("{}"), redStart.Add(-2*time.Hour))
@@ -605,6 +711,8 @@ func TestPruneTemporaryFilesIgnoresOrdinaryFilesAndDirectories(t *testing.T) {
 }
 
 func TestPruneTemporaryFilesReportsAnEntryInfoFailure(t *testing.T) {
+	t.Parallel()
+
 	host := redCompactionHost()
 	metadata := redRoot + "/owner-metadata"
 	redPlace(host, metadata+"/.owner-metadata-1.tmp", []byte("x"), redStart)
@@ -616,6 +724,8 @@ func TestPruneTemporaryFilesReportsAnEntryInfoFailure(t *testing.T) {
 }
 
 func TestPruneTemporaryFilesRemovesOnlyExpiredTemporaries(t *testing.T) {
+	t.Parallel()
+
 	host := redCompactionHost()
 	metadata := redRoot + "/owner-metadata"
 	redPlace(host, metadata+"/.owner-metadata-old.tmp", []byte("x"), redStart.Add(-2*time.Hour))
@@ -632,6 +742,8 @@ func TestPruneTemporaryFilesRemovesOnlyExpiredTemporaries(t *testing.T) {
 }
 
 func TestPruneTemporaryFilesReportsAFailedRemoval(t *testing.T) {
+	t.Parallel()
+
 	host := redCompactionHost()
 	metadata := redRoot + "/owner-metadata"
 	redPlace(host, metadata+"/.owner-metadata-old.tmp", []byte("x"), redStart.Add(-2*time.Hour))
@@ -643,6 +755,8 @@ func TestPruneTemporaryFilesReportsAFailedRemoval(t *testing.T) {
 }
 
 func TestPruneHistoryReportsAFailedDirectoryPrune(t *testing.T) {
+	t.Parallel()
+
 	host := redCompactionHost()
 	port := host.Port()
 	redReadDirFails(&port, redRoot+"/history", errRed)
@@ -652,6 +766,8 @@ func TestPruneHistoryReportsAFailedDirectoryPrune(t *testing.T) {
 }
 
 func TestPruneHistoryReportsASecondListingFailure(t *testing.T) {
+	t.Parallel()
+
 	host := redCompactionHost()
 	port := host.Port()
 	redListing(&port, redRoot+"/history", 2, func([]fs.DirEntry) ([]fs.DirEntry, error) { return nil, errRed })
@@ -661,6 +777,8 @@ func TestPruneHistoryReportsASecondListingFailure(t *testing.T) {
 }
 
 func TestPruneHistoryReportsAnArchiveInfoFailureAfterTheFirstListing(t *testing.T) {
+	t.Parallel()
+
 	host := redCompactionHost()
 	archive := redRoot + "/history/2026-11-20.jsonl.gz"
 	host.Files.Contents[archive] = redGzip(t, redMarshal(t, redSummary("old", redStart)))
@@ -678,6 +796,8 @@ func TestPruneHistoryReportsAnArchiveInfoFailureAfterTheFirstListing(t *testing.
 }
 
 func TestPruneHistoryKeepsNonArchiveEntries(t *testing.T) {
+	t.Parallel()
+
 	host := redCompactionHost()
 	history := redRoot + "/history"
 	host.Files.Contents[history+"/notes.txt"] = []byte("not an archive")
@@ -691,6 +811,8 @@ func TestPruneHistoryKeepsNonArchiveEntries(t *testing.T) {
 }
 
 func TestPruneHistoryRemovesAnAlreadyAggregatedOversizeArchive(t *testing.T) {
+	t.Parallel()
+
 	host := redCompactionHost()
 	history := redRoot + "/history"
 	archive := history + "/2026-11-20.jsonl.gz"
@@ -707,6 +829,8 @@ func TestPruneHistoryRemovesAnAlreadyAggregatedOversizeArchive(t *testing.T) {
 }
 
 func TestPruneHistoryReportsAnUnreadableOversizeArchive(t *testing.T) {
+	t.Parallel()
+
 	host := redCompactionHost()
 	history := redRoot + "/history"
 	archive := history + "/2026-11-20.jsonl.gz"
@@ -719,6 +843,8 @@ func TestPruneHistoryReportsAnUnreadableOversizeArchive(t *testing.T) {
 }
 
 func TestPruneHistoryAggregatesAnOversizeArchiveBeforeItsRemoval(t *testing.T) {
+	t.Parallel()
+
 	host := redCompactionHost()
 	history := redRoot + "/history"
 	archive := history + "/2026-11-20.jsonl.gz"
@@ -734,6 +860,8 @@ func TestPruneHistoryAggregatesAnOversizeArchiveBeforeItsRemoval(t *testing.T) {
 }
 
 func TestPruneHistoryReportsAFailedAggregateWrite(t *testing.T) {
+	t.Parallel()
+
 	host := redCompactionHost()
 	history := redRoot + "/history"
 	archive := history + "/2026-11-20.jsonl.gz"
@@ -747,6 +875,8 @@ func TestPruneHistoryReportsAFailedAggregateWrite(t *testing.T) {
 }
 
 func TestCompactLockedReportsEachStageFailure(t *testing.T) {
+	t.Parallel()
+
 	stages := []struct {
 		name  string
 		setup func(host *systemtest.Host, port *system.System)
@@ -764,6 +894,8 @@ func TestCompactLockedReportsEachStageFailure(t *testing.T) {
 	}
 	for _, stage := range stages {
 		t.Run(stage.name, func(t *testing.T) {
+			t.Parallel()
+
 			host := redCompactionHost()
 			port := host.Port()
 			stage.setup(host, &port)
@@ -775,6 +907,8 @@ func TestCompactLockedReportsEachStageFailure(t *testing.T) {
 }
 
 func TestCopyGzipReportsAnOpenFailure(t *testing.T) {
+	t.Parallel()
+
 	port := redHost().Port()
 	port.Files.OpenFile = func(string, int, fs.FileMode) (system.File, error) { return nil, errRed }
 	if err := copyGzip(port, io.Discard, redRoot+"/run.jsonl.gz"); !errors.Is(err, errRed) {
@@ -783,6 +917,8 @@ func TestCopyGzipReportsAnOpenFailure(t *testing.T) {
 }
 
 func TestCopyGzipRejectsAStreamThatIsNotGzip(t *testing.T) {
+	t.Parallel()
+
 	host := redCompactionHost()
 	host.Files.Contents[redRoot+"/run.jsonl.gz"] = []byte("plain text")
 	if err := copyGzip(host.Port(), io.Discard, redRoot+"/run.jsonl.gz"); err == nil {
@@ -791,6 +927,8 @@ func TestCopyGzipRejectsAStreamThatIsNotGzip(t *testing.T) {
 }
 
 func TestCopyGzipRejectsATruncatedStream(t *testing.T) {
+	t.Parallel()
+
 	host := redCompactionHost()
 	whole := redGzip(t, []byte(strings.Repeat("x", 4096)))
 	host.Files.Contents[redRoot+"/run.jsonl.gz"] = whole[:len(whole)/2]
@@ -800,6 +938,8 @@ func TestCopyGzipRejectsATruncatedStream(t *testing.T) {
 }
 
 func TestCopyGzipRejectsOutputBeyondTheRawCap(t *testing.T) {
+	t.Parallel()
+
 	host := redCompactionHost()
 	var stream bytes.Buffer
 	writer := gzip.NewWriter(&stream)
@@ -819,6 +959,8 @@ func TestCopyGzipRejectsOutputBeyondTheRawCap(t *testing.T) {
 }
 
 func TestCopyGzipWritesTheWholeStream(t *testing.T) {
+	t.Parallel()
+
 	host := redCompactionHost()
 	host.Files.Contents[redRoot+"/run.jsonl.gz"] = redGzip(t, []byte("line"))
 	var destination bytes.Buffer
@@ -831,6 +973,8 @@ func TestCopyGzipWritesTheWholeStream(t *testing.T) {
 }
 
 func TestEvaluatePromotionReportsAHistoryFailure(t *testing.T) {
+	t.Parallel()
+
 	host := redCompactionHost()
 	port := host.Port()
 	redReadDirFails(&port, redRoot, errRed)
@@ -840,6 +984,8 @@ func TestEvaluatePromotionReportsAHistoryFailure(t *testing.T) {
 }
 
 func TestPruneHistorySortsMultipleOversizeArchives(t *testing.T) {
+	t.Parallel()
+
 	host := redCompactionHost()
 	history := redRoot + "/history"
 	oldest := history + "/2026-11-20.jsonl.gz"
@@ -861,6 +1007,8 @@ func TestPruneHistorySortsMultipleOversizeArchives(t *testing.T) {
 }
 
 func TestPruneHistoryReportsAFailedRemovalOfAnAggregatedArchive(t *testing.T) {
+	t.Parallel()
+
 	host := redCompactionHost()
 	history := redRoot + "/history"
 	archive := history + "/2026-11-20.jsonl.gz"

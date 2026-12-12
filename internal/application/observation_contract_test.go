@@ -54,6 +54,8 @@ func requireContractFailure(t *testing.T, err error, code status.Code) {
 }
 
 func TestObservationContractHistoryKeepsRowsAndPassesCompleteQuery(t *testing.T) {
+	t.Parallel()
+
 	fixture := newObservationFixture()
 	rows := []evidence.Summary{{RunID: "retained", Source: "hippo"}}
 	history := &observationContractHistory{rows: rows}
@@ -77,6 +79,8 @@ func TestObservationContractHistoryKeepsRowsAndPassesCompleteQuery(t *testing.T)
 }
 
 func TestObservationContractInvalidSourcePrecedesStorageAndOtherFilters(t *testing.T) {
+	t.Parallel()
+
 	fixture := newObservationFixture()
 	services := observationServices(fixture)
 	_, _, err := services.Observe(context.Background(), application.StatusRequest{Source: "bad source"})
@@ -92,6 +96,8 @@ func TestObservationContractInvalidSourcePrecedesStorageAndOtherFilters(t *testi
 }
 
 func TestObservationContractRowFiltersRetainGlobalCapacity(t *testing.T) {
+	t.Parallel()
+
 	included := coordination.ReservationEntry{RunID: "matching", Source: "hippo", Tags: map[string]string{"role": "build", "extra": "yes"}}
 	excluded := coordination.ReservationEntry{RunID: "wrong-tag", Source: "hippo", Tags: map[string]string{"role": "test"}}
 	totals := coordination.ReservationTotals{ActiveOwners: 7, WaitingOwners: 9, Owners: []coordination.ReservationEntry{included, excluded}, Waiters: []coordination.ReservationEntry{excluded, included}}
@@ -108,6 +114,8 @@ func TestObservationContractRowFiltersRetainGlobalCapacity(t *testing.T) {
 }
 
 func TestObservationContractAssessmentDecisionPreservesOrClassifiesPaths(t *testing.T) {
+	t.Parallel()
+
 	original := policy.Resolution{ResolvedProfile: "balanced", Decision: policy.DecisionRun, Reason: policy.ReasonNone}
 	cases := []struct {
 		name      string
@@ -124,6 +132,8 @@ func TestObservationContractAssessmentDecisionPreservesOrClassifiesPaths(t *test
 	}
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			actual, err := application.WithAssessmentDecision(original, test.path)
 			if err != nil || actual.Decision != test.decision || actual.Reason != test.reason || actual.Retryable != test.retryable || actual.ResolvedProfile != original.ResolvedProfile {
 				t.Fatalf("decision=%+v error=%v", actual, err)
@@ -137,6 +147,8 @@ func TestObservationContractAssessmentDecisionPreservesOrClassifiesPaths(t *test
 }
 
 func TestObservationContractPromotionUsesHealthyEvidenceButLivePressureWins(t *testing.T) {
+	t.Parallel()
+
 	memory := 20 * policy.GiB
 	history := &observationContractHistory{rows: []evidence.Summary{{Source: "hippo", PeakOwnerCount: 2, Outcome: evidence.Recorded(evidence.OutcomePassed), AvailableNonCompressedEstimateMinBytes: &memory}}}
 	services := application.ObservationServices{Evidence: history}
@@ -150,6 +162,15 @@ func TestObservationContractPromotionUsesHealthyEvidenceButLivePressureWins(t *t
 	if err != nil || !actual.Eligible || actual.EffectiveOwners != 2 || history.query.Since != evidence.HistoryRetention || !history.query.Now.Equal(now) {
 		t.Fatalf("healthy promotion=%+v query=%+v error=%v", actual, history.query, err)
 	}
+	observationContractPromotionUsesHealthyEvidenceButLivePressureWinsStep1(t, services, config, now)
+}
+
+// observationContractPromotionUsesHealthyEvidenceButLivePressureWinsStep1 is one step of TestObservationContractPromotionUsesHealthyEvidenceButLivePressureWins.
+func observationContractPromotionUsesHealthyEvidenceButLivePressureWinsStep1(t *testing.T, services application.ObservationServices, config coordination.Configuration, now time.Time) {
+	t.Helper()
+
+	var actual application.PromotionStatus
+	var err error
 	actual, err = services.EvaluatePromotion("shared", config, policy.Assessment{State: policy.StateWarning}, now)
 	if err != nil || !actual.Eligible || actual.EffectiveOwners != 1 || actual.Reason != "live-pressure-warning" {
 		t.Fatalf("pressure promotion=%+v error=%v", actual, err)
@@ -163,6 +184,8 @@ func TestObservationContractPromotionUsesHealthyEvidenceButLivePressureWins(t *t
 }
 
 func TestObservationContractSecondProbeFailureAndUnknownProfileStopBeforeSnapshot(t *testing.T) {
+	t.Parallel()
+
 	fixture := newObservationFixture()
 	services := observationServices(fixture)
 	services.Collector = &observationContractCollector{fixture: fixture, failAt: 2, failure: io.ErrUnexpectedEOF}
@@ -179,6 +202,8 @@ func TestObservationContractSecondProbeFailureAndUnknownProfileStopBeforeSnapsho
 }
 
 func TestObservationContractWatchStopsAtProjectionOutputAndWaitFailures(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name                      string
 		projectError, outputError bool
@@ -188,6 +213,8 @@ func TestObservationContractWatchStopsAtProjectionOutputAndWaitFailures(t *testi
 	}
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			fixture := newObservationFixture()
 			// The second wait is between watch frames; the first belongs to status.
 			services := observationServices(fixture)
@@ -238,6 +265,8 @@ func (clock *observationContractClock) Ticker(interval time.Duration) applicatio
 }
 
 func TestObservationContractWatchValidationAndCallerCancellation(t *testing.T) {
+	t.Parallel()
+
 	fixture := newObservationFixture()
 	services := observationServices(fixture)
 	project := func(application.StatusView) ([]byte, error) { t.Error("projection should not run"); return nil, nil }
@@ -255,6 +284,8 @@ func TestObservationContractWatchValidationAndCallerCancellation(t *testing.T) {
 }
 
 func TestObservationContractMonitorRefusalsAndInitialFailures(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name     string
 		interval time.Duration
@@ -270,6 +301,8 @@ func TestObservationContractMonitorRefusalsAndInitialFailures(t *testing.T) {
 	}
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			fixture := newObservationFixture()
 			fixture.failureAt, fixture.failure = test.phase, io.ErrClosedPipe
 			code, err := observationServices(fixture).Monitor(context.Background(), application.MonitorRequest{Interval: test.interval, RequestedProfile: test.profile}, func(application.MonitorTransition) error { return io.ErrClosedPipe })
@@ -289,8 +322,12 @@ func TestObservationContractMonitorRefusalsAndInitialFailures(t *testing.T) {
 }
 
 func TestObservationContractMonitorStopsTickerOnProbeFailureOrCancellation(t *testing.T) {
+	t.Parallel()
+
 	for _, cancelProbe := range []bool{false, true} {
 		t.Run(map[bool]string{false: "failure", true: "caller cancellation"}[cancelProbe], func(t *testing.T) {
+			t.Parallel()
+
 			fixture := newObservationFixture()
 			fixture.ticks <- fixture.now
 			ctx, cancel := context.WithCancel(context.Background())
@@ -318,13 +355,15 @@ func TestObservationContractMonitorStopsTickerOnProbeFailureOrCancellation(t *te
 }
 
 func TestObservationContractMonitorLongStableWindowHasOneTransition(t *testing.T) {
+	t.Parallel()
+
 	fixture := newObservationFixture()
 	fixture.ticks = make(chan time.Time, 20)
 	for range 20 {
 		fixture.ticks <- fixture.now
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	t.Cleanup(cancel)
 	services := observationServices(fixture)
 	services.Collector = &observationContractCollector{fixture: fixture, failAt: 21, failure: context.Canceled, cancel: cancel}
 	emitted := 0
@@ -335,9 +374,11 @@ func TestObservationContractMonitorLongStableWindowHasOneTransition(t *testing.T
 }
 
 func TestObservationContractMonitorCancelledInitialProbeDoesNotStartTicker(t *testing.T) {
+	t.Parallel()
+
 	fixture := newObservationFixture()
 	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	t.Cleanup(cancel)
 	services := observationServices(fixture)
 	services.Collector = &observationContractCollector{fixture: fixture, failAt: 1, failure: context.Canceled, cancel: cancel}
 	code, err := services.Monitor(ctx, application.MonitorRequest{Interval: time.Second}, func(application.MonitorTransition) error { t.Error("cancelled probe emitted a transition"); return nil })
@@ -347,10 +388,12 @@ func TestObservationContractMonitorCancelledInitialProbeDoesNotStartTicker(t *te
 }
 
 func TestObservationContractMonitorMissingEvidenceReportsCriticalTransition(t *testing.T) {
+	t.Parallel()
+
 	fixture := newObservationFixture()
 	fixture.sample = policy.Sample{MeasuredAt: fixture.now.Format(time.RFC3339Nano)}
 	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	t.Cleanup(cancel)
 	emissions := 0
 	code, err := observationServices(fixture).Monitor(ctx, application.MonitorRequest{Interval: time.Second}, func(transition application.MonitorTransition) error {
 		emissions++
@@ -366,10 +409,12 @@ func TestObservationContractMonitorMissingEvidenceReportsCriticalTransition(t *t
 }
 
 func TestObservationContractMonitorPendingTickCannotCollectAfterCallerStop(t *testing.T) {
+	t.Parallel()
+
 	fixture := newObservationFixture()
 	fixture.ticks <- fixture.now
 	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	t.Cleanup(cancel)
 	code, err := observationServices(fixture).Monitor(ctx, application.MonitorRequest{Interval: time.Second}, func(application.MonitorTransition) error { cancel(); return nil })
 	if code != 0 || err != nil || fixture.samples != 1 || !fixture.stopped {
 		t.Fatalf("code=%d error=%v samples=%d stopped=%t", code, err, fixture.samples, fixture.stopped)

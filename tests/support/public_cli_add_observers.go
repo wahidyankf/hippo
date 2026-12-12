@@ -54,14 +54,14 @@ func (driver *Driver) publicCLIAddObserverBindings() []contract.StepBinding {
 // configurationSources lists, for each source the scenario can name, the default
 // profile its file declares. Each source gets a different profile, so the
 // profile status reports names the one source that was read.
-var configurationSources = map[string]string{
+var configurationSources = map[string]string{ //nolint:gochecknoglobals // A fixed table that the steps only read.
 	configFlag:               "constrained",
 	tierEnvironmentConfig:    "minimal",
 	defaultConfigEnvironment: profileBalanced,
 }
 
 // configurationSourceSets names which sources each scenario row sets.
-var configurationSourceSets = map[string][]string{
+var configurationSourceSets = map[string][]string{ //nolint:gochecknoglobals // A fixed table that the steps only read.
 	"every source":                          {configFlag, tierEnvironmentConfig, defaultConfigEnvironment},
 	"HIPPO_CONFIG and HIPPO_DEFAULT_CONFIG": {tierEnvironmentConfig, defaultConfigEnvironment},
 	"HIPPO_DEFAULT_CONFIG alone":            {defaultConfigEnvironment},
@@ -133,7 +133,7 @@ func (driver *Driver) runStatusWith(values map[string]string, arguments ...strin
 		return driver.runBinaryWith(values, arguments...)
 	}
 	stdout, stderr := &bytes.Buffer{}, &bytes.Buffer{}
-	code, _ := bootstrap.WithDefaults(system.Production, cli.Application{
+	code, _ := bootstrap.WithDefaults(system.Production, cli.Application{ //nolint:errcheck // The exit status is what this check asserts; the error carries the same outcome.
 		Stdout: stdout, Stderr: stderr, Environment: environmentPairs(values),
 		Collector: &sequenceCollector{samples: []policy.Sample{healthySample(time.Now()), healthySample(time.Now())}},
 		Sleep:     func(time.Duration) {},
@@ -192,7 +192,7 @@ func (driver *Driver) watchWaitsBetweenSnapshots(interval string) error {
 	defer interrupt(nil)
 	waits := []time.Duration{}
 	stdout, stderr := &bytes.Buffer{}, &bytes.Buffer{}
-	code, _ := bootstrap.WithDefaults(system.Production, cli.Application{
+	code, _ := bootstrap.WithDefaults(system.Production, cli.Application{ //nolint:errcheck // The exit status is what this check asserts; the error carries the same outcome.
 		Stdout: stdout, Stderr: stderr, Environment: []string{hippoRootEnvironment + "=" + driver.leaseRoot},
 		Collector: &sequenceCollector{samples: driver.samples},
 		Sleep: func(wait time.Duration) {

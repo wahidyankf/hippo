@@ -13,6 +13,8 @@ func releaseEntryServices(fixture *observationFixture) application.ReleaseServic
 }
 
 func TestReleaseEntryCheckOwnsConfigurationProbeAndStrictSampling(t *testing.T) {
+	t.Parallel()
+
 	fixture := newObservationFixture()
 	fixture.sample.PhysicalMemoryBytes = 64 * 1024 * 1024 * 1024
 	fixture.sample.EffectiveMemoryLimitBytes = fixture.sample.PhysicalMemoryBytes
@@ -27,6 +29,8 @@ func TestReleaseEntryCheckOwnsConfigurationProbeAndStrictSampling(t *testing.T) 
 }
 
 func TestReleaseEntryMonitorLoadsConfigurationAndOwnsInvocationPreparation(t *testing.T) {
+	t.Parallel()
+
 	fixture := newObservationFixture()
 	invoked := 0
 	code, err := releaseEntryServices(fixture).MonitorRelease(context.Background(), application.ReleaseMonitorRequest{MonitorConfig: application.MonitorConfig{OutputPath: "raw", SummaryPath: "summary", DeploymentRoot: "deployment"}}, func(_ context.Context, config application.MonitorConfig) error {
@@ -56,6 +60,8 @@ func (repository *releaseEntryEvidence) ReadReleaseSummary(string) ([]byte, erro
 }
 
 func TestReleaseEntryAssessmentOwnsConfigReadAndAssessmentDecision(t *testing.T) {
+	t.Parallel()
+
 	fixture := newObservationFixture()
 	services := releaseEntryServices(fixture)
 	services.Evidence = &releaseEntryEvidence{fixture: fixture}

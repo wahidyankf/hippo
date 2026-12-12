@@ -35,6 +35,8 @@ func (clock *admissionClock) Wait(_ context.Context, duration time.Duration, _ f
 }
 
 func TestAdmissionApplicationOwnsRetries(t *testing.T) {
+	t.Parallel()
+
 	clock := &admissionClock{now: time.Date(2026, 10, 7, 0, 0, 0, 0, time.UTC)}
 	attempts, closed := 0, false
 	fixture := admissionFixture{admission: application.Admission{
@@ -59,6 +61,8 @@ func TestAdmissionApplicationOwnsRetries(t *testing.T) {
 }
 
 func TestAdmissionDefaultsOptionalClock(t *testing.T) {
+	t.Parallel()
+
 	started := time.Date(2026, 10, 7, 0, 0, 0, 0, time.UTC)
 	clock := &admissionClock{now: started}
 	attempts, closed := 0, false

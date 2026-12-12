@@ -9,6 +9,8 @@ import (
 )
 
 func TestPollDescriptorClassifiesTheReadinessItReports(t *testing.T) {
+	t.Parallel()
+
 	ready, err := pollDescriptor(func(int, int) (int16, error) { return testPollInput, nil }, 3, 0)
 	if !ready || err != nil {
 		t.Fatalf("readable descriptor reported ready=%t error=%v", ready, err)

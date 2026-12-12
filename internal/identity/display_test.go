@@ -8,6 +8,8 @@ import (
 )
 
 func TestDisplayLabelExplicitValidation(t *testing.T) {
+	t.Parallel()
+
 	for _, value := range []string{"check-docs", "Build 2._:@+-", strings.Repeat("a", 64)} {
 		label, err := identity.ParseDisplayLabel(value)
 		if err != nil || label.String() != value {
@@ -16,6 +18,8 @@ func TestDisplayLabelExplicitValidation(t *testing.T) {
 	}
 	for _, value := range []string{"", strings.Repeat("a", 65), "../build", "a..b", "/private/build", `private\build`, "_build", " build", "build\nnext", "build\x1b[31m", "build\x00", "build\u754c"} {
 		t.Run(strings.ReplaceAll(value, "\x00", "NUL"), func(t *testing.T) {
+			t.Parallel()
+
 			label, err := identity.ParseDisplayLabel(value)
 			if err == nil || label.String() != "" || strings.Contains(err.Error(), value) && value != "" {
 				t.Fatalf("invalid input did not fail without echoing payload: label=%q error=%v", label.String(), err)
@@ -28,6 +32,8 @@ func TestDisplayLabelExplicitValidation(t *testing.T) {
 }
 
 func TestDisplayLabelDerivationUsesOnlySanitizedBasename(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct{ command, want string }{
 		{"/usr/bin/printf", "printf"},
 		{`C:\private\printf`, "printf"},

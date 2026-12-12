@@ -49,6 +49,8 @@ func startUsageEngine(t *testing.T, script string) (*Engine, *application.Lease,
 // TestLifetimeRecordsWaitedChildUsageBeforeExit reads the launcher's exit only
 // after the wait goroutine has recorded its usage. Run under -race, it proves
 // the capture is ordered before the exit is observed.
+//
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestLifetimeRecordsWaitedChildUsageBeforeExit(t *testing.T) {
 	config := RunConfig{WorkingDirectory: t.TempDir(), Arguments: []string{"-c", usageBusyRound + "; exit 0"}}
 	lifetime, err := startSupervisedLifetime(
@@ -68,7 +70,10 @@ func TestLifetimeRecordsWaitedChildUsageBeforeExit(t *testing.T) {
 
 // TestEngineCompletionCarriesWaitedChildUsage checks the completion the engine
 // delivers for a passed, a failed, and a waited-grandchild payload.
+//
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestEngineCompletionCarriesWaitedChildUsage(t *testing.T) {
+	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	for _, test := range []struct {
 		name, script string
 		exitCode     int
@@ -96,6 +101,8 @@ func TestEngineCompletionCarriesWaitedChildUsage(t *testing.T) {
 // helper's CPU may or may not be included, so the test checks only the bound
 // that always holds: a single busy helper cannot use more CPU than the wall
 // time the group existed before the stop.
+//
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestEngineStopReportsKilledGroupAsLowerBound(t *testing.T) {
 	engine, lease, config := startUsageEngine(t, "/usr/bin/yes >/dev/null & /bin/sleep 30")
 	started := time.Now()
@@ -116,6 +123,8 @@ func TestEngineStopReportsKilledGroupAsLowerBound(t *testing.T) {
 
 // TestEngineCompletionWithoutLauncherUsageIsUnmeasured covers a launcher whose
 // usage was never recorded: the completion must say so rather than report zero.
+//
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestEngineCompletionWithoutLauncherUsageIsUnmeasured(t *testing.T) {
 	engine, lease, config := startUsageEngine(t, "exit 0")
 	engine.hooks.startLifetime = func(context.Context, RunConfig, string, []string, ...*os.File) (*supervisedLifetime, error) {

@@ -15,12 +15,19 @@ import (
 )
 
 func TestRunContractRejectsInvalidInputsBeforeEffects(t *testing.T) {
+	t.Parallel()
+
 	for _, stage := range []string{"cancelled", "command", "executable", "class", "sample", "termination", "admission", "lease", "collector", "environment", "reservation-environment"} {
-		t.Run(stage, func(t *testing.T) { checkRunContractRejectsInvalidInputsBeforeEffects(t, stage) })
+		t.Run(stage, func(t *testing.T) {
+			t.Parallel()
+			checkRunContractRejectsInvalidInputsBeforeEffects(t, stage)
+		})
 	}
 }
 
 func TestRunContractDefaultPolicyAndDiskPath(t *testing.T) {
+	t.Parallel()
+
 	fixture := newRunContractFixture()
 	config := fixture.settings()
 	config.Policy = policy.Policy{}
@@ -33,8 +40,12 @@ func TestRunContractDefaultPolicyAndDiskPath(t *testing.T) {
 }
 
 func TestRunContractEnvironmentNamesAndDuplicateKeys(t *testing.T) {
+	t.Parallel()
+
 	for _, name := range []string{"", "9COUNT", "COUNT-", "COUNTé", "HIPPO_CONCURRENCY"} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
 			_, err := application.NormalizeConcurrencyEnvironment([]string{name})
 			assertRunContractFailure(t, err, status.CodeArgsInvalid)
 		})
@@ -57,7 +68,44 @@ func TestRunContractEnvironmentNamesAndDuplicateKeys(t *testing.T) {
 }
 
 func TestRunContractResolvedAndReservationEnvironment(t *testing.T) {
+	t.Parallel()
+
 	resolution := policy.Resolution{ResolvedProfile: "balanced", Concurrency: 4}
+	runContractResolvedAndReservationEnvironmentStep2(t, resolution)
+	allocation := coordination.ReservationVector{CPU: 3, MemoryBytes: policy.GiB}
+	for _, value := range []string{"", "1", "3", "9", "0", "-1", "all"} {
+		t.Run(value, func(t *testing.T) {
+			t.Parallel()
+
+			environment, err := application.ReservationEnvironment([]string{"JOBS=" + value}, resolution, allocation, []string{"JOBS", "WORKERS"})
+			invalid := value == "0" || value == "-1" || value == "all"
+			if invalid {
+				if err == nil || !strings.Contains(err.Error(), "positive integer") {
+					t.Fatalf("invalid=%v", err)
+				}
+				return
+			}
+			runContractResolvedAndReservationEnvironmentStep3(t, value, err, environment)
+		})
+	}
+	runContractResolvedAndReservationEnvironmentStep1(t, resolution)
+}
+
+// runContractResolvedAndReservationEnvironmentStep1 is one step of TestRunContractResolvedAndReservationEnvironment.
+func runContractResolvedAndReservationEnvironmentStep1(t *testing.T, resolution policy.Resolution) {
+	t.Helper()
+
+	for _, allocation := range []coordination.ReservationVector{{CPU: 0, MemoryBytes: policy.GiB}, {CPU: 1, MemoryBytes: 1}} {
+		if _, err := application.ReservationEnvironment(nil, resolution, allocation, nil); err == nil {
+			t.Fatal("allocation below floor accepted")
+		}
+	}
+}
+
+// runContractResolvedAndReservationEnvironmentStep2 is one step of TestRunContractResolvedAndReservationEnvironment.
+func runContractResolvedAndReservationEnvironmentStep2(t *testing.T, resolution policy.Resolution) {
+	t.Helper()
+
 	for _, force := range []bool{false, true} {
 		environment := application.ResolvedEnvironment([]string{"JOBS=2"}, resolution, force, []string{"JOBS", "WORKERS"})
 		jobs := "2"
@@ -73,34 +121,24 @@ func TestRunContractResolvedAndReservationEnvironment(t *testing.T) {
 			t.Fatalf("empty resolution mutated env=%v", actual)
 		}
 	}
-	allocation := coordination.ReservationVector{CPU: 3, MemoryBytes: policy.GiB}
-	for _, value := range []string{"", "1", "3", "9", "0", "-1", "all"} {
-		t.Run(value, func(t *testing.T) {
-			environment, err := application.ReservationEnvironment([]string{"JOBS=" + value}, resolution, allocation, []string{"JOBS", "WORKERS"})
-			invalid := value == "0" || value == "-1" || value == "all"
-			if invalid {
-				if err == nil || !strings.Contains(err.Error(), "positive integer") {
-					t.Fatalf("invalid=%v", err)
-				}
-				return
-			}
-			want := value
-			if value == "" || value == "9" {
-				want = "3"
-			}
-			if err != nil || application.EnvironmentValue(environment, "JOBS") != want || application.EnvironmentValue(environment, "WORKERS") != "3" || application.EnvironmentValue(environment, "HIPPO_CONCURRENCY") != "3" || application.EnvironmentValue(environment, "HIPPO_RESERVED_MEMORY_BYTES") != "1073741824" {
-				t.Fatalf("allocation env=%v err=%v", environment, err)
-			}
-		})
+}
+
+// runContractResolvedAndReservationEnvironmentStep3 is one step of TestRunContractResolvedAndReservationEnvironment.
+func runContractResolvedAndReservationEnvironmentStep3(t *testing.T, value string, err error, environment []string) {
+	t.Helper()
+
+	want := value
+	if value == "" || value == "9" {
+		want = "3"
 	}
-	for _, allocation := range []coordination.ReservationVector{{CPU: 0, MemoryBytes: policy.GiB}, {CPU: 1, MemoryBytes: 1}} {
-		if _, err := application.ReservationEnvironment(nil, resolution, allocation, nil); err == nil {
-			t.Fatal("allocation below floor accepted")
-		}
+	if err != nil || application.EnvironmentValue(environment, "JOBS") != want || application.EnvironmentValue(environment, "WORKERS") != "3" || application.EnvironmentValue(environment, "HIPPO_CONCURRENCY") != "3" || application.EnvironmentValue(environment, "HIPPO_RESERVED_MEMORY_BYTES") != "1073741824" {
+		t.Fatalf("allocation env=%v err=%v", environment, err)
 	}
 }
 
 func TestRunContractOutcomeAndFailurePromotion(t *testing.T) {
+	t.Parallel()
+
 	for _, outcome := range []evidence.Outcome{evidence.OutcomeUnset, evidence.OutcomePassed, evidence.OutcomeTaskFailed, evidence.OutcomeCapacityDeferred} {
 		actual, err := application.FinalOutcome(outcome)
 		if outcome == evidence.OutcomeUnset {
@@ -115,21 +153,18 @@ func TestRunContractOutcomeAndFailurePromotion(t *testing.T) {
 }
 
 func TestRunContractReleaseFailurePromotion(t *testing.T) {
+	t.Parallel()
+
 	for _, reason := range []policy.Reason{policy.ReasonNone, policy.ReasonStorageBlocked, policy.ReasonCapacityDeferred, policy.ReasonReplanRequired, policy.ReasonPressureShed} {
-		var own error
-		if reason != policy.ReasonNone {
-			own = policy.Stopped(reason, nil)
-		}
-		code, err := application.PromoteRelease(0, own, errRunContract)
-		if reason == policy.ReasonStorageBlocked || reason == policy.ReasonCapacityDeferred {
-			stop, ok := errors.AsType[*policy.Stop](err)
-			if code != 0 || !ok || stop.Reason != reason || !errors.Is(err, errRunContract) {
-				t.Fatalf("preserved=%d %v", code, err)
-			}
-		} else if code != 1 || !errors.Is(err, errRunContract) {
-			t.Fatalf("promoted=%d %v", code, err)
-		}
+		runContractReleaseFailurePromotionStep2(t, reason)
 	}
+	runContractReleaseFailurePromotionStep1(t)
+}
+
+// runContractReleaseFailurePromotionStep1 is one step of TestRunContractReleaseFailurePromotion.
+func runContractReleaseFailurePromotionStep1(t *testing.T) {
+	t.Helper()
+
 	for _, release := range []error{nil, errRunContract} {
 		code, err := application.PromoteRelease(7, context.Canceled, release)
 		if code != 7 || !errors.Is(err, context.Canceled) {
@@ -138,7 +173,28 @@ func TestRunContractReleaseFailurePromotion(t *testing.T) {
 	}
 }
 
+// runContractReleaseFailurePromotionStep2 is one step of TestRunContractReleaseFailurePromotion.
+func runContractReleaseFailurePromotionStep2(t *testing.T, reason policy.Reason) {
+	t.Helper()
+
+	var own error
+	if reason != policy.ReasonNone {
+		own = policy.Stopped(reason, nil)
+	}
+	code, err := application.PromoteRelease(0, own, errRunContract)
+	if reason == policy.ReasonStorageBlocked || reason == policy.ReasonCapacityDeferred {
+		stop, ok := errors.AsType[*policy.Stop](err)
+		if code != 0 || !ok || stop.Reason != reason || !errors.Is(err, errRunContract) {
+			t.Fatalf("preserved=%d %v", code, err)
+		}
+	} else if code != 1 || !errors.Is(err, errRunContract) {
+		t.Fatalf("promoted=%d %v", code, err)
+	}
+}
+
 func TestRunContractFinalizeFailurePromotion(t *testing.T) {
+	t.Parallel()
+
 	fixture := newRunContractFixture()
 	fixture.refused = true
 	for _, launched := range []bool{false, true} {
@@ -180,6 +236,19 @@ func checkRunContractRejectsInvalidInputsBeforeEffects(t *testing.T, stage strin
 		failure := status.Fail(status.CodeArgsInvalid, "invalid command")
 		fixture.validateFailure = &failure
 		wantCode = failure.Status()
+	case "reservation-environment":
+		config.ConcurrencyEnvironment = []string{"HIPPO_PRIVATE"}
+		config.ReservationPolicy.Enabled = true
+		wantCode = 0
+	default:
+		invalidateRunContractSetting(&config, stage)
+	}
+	checkRunContractRejectsInvalidInputsBeforeEffectsStep1(ctx, t, fixture, config, wantCode, stage)
+}
+
+// invalidateRunContractSetting makes the one setting a stage names invalid.
+func invalidateRunContractSetting(config *application.RunConfig, stage string) {
+	switch stage {
 	case "class":
 		config.TaskClass = "invalid"
 	case "sample":
@@ -194,11 +263,13 @@ func checkRunContractRejectsInvalidInputsBeforeEffects(t *testing.T, stage strin
 		config.Collector = nil
 	case "environment":
 		config.ConcurrencyEnvironment = []string{"bad-name"}
-	case "reservation-environment":
-		config.ConcurrencyEnvironment = []string{"HIPPO_PRIVATE"}
-		config.ReservationPolicy.Enabled = true
-		wantCode = 0
 	}
+}
+
+// checkRunContractRejectsInvalidInputsBeforeEffectsStep1 is one step of checkRunContractRejectsInvalidInputsBeforeEffects.
+func checkRunContractRejectsInvalidInputsBeforeEffectsStep1(ctx context.Context, t *testing.T, fixture *runContractFixture, config application.RunConfig, wantCode int, stage string) {
+	t.Helper()
+
 	code, err := fixture.services().Run(ctx, config)
 	if code != wantCode || err == nil || fixture.starts != 0 || fixture.cleanups != 0 || fixture.closed != 0 {
 		t.Fatalf("result=%d %v trace=%v", code, err, fixture.trace)

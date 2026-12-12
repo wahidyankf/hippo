@@ -72,7 +72,7 @@ type ConformanceSession struct {
 	Close               func() error
 }
 
-// ConformanceService executes manifest-driven consumer verification. The composition root supplies Now; the
+// ConformanceService executes manifest-driven consumer verification. The composition root supplies Now and Wait; the
 // service never reads the clock itself.
 type ConformanceService struct {
 	Environment ConformanceEnvironment
@@ -94,7 +94,8 @@ type conformanceLockedWriter struct {
 func (writer *conformanceLockedWriter) Write(data []byte) (int, error) {
 	writer.mutex.Lock()
 	defer writer.mutex.Unlock()
-	return writer.target.Write(data)
+	written, err := writer.target.Write(data)
+	return written, errors.Join(err)
 }
 
 // CleanConformanceCapacitySkip accepts only an unwrapped command exit with proof of no start.
@@ -121,7 +122,7 @@ func (service ConformanceService) Run(ctx context.Context, path string, output i
 	}
 	defer func() { returnError = errors.Join(returnError, session.Close()) }()
 	if service.Wait == nil {
-		service.Wait = waitConformanceHold
+		service.Wait = holdNothing
 	}
 	manifest := session.Manifest()
 	executionOutput := io.Discard
@@ -142,7 +143,7 @@ func (service ConformanceService) Run(ctx context.Context, path string, output i
 	if result == nil && output != nil {
 		_, result = fmt.Fprintln(output, "four-consumer conformance passed with unchanged checkouts")
 	}
-	return result
+	return errors.Join(result)
 }
 
 func reconcileConformanceCheckouts(ctx context.Context, session ConformanceSession, consumers []ConformanceConsumer, states map[string]ConformanceCheckoutState) error {
@@ -154,7 +155,7 @@ func reconcileConformanceCheckouts(ctx context.Context, session ConformanceSessi
 			continue
 		}
 		if after != states[consumer.Name] {
-			result = errors.Join(result, fmt.Errorf("consumer %q checkout changed during conformance", consumer.Name))
+			result = errors.Join(result, fmt.Errorf("consumer %q %w", consumer.Name, errCheckoutChangedDuringConformance))
 		}
 	}
 	return result
@@ -212,10 +213,10 @@ func (service ConformanceService) verifyDeferralRetry(ctx context.Context, sessi
 		return fmt.Errorf("consumer %q did not survive a capacity deferral, so it would read exit 124 as an admission: %w", consumer.Name, executeError)
 	}
 	if elapsed < conformanceDeferralProbeHold {
-		return fmt.Errorf("consumer %q probe returned in %s, before capacity could free, so it never waited on HIPPO admission", consumer.Name, elapsed.Round(time.Millisecond))
+		return fmt.Errorf("consumer %q probe returned in %s, %w", consumer.Name, elapsed.Round(time.Millisecond), errBeforeCapacityCouldFreeSo)
 	}
 	_, err = fmt.Fprintf(output, "consumer %q retried a capacity deferral instead of reading it as an admission\n", consumer.Name)
-	return err
+	return errors.Join(err)
 }
 
 func executeConformanceCheck(ctx context.Context, session ConformanceSession, check ConformanceCheck, output io.Writer) error {
@@ -250,7 +251,7 @@ func executeConformanceCheck(ctx context.Context, session ConformanceSession, ch
 		}
 		if CleanConformanceCapacitySkip(joinedError, commandOutput.Bytes(), verified) {
 			_, err := fmt.Fprintf(output, "coordination check for consumer %q skipped: live host capacity is unsuitable\n", check.Consumer)
-			return err
+			return errors.Join(err)
 		}
 	}
 	return fmt.Errorf("coordination check for consumer %q failed: %w", check.Consumer, joinedError)
@@ -276,11 +277,6 @@ func (service ConformanceService) executeManifest(ctx context.Context, session C
 	return executeConformancePhase(ctx, session, manifest.Consumers, func(consumer ConformanceConsumer) []ConformanceCommand { return consumer.Gates }, "gate", output)
 }
 
-func waitConformanceHold(ctx context.Context, duration time.Duration) {
-	timer := time.NewTimer(duration)
-	defer timer.Stop()
-	select {
-	case <-ctx.Done():
-	case <-timer.C:
-	}
-}
+// holdNothing is the hold of a service composed without a Wait: the application never reads the clock, so the
+// deferral probe follows at once unless the composition root supplies a real hold.
+func holdNothing(context.Context, time.Duration) {}

@@ -9,8 +9,9 @@ import (
 	"io"
 	"io/fs"
 	"os"
-	"os/exec"
+	"os/exec" //nolint:depguard // Lifetime supervision, descriptor inheritance and process groups only show with real processes.
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -21,12 +22,13 @@ import (
 	"github.com/wahidyankf/hippo/internal/application"
 	"github.com/wahidyankf/hippo/internal/domain/coordination"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/wahidyankf/hippo/internal/adapters/evidence"
 	"github.com/wahidyankf/hippo/internal/adapters/system"
 	"github.com/wahidyankf/hippo/internal/adapters/system/systemtest"
 	"github.com/wahidyankf/hippo/internal/policy"
 	"github.com/wahidyankf/hippo/internal/status"
-	"golang.org/x/sys/unix" //nolint:depguard // Kernel-lock fixtures must exercise the same flock implementation as production.
 )
 
 // forcedStopExitCode is the shell convention for a child killed by SIGKILL.
@@ -38,7 +40,9 @@ const forcedStopExitCode = 137
 // the lifetime under test ever started.
 const evidenceDecidesAdmission = time.Hour
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestContextualReleaseRetainsBoundedOwnershipCleanup(t *testing.T) {
+	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	for _, kind := range []string{"session", "reservation"} {
 		for _, variant := range []string{"legacy", "explicit", "cancelled", "expired"} {
 			t.Run(kind+"/"+variant, func(t *testing.T) {
@@ -79,9 +83,17 @@ func requireContextualReleaseOwnership(t *testing.T, kind, variant string) {
 		finished = true
 	case <-probe.C:
 	}
+	requireContextualReleaseOwnershipStep1(t, probe, lock, finished, premature, released, session, root)
+}
+
+// requireContextualReleaseOwnershipStep1 is one step of requireContextualReleaseOwnership.
+func requireContextualReleaseOwnershipStep1(t *testing.T, probe *time.Timer, lock *os.File, finished bool, premature error, released <-chan error, session *Session, root string) {
+	t.Helper()
+
+	var err error
 	probe.Stop()
-	if err := releaseCoordinationLock(system.Production, lock); err != nil {
-		t.Error(err)
+	if releaseCoordinationLockError := releaseCoordinationLock(system.Production, lock); releaseCoordinationLockError != nil {
+		t.Error(releaseCoordinationLockError)
 	}
 	if finished {
 		t.Fatalf("cleanup returned before its real lock was released: %v", premature)
@@ -261,6 +273,8 @@ func requireStop(t *testing.T, code int, err error, want policy.Reason) {
 }
 
 func TestRunHostAdmissionDeferralWritesNeverStartedReceipt(t *testing.T) {
+	t.Parallel()
+
 	deferral := deferAtTheDeadline(t)
 	root := deferral.root
 	requireStop(t, deferral.code, deferral.err, policy.ReasonCapacityDeferred)
@@ -282,6 +296,8 @@ func TestRunHostAdmissionDeferralWritesNeverStartedReceipt(t *testing.T) {
 // the deadline deferred to the word v0.8.4 wrote for it. The run starts with no
 // outcome decided, so the deferral has to decide it.
 func TestDeadlineDeferralSummaryRecordsCapacityDeferred(t *testing.T) {
+	t.Parallel()
+
 	deferral := deferAtTheDeadline(t)
 	requireStop(t, deferral.code, deferral.err, policy.ReasonCapacityDeferred)
 	summaryPaths, err := filepath.Glob(filepath.Join(deferral.root, "*.summary.json"))
@@ -307,9 +323,11 @@ func TestDeadlineDeferralSummaryRecordsCapacityDeferred(t *testing.T) {
 // summary's name is fixed by the clock and the process, so a directory stands
 // there: evidence cleanup passes it over, and the final link cannot replace it.
 func TestADeferralWhoseSummaryCannotBeWrittenReportsTheFailedWrite(t *testing.T) {
+	t.Parallel()
+
 	now := time.Now()
 	deferral := deferAtTheDeadlineWith(t, func() time.Time { return now }, func(root string) {
-		summary := filepath.Join(root, EvidenceIdentifier("development-ephemeral", now, os.Getpid())+".summary.json")
+		summary := filepath.Join(root, evidence.Identifier("development-ephemeral", now, os.Getpid())+".summary.json")
 		if err := os.Mkdir(summary, 0o700); err != nil {
 			t.Fatal(err)
 		}
@@ -360,6 +378,8 @@ func (collector *stableWarningRunCollector) Collect(
 // policy admits but the resolution's own policy would not, the balanced child
 // runs to its own exit instead of being shed once the warning outlasts its grace.
 func TestARunSparesAStableWarningByThePolicyItAdmitsAgainst(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	settings := policy.DefaultPolicy()
 	settings.AdmissionWindow = evidenceDecidesAdmission
@@ -397,6 +417,8 @@ func TestARunSparesAStableWarningByThePolicyItAdmitsAgainst(t *testing.T) {
 // summary records the word that path names, and what the run says about the
 // stop is that reason, never the healthy host's assessment of "normal".
 func TestARunWhoseResolutionAlreadyStopsNeverLaunches(t *testing.T) {
+	t.Parallel()
+
 	for _, row := range []struct {
 		decision policy.Decision
 		reason   policy.Reason
@@ -410,6 +432,8 @@ func TestARunWhoseResolutionAlreadyStopsNeverLaunches(t *testing.T) {
 		},
 	} {
 		t.Run(string(row.decision), func(t *testing.T) {
+			t.Parallel()
+
 			root := t.TempDir()
 			settings := policy.DefaultPolicy()
 			settings.AdmissionWindow = evidenceDecidesAdmission
@@ -468,6 +492,8 @@ func requireSummaryOutcome(t *testing.T, root string, want evidence.Outcome) {
 // ends with no outcome decided to a supervision failure. It must never read as
 // a deferral, the default whose silent application produced 41bda15 and 529b506.
 func TestFinalOutcomeFailsAnUnsetOutcomeAsASupervisionFailure(t *testing.T) {
+	t.Parallel()
+
 	for _, outcome := range evidence.Outcomes() {
 		if final, err := finalOutcome(outcome); final != outcome || err != nil {
 			t.Errorf("finalOutcome(%s) = %s (%v), want the outcome unchanged", outcome, final, err)
@@ -490,24 +516,34 @@ func TestFinalOutcomeFailsAnUnsetOutcomeAsASupervisionFailure(t *testing.T) {
 // finalize failure: a summary that could not be written changes a run's result
 // only when the run had no failure of its own.
 func TestPromoteFinalizeDecidesWhatTheCallerSees(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range slices.Concat(promoteFinalizeRunErrorCases(), promoteFinalizeRefusalCases()) {
+		promoteFinalizeDecidesWhatTheCallerSeesStep1(t, test)
+	}
+}
+
+// promoteFinalizeCase is one finalize outcome and what the caller must see of it.
+type promoteFinalizeCase struct {
+	name          string
+	exitCode      int
+	returnError   error
+	finalizeError error
+	launched      bool
+	wantExit      int
+	check         func(error) string
+}
+
+// promoteFinalizeRunErrorCases are the cases where the run or a plain finalize error decides.
+func promoteFinalizeRunErrorCases() []promoteFinalizeCase {
 	runError := errors.New("child lifetime failed")
 	finalizeError := errors.New("summary link failed")
 	refusedWrite := fmt.Errorf("link the summary: %w", fs.ErrPermission)
 	// A deferral says only its reason, as a shed with nothing to report does;
 	// a shed whose child could not be confirmed stopped carries that error.
 	deferral := policy.Stopped(policy.ReasonCapacityDeferred, nil)
-	shedWithCause := policy.Stopped(policy.ReasonPressureShed, errChildRetirementUnconfirmed)
-	_, unsetFailure := finalOutcome(evidence.OutcomeUnset)
 
-	for _, test := range []struct {
-		name          string
-		exitCode      int
-		returnError   error
-		finalizeError error
-		launched      bool
-		wantExit      int
-		check         func(error) string
-	}{
+	return []promoteFinalizeCase{
 		{
 			name: "no finalize error leaves a clean result", exitCode: 0, launched: true, wantExit: 0,
 			check: requireNoError,
@@ -540,6 +576,20 @@ func TestPromoteFinalizeDecidesWhatTheCallerSees(t *testing.T) {
 			finalizeError: finalizeError, launched: true, wantExit: 1,
 			check: func(err error) string { return requireSame(err, finalizeError) },
 		},
+	}
+}
+
+// promoteFinalizeRefusalCases are the cases of refused writes, carried stops, and unset outcomes.
+func promoteFinalizeRefusalCases() []promoteFinalizeCase {
+	finalizeError := errors.New("summary link failed")
+	refusedWrite := fmt.Errorf("link the summary: %w", fs.ErrPermission)
+	// A deferral says only its reason, as a shed with nothing to report does;
+	// a shed whose child could not be confirmed stopped carries that error.
+	deferral := policy.Stopped(policy.ReasonCapacityDeferred, nil)
+	shedWithCause := policy.Stopped(policy.ReasonPressureShed, errChildRetirementUnconfirmed)
+	_, unsetFailure := finalOutcome(evidence.OutcomeUnset)
+
+	return []promoteFinalizeCase{
 		{
 			name: "a refused write over a deferral before launch is named as one", returnError: deferral,
 			finalizeError: refusedWrite, wantExit: 1, check: requireRefusedSummaryWrite,
@@ -571,17 +621,24 @@ func TestPromoteFinalizeDecidesWhatTheCallerSees(t *testing.T) {
 			name: "an unset outcome reaches the caller as a supervision failure after launch", exitCode: 0,
 			finalizeError: unsetFailure, launched: true, wantExit: 1, check: requireUnsetSupervisionFailure,
 		},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			code, err := promoteFinalize(test.exitCode, test.returnError, test.finalizeError, test.launched)
-			if code != test.wantExit {
-				t.Errorf("exit code %d, want %d", code, test.wantExit)
-			}
-			if problem := test.check(err); problem != "" {
-				t.Error(problem)
-			}
-		})
 	}
+}
+
+// promoteFinalizeDecidesWhatTheCallerSeesStep1 is one step of TestPromoteFinalizeDecidesWhatTheCallerSees.
+func promoteFinalizeDecidesWhatTheCallerSeesStep1(t *testing.T, test promoteFinalizeCase) {
+	t.Helper()
+
+	t.Run(test.name, func(t *testing.T) {
+		t.Parallel()
+
+		code, err := promoteFinalize(test.exitCode, test.returnError, test.finalizeError, test.launched)
+		if code != test.wantExit {
+			t.Errorf("exit code %d, want %d", code, test.wantExit)
+		}
+		if problem := test.check(err); problem != "" {
+			t.Error(problem)
+		}
+	})
 }
 
 // TestPromoteReleaseDecidesWhatTheCallerSeesOfAFailedRelease holds the deferred
@@ -590,31 +647,33 @@ func TestPromoteFinalizeDecidesWhatTheCallerSees(t *testing.T) {
 // keeps that reason beside the failure, and every other stop reports the
 // failure with exit status 1.
 func TestPromoteReleaseDecidesWhatTheCallerSeesOfAFailedRelease(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range slices.Concat(promoteReleaseReasonCases(), promoteReleaseStandingCases()) {
+		promoteReleaseDecidesWhatTheCallerSeesOfAFailedReleaseStep3(t, test)
+	}
+}
+
+// promoteReleaseCase is one release failure and what the caller must see of it.
+type promoteReleaseCase struct {
+	name         string
+	exitCode     int
+	returnError  error
+	releaseError error
+	wantExit     int
+	check        func(error) string
+}
+
+// promoteReleaseReasonCases are the cases where the stop reason decides how a release failure is reported.
+func promoteReleaseReasonCases() []promoteReleaseCase {
 	releaseError := errors.New("ownership release failed")
-	runError := errors.New("child lifetime failed")
-	shedWithCause := policy.Stopped(policy.ReasonPressureShed, errChildRetirementUnconfirmed)
-	storageDeferral := policy.Stopped(policy.ReasonStorageBlocked, nil)
 	bareStop := func(reason policy.Reason) error { return policy.Stopped(reason, nil) }
 	keepsReason := func(reason policy.Reason) func(error) string {
-		return func(err error) string {
-			stop, stopped := errors.AsType[*policy.Stop](err)
-			if !stopped || stop.Reason != reason || stop.Cause != releaseError { //nolint:errorlint // Identity: the stop must carry this very failure.
-				return fmt.Sprintf("reported %v, want a stop for reason %d carrying the release failure", err, reason)
-			}
-
-			return ""
-		}
+		return promoteReleaseDecidesWhatTheCallerSeesOfAFailedReleaseStep1(reason, releaseError)
 	}
 	reportsFailure := func(err error) string { return requireSame(err, releaseError) }
 
-	for _, test := range []struct {
-		name         string
-		exitCode     int
-		returnError  error
-		releaseError error
-		wantExit     int
-		check        func(error) string
-	}{
+	return []promoteReleaseCase{
 		{
 			name: "a storage deferral keeps its reason beside the release failure", returnError: bareStop(policy.ReasonStorageBlocked),
 			releaseError: releaseError, wantExit: 0, check: keepsReason(policy.ReasonStorageBlocked),
@@ -647,6 +706,18 @@ func TestPromoteReleaseDecidesWhatTheCallerSeesOfAFailedRelease(t *testing.T) {
 			name: "a clean run reports the release failure", exitCode: 0, releaseError: releaseError,
 			wantExit: 1, check: reportsFailure,
 		},
+	}
+}
+
+// promoteReleaseStandingCases are the cases where the run's own result stands.
+func promoteReleaseStandingCases() []promoteReleaseCase {
+	releaseError := errors.New("ownership release failed")
+	runError := errors.New("child lifetime failed")
+	shedWithCause := policy.Stopped(policy.ReasonPressureShed, errChildRetirementUnconfirmed)
+	storageDeferral := policy.Stopped(policy.ReasonStorageBlocked, nil)
+	bareStop := func(reason policy.Reason) error { return policy.Stopped(reason, nil) }
+
+	return []promoteReleaseCase{
 		{
 			name: "no release failure leaves a deferral", returnError: storageDeferral, wantExit: 0,
 			check: func(err error) string { return requireSame(err, storageDeferral) },
@@ -667,24 +738,48 @@ func TestPromoteReleaseDecidesWhatTheCallerSeesOfAFailedRelease(t *testing.T) {
 			returnError:  fmt.Errorf("verify: %w", bareStop(policy.ReasonStorageBlocked)),
 			releaseError: releaseError, wantExit: 0,
 			check: func(err error) string {
-				if _, stopped := errors.AsType[*policy.Stop](err); !stopped || errors.Is(err, releaseError) {
-					return fmt.Sprintf("reported %v, want the wrapped stop left as it was", err)
-				}
-
-				return ""
+				return promoteReleaseDecidesWhatTheCallerSeesOfAFailedReleaseStep2(err, releaseError)
 			},
 		},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			code, err := promoteRelease(test.exitCode, test.returnError, test.releaseError)
-			if code != test.wantExit {
-				t.Errorf("exit code %d, want %d", code, test.wantExit)
-			}
-			if problem := test.check(err); problem != "" {
-				t.Error(problem)
-			}
-		})
 	}
+}
+
+// promoteReleaseDecidesWhatTheCallerSeesOfAFailedReleaseStep1 is one step of TestPromoteReleaseDecidesWhatTheCallerSeesOfAFailedRelease.
+func promoteReleaseDecidesWhatTheCallerSeesOfAFailedReleaseStep1(reason policy.Reason, releaseError error) func(error) string {
+	return func(err error) string {
+		stop, stopped := errors.AsType[*policy.Stop](err)
+		if !stopped || stop.Reason != reason || stop.Cause != releaseError { //nolint:errorlint // Identity: the stop must carry this very failure.
+			return fmt.Sprintf("reported %v, want a stop for reason %d carrying the release failure", err, reason)
+		}
+
+		return ""
+	}
+}
+
+// promoteReleaseDecidesWhatTheCallerSeesOfAFailedReleaseStep2 is one step of TestPromoteReleaseDecidesWhatTheCallerSeesOfAFailedRelease.
+func promoteReleaseDecidesWhatTheCallerSeesOfAFailedReleaseStep2(err, releaseError error) string {
+	if _, stopped := errors.AsType[*policy.Stop](err); !stopped || errors.Is(err, releaseError) {
+		return fmt.Sprintf("reported %v, want the wrapped stop left as it was", err)
+	}
+
+	return ""
+}
+
+// promoteReleaseDecidesWhatTheCallerSeesOfAFailedReleaseStep3 is one step of TestPromoteReleaseDecidesWhatTheCallerSeesOfAFailedRelease.
+func promoteReleaseDecidesWhatTheCallerSeesOfAFailedReleaseStep3(t *testing.T, test promoteReleaseCase) {
+	t.Helper()
+
+	t.Run(test.name, func(t *testing.T) {
+		t.Parallel()
+
+		code, err := promoteRelease(test.exitCode, test.returnError, test.releaseError)
+		if code != test.wantExit {
+			t.Errorf("exit code %d, want %d", code, test.wantExit)
+		}
+		if problem := test.check(err); problem != "" {
+			t.Error(problem)
+		}
+	})
 }
 
 // requireNoError, requireSame, requireRefusedSummaryWrite, and
@@ -746,6 +841,8 @@ func (collector *emergencyRunCollector) Collect(ctx context.Context, previous po
 }
 
 func TestRunEmergencyTransactionalStopWritesReceiptWithoutRetry(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	settings := policy.DefaultPolicy()
 	settings.AdmissionWindow = 100 * time.Millisecond
@@ -824,6 +921,8 @@ func (collector *lostSamplerCollector) Collect(
 // host sampler is lost while its child runs to a summary that says so, with the
 // child stopped and the failure handed to the caller.
 func TestRunLosingSupervisionAfterLaunchRecordsSupervisionFailed(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	settings := policy.DefaultPolicy()
 	settings.AdmissionWindow = evidenceDecidesAdmission
@@ -854,13 +953,14 @@ func TestRunLosingSupervisionAfterLaunchRecordsSupervisionFailed(t *testing.T) {
 	requireSummaryOutcome(t, root, evidence.OutcomeSupervisionFailed)
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestCoordinationLockSerializesSameProcessByRoot(t *testing.T) {
 	root := t.TempDir()
 	first, err := acquireCoordinationLock(system.Production, context.Background(), root, time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = releaseCoordinationLock(system.Production, first) }()
+	defer func() { _ = releaseCoordinationLock(system.Production, first) }() //nolint:errcheck // Teardown after the assertions; the code under test may already have released it.
 
 	started := make(chan struct{})
 	acquired := make(chan *os.File, 1)
@@ -878,7 +978,9 @@ func TestCoordinationLockSerializesSameProcessByRoot(t *testing.T) {
 	<-started
 	select {
 	case lock := <-acquired:
-		_ = releaseCoordinationLock(system.Production, lock)
+		if releaseCoordinationLockError := releaseCoordinationLock(system.Production, lock); releaseCoordinationLockError != nil {
+			t.Fatalf("releaseCoordinationLock: %v", releaseCoordinationLockError)
+		}
 		t.Fatal("same-process coordination acquisition bypassed the existing critical section")
 	case err = <-failed:
 		t.Fatalf("same-process coordination acquisition failed before release: %v", err)
@@ -888,6 +990,14 @@ func TestCoordinationLockSerializesSameProcessByRoot(t *testing.T) {
 		t.Fatal(err)
 	}
 	first = nil
+	coordinationLockSerializesSameProcessByRootStep1(t, acquired, failed)
+}
+
+// coordinationLockSerializesSameProcessByRootStep1 is one step of TestCoordinationLockSerializesSameProcessByRoot.
+func coordinationLockSerializesSameProcessByRootStep1(t *testing.T, acquired chan *os.File, failed chan error) {
+	t.Helper()
+
+	var err error
 	select {
 	case lock := <-acquired:
 		if err = releaseCoordinationLock(system.Production, lock); err != nil {
@@ -904,6 +1014,8 @@ func TestCoordinationLockSerializesSameProcessByRoot(t *testing.T) {
 // still take the gate. The reservation wait loop reaches this state on its
 // last pass, with nanoseconds of budget left, and a lost race there turned a
 // capacity deferral into a coordination deferral with no never-started receipt.
+//
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestCoordinationLockGrantsFreeRootWhenBudgetIsNearlySpent(t *testing.T) {
 	root := t.TempDir()
 	for attempt := range 200 {
@@ -921,13 +1033,15 @@ func TestCoordinationLockGrantsFreeRootWhenBudgetIsNearlySpent(t *testing.T) {
 // refuses a held one at once, so the verdict comes from the refusal and never
 // from the runner's speed. The control at the end keeps the first check honest:
 // it means "no contention" only while a zero wait refuses a held lock.
+//
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestCoordinationLockAllowsDistinctRootsInParallel(t *testing.T) {
 	held := t.TempDir()
 	first, err := acquireCoordinationLock(system.Production, context.Background(), held, time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = releaseCoordinationLock(system.Production, first) }()
+	defer func() { _ = releaseCoordinationLock(system.Production, first) }() //nolint:errcheck // Teardown after the assertions; the code under test may already have released it.
 
 	second, err := acquireCoordinationLock(system.Production, context.Background(), t.TempDir(), 0)
 	if err != nil {
@@ -940,19 +1054,24 @@ func TestCoordinationLockAllowsDistinctRootsInParallel(t *testing.T) {
 	contended, err := acquireCoordinationLock(system.Production, context.Background(), held, 0)
 	if contended != nil || !IsCoordinationDeferred(err) {
 		if contended != nil {
-			_ = releaseCoordinationLock(system.Production, contended)
+			if releaseCoordinationLockError := releaseCoordinationLock(system.Production, contended); releaseCoordinationLockError != nil {
+				t.Fatalf("releaseCoordinationLock: %v", releaseCoordinationLockError)
+			}
 		}
 		t.Fatalf("a zero wait did not refuse the held root: lock=%v error=%v", contended, err)
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestCoordinationLockRejectsPreCanceledContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	lock, err := acquireCoordinationLock(system.Production, ctx, t.TempDir(), time.Second)
 	if lock != nil || !errors.Is(err, context.Canceled) {
 		if lock != nil {
-			_ = releaseCoordinationLock(system.Production, lock)
+			if releaseCoordinationLockError := releaseCoordinationLock(system.Production, lock); releaseCoordinationLockError != nil {
+				t.Fatalf("releaseCoordinationLock: %v", releaseCoordinationLockError)
+			}
 		}
 		t.Fatalf("pre-cancelled coordination acquisition succeeded: lock=%v error=%v", lock, err)
 	}
@@ -961,6 +1080,8 @@ func TestCoordinationLockRejectsPreCanceledContext(t *testing.T) {
 // A cancelled waiter's cleanup may start late, with its whole wait already spent
 // by a stalled goroutine. It must still take a lock nobody holds: only a lock
 // found held may be refused.
+//
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestCancelledWaiterCleanupTakesAFreeLockWithItsBudgetSpent(t *testing.T) {
 	root := t.TempDir()
 	if err := ensureReservationCoordination(system.Production, root); err != nil {
@@ -995,19 +1116,22 @@ func TestCancelledWaiterCleanupTakesAFreeLockWithItsBudgetSpent(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestCoordinationLockUsesOneBoundedWaitBudget(t *testing.T) {
 	root := t.TempDir()
 	first, err := acquireCoordinationLock(system.Production, context.Background(), root, time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = releaseCoordinationLock(system.Production, first) }()
+	defer func() { _ = releaseCoordinationLock(system.Production, first) }() //nolint:errcheck // Teardown after the assertions; the code under test may already have released it.
 
 	start := time.Now()
 	second, err := acquireCoordinationLock(system.Production, context.Background(), root, 30*time.Millisecond)
 	if second != nil || !IsCoordinationDeferred(err) {
 		if second != nil {
-			_ = releaseCoordinationLock(system.Production, second)
+			if releaseCoordinationLockError := releaseCoordinationLock(system.Production, second); releaseCoordinationLockError != nil {
+				t.Fatalf("releaseCoordinationLock: %v", releaseCoordinationLockError)
+			}
 		}
 		t.Fatalf("same-root deadline did not defer: lock=%v error=%v", second, err)
 	}
@@ -1017,22 +1141,25 @@ func TestCoordinationLockUsesOneBoundedWaitBudget(t *testing.T) {
 }
 
 func TestCoordinationIdentityProbeHelper(t *testing.T) {
+	t.Parallel()
+
 	path := os.Getenv("HIPPO_COORDINATION_IDENTITY_PROBE")
 	if path == "" {
 		return
 	}
-	//nolint:gosec // The helper opens only the test-owned temporary path supplied by its parent fixture.
 	identity, err := os.OpenFile(path, os.O_RDWR, 0o600)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = identity.Close() }()
+	t.Cleanup(func() { _ = identity.Close() }) //nolint:errcheck // Closing at teardown only releases the descriptor; the test has already checked what it needed.
 	err = unix.Flock(int(identity.Fd()), unix.LOCK_EX|unix.LOCK_NB)
 	if errors.Is(err, unix.EWOULDBLOCK) || errors.Is(err, unix.EAGAIN) {
 		return
 	}
 	if err == nil {
-		_ = unix.Flock(int(identity.Fd()), unix.LOCK_UN)
+		if flockError := unix.Flock(int(identity.Fd()), unix.LOCK_UN); flockError != nil {
+			t.Fatalf("unix.Flock: %v", flockError)
+		}
 		t.Fatal("reservation identity was not externally locked")
 	}
 	t.Fatal(err)
@@ -1040,7 +1167,7 @@ func TestCoordinationIdentityProbeHelper(t *testing.T) {
 
 func probeReservationIdentityExternallyLocked(identityPath string) error {
 	//nolint:gosec // The fixture invokes only the current test binary with fixed arguments.
-	probe := exec.Command(os.Args[0], "-test.run=^TestCoordinationIdentityProbeHelper$")
+	probe := exec.CommandContext(context.Background(), os.Args[0], "-test.run=^TestCoordinationIdentityProbeHelper$")
 	probe.Env = append(os.Environ(), "HIPPO_COORDINATION_IDENTITY_PROBE="+identityPath)
 	if output, probeError := probe.CombinedOutput(); probeError != nil {
 		return fmt.Errorf("reservation identity was not retained: %s: %w", output, probeError)
@@ -1070,47 +1197,38 @@ func requireDeferredCleanupOutcome(code int, runError error) error {
 	return nil
 }
 
+// awaitActiveReservationOwner waits up to ten seconds for the ledger to show one owner with a process group, and
+// returns the ledger's bytes with what they decode to.
+func awaitActiveReservationOwner(t *testing.T, ledgerPath string) ([]byte, reservationLedger) {
+	t.Helper()
+	var ledger reservationLedger
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		before, _ := os.ReadFile(ledgerPath) //nolint:errcheck // A ledger still being written reads as unparsable, and the loop reads it again until its deadline.
+		if json.Unmarshal(before, &ledger) == nil && len(ledger.Owners) == 1 && ledger.Owners[0].ProcessGroup > 0 {
+			return before, ledger
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("reservation owner did not activate")
+		}
+		time.Sleep(time.Millisecond)
+	}
+}
+
+//nolint:paralleltest // The test installs or sends process-wide signals that a parallel test would receive.
 func TestOwnerCancellationRetainsIdentityAcrossSameProcessCoordination(t *testing.T) {
 	root := t.TempDir()
 	marker := filepath.Join(root, "child-pid")
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	settings := policy.DefaultPolicy()
-	settings.AdmissionWindow = evidenceDecidesAdmission
-	settings.LeaseWait = 50 * time.Millisecond
-	settings.SampleInterval = 2 * time.Millisecond
-	settings.TerminationGrace = 200 * time.Millisecond
-	plan := ReservationPlan{
-		Capacity:  ReservationVector{CPU: 1, MemoryBytes: 256 * policy.MiB},
-		Requested: ReservationVector{CPU: 1, MemoryBytes: 256 * policy.MiB},
-		Allocated: ReservationVector{CPU: 1, MemoryBytes: 256 * policy.MiB},
-	}
+	config := ownerCancellationRunConfig(root, marker)
 	type runResult struct {
 		code int
 		err  error
 	}
 	done := make(chan runResult, 1)
 	go func() {
-		code, runError := Run(ctx, RunConfig{
-			// The marker is the only readiness signal the test waits on, so the trap
-			// must be installed before it is published. Published first, a child that
-			// stalls between the two statements takes the guard's TERM while that
-			// signal still kills it, and a correct bounded force-stop is reported as
-			// exit 143 instead of the 137 this scenario requires.
-			Command: "/bin/sh", Arguments: []string{"-c", `trap '' TERM; printf '%s' "$$" > "$CHILD_PID"; while :; do sleep 0.01; done`},
-			TaskClass: policy.TaskEphemeral, Environment: append(os.Environ(), "CHILD_PID="+marker), EvidenceRoot: root,
-			Collector: &controlledRunCollector{}, Policy: settings,
-			Resolution: policy.Resolution{RequestedProfile: "balanced", ResolvedProfile: "balanced", Concurrency: 1},
-			ReservationPolicy: ReservationPolicy{
-				Enabled: true, MaxCPU: plan.Capacity.CPU, MaxMemoryBytes: plan.Capacity.MemoryBytes, MaxActiveOwners: 1,
-			},
-			ReservationPlan: plan,
-			// The deliberate forced stop is judged by the killed group's real
-			// exit, bounded only as a hang, not by how quickly a loaded host
-			// reaps it.
-			RetirementConfirmation: guardLivenessLimit,
-			ChildStdin:             bytes.NewBuffer(nil), ChildStdout: &bytes.Buffer{}, ChildStderr: &bytes.Buffer{}, Stderr: &bytes.Buffer{},
-		})
+		code, runError := Run(ctx, config)
 		done <- runResult{code: code, err: runError}
 	}()
 
@@ -1119,29 +1237,8 @@ func TestOwnerCancellationRetainsIdentityAcrossSameProcessCoordination(t *testin
 	// publish the ledger, and a bound below that jitter reports a correct guard as
 	// broken. A healthy run never spends them.
 	deadline := time.Now().Add(10 * time.Second)
-	for {
-		if _, err := os.Stat(marker); err == nil {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("reserved child did not start")
-		}
-		time.Sleep(time.Millisecond)
-	}
-	ledgerPath := reservationLedgerPath(root)
-	var before []byte
-	var ledger reservationLedger
-	deadline = time.Now().Add(10 * time.Second)
-	for {
-		before, _ = os.ReadFile(ledgerPath)
-		if json.Unmarshal(before, &ledger) == nil && len(ledger.Owners) == 1 && ledger.Owners[0].ProcessGroup > 0 {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("reservation owner did not activate")
-		}
-		time.Sleep(time.Millisecond)
-	}
+	ledgerPath := ownerCancellationRetainsIdentityAcrossSameProcessCoordinationStep3(t, marker, deadline, root)
+	before, ledger := awaitActiveReservationOwner(t, ledgerPath)
 	identityPath, err := reservationIdentityPath(root, ledger.Owners[0].Token)
 	if err != nil {
 		t.Fatal(err)
@@ -1157,7 +1254,7 @@ func TestOwnerCancellationRetainsIdentityAcrossSameProcessCoordination(t *testin
 	select {
 	case run = <-done:
 		if outcomeError := requireDeferredCleanupOutcome(run.code, run.err); outcomeError != nil {
-			_ = releaseCoordinationLock(system.Production, coordination)
+			releaseHeldCoordinationLock(t, coordination)
 			t.Fatal(outcomeError)
 		}
 	// The property is that cancellation returns at all while this test holds the
@@ -1166,32 +1263,65 @@ func TestOwnerCancellationRetainsIdentityAcrossSameProcessCoordination(t *testin
 	// the 200 ms termination grace, force-stop, and reap before it returns, and
 	// the bound outlasts that grace plus the configured confirmation window.
 	case <-time.After(2 * guardLivenessLimit):
-		_ = releaseCoordinationLock(system.Production, coordination)
+		releaseHeldCoordinationLock(t, coordination)
 		t.Fatal("owner cancellation blocked on same-process coordination")
 	}
-	pidData, err := os.ReadFile(marker)
-	if err != nil {
-		_ = releaseCoordinationLock(system.Production, coordination)
-		t.Fatal(err)
-	}
-	childPID, err := strconv.Atoi(string(pidData))
-	if err != nil {
-		_ = releaseCoordinationLock(system.Production, coordination)
-		t.Fatal(err)
-	}
-	if signalError := syscall.Kill(-childPID, 0); !errors.Is(signalError, syscall.ESRCH) {
-		_ = releaseCoordinationLock(system.Production, coordination)
-		t.Fatalf("cancelled child group remains live after reap: %v", signalError)
-	}
-	after, err := os.ReadFile(ledgerPath)
-	if err != nil || !bytes.Equal(before, after) {
-		_ = releaseCoordinationLock(system.Production, coordination)
-		t.Fatalf("release failure changed ledger bytes: equal=%v error=%v", bytes.Equal(before, after), err)
-	}
+	ownerCancellationRetainsIdentityAcrossSameProcessCoordinationStep2(t, marker, coordination, ledgerPath, before)
 	if probeError := probeReservationIdentityExternallyLocked(identityPath); probeError != nil {
-		_ = releaseCoordinationLock(system.Production, coordination)
+		releaseHeldCoordinationLock(t, coordination)
 		t.Fatalf("%v; release error=%v", probeError, run.err)
 	}
+	ownerCancellationRetainsIdentityAcrossSameProcessCoordinationStep1(t, coordination, root)
+}
+
+// ownerCancellationRunConfig runs a reserved child that ignores TERM and publishes its process ID at marker.
+func ownerCancellationRunConfig(root, marker string) RunConfig {
+	settings := policy.DefaultPolicy()
+	settings.AdmissionWindow = evidenceDecidesAdmission
+	settings.LeaseWait = 50 * time.Millisecond
+	settings.SampleInterval = 2 * time.Millisecond
+	settings.TerminationGrace = 200 * time.Millisecond
+	plan := ReservationPlan{
+		Capacity:  ReservationVector{CPU: 1, MemoryBytes: 256 * policy.MiB},
+		Requested: ReservationVector{CPU: 1, MemoryBytes: 256 * policy.MiB},
+		Allocated: ReservationVector{CPU: 1, MemoryBytes: 256 * policy.MiB},
+	}
+	return RunConfig{
+		// The marker is the only readiness signal the test waits on, so the trap
+		// must be installed before it is published. Published first, a child that
+		// stalls between the two statements takes the guard's TERM while that
+		// signal still kills it, and a correct bounded force-stop is reported as
+		// exit 143 instead of the 137 this scenario requires.
+		Command: "/bin/sh", Arguments: []string{"-c", `trap '' TERM; printf '%s' "$$" > "$CHILD_PID"; while :; do sleep 0.01; done`},
+		TaskClass: policy.TaskEphemeral, Environment: append(os.Environ(), "CHILD_PID="+marker), EvidenceRoot: root,
+		Collector: &controlledRunCollector{}, Policy: settings,
+		Resolution: policy.Resolution{RequestedProfile: "balanced", ResolvedProfile: "balanced", Concurrency: 1},
+		ReservationPolicy: ReservationPolicy{
+			Enabled: true, MaxCPU: plan.Capacity.CPU, MaxMemoryBytes: plan.Capacity.MemoryBytes, MaxActiveOwners: 1,
+		},
+		ReservationPlan: plan,
+		// The deliberate forced stop is judged by the killed group's real
+		// exit, bounded only as a hang, not by how quickly a loaded host
+		// reaps it.
+		RetirementConfirmation: guardLivenessLimit,
+		ChildStdin:             bytes.NewBuffer(nil), ChildStdout: &bytes.Buffer{}, ChildStderr: &bytes.Buffer{}, Stderr: &bytes.Buffer{},
+	}
+}
+
+// releaseHeldCoordinationLock releases the coordination lock the test holds before it fails.
+func releaseHeldCoordinationLock(t *testing.T, coordination *os.File) {
+	t.Helper()
+	if releaseCoordinationLockError := releaseCoordinationLock(system.Production, coordination); releaseCoordinationLockError != nil {
+		t.Fatalf("releaseCoordinationLock: %v", releaseCoordinationLockError)
+	}
+}
+
+// ownerCancellationRetainsIdentityAcrossSameProcessCoordinationStep1 is one step of TestOwnerCancellationRetainsIdentityAcrossSameProcessCoordination.
+func ownerCancellationRetainsIdentityAcrossSameProcessCoordinationStep1(t *testing.T, coordination *os.File, root string) {
+	t.Helper()
+
+	var deadline time.Time
+	var err error
 	if err = releaseCoordinationLock(system.Production, coordination); err != nil {
 		t.Fatal(err)
 	}
@@ -1208,11 +1338,71 @@ func TestOwnerCancellationRetainsIdentityAcrossSameProcessCoordination(t *testin
 	}
 }
 
+// ownerCancellationRetainsIdentityAcrossSameProcessCoordinationStep2 is one step of TestOwnerCancellationRetainsIdentityAcrossSameProcessCoordination.
+func ownerCancellationRetainsIdentityAcrossSameProcessCoordinationStep2(t *testing.T, marker string, coordination *os.File, ledgerPath string, before []byte) {
+	t.Helper()
+
+	pidData, err := os.ReadFile(marker)
+	if err != nil {
+		if releaseCoordinationLockError := releaseCoordinationLock(system.Production, coordination); releaseCoordinationLockError != nil {
+			t.Fatalf("releaseCoordinationLock: %v", releaseCoordinationLockError)
+		}
+		t.Fatal(err)
+	}
+	childPID, err := strconv.Atoi(string(pidData))
+	if err != nil {
+		if releaseCoordinationLockError := releaseCoordinationLock(system.Production, coordination); releaseCoordinationLockError != nil {
+			t.Fatalf("releaseCoordinationLock: %v", releaseCoordinationLockError)
+		}
+		t.Fatal(err)
+	}
+	if signalError := syscall.Kill(-childPID, 0); !errors.Is(signalError, syscall.ESRCH) {
+		if releaseCoordinationLockError := releaseCoordinationLock(system.Production, coordination); releaseCoordinationLockError != nil {
+			t.Fatalf("releaseCoordinationLock: %v", releaseCoordinationLockError)
+		}
+		t.Fatalf("cancelled child group remains live after reap: %v", signalError)
+	}
+	after, err := os.ReadFile(ledgerPath)
+	if err != nil || !bytes.Equal(before, after) {
+		if releaseCoordinationLockError := releaseCoordinationLock(system.Production, coordination); releaseCoordinationLockError != nil {
+			t.Fatalf("releaseCoordinationLock: %v", releaseCoordinationLockError)
+		}
+		t.Fatalf("release failure changed ledger bytes: equal=%v error=%v", bytes.Equal(before, after), err)
+	}
+}
+
+// ownerCancellationRetainsIdentityAcrossSameProcessCoordinationStep3 is one step of TestOwnerCancellationRetainsIdentityAcrossSameProcessCoordination.
+func ownerCancellationRetainsIdentityAcrossSameProcessCoordinationStep3(t *testing.T, marker string, deadline time.Time, root string) string {
+	t.Helper()
+
+	for {
+		if _, err := os.Stat(marker); err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("reserved child did not start")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	ledgerPath := reservationLedgerPath(root)
+
+	return ledgerPath
+}
+
 func TestCompiledGuardHelper(t *testing.T) {
+	t.Parallel()
+
 	mode := os.Getenv("HIPPO_COMPILED_GUARD_HELPER")
 	if mode != "supervisor-death" && mode != "port-supervisor-death" && mode != "schema1-heavy" && mode != "schema1-service" {
 		return
 	}
+	compiledGuardHelperStep1(t, mode)
+}
+
+// compiledGuardHelperStep1 is one step of TestCompiledGuardHelper.
+func compiledGuardHelperStep1(t *testing.T, mode string) {
+	t.Helper()
+
 	policyValue := policy.DefaultPolicy()
 	policyValue.AdmissionWindow = evidenceDecidesAdmission
 	policyValue.LeaseWait = 100 * time.Millisecond
@@ -1254,6 +1444,7 @@ func TestCompiledGuardHelper(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestAwaitLifetimeHandshakeIsBounded(t *testing.T) {
 	started := time.Now()
 	_, err := awaitLifetimeHandshake(context.Background(), io.LimitReader(&neverLifetimeReader{}, 1), 10*time.Millisecond)
@@ -1265,6 +1456,7 @@ func TestAwaitLifetimeHandshakeIsBounded(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestAwaitLifetimeHandshakeHonoursAReportThatRacesCancellation(t *testing.T) {
 	// The launcher reports activation before the payload runs, so a caller that
 	// interrupts once its payload is alive routinely cancels while that report is
@@ -1288,6 +1480,7 @@ func TestAwaitLifetimeHandshakeHonoursAReportThatRacesCancellation(t *testing.T)
 	}
 }
 
+//nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 func TestStalledLifetimeHandshakeRetainsOwnershipUntilLauncherExit(t *testing.T) {
 	root := t.TempDir()
 	reservationRoot := filepath.Join(root, "reservation")
@@ -1318,34 +1511,35 @@ func TestStalledLifetimeHandshakeRetainsOwnershipUntilLauncherExit(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = holdOpen.Close() }()
-	launcher := filepath.Join(root, "stalled-launcher")
-	if err = os.WriteFile(launcher, []byte("#!/bin/sh\nread -r _\nexit 0\n"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	lifetime, launchError := startSupervisedLifetimeWithLauncher(
-		system.Production, context.Background(), RunConfig{ChildStdin: release}, "/bin/true", os.Environ(), launcher,
-		10*time.Millisecond, session.identityLock, lease.identityLock,
-	)
-	_ = release.Close()
-	if lifetime == nil || launchError == nil {
-		t.Fatalf("stalled launcher result lifetime=%v error=%v", lifetime, launchError)
-	}
+	defer func() { _ = holdOpen.Close() }() //nolint:errcheck // Closing at teardown only releases the descriptor; the test has already checked what it needed.
+	lifetime := stalledLifetimeHandshakeRetainsOwnershipUntilLauncherExitStep1(t, root, release, session, lease)
 	defer func() {
 		if lifetime.command.Process != nil {
-			_ = lifetime.command.Process.Kill()
+			_ = lifetime.command.Process.Kill() //nolint:errcheck // The process may already have exited; this only makes sure it is gone.
 		}
 	}()
-	if err = errors.Join(abandonReservationIdentity(session), abandonPortLeaseIdentity(lease)); err != nil {
-		t.Fatal(err)
-	}
-	if totals, statusError := ReservationStatus(context.Background(), reservationRoot); statusError != nil || totals.ActiveOwners != 1 {
-		t.Fatalf("stalled launcher reservation was released: totals=%+v error=%v", totals, statusError)
-	}
+	stalledLifetimeHandshakeRetainsOwnershipUntilLauncherExitChecks2(t, session, lease, reservationRoot)
 	if competitor, acquireError := AcquirePortLease(portRoot, port, "competitor", port, port); acquireError == nil {
-		_ = ReleasePortLease(portRoot, competitor)
+		if releasePortLeaseError := ReleasePortLease(portRoot, competitor); releasePortLeaseError != nil {
+			t.Fatalf("ReleasePortLease: %v", releasePortLeaseError)
+		}
 		t.Fatal("stalled launcher port was released")
 	}
+	stalledLifetimeHandshakeRetainsOwnershipUntilLauncherExitChecks(t, holdOpen, lifetime, reservationRoot)
+	competitor, err := AcquirePortLease(portRoot, port, "competitor", port, port)
+	if err != nil {
+		t.Fatalf("exited launcher port was not reclaimed: %v", err)
+	}
+	if err = ReleasePortLease(portRoot, competitor); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// stalledLifetimeHandshakeRetainsOwnershipUntilLauncherExitChecks is the checks TestStalledLifetimeHandshakeRetainsOwnershipUntilLauncherExit makes.
+func stalledLifetimeHandshakeRetainsOwnershipUntilLauncherExitChecks(t *testing.T, holdOpen *os.File, lifetime *supervisedLifetime, reservationRoot string) {
+	t.Helper()
+
+	var err error
 	// Releasing the launcher is the only way it exits, so its exit is awaited
 	// without a deadline of its own: a hang is reported by the test binary's
 	// timeout, and no scheduling delay can turn a correct run into a failure.
@@ -1358,16 +1552,47 @@ func TestStalledLifetimeHandshakeRetainsOwnershipUntilLauncherExit(t *testing.T)
 	if totals, statusError := ReservationStatus(context.Background(), reservationRoot); statusError != nil || totals.ActiveOwners != 0 {
 		t.Fatalf("exited launcher reservation was not reclaimed: totals=%+v error=%v", totals, statusError)
 	}
-	competitor, err := AcquirePortLease(portRoot, port, "competitor", port, port)
-	if err != nil {
-		t.Fatalf("exited launcher port was not reclaimed: %v", err)
-	}
-	if err = ReleasePortLease(portRoot, competitor); err != nil {
+}
+
+// stalledLifetimeHandshakeRetainsOwnershipUntilLauncherExitChecks2 is the checks TestStalledLifetimeHandshakeRetainsOwnershipUntilLauncherExit makes.
+func stalledLifetimeHandshakeRetainsOwnershipUntilLauncherExitChecks2(t *testing.T, session *Session, lease *PortLease, reservationRoot string) {
+	t.Helper()
+
+	var err error
+	if err = errors.Join(abandonReservationIdentity(session), abandonPortLeaseIdentity(lease)); err != nil {
 		t.Fatal(err)
+	}
+	if totals, statusError := ReservationStatus(context.Background(), reservationRoot); statusError != nil || totals.ActiveOwners != 1 {
+		t.Fatalf("stalled launcher reservation was released: totals=%+v error=%v", totals, statusError)
 	}
 }
 
+// stalledLifetimeHandshakeRetainsOwnershipUntilLauncherExitStep1 is one step of TestStalledLifetimeHandshakeRetainsOwnershipUntilLauncherExit.
+func stalledLifetimeHandshakeRetainsOwnershipUntilLauncherExitStep1(t *testing.T, root string, release *os.File, session *Session, lease *PortLease) *supervisedLifetime {
+	t.Helper()
+
+	var err error
+	launcher := filepath.Join(root, "stalled-launcher")
+	if err = os.WriteFile(launcher, []byte("#!/bin/sh\nread -r _\nexit 0\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	lifetime, launchError := startSupervisedLifetimeWithLauncher(
+		system.Production, context.Background(), RunConfig{ChildStdin: release}, "/bin/true", os.Environ(), launcher,
+		10*time.Millisecond, session.identityLock, lease.identityLock,
+	)
+	if closeError := release.Close(); closeError != nil {
+		t.Fatalf("release.Close: %v", closeError)
+	}
+	if lifetime == nil || launchError == nil {
+		t.Fatalf("stalled launcher result lifetime=%v error=%v", lifetime, launchError)
+	}
+
+	return lifetime
+}
+
 func TestLifetimeLauncherRequiresParentCapability(t *testing.T) {
+	t.Parallel()
+
 	if lifetimeLauncherInputsAuthorized([]string{"hippo", lifetimeLauncherArgument, "", "/bin/true"}, []string{
 		lifetimeLauncherEnvironment + "=1",
 		lifetimeCapabilityEnvironment + "=0123456789abcdef0123456789abcdef",
@@ -1382,6 +1607,7 @@ func (*neverLifetimeReader) Read([]byte) (int, error) {
 	select {}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestAbandonedLocalHandlesPermitLaterSameProcessReclaim(t *testing.T) {
 	root := t.TempDir()
 	reservationRoot := filepath.Join(root, "reservation")
@@ -1401,6 +1627,41 @@ func TestAbandonedLocalHandlesPermitLaterSameProcessReclaim(t *testing.T) {
 	if err != nil {
 		t.Fatalf("acquire port: %v", err)
 	}
+	holder := abandonedLocalHandlesPermitLaterSameProcessReclaimStep1(t, session, lease, reservationRoot)
+	if competitor, acquireError := AcquirePortLease(portRoot, port, "competitor", port, port); acquireError == nil {
+		if releasePortLeaseError := ReleasePortLease(portRoot, competitor); releasePortLeaseError != nil {
+			t.Fatalf("ReleasePortLease: %v", releasePortLeaseError)
+		}
+		t.Fatal("live holder port was reclaimed")
+	}
+	abandonedLocalHandlesPermitLaterSameProcessReclaimChecks(t, holder, reservationRoot)
+	competitor, err := AcquirePortLease(portRoot, port, "competitor", port, port)
+	if err != nil {
+		t.Fatalf("retired holder port was not reclaimed: %v", err)
+	}
+	if err = ReleasePortLease(portRoot, competitor); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// abandonedLocalHandlesPermitLaterSameProcessReclaimChecks is the checks TestAbandonedLocalHandlesPermitLaterSameProcessReclaim makes.
+func abandonedLocalHandlesPermitLaterSameProcessReclaimChecks(t *testing.T, holder *retainedHolder, reservationRoot string) {
+	t.Helper()
+
+	var err error
+	if err = holder.release(); err != nil {
+		t.Fatal(err)
+	}
+	if totals, statusError := ReservationStatus(context.Background(), reservationRoot); statusError != nil || totals.ActiveOwners != 0 {
+		t.Fatalf("retired holder reservation was not reclaimed: totals=%+v error=%v", totals, statusError)
+	}
+}
+
+// abandonedLocalHandlesPermitLaterSameProcessReclaimStep1 is one step of TestAbandonedLocalHandlesPermitLaterSameProcessReclaim.
+func abandonedLocalHandlesPermitLaterSameProcessReclaimStep1(t *testing.T, session *Session, lease *PortLease, reservationRoot string) *retainedHolder {
+	t.Helper()
+
+	var err error
 	holder := newRetainedHolder(t)
 	if err = holder.start(session.identityLock, lease.identityLock); err != nil {
 		t.Fatal(err)
@@ -1411,28 +1672,17 @@ func TestAbandonedLocalHandlesPermitLaterSameProcessReclaim(t *testing.T) {
 	if totals, statusError := ReservationStatus(context.Background(), reservationRoot); statusError != nil || totals.ActiveOwners != 1 {
 		t.Fatalf("live holder reservation was not retained: totals=%+v error=%v", totals, statusError)
 	}
-	if competitor, acquireError := AcquirePortLease(portRoot, port, "competitor", port, port); acquireError == nil {
-		_ = ReleasePortLease(portRoot, competitor)
-		t.Fatal("live holder port was reclaimed")
-	}
-	if err = holder.release(); err != nil {
-		t.Fatal(err)
-	}
-	if totals, statusError := ReservationStatus(context.Background(), reservationRoot); statusError != nil || totals.ActiveOwners != 0 {
-		t.Fatalf("retired holder reservation was not reclaimed: totals=%+v error=%v", totals, statusError)
-	}
-	competitor, err := AcquirePortLease(portRoot, port, "competitor", port, port)
-	if err != nil {
-		t.Fatalf("retired holder port was not reclaimed: %v", err)
-	}
-	if err = ReleasePortLease(portRoot, competitor); err != nil {
-		t.Fatal(err)
-	}
+
+	return holder
 }
 
 func TestTokenizedPortIdentityCorruptionFailClosed(t *testing.T) {
+	t.Parallel()
+
 	for _, fault := range []string{"missing", "replaced"} {
 		t.Run(fault, func(t *testing.T) {
+			t.Parallel()
+
 			root := t.TempDir()
 			const port = 23_745
 			lease, err := AcquirePortLease(root, port, "fixture", port, port)
@@ -1456,21 +1706,32 @@ func TestTokenizedPortIdentityCorruptionFailClosed(t *testing.T) {
 				t.Fatal(err)
 			}
 			if competitor, acquireError := AcquirePortLease(root, port, "competitor", port, port); acquireError == nil {
-				_ = ReleasePortLease(root, competitor)
+				if releasePortLeaseError := ReleasePortLease(root, competitor); releasePortLeaseError != nil {
+					t.Fatalf("ReleasePortLease: %v", releasePortLeaseError)
+				}
 				t.Fatal("corrupt tokenized identity was reclaimed")
 			}
-			markerAfter, err := os.ReadFile(markerPath)
-			if err != nil || string(markerAfter) != string(markerBefore) {
-				t.Fatalf("corrupt tokenized marker changed: error=%v", err)
-			}
-			if err = ReleasePortLease(root, lease); err != nil {
-				t.Fatal(err)
-			}
+			tokenizedPortIdentityCorruptionFailClosedStep1(t, markerPath, markerBefore, root, lease)
 		})
 	}
 }
 
+// tokenizedPortIdentityCorruptionFailClosedStep1 is one step of TestTokenizedPortIdentityCorruptionFailClosed.
+func tokenizedPortIdentityCorruptionFailClosedStep1(t *testing.T, markerPath string, markerBefore []byte, root string, lease *PortLease) {
+	t.Helper()
+
+	markerAfter, err := os.ReadFile(markerPath)
+	if err != nil || string(markerAfter) != string(markerBefore) {
+		t.Fatalf("corrupt tokenized marker changed: error=%v", err)
+	}
+	if err = ReleasePortLease(root, lease); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestStaleSameProcessPortHandleCannotReleaseReplacement(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	const port = 23_746
 	oldLease, err := AcquirePortLease(root, port, "fixture", port, port)
@@ -1494,6 +1755,8 @@ func TestStaleSameProcessPortHandleCannotReleaseReplacement(t *testing.T) {
 }
 
 func TestLegacyTokenlessPortMarkerCompatibility(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	const livePort = 23_748
 	livePath := filepath.Join(root, "23748.lock")
@@ -1506,7 +1769,9 @@ func TestLegacyTokenlessPortMarkerCompatibility(t *testing.T) {
 		t.Fatal(err)
 	}
 	if competitor, err := AcquirePortLease(root, livePort, "competitor", livePort, livePort); err == nil {
-		_ = ReleasePortLease(root, competitor)
+		if err := ReleasePortLease(root, competitor); err != nil {
+			t.Fatalf("ReleasePortLease: %v", err)
+		}
 		t.Fatal("live tokenless port marker was reclaimed")
 	}
 	const stalePort = 23_749
@@ -1528,7 +1793,8 @@ func TestLegacyTokenlessPortMarkerCompatibility(t *testing.T) {
 	}
 }
 
-func TestLegacySchemaOnePIDOnlyOwnershipCompatibility(t *testing.T) { //nolint:cyclop,gocognit // Table-driven compatibility characterization intentionally checks live and stale heavy/service records together.
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
+func TestLegacySchemaOnePIDOnlyOwnershipCompatibility(t *testing.T) {
 	const legacyToken = "0123456789abcdef0123456789abcdef"
 	plan := ReservationPlan{
 		Capacity:  ReservationVector{CPU: 1, MemoryBytes: 256 * policy.MiB},
@@ -1536,35 +1802,13 @@ func TestLegacySchemaOnePIDOnlyOwnershipCompatibility(t *testing.T) { //nolint:c
 	}
 	seed := func(t *testing.T, root, class string, pid int) string {
 		t.Helper()
-		if err := os.MkdirAll(root, 0o700); err != nil {
-			t.Fatal(err)
-		}
-		if err := writeCoordinationMarker(root, coordinationMarker{
-			SchemaVersion: coordinationSchemaVersion, Mode: coordinationModeExclusive,
-		}); err != nil {
-			t.Fatal(err)
-		}
+		legacySchemaOnePIDOnlyOwnershipCompatibilityChecks(t, root)
 		owner := leaseOwner{
 			SchemaVersion: 1, PID: pid, Token: legacyToken, Class: policy.RecordedClass(policy.TaskClass(class)),
 		}
-		if class == "heavy" {
-			path := filepath.Join(root, "heavy.lock")
-			if err := os.Mkdir(path, 0o700); err != nil {
-				t.Fatal(err)
-			}
-			if err := writeLeaseOwner(path, owner); err != nil {
-				t.Fatal(err)
-			}
-
-			return filepath.Join(path, "owner.json")
-		}
-		path, err := writeSessionRecord(root, owner)
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		return path
+		return legacySchemaOnePIDOnlyOwnershipCompatibilityStep1(t, class, root, owner)
 	}
+	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	for _, class := range []string{"heavy", "service"} {
 		t.Run(class, func(t *testing.T) {
 			liveRoot := filepath.Join(t.TempDir(), "live")
@@ -1577,52 +1821,117 @@ func TestLegacySchemaOnePIDOnlyOwnershipCompatibility(t *testing.T) { //nolint:c
 				context.Background(), liveRoot, "", policy.TaskEphemeral, "minimal", "replacement", plan, 1, 0,
 			)
 			if reservation != nil {
-				_ = ReleaseReservation(liveRoot, reservation)
+				if releaseReservationError := ReleaseReservation(liveRoot, reservation); releaseReservationError != nil {
+					t.Fatalf("ReleaseReservation: %v", releaseReservationError)
+				}
 			}
-			after, readError := os.ReadFile(livePath)
-			if reservation != nil || !IsCoordinationProtocolMismatch(takeoverError) || readError != nil || !bytes.Equal(before, after) {
-				t.Fatalf("live legacy %s ownership was not retained: session=%v takeover=%v read=%v", class, reservation != nil, takeoverError, readError)
-			}
+			legacySchemaOnePIDOnlyOwnershipCompatibilityStep3(t, livePath, reservation, takeoverError, before, class)
 			if class == "heavy" {
-				competitor, acquireError := AcquireSession(context.Background(), liveRoot, "", policy.TaskTransactional, 0)
-				if competitor != nil {
-					_ = ReleaseSession(liveRoot, competitor)
-				}
-				if competitor != nil || acquireError != nil {
-					t.Fatalf("live legacy heavy ownership admitted a competitor: %v", acquireError)
-				}
+				legacySchemaOnePIDOnlyOwnershipCompatibilityStep4(t, liveRoot)
 			} else if !InheritedSession(liveRoot, legacyToken) {
 				t.Fatal("live legacy service ownership was not inheritable")
 			}
-
-			staleCompatibilityRoot := filepath.Join(t.TempDir(), "stale-compatibility")
-			seed(t, staleCompatibilityRoot, class, 1<<30)
-			compatibilityClass := policy.TaskEphemeral
-			if class == "service" {
-				compatibilityClass = policy.TaskService
-			}
-			compatibility, compatibilityError := AcquireSession(
-				context.Background(), staleCompatibilityRoot, "", compatibilityClass, 0,
-			)
-			if compatibilityError != nil || compatibility == nil {
-				t.Fatalf("stale legacy %s ownership was not reclaimed by compatibility: %v", class, compatibilityError)
-			}
-			if err = ReleaseSession(staleCompatibilityRoot, compatibility); err != nil {
-				t.Fatal(err)
-			}
-
-			staleReservationRoot := filepath.Join(t.TempDir(), "stale-reservation")
-			seed(t, staleReservationRoot, class, 1<<30)
-			reservation, takeoverError = AcquireReservation(
-				context.Background(), staleReservationRoot, "", policy.TaskEphemeral, "minimal", "replacement", plan, 1, time.Second,
-			)
-			if takeoverError != nil || reservation == nil {
-				t.Fatalf("stale legacy %s ownership was not reclaimed by reservation takeover: %v", class, takeoverError)
-			}
-			if err = ReleaseReservation(staleReservationRoot, reservation); err != nil {
-				t.Fatal(err)
-			}
+			legacySchemaOnePIDOnlyOwnershipCompatibilityStep2(t, seed, class, plan)
 		})
+	}
+}
+
+// legacySchemaOnePIDOnlyOwnershipCompatibilityStep1 is one step of TestLegacySchemaOnePIDOnlyOwnershipCompatibility.
+func legacySchemaOnePIDOnlyOwnershipCompatibilityStep1(t *testing.T, class, root string, owner leaseOwner) string {
+	t.Helper()
+
+	if class == "heavy" {
+		path := filepath.Join(root, "heavy.lock")
+		if err := os.Mkdir(path, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := writeLeaseOwner(path, owner); err != nil {
+			t.Fatal(err)
+		}
+
+		return filepath.Join(path, "owner.json")
+	}
+	path, err := writeSessionRecord(root, owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return path
+}
+
+// legacySchemaOnePIDOnlyOwnershipCompatibilityChecks is the checks TestLegacySchemaOnePIDOnlyOwnershipCompatibility makes.
+func legacySchemaOnePIDOnlyOwnershipCompatibilityChecks(t *testing.T, root string) {
+	t.Helper()
+
+	if err := os.MkdirAll(root, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeCoordinationMarker(root, coordinationMarker{
+		SchemaVersion: coordinationSchemaVersion, Mode: coordinationModeExclusive,
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// legacySchemaOnePIDOnlyOwnershipCompatibilityStep2 is one step of TestLegacySchemaOnePIDOnlyOwnershipCompatibility.
+func legacySchemaOnePIDOnlyOwnershipCompatibilityStep2(t *testing.T, seed func(t *testing.T, root, class string, pid int) string, class string, plan ReservationPlan) {
+	t.Helper()
+
+	var err error
+	var reservation *Session
+	var takeoverError error
+
+	staleCompatibilityRoot := filepath.Join(t.TempDir(), "stale-compatibility")
+	seed(t, staleCompatibilityRoot, class, 1<<30)
+	compatibilityClass := policy.TaskEphemeral
+	if class == "service" {
+		compatibilityClass = policy.TaskService
+	}
+	compatibility, compatibilityError := AcquireSession(
+		context.Background(), staleCompatibilityRoot, "", compatibilityClass, 0,
+	)
+	if compatibilityError != nil || compatibility == nil {
+		t.Fatalf("stale legacy %s ownership was not reclaimed by compatibility: %v", class, compatibilityError)
+	}
+	if err = ReleaseSession(staleCompatibilityRoot, compatibility); err != nil {
+		t.Fatal(err)
+	}
+
+	staleReservationRoot := filepath.Join(t.TempDir(), "stale-reservation")
+	seed(t, staleReservationRoot, class, 1<<30)
+	reservation, takeoverError = AcquireReservation(
+		context.Background(), staleReservationRoot, "", policy.TaskEphemeral, "minimal", "replacement", plan, 1, time.Second,
+	)
+	if takeoverError != nil || reservation == nil {
+		t.Fatalf("stale legacy %s ownership was not reclaimed by reservation takeover: %v", class, takeoverError)
+	}
+	if err = ReleaseReservation(staleReservationRoot, reservation); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// legacySchemaOnePIDOnlyOwnershipCompatibilityStep3 is one step of TestLegacySchemaOnePIDOnlyOwnershipCompatibility.
+func legacySchemaOnePIDOnlyOwnershipCompatibilityStep3(t *testing.T, livePath string, reservation *Session, takeoverError error, before []byte, class string) {
+	t.Helper()
+
+	after, readError := os.ReadFile(livePath)
+	if reservation != nil || !IsCoordinationProtocolMismatch(takeoverError) || readError != nil || !bytes.Equal(before, after) {
+		t.Fatalf("live legacy %s ownership was not retained: session=%v takeover=%v read=%v", class, reservation != nil, takeoverError, readError)
+	}
+}
+
+// legacySchemaOnePIDOnlyOwnershipCompatibilityStep4 is one step of TestLegacySchemaOnePIDOnlyOwnershipCompatibility.
+func legacySchemaOnePIDOnlyOwnershipCompatibilityStep4(t *testing.T, liveRoot string) {
+	t.Helper()
+
+	competitor, acquireError := AcquireSession(context.Background(), liveRoot, "", policy.TaskTransactional, 0)
+	if competitor != nil {
+		if releaseSessionError := ReleaseSession(liveRoot, competitor); releaseSessionError != nil {
+			t.Fatalf("ReleaseSession: %v", releaseSessionError)
+		}
+	}
+	if competitor != nil || acquireError != nil {
+		t.Fatalf("live legacy heavy ownership admitted a competitor: %v", acquireError)
 	}
 }
 
@@ -1645,7 +1954,6 @@ func coordinationInodes(roots string) (map[string]struct{}, error) {
 			continue
 		}
 
-		//nolint:gosec // The parent fixture supplies test-owned coordination roots.
 		walkError := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
 			if err != nil {
 				// A root the fixture has not finished populating is not a probe
@@ -1690,39 +1998,39 @@ func inheritedCoordinationDescriptors(private map[string]struct{}) int {
 			continue
 		}
 		inherited++
-		_ = unix.Flock(descriptor, unix.LOCK_UN)
+		_ = unix.Flock(descriptor, unix.LOCK_UN) //nolint:errcheck // Teardown in this step: its result is already decided, and the code under test may have released it.
 	}
 
 	return inherited
 }
 
-func TestLifetimeIdentityPayloadHelper(t *testing.T) { //nolint:gocognit // The self-exec helper exercises private descriptor visibility and descendant lifetimes using test-owned paths.
+//nolint:paralleltest // The test changes the test process's own process group.
+func TestLifetimeIdentityPayloadHelper(t *testing.T) {
 	if os.Getenv("HIPPO_LIFETIME_IDENTITY_KEEPER") == "1" { //nolint:nestif // This isolated helper owns its descendant startup, report, and bounded teardown.
-		descendant := exec.Command("/bin/sh", "-c", "while :; do sleep 1; done")
+		// The descendant must outlive this helper test function, so its context never cancels.
+		descendant := exec.CommandContext(context.WithoutCancel(t.Context()), "/bin/sh", "-c", "while :; do sleep 1; done")
 		if err := descendant.Start(); err != nil {
 			t.Fatal(err)
 		}
 		if err := syscall.Setpgid(0, 0); err != nil {
-			_ = descendant.Process.Kill()
-			_ = descendant.Wait()
+			_ = descendant.Process.Kill() //nolint:errcheck // The process may already have exited; this only makes sure it is gone.
+			_ = descendant.Wait()         //nolint:errcheck // Reaping a child that was killed or failed reports that as an error, which this test expects.
 			t.Fatal(err)
 		}
 		pids := strconv.Itoa(os.Getpid()) + " " + strconv.Itoa(descendant.Process.Pid)
-		//nolint:gosec // The parent fixture supplies a test-owned temporary marker path.
 		if err := os.WriteFile(os.Getenv("HIPPO_IDENTITY_KEEPER_PIDS"), []byte(pids), 0o600); err != nil {
-			_ = descendant.Process.Kill()
-			_ = descendant.Wait()
+			_ = descendant.Process.Kill() //nolint:errcheck // The process may already have exited; this only makes sure it is gone.
+			_ = descendant.Wait()         //nolint:errcheck // Reaping a child that was killed or failed reports that as an error, which this test expects.
 			t.Fatal(err)
 		}
 		deadline := time.Now().Add(10 * time.Second)
 		for {
-			//nolint:gosec // The parent fixture supplies a test-owned temporary release path.
 			if _, err := os.Stat(os.Getenv("HIPPO_IDENTITY_KEEPER_RELEASE")); err == nil {
 				break
 			}
 			if time.Now().After(deadline) {
-				_ = descendant.Process.Kill()
-				_ = descendant.Wait()
+				_ = descendant.Process.Kill() //nolint:errcheck // The process may already have exited; this only makes sure it is gone.
+				_ = descendant.Wait()         //nolint:errcheck // Reaping a child that was killed or failed reports that as an error, which this test expects.
 				t.Fatal("identity keeper release timed out")
 			}
 			time.Sleep(time.Millisecond)
@@ -1733,34 +2041,16 @@ func TestLifetimeIdentityPayloadHelper(t *testing.T) { //nolint:gocognit // The 
 
 		return
 	}
-	if os.Getenv("HIPPO_LIFETIME_IDENTITY_PAYLOAD") != "1" {
+	if lifetimeIdentityPayloadHelperStep2(t) {
 		return
 	}
-	if keeperPIDs := os.Getenv("HIPPO_IDENTITY_KEEPER_PIDS"); keeperPIDs != "" { //nolint:nestif // The helper owns bounded startup and cleanup of its nested descendant fixture.
-		//nolint:gosec // The fixture invokes only the current test binary with fixed arguments.
-		keeper := exec.Command(os.Args[0], "-test.run=^TestLifetimeIdentityPayloadHelper$", "-test.v=false")
-		keeper.Env = withEnvironment(os.Environ(), "HIPPO_LIFETIME_IDENTITY_KEEPER", "1")
-		if err := keeper.Start(); err != nil {
-			t.Fatal(err)
-		}
-		deadline := time.Now().Add(3 * time.Second)
-		for {
-			//nolint:gosec // The parent fixture supplies a test-owned temporary marker path.
-			if data, err := os.ReadFile(keeperPIDs); err == nil && len(data) > 0 {
-				break
-			}
-			if time.Now().After(deadline) {
-				_ = keeper.Process.Kill()
-				t.Fatal("identity keeper did not report its process")
-			}
-			time.Sleep(time.Millisecond)
-		}
-	} else {
-		descendant := exec.Command("/bin/sh", "-c", "sleep 0.4")
-		if err := descendant.Start(); err != nil {
-			t.Fatal(err)
-		}
-	}
+	lifetimeIdentityPayloadHelperStep1(t)
+}
+
+// lifetimeIdentityPayloadHelperStep1 is one step of TestLifetimeIdentityPayloadHelper.
+func lifetimeIdentityPayloadHelperStep1(t *testing.T) {
+	t.Helper()
+
 	// Counting every descriptor that merely accepts an unlock says nothing about
 	// inheritance: a payload's own runtime descriptors accept it too, and on
 	// Linux the Go runtime holds four of them (a cgroup file, an eventpoll, an
@@ -1775,7 +2065,6 @@ func TestLifetimeIdentityPayloadHelper(t *testing.T) { //nolint:gocognit // The 
 	if len(private) == 0 {
 		// A probe that knows no private descriptor cannot witness a leak, so it
 		// must fail loudly rather than report a vacuous zero.
-		//nolint:gosec // The parent fixture supplies a test-owned temporary result path.
 		if err := os.WriteFile(os.Getenv("HIPPO_IDENTITY_RESULT"), []byte("no-private-descriptors"), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -1790,13 +2079,51 @@ func TestLifetimeIdentityPayloadHelper(t *testing.T) { //nolint:gocognit // The 
 			result += ":closed"
 		}
 	}
-	//nolint:gosec // The parent fixture supplies a test-owned temporary result path.
 	if err := os.WriteFile(os.Getenv("HIPPO_IDENTITY_RESULT"), []byte(result), 0o600); err != nil {
 		t.Fatal(err)
 	}
 }
 
-func TestPayloadCannotInheritLifetimeIdentityDescriptors(t *testing.T) { //nolint:gocognit // One process-boundary regression verifies reservation, port, and failed-handshake descriptor isolation.
+// lifetimeIdentityPayloadHelperStep2 is one step of TestLifetimeIdentityPayloadHelper.
+func lifetimeIdentityPayloadHelperStep2(t *testing.T) bool {
+	t.Helper()
+
+	if os.Getenv("HIPPO_LIFETIME_IDENTITY_PAYLOAD") != "1" {
+		return true
+	}
+	if keeperPIDs := os.Getenv("HIPPO_IDENTITY_KEEPER_PIDS"); keeperPIDs != "" { //nolint:nestif // The helper owns bounded startup and cleanup of its nested descendant fixture.
+		//nolint:gosec // The fixture invokes only the current test binary with fixed arguments.
+		// The keeper must outlive this helper test function, so its context never cancels.
+		keeper := exec.CommandContext(context.WithoutCancel(t.Context()), os.Args[0], "-test.run=^TestLifetimeIdentityPayloadHelper$", "-test.v=false")
+		keeper.Env = withEnvironment(os.Environ(), "HIPPO_LIFETIME_IDENTITY_KEEPER", "1")
+		if err := keeper.Start(); err != nil {
+			t.Fatal(err)
+		}
+		deadline := time.Now().Add(3 * time.Second)
+		for {
+			if data, err := os.ReadFile(keeperPIDs); err == nil && len(data) > 0 {
+				break
+			}
+			if time.Now().After(deadline) {
+				_ = keeper.Process.Kill() //nolint:errcheck // The process may already have exited; this only makes sure it is gone.
+				t.Fatal("identity keeper did not report its process")
+			}
+			time.Sleep(time.Millisecond)
+		}
+	} else {
+		// The descendant must outlive this helper test function, so its context never cancels.
+		descendant := exec.CommandContext(context.WithoutCancel(t.Context()), "/bin/sh", "-c", "sleep 0.4")
+		if err := descendant.Start(); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	return false
+}
+
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
+func TestPayloadCannotInheritLifetimeIdentityDescriptors(t *testing.T) {
+	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	for index, mode := range []string{"ordinary", "inherited"} {
 		t.Run(mode, func(t *testing.T) {
 			root := t.TempDir()
@@ -1806,84 +2133,111 @@ func TestPayloadCannotInheritLifetimeIdentityDescriptors(t *testing.T) { //nolin
 				Capacity:  ReservationVector{CPU: 1, MemoryBytes: 256 * policy.MiB},
 				Requested: ReservationVector{CPU: 1, MemoryBytes: 256 * policy.MiB},
 			}
-			var base *Session
-			var err error
-			environment := append([]string{}, os.Environ()...)
-			if mode == "inherited" {
-				base, err = AcquireReservation(
-					context.Background(), reservationRoot, "", policy.TaskEphemeral, "minimal", "fixture", plan, 1, time.Second,
-				)
-				if err != nil || base == nil {
-					t.Fatalf("base reservation: %v", err)
-				}
-				environment = append(environment, "HIPPO_SESSION="+base.Token)
-			}
-			resultPath := filepath.Join(root, "payload-result")
-			environment = append(environment,
-				"HIPPO_LIFETIME_IDENTITY_PAYLOAD=1", "HIPPO_IDENTITY_RESULT="+resultPath,
-				"HIPPO_LIFETIME_PRIVATE_ROOTS="+reservationRoot+string(os.PathListSeparator)+portRoot,
-			)
-			policyValue := policy.DefaultPolicy()
-			policyValue.AdmissionWindow = evidenceDecidesAdmission
-			policyValue.LeaseWait = 50 * time.Millisecond
-			policyValue.SampleInterval = 10 * time.Millisecond
-			port := 23_760 + index
-			type runResult struct {
-				code int
-				err  error
-			}
-			done := make(chan runResult, 1)
-			go func() {
-				code, runError := Run(context.Background(), RunConfig{
-					Command: os.Args[0], Arguments: []string{"-test.run=^TestLifetimeIdentityPayloadHelper$", "-test.v=false"},
-					TaskClass: policy.TaskEphemeral, EvidenceRoot: reservationRoot, Environment: environment,
-					Collector: &controlledRunCollector{}, Policy: policyValue,
-					Resolution:        policy.Resolution{RequestedProfile: "minimal", ResolvedProfile: "minimal", Concurrency: 1},
-					ReservationPolicy: ReservationPolicy{Enabled: true, MaxActiveOwners: 1}, ReservationPlan: plan,
-					LeasePort: port, LeaseMinimum: port, LeaseMaximum: port, LeaseOwner: "fixture", PortLeaseRoot: portRoot,
-					ChildStdin: nil, ChildStdout: os.Stdout, ChildStderr: os.Stderr,
-				})
-				done <- runResult{code: code, err: runError}
-			}()
-			deadline := time.Now().Add(3 * time.Second)
-			var payloadResult []byte
-			for {
-				payloadResult, err = os.ReadFile(resultPath)
-				if err == nil && len(payloadResult) > 0 {
-					break
-				}
-				if time.Now().After(deadline) {
-					t.Fatalf("payload did not report descriptor result: %v", err)
-				}
-				time.Sleep(time.Millisecond)
-			}
-			totals, statusError := ReservationStatus(context.Background(), reservationRoot)
-			competitor, portError := AcquirePortLease(portRoot, port, "competitor", port, port)
-			if competitor != nil {
-				_ = ReleasePortLease(portRoot, competitor)
-			}
-			result := <-done
-			if base != nil {
-				if releaseError := ReleaseReservation(reservationRoot, base); releaseError != nil {
-					t.Fatal(releaseError)
-				}
-			}
-			if string(payloadResult) != "0" {
-				t.Fatalf("payload inherited %s launcher identity descriptors", payloadResult)
-			}
-			if statusError != nil || totals.ActiveOwners != 1 {
-				t.Fatalf("payload released reservation ownership: totals=%+v error=%v", totals, statusError)
-			}
-			if portError == nil {
-				t.Fatal("payload released port ownership")
-			}
-			if result.err != nil || result.code != 0 {
-				t.Fatalf("guard result code=%d error=%v", result.code, result.err)
-			}
+			payloadCannotInheritLifetimeIdentityDescriptorsStep2(t, mode, reservationRoot, plan, root, portRoot, index)
 		})
 	}
 }
 
+// payloadCannotInheritLifetimeIdentityDescriptorsStep2 is one step of TestPayloadCannotInheritLifetimeIdentityDescriptors.
+func payloadCannotInheritLifetimeIdentityDescriptorsStep2(t *testing.T, mode, reservationRoot string, plan ReservationPlan, root, portRoot string, index int) {
+	t.Helper()
+
+	var base *Session
+	var err error
+	environment := append([]string{}, os.Environ()...)
+	if mode == "inherited" {
+		base, err = AcquireReservation(
+			context.Background(), reservationRoot, "", policy.TaskEphemeral, "minimal", "fixture", plan, 1, time.Second,
+		)
+		if err != nil || base == nil {
+			t.Fatalf("base reservation: %v", err)
+		}
+		environment = append(environment, "HIPPO_SESSION="+base.Token)
+	}
+	resultPath := filepath.Join(root, "payload-result")
+	environment = append(environment,
+		"HIPPO_LIFETIME_IDENTITY_PAYLOAD=1", "HIPPO_IDENTITY_RESULT="+resultPath,
+		"HIPPO_LIFETIME_PRIVATE_ROOTS="+reservationRoot+string(os.PathListSeparator)+portRoot,
+	)
+	policyValue := policy.DefaultPolicy()
+	policyValue.AdmissionWindow = evidenceDecidesAdmission
+	policyValue.LeaseWait = 50 * time.Millisecond
+	policyValue.SampleInterval = 10 * time.Millisecond
+	port := 23_760 + index
+	type runResult struct {
+		code int
+		err  error
+	}
+	done := make(chan runResult, 1)
+	go func() {
+		code, runError := Run(context.Background(), RunConfig{
+			Command: os.Args[0], Arguments: []string{"-test.run=^TestLifetimeIdentityPayloadHelper$", "-test.v=false"},
+			TaskClass: policy.TaskEphemeral, EvidenceRoot: reservationRoot, Environment: environment,
+			Collector: &controlledRunCollector{}, Policy: policyValue,
+			Resolution:        policy.Resolution{RequestedProfile: "minimal", ResolvedProfile: "minimal", Concurrency: 1},
+			ReservationPolicy: ReservationPolicy{Enabled: true, MaxActiveOwners: 1}, ReservationPlan: plan,
+			LeasePort: port, LeaseMinimum: port, LeaseMaximum: port, LeaseOwner: "fixture", PortLeaseRoot: portRoot,
+			ChildStdin: nil, ChildStdout: os.Stdout, ChildStderr: os.Stderr,
+		})
+		done <- runResult{code: code, err: runError}
+	}()
+	payloadResult := payloadCannotInheritLifetimeIdentityDescriptorsStep1(t, resultPath)
+	totals, statusError := ReservationStatus(context.Background(), reservationRoot)
+	competitor, portError := AcquirePortLease(portRoot, port, "competitor", port, port)
+	if competitor != nil {
+		if err := ReleasePortLease(portRoot, competitor); err != nil {
+			t.Fatalf("ReleasePortLease: %v", err)
+		}
+	}
+	result := <-done
+	payloadCannotInheritLifetimeIdentityDescriptorsChecks(t, base, reservationRoot, payloadResult, statusError, totals, portError)
+	if result.err != nil || result.code != 0 {
+		t.Fatalf("guard result code=%d error=%v", result.code, result.err)
+	}
+}
+
+// payloadCannotInheritLifetimeIdentityDescriptorsChecks is the checks TestPayloadCannotInheritLifetimeIdentityDescriptors makes.
+func payloadCannotInheritLifetimeIdentityDescriptorsChecks(t *testing.T, base *Session, reservationRoot string, payloadResult []byte, statusError error, totals ReservationTotals, portError error) {
+	t.Helper()
+
+	if base != nil {
+		if releaseError := ReleaseReservation(reservationRoot, base); releaseError != nil {
+			t.Fatal(releaseError)
+		}
+	}
+	if string(payloadResult) != "0" {
+		t.Fatalf("payload inherited %s launcher identity descriptors", payloadResult)
+	}
+	if statusError != nil || totals.ActiveOwners != 1 {
+		t.Fatalf("payload released reservation ownership: totals=%+v error=%v", totals, statusError)
+	}
+	if portError == nil {
+		t.Fatal("payload released port ownership")
+	}
+}
+
+// payloadCannotInheritLifetimeIdentityDescriptorsStep1 is one step of TestPayloadCannotInheritLifetimeIdentityDescriptors.
+func payloadCannotInheritLifetimeIdentityDescriptorsStep1(t *testing.T, resultPath string) []byte {
+	t.Helper()
+
+	var err error
+	deadline := time.Now().Add(3 * time.Second)
+	var payloadResult []byte
+	for {
+		payloadResult, err = os.ReadFile(resultPath)
+		if err == nil && len(payloadResult) > 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("payload did not report descriptor result: %v", err)
+		}
+		time.Sleep(time.Millisecond)
+	}
+
+	return payloadResult
+}
+
+//nolint:paralleltest // The test installs or sends process-wide signals that a parallel test would receive.
 func TestFailedActivationReportRetainsLauncherIdentity(t *testing.T) { //nolint:cyclop,funlen,gocognit,gocyclo,maintidx // One regression checks launcher activation, descendants, retained identities, and later recovery.
 	root := t.TempDir()
 	reservationRoot := filepath.Join(root, "reservation")
@@ -1946,12 +2300,14 @@ reportPipeFull:
 	if _, err = capabilityWriter.WriteString(capability); err != nil {
 		t.Fatal(err)
 	}
-	_ = capabilityWriter.Close()
+	if closeError := capabilityWriter.Close(); closeError != nil {
+		t.Fatalf("capabilityWriter.Close: %v", closeError)
+	}
 	resultPath := filepath.Join(root, "failed-report-payload")
 	keeperPIDsPath := filepath.Join(root, "failed-report-keeper-pids")
 	keeperReleasePath := filepath.Join(root, "failed-report-keeper-release")
 	//nolint:gosec // The fixture invokes only the current test binary with fixed arguments.
-	command := exec.Command(
+	command := exec.CommandContext(t.Context(),
 		os.Args[0], lifetimeLauncherArgument, "", os.Args[0],
 		"-test.run=^TestLifetimeIdentityPayloadHelper$", "-test.v=false",
 	)
@@ -1968,7 +2324,9 @@ reportPipeFull:
 	if err = command.Start(); err != nil {
 		t.Fatal(err)
 	}
-	_ = capabilityReader.Close()
+	if closeError := capabilityReader.Close(); closeError != nil {
+		t.Fatalf("capabilityReader.Close: %v", closeError)
+	}
 	deadline := time.Now().Add(3 * time.Second)
 	var payloadResult []byte
 	for {
@@ -1977,9 +2335,11 @@ reportPipeFull:
 			break
 		}
 		if time.Now().After(deadline) {
-			_ = reportReader.Close()
-			_ = command.Process.Kill()
-			_ = command.Wait()
+			if closeError := reportReader.Close(); closeError != nil {
+				t.Fatalf("reportReader.Close: %v", closeError)
+			}
+			_ = command.Process.Kill() //nolint:errcheck // The process may already have exited; this only makes sure it is gone.
+			_ = command.Wait()         //nolint:errcheck // Reaping a child that was killed or failed reports that as an error, which this test expects.
 			t.Fatalf("failed-report payload did not start: %v", err)
 		}
 		time.Sleep(time.Millisecond)
@@ -2001,28 +2361,38 @@ reportPipeFull:
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		_ = os.WriteFile(keeperReleasePath, []byte("release"), 0o600)
-		_ = syscall.Kill(keeperPID, syscall.SIGKILL)
-		_ = syscall.Kill(descendantPID, syscall.SIGKILL)
+		if writeFileError := os.WriteFile(keeperReleasePath, []byte("release"), 0o600); writeFileError != nil {
+			t.Errorf("os.WriteFile: %v", writeFileError)
+		}
+		_ = syscall.Kill(keeperPID, syscall.SIGKILL)     //nolint:errcheck // The process may already have exited; this only makes sure it is gone.
+		_ = syscall.Kill(descendantPID, syscall.SIGKILL) //nolint:errcheck // The process may already have exited; this only makes sure it is gone.
 	})
 	if err = errors.Join(abandonReservationIdentity(session), abandonPortLeaseIdentity(lease)); err != nil {
 		t.Fatal(err)
 	}
-	_ = reportReader.Close()
-	<-fillDone
-	_ = reportWriter.Close()
+	if closeError := reportReader.Close(); closeError != nil {
+		t.Fatalf("reportReader.Close: %v", closeError)
+	}
+	<-fillDone //nolint:errcheck // This waits for the goroutine to finish; the value it reports is not what this test asserts.
+	if closeError := reportWriter.Close(); closeError != nil {
+		t.Fatalf("reportWriter.Close: %v", closeError)
+	}
 	launcherExited := make(chan error, 1)
 	go func() { launcherExited <- command.Wait() }()
 	select {
 	case waitError := <-launcherExited:
-		_ = os.WriteFile(keeperReleasePath, []byte("release"), 0o600)
+		if writeFileError := os.WriteFile(keeperReleasePath, []byte("release"), 0o600); writeFileError != nil {
+			t.Fatalf("os.WriteFile: %v", writeFileError)
+		}
 		t.Fatalf("launcher exited before positive group retirement: %v", waitError)
 	case <-time.After(100 * time.Millisecond):
 	}
 	totals, statusError := ReservationStatus(context.Background(), reservationRoot)
 	portCompetitor, portError := AcquirePortLease(portRoot, port, "competitor", port, port)
 	if portCompetitor != nil {
-		_ = ReleasePortLease(portRoot, portCompetitor)
+		if releasePortLeaseError := ReleasePortLease(portRoot, portCompetitor); releasePortLeaseError != nil {
+			t.Fatalf("ReleasePortLease: %v", releasePortLeaseError)
+		}
 	}
 	if string(payloadResult) != "0" {
 		t.Fatalf("failed-report payload unlocked %s launcher identity descriptors", payloadResult)
@@ -2059,6 +2429,7 @@ reportPipeFull:
 	}
 }
 
+//nolint:paralleltest // The test installs or sends process-wide signals that a parallel test would receive.
 func TestRunFailedActivationReportRetainsLauncherIdentity(t *testing.T) { //nolint:cyclop,funlen,gocognit,gocyclo,maintidx // One regression checks Run, retained identities, competing admission, and later reclamation.
 	root := t.TempDir()
 	reservationRoot := filepath.Join(root, "reservation")
@@ -2107,8 +2478,8 @@ func TestRunFailedActivationReportRetainsLauncherIdentity(t *testing.T) { //noli
 	reportPipeFull:
 		capabilityReader, capabilityWriter, err := os.Pipe()
 		if err != nil {
-			_ = reportReader.Close()
-			_ = reportWriter.Close()
+			_ = reportReader.Close() //nolint:errcheck // Cleanup on a failure path: the error returned below already decides the result.
+			_ = reportWriter.Close() //nolint:errcheck // Cleanup on a failure path: the error returned below already decides the result.
 
 			return nil, err
 		}
@@ -2116,14 +2487,14 @@ func TestRunFailedActivationReportRetainsLauncherIdentity(t *testing.T) { //noli
 		if _, err = capabilityWriter.WriteString(capability); err != nil {
 			return nil, err
 		}
-		_ = capabilityWriter.Close()
+		_ = capabilityWriter.Close() //nolint:errcheck // The test is done with this descriptor; closing it cannot change what was already checked.
 		launcher, err := os.Executable()
 		if err != nil {
 			return nil, err
 		}
 		arguments := []string{lifetimeLauncherArgument, config.WorkingDirectory, executable}
 		arguments = append(arguments, config.Arguments...)
-		command := exec.Command(launcher, arguments...)
+		command := exec.Command(launcher, arguments...) //nolint:noctx // The fake mirrors the supervised start, whose owner signals and reaps the process group.
 		command.Env = withEnvironment(environment, lifetimeLauncherEnvironment, "1")
 		command.Env = withEnvironment(command.Env, lifetimeCapabilityEnvironment, capability)
 		command.Stdin, command.Stdout, command.Stderr = config.ChildStdin, config.ChildStdout, config.ChildStderr
@@ -2132,9 +2503,9 @@ func TestRunFailedActivationReportRetainsLauncherIdentity(t *testing.T) { //noli
 		if err = command.Start(); err != nil {
 			return nil, err
 		}
-		_ = reportWriter.Close()
-		<-fillDone
-		_ = capabilityReader.Close()
+		_ = reportWriter.Close()     //nolint:errcheck // The test is done with this descriptor; closing it cannot change what was already checked.
+		<-fillDone                   //nolint:errcheck // This waits for the goroutine to finish; the value it reports is not what this test asserts.
+		_ = capabilityReader.Close() //nolint:errcheck // The test is done with this descriptor; closing it cannot change what was already checked.
 		lifetime = &supervisedLifetime{command: command, exited: make(chan error, 1)}
 		go func() { lifetime.exited <- command.Wait() }()
 		deadline := time.Now().Add(3 * time.Second)
@@ -2143,13 +2514,13 @@ func TestRunFailedActivationReportRetainsLauncherIdentity(t *testing.T) { //noli
 				break
 			}
 			if time.Now().After(deadline) {
-				_ = reportReader.Close()
+				_ = reportReader.Close() //nolint:errcheck // Cleanup on a failure path: the error returned below already decides the result.
 
 				return lifetime, errors.New("failed-report payload did not start")
 			}
 			time.Sleep(time.Millisecond)
 		}
-		_ = reportReader.Close()
+		_ = reportReader.Close() //nolint:errcheck // The test is done with this descriptor; closing it cannot change what was already checked.
 
 		return lifetime, errors.New("lifetime launcher could not activate the payload")
 	}
@@ -2206,12 +2577,20 @@ func TestRunFailedActivationReportRetainsLauncherIdentity(t *testing.T) { //noli
 	if len(keeperPIDs) != 2 {
 		t.Fatalf("invalid failed-report Run keeper process report: %q", keeperPIDsData)
 	}
-	keeperPID, _ := strconv.Atoi(keeperPIDs[0])
-	descendantPID, _ := strconv.Atoi(keeperPIDs[1])
+	keeperPID, err := strconv.Atoi(keeperPIDs[0])
+	if err != nil {
+		t.Fatalf("strconv.Atoi: %v", err)
+	}
+	descendantPID, err := strconv.Atoi(keeperPIDs[1])
+	if err != nil {
+		t.Fatalf("strconv.Atoi: %v", err)
+	}
 	t.Cleanup(func() {
-		_ = os.WriteFile(keeperReleasePath, []byte("release"), 0o600)
-		_ = syscall.Kill(keeperPID, syscall.SIGKILL)
-		_ = syscall.Kill(descendantPID, syscall.SIGKILL)
+		if writeFileError := os.WriteFile(keeperReleasePath, []byte("release"), 0o600); writeFileError != nil {
+			t.Errorf("os.WriteFile: %v", writeFileError)
+		}
+		_ = syscall.Kill(keeperPID, syscall.SIGKILL)     //nolint:errcheck // The process may already have exited; this only makes sure it is gone.
+		_ = syscall.Kill(descendantPID, syscall.SIGKILL) //nolint:errcheck // The process may already have exited; this only makes sure it is gone.
 	})
 	ledgerBefore, ledgerError := os.ReadFile(reservationLedgerPath(reservationRoot))
 	portMarker := filepath.Join(portRoot, strconv.Itoa(port)+".lock", "owner.json")
@@ -2226,13 +2605,17 @@ func TestRunFailedActivationReportRetainsLauncherIdentity(t *testing.T) { //noli
 	totals, statusError := ReservationStatus(context.Background(), reservationRoot)
 	portCompetitor, portAcquireError := AcquirePortLease(portRoot, port, "competitor", port, port)
 	if portCompetitor != nil {
-		_ = ReleasePortLease(portRoot, portCompetitor)
+		if releasePortLeaseError := ReleasePortLease(portRoot, portCompetitor); releasePortLeaseError != nil {
+			t.Fatalf("ReleasePortLease: %v", releasePortLeaseError)
+		}
 	}
 	reservationCompetitor, reservationAcquireError := AcquireReservation(
 		context.Background(), reservationRoot, "", policy.TaskService, "minimal", "competitor", plan, 1, 0,
 	)
 	if reservationCompetitor != nil {
-		_ = ReleaseReservation(reservationRoot, reservationCompetitor)
+		if releaseReservationError := ReleaseReservation(reservationRoot, reservationCompetitor); releaseReservationError != nil {
+			t.Fatalf("ReleaseReservation: %v", releaseReservationError)
+		}
 	}
 	if ledgerError != nil || ledgerAfterError != nil || !bytes.Equal(ledgerBefore, ledgerAfter) ||
 		portError != nil || portAfterError != nil || !bytes.Equal(portBefore, portAfter) ||
@@ -2278,6 +2661,7 @@ func TestRunFailedActivationReportRetainsLauncherIdentity(t *testing.T) { //noli
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestPayloadCannotForgeLifetimeActivationReport(t *testing.T) {
 	root := t.TempDir()
 	reservationRoot := filepath.Join(root, "reservation")
@@ -2301,6 +2685,46 @@ func TestPayloadCannotForgeLifetimeActivationReport(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	resultPath, command := payloadCannotForgeLifetimeActivationReportStep2(t, root, reservationRoot, portRoot, reportWriter, session, lease)
+	payloadCannotForgeLifetimeActivationReportStep1(t, session, lease, reportReader, command, resultPath, reservationRoot)
+	competitor, acquireError := AcquirePortLease(portRoot, port, "competitor", port, port)
+	if acquireError != nil {
+		t.Fatalf("retired activation probe port: %v", acquireError)
+	}
+	if err = ReleasePortLease(portRoot, competitor); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// payloadCannotForgeLifetimeActivationReportStep1 is one step of TestPayloadCannotForgeLifetimeActivationReport.
+func payloadCannotForgeLifetimeActivationReportStep1(t *testing.T, session *Session, lease *PortLease, reportReader *os.File, command *exec.Cmd, resultPath, reservationRoot string) {
+	t.Helper()
+
+	var err error
+	if err = errors.Join(abandonReservationIdentity(session), abandonPortLeaseIdentity(lease)); err != nil {
+		t.Fatal(err)
+	}
+	report, readError := io.ReadAll(reportReader)
+	if closeError := reportReader.Close(); closeError != nil {
+		t.Fatalf("reportReader.Close: %v", closeError)
+	}
+	waitError := command.Wait()
+	result, resultError := os.ReadFile(resultPath)
+	if readError != nil || waitError != nil || resultError != nil {
+		t.Fatalf("activation report fixture: read=%v wait=%v result=%v", readError, waitError, resultError)
+	}
+	if string(result) != "0:closed" || bytes.Contains(report, []byte(`{"processGroup":1}`)) {
+		t.Fatalf("payload influenced launcher activation report: result=%q report=%q", result, report)
+	}
+	if totals, statusError := ReservationStatus(context.Background(), reservationRoot); statusError != nil || totals.ActiveOwners != 0 {
+		t.Fatalf("retired activation probe reservation: totals=%+v error=%v", totals, statusError)
+	}
+}
+
+// payloadCannotForgeLifetimeActivationReportStep2 is one step of TestPayloadCannotForgeLifetimeActivationReport.
+func payloadCannotForgeLifetimeActivationReportStep2(t *testing.T, root, reservationRoot, portRoot string, reportWriter *os.File, session *Session, lease *PortLease) (string, *exec.Cmd) {
+	t.Helper()
+
 	capabilityReader, capabilityWriter, err := os.Pipe()
 	if err != nil {
 		t.Fatal(err)
@@ -2309,10 +2733,12 @@ func TestPayloadCannotForgeLifetimeActivationReport(t *testing.T) {
 	if _, err = capabilityWriter.WriteString(capability); err != nil {
 		t.Fatal(err)
 	}
-	_ = capabilityWriter.Close()
+	if closeError := capabilityWriter.Close(); closeError != nil {
+		t.Fatalf("capabilityWriter.Close: %v", closeError)
+	}
 	resultPath := filepath.Join(root, "activation-report-probe")
 	//nolint:gosec // The fixture invokes only the current test binary with fixed arguments.
-	command := exec.Command(
+	command := exec.CommandContext(t.Context(),
 		os.Args[0], lifetimeLauncherArgument, "", os.Args[0],
 		"-test.run=^TestLifetimeIdentityPayloadHelper$", "-test.v=false",
 	)
@@ -2328,31 +2754,14 @@ func TestPayloadCannotForgeLifetimeActivationReport(t *testing.T) {
 	if err = command.Start(); err != nil {
 		t.Fatal(err)
 	}
-	_ = reportWriter.Close()
-	_ = capabilityReader.Close()
-	if err = errors.Join(abandonReservationIdentity(session), abandonPortLeaseIdentity(lease)); err != nil {
-		t.Fatal(err)
+	if closeError := reportWriter.Close(); closeError != nil {
+		t.Fatalf("reportWriter.Close: %v", closeError)
 	}
-	report, readError := io.ReadAll(reportReader)
-	_ = reportReader.Close()
-	waitError := command.Wait()
-	result, resultError := os.ReadFile(resultPath)
-	if readError != nil || waitError != nil || resultError != nil {
-		t.Fatalf("activation report fixture: read=%v wait=%v result=%v", readError, waitError, resultError)
+	if closeError := capabilityReader.Close(); closeError != nil {
+		t.Fatalf("capabilityReader.Close: %v", closeError)
 	}
-	if string(result) != "0:closed" || bytes.Contains(report, []byte(`{"processGroup":1}`)) {
-		t.Fatalf("payload influenced launcher activation report: result=%q report=%q", result, report)
-	}
-	if totals, statusError := ReservationStatus(context.Background(), reservationRoot); statusError != nil || totals.ActiveOwners != 0 {
-		t.Fatalf("retired activation probe reservation: totals=%+v error=%v", totals, statusError)
-	}
-	competitor, acquireError := AcquirePortLease(portRoot, port, "competitor", port, port)
-	if acquireError != nil {
-		t.Fatalf("retired activation probe port: %v", acquireError)
-	}
-	if err = ReleasePortLease(portRoot, competitor); err != nil {
-		t.Fatal(err)
-	}
+
+	return resultPath, command
 }
 
 func mutateReservationIdentityPathForTest(t *testing.T, root, value, fault string) func() {
@@ -2371,11 +2780,13 @@ func mutateReservationIdentityPathForTest(t *testing.T, root, value, fault strin
 	}
 
 	return func() {
-		_ = os.Remove(path)
+		_ = os.Remove(path) //nolint:errcheck // Teardown after the assertions; the code under test may already have released it.
 	}
 }
 
-func TestReservationIdentityPathCorruptionFailClosed(t *testing.T) { //nolint:cyclop,gocognit // The corruption matrix intentionally checks owner and waiter inode replacement, byte retention, and later recovery.
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
+func TestReservationIdentityPathCorruptionFailClosed(t *testing.T) {
+	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	for _, record := range []string{"owner", "waiter"} {
 		for _, fault := range []string{"missing", "replaced"} {
 			t.Run(record+"/"+fault, func(t *testing.T) {
@@ -2384,12 +2795,7 @@ func TestReservationIdentityPathCorruptionFailClosed(t *testing.T) { //nolint:cy
 					Capacity:  ReservationVector{CPU: 1, MemoryBytes: 256 * policy.MiB},
 					Requested: ReservationVector{CPU: 1, MemoryBytes: 256 * policy.MiB},
 				}
-				owner, err := AcquireReservation(
-					context.Background(), root, "", policy.TaskEphemeral, "minimal", "owner", plan, 1, time.Second,
-				)
-				if err != nil || owner == nil {
-					t.Fatalf("owner acquire: %v", err)
-				}
+				owner := reservationIdentityPathCorruptionFailClosedStep2(t, root, plan)
 				var waiterCancel context.CancelFunc
 				var waiterDone chan error
 				value := owner.Token
@@ -2398,29 +2804,7 @@ func TestReservationIdentityPathCorruptionFailClosed(t *testing.T) { //nolint:cy
 					t.Cleanup(cancel)
 					waiterCancel = cancel
 					waiterDone = make(chan error, 1)
-					// The waiter parks in its retry pause, which it reaches only after
-					// releasing the coordination lock, so the competing admission below
-					// meets a free lock and is decided by the ledger alone.
-					parked := make(chan struct{})
-					options := ReservationAdmissionOptions{Pause: func(pauseContext context.Context, _ time.Duration) error {
-						close(parked)
-						<-pauseContext.Done()
-
-						return pauseContext.Err()
-					}}
-					go func() {
-						_, waiterError := AcquireReservationWithOptions(
-							waiterContext, root, "", policy.TaskService, "minimal", "waiter", plan, 1, guardLivenessLimit, options,
-						)
-						waiterDone <- waiterError
-					}()
-					select {
-					case <-parked:
-					case waiterError := <-waiterDone:
-						t.Fatalf("waiter returned before parking: %v", waiterError)
-					case <-time.After(guardLivenessLimit):
-						t.Fatal("waiter did not park")
-					}
+					reservationIdentityPathCorruptionFailClosedStep3(waiterContext, t, root, plan, waiterDone)
 					ledger, readError := readReservationLedger(system.Production, root)
 					if readError != nil || len(ledger.Waiters) != 1 {
 						t.Fatalf("waiter did not enqueue: waiters=%d error=%v", len(ledger.Waiters), readError)
@@ -2436,43 +2820,104 @@ func TestReservationIdentityPathCorruptionFailClosed(t *testing.T) { //nolint:cy
 				totals, statusError := ReservationStatus(context.Background(), root)
 				after, readError := os.ReadFile(reservationLedgerPath(root))
 				bytesStable := readError == nil && bytes.Equal(before, after)
-				ownerCount, waiterCount := totals.ActiveOwners, totals.WaitingOwners
-				blocked, blockedError := AcquireReservation(
-					context.Background(), root, "", policy.TaskEphemeral, "minimal", "blocked", plan, 1, 0,
-				)
-				if blocked != nil {
-					_ = ReleaseReservation(root, blocked)
-				}
-				if blocked != nil || !errors.Is(blockedError, ErrReservationDeferred) {
-					t.Fatalf("competing admission bypassed corrupt live identity: session=%v error=%v", blocked != nil, blockedError)
-				}
-				if waiterCancel != nil {
-					waiterCancel()
-					if waiterError := <-waiterDone; !errors.Is(waiterError, context.Canceled) {
-						t.Fatalf("corrupt waiter cancellation: %v", waiterError)
-					}
-				}
-				if releaseError := ReleaseReservation(root, owner); releaseError != nil {
-					t.Fatal(releaseError)
-				}
+				ownerCount, waiterCount := reservationIdentityPathCorruptionFailClosedStep1(t, totals, root, plan, waiterCancel, waiterDone, owner)
 				replacement, acquireError := AcquireReservation(
 					context.Background(), root, "", policy.TaskEphemeral, "minimal", "replacement", plan, 1, time.Second,
 				)
 				if acquireError == nil && replacement != nil {
 					acquireError = ReleaseReservation(root, replacement)
 				}
-				if statusError != nil || ownerCount != 1 || (record == "waiter" && waiterCount != 1) ||
-					(record == "owner" && waiterCount != 0) {
-					t.Fatalf("corrupt live identity was treated stale: totals=%+v error=%v", totals, statusError)
-				}
-				if !bytesStable {
-					t.Fatalf("corrupt identity reconciliation changed ledger bytes: read=%v", readError)
-				}
-				if acquireError != nil {
-					t.Fatalf("retired identity was not later reclaimed: %v", acquireError)
-				}
+				reservationIdentityPathCorruptionFailClosedChecks(t, statusError, ownerCount, record, waiterCount, totals, bytesStable, readError, acquireError)
 			})
 		}
+	}
+}
+
+// reservationIdentityPathCorruptionFailClosedChecks is the checks TestReservationIdentityPathCorruptionFailClosed makes.
+func reservationIdentityPathCorruptionFailClosedChecks(t *testing.T, statusError error, ownerCount int, record string, waiterCount int, totals ReservationTotals, bytesStable bool, readError, acquireError error) {
+	t.Helper()
+
+	if statusError != nil || ownerCount != 1 || (record == "waiter" && waiterCount != 1) ||
+		(record == "owner" && waiterCount != 0) {
+		t.Fatalf("corrupt live identity was treated stale: totals=%+v error=%v", totals, statusError)
+	}
+	if !bytesStable {
+		t.Fatalf("corrupt identity reconciliation changed ledger bytes: read=%v", readError)
+	}
+	if acquireError != nil {
+		t.Fatalf("retired identity was not later reclaimed: %v", acquireError)
+	}
+}
+
+// reservationIdentityPathCorruptionFailClosedStep1 is one step of TestReservationIdentityPathCorruptionFailClosed.
+func reservationIdentityPathCorruptionFailClosedStep1(t *testing.T, totals ReservationTotals, root string, plan ReservationPlan, waiterCancel context.CancelFunc, waiterDone chan error, owner *Session) (int, int) {
+	t.Helper()
+
+	ownerCount, waiterCount := totals.ActiveOwners, totals.WaitingOwners
+	blocked, blockedError := AcquireReservation(
+		context.Background(), root, "", policy.TaskEphemeral, "minimal", "blocked", plan, 1, 0,
+	)
+	if blocked != nil {
+		if err := ReleaseReservation(root, blocked); err != nil {
+			t.Fatalf("ReleaseReservation: %v", err)
+		}
+	}
+	if blocked != nil || !errors.Is(blockedError, ErrReservationDeferred) {
+		t.Fatalf("competing admission bypassed corrupt live identity: session=%v error=%v", blocked != nil, blockedError)
+	}
+	if waiterCancel != nil {
+		waiterCancel()
+		if waiterError := <-waiterDone; !errors.Is(waiterError, context.Canceled) {
+			t.Fatalf("corrupt waiter cancellation: %v", waiterError)
+		}
+	}
+	if releaseError := ReleaseReservation(root, owner); releaseError != nil {
+		t.Fatal(releaseError)
+	}
+
+	return ownerCount, waiterCount
+}
+
+// reservationIdentityPathCorruptionFailClosedStep2 is one step of TestReservationIdentityPathCorruptionFailClosed.
+func reservationIdentityPathCorruptionFailClosedStep2(t *testing.T, root string, plan ReservationPlan) *Session {
+	t.Helper()
+
+	owner, err := AcquireReservation(
+		context.Background(), root, "", policy.TaskEphemeral, "minimal", "owner", plan, 1, time.Second,
+	)
+	if err != nil || owner == nil {
+		t.Fatalf("owner acquire: %v", err)
+	}
+
+	return owner
+}
+
+// reservationIdentityPathCorruptionFailClosedStep3 is one step of TestReservationIdentityPathCorruptionFailClosed.
+func reservationIdentityPathCorruptionFailClosedStep3(waiterContext context.Context, t *testing.T, root string, plan ReservationPlan, waiterDone chan error) {
+	t.Helper()
+
+	// The waiter parks in its retry pause, which it reaches only after
+	// releasing the coordination lock, so the competing admission below
+	// meets a free lock and is decided by the ledger alone.
+	parked := make(chan struct{})
+	options := ReservationAdmissionOptions{Pause: func(pauseContext context.Context, _ time.Duration) error {
+		close(parked)
+		<-pauseContext.Done()
+
+		return pauseContext.Err()
+	}}
+	go func() {
+		_, waiterError := AcquireReservationWithOptions(
+			waiterContext, root, "", policy.TaskService, "minimal", "waiter", plan, 1, guardLivenessLimit, options,
+		)
+		waiterDone <- waiterError
+	}()
+	select {
+	case <-parked:
+	case waiterError := <-waiterDone:
+		t.Fatalf("waiter returned before parking: %v", waiterError)
+	case <-time.After(guardLivenessLimit):
+		t.Fatal("waiter did not park")
 	}
 }
 
@@ -2498,7 +2943,9 @@ func waitForGuardPIDFile(t *testing.T, path string) int {
 	}
 }
 
-func TestSchemaOneOwnershipSurvivesSupervisorDeath(t *testing.T) { //nolint:gocognit // The process-boundary fixture checks heavy and service ownership through supervisor death.
+//nolint:paralleltest // The test installs or sends process-wide signals that a parallel test would receive.
+func TestSchemaOneOwnershipSurvivesSupervisorDeath(t *testing.T) {
+	//nolint:paralleltest // Each case installs or sends process-wide signals that a parallel test would receive.
 	for _, class := range []string{"heavy", "service"} {
 		t.Run(class, func(t *testing.T) {
 			root := t.TempDir()
@@ -2508,9 +2955,9 @@ func TestSchemaOneOwnershipSurvivesSupervisorDeath(t *testing.T) { //nolint:goco
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer func() { _ = stderr.Close() }()
+			defer func() { _ = stderr.Close() }() //nolint:errcheck // Closing at teardown only releases the descriptor; the test has already checked what it needed.
 			//nolint:gosec // The fixture invokes only the current test binary with fixed arguments.
-			command := exec.Command(os.Args[0], "-test.run=^TestCompiledGuardHelper$", "-test.v=false")
+			command := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestCompiledGuardHelper$", "-test.v=false")
 			command.Env = append(os.Environ(),
 				"HIPPO_COMPILED_GUARD_HELPER=schema1-"+class,
 				"HIPPO_COMPILED_GUARD_ROOT="+sharedRoot,
@@ -2535,73 +2982,96 @@ func TestSchemaOneOwnershipSurvivesSupervisorDeath(t *testing.T) { //nolint:goco
 				context.Background(), sharedRoot, "", policy.TaskEphemeral, "minimal", "competitor", plan, 1, 0,
 			)
 			if competitor != nil {
-				_ = ReleaseReservation(sharedRoot, competitor)
+				if releaseReservationError := ReleaseReservation(sharedRoot, competitor); releaseReservationError != nil {
+					t.Fatalf("ReleaseReservation: %v", releaseReservationError)
+				}
 			}
 			if competitor != nil || !IsCoordinationProtocolMismatch(acquireError) {
 				t.Fatalf("live schema-one %s owner returned session=%v error=%v, want protocol mismatch", class, competitor != nil, acquireError)
 			}
-			if err = syscall.Kill(-childPID, syscall.SIGKILL); err != nil && !errors.Is(err, syscall.ESRCH) {
-				t.Fatal(err)
-			}
-			deadline := time.Now().Add(guardLivenessLimit)
-			var lastAcquireError error
-			for {
-				var reclaimed bool
-				competitor, acquireError = AcquireReservation(
-					context.Background(), sharedRoot, "", policy.TaskEphemeral, "minimal", "competitor", plan, 1, 0,
-				)
-				reclaimed = acquireError == nil && competitor != nil
-				lastAcquireError = acquireError
-				if competitor != nil {
-					_ = ReleaseReservation(sharedRoot, competitor)
-				}
-				if reclaimed {
-					break
-				}
-				if time.Now().After(deadline) {
-					entries, directoryError := os.ReadDir(filepath.Join(sharedRoot, "reservation-identities"))
-					names := make([]string, 0, len(entries))
-					for _, entry := range entries {
-						names = append(names, entry.Name())
-					}
-					t.Fatalf(
-						"retired schema-one child group remained owned: %v; identity entries=%v directory error=%v",
-						lastAcquireError, names, directoryError,
-					)
-				}
-				time.Sleep(10 * time.Millisecond)
-			}
+			schemaOneOwnershipSurvivesSupervisorDeathStep1(t, childPID, sharedRoot, plan)
 		})
 	}
 }
 
+// schemaOneOwnershipSurvivesSupervisorDeathStep1 is one step of TestSchemaOneOwnershipSurvivesSupervisorDeath.
+func schemaOneOwnershipSurvivesSupervisorDeathStep1(t *testing.T, childPID int, sharedRoot string, plan ReservationPlan) {
+	t.Helper()
+
+	var err error
+	var competitor *Session
+	var acquireError error
+	if err = syscall.Kill(-childPID, syscall.SIGKILL); err != nil && !errors.Is(err, syscall.ESRCH) {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(guardLivenessLimit)
+	var lastAcquireError error
+	for {
+		var reclaimed bool
+		competitor, acquireError = AcquireReservation(
+			context.Background(), sharedRoot, "", policy.TaskEphemeral, "minimal", "competitor", plan, 1, 0,
+		)
+		reclaimed = acquireError == nil && competitor != nil
+		lastAcquireError = acquireError
+		if competitor != nil {
+			if err := ReleaseReservation(sharedRoot, competitor); err != nil {
+				t.Fatalf("ReleaseReservation: %v", err)
+			}
+		}
+		if reclaimed {
+			break
+		}
+		if time.Now().After(deadline) {
+			entries, directoryError := os.ReadDir(filepath.Join(sharedRoot, "reservation-identities"))
+			names := make([]string, 0, len(entries))
+			for _, entry := range entries {
+				names = append(names, entry.Name())
+			}
+			t.Fatalf(
+				"retired schema-one child group remained owned: %v; identity entries=%v directory error=%v",
+				lastAcquireError, names, directoryError,
+			)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// embeddedIdentityHolder stands in for the supervised start: it hands the lifetime identity files to a long
+// sleep, which holds them until the test kills it.
+type embeddedIdentityHolder struct {
+	started    chan struct{}
+	holder     *exec.Cmd
+	identities int
+}
+
+func (embedded *embeddedIdentityHolder) start(
+	_ context.Context, _ RunConfig, _ string, _ []string, identityFiles ...*os.File,
+) (*supervisedLifetime, error) {
+	// The fixture, not scheduler speed, decides when the inherited identity
+	// retires. A short sleep can finish while a loaded CI runner is still
+	// returning from cancellation and falsely look like premature release.
+	embedded.holder = exec.Command("/bin/sleep", "30") //nolint:noctx // The fake mirrors the supervised start, whose owner signals and reaps the process group.
+	for _, identity := range identityFiles {
+		if identity == nil {
+			continue
+		}
+		embedded.holder.ExtraFiles = append(embedded.holder.ExtraFiles, identity)
+		embedded.identities++
+	}
+	if err := embedded.holder.Start(); err != nil {
+		return nil, err
+	}
+	close(embedded.started)
+
+	return &supervisedLifetime{processGroup: os.Getpid(), exited: make(chan error)}, nil
+}
+
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestSchemaOneEmbeddedOwnershipRetiresAfterHolder(t *testing.T) {
 	root := t.TempDir()
-	started := make(chan struct{})
-	var holder *exec.Cmd
-	identityCount := 0
+	embedded := &embeddedIdentityHolder{started: make(chan struct{})}
 	contextValue, cancel := context.WithCancel(context.Background())
-	starter := func(
-		_ context.Context, _ RunConfig, _ string, _ []string, identityFiles ...*os.File,
-	) (*supervisedLifetime, error) {
-		// The fixture, not scheduler speed, decides when the inherited identity
-		// retires. A short sleep can finish while a loaded CI runner is still
-		// returning from cancellation and falsely look like premature release.
-		holder = exec.Command("/bin/sleep", "30")
-		for _, identity := range identityFiles {
-			if identity == nil {
-				continue
-			}
-			holder.ExtraFiles = append(holder.ExtraFiles, identity)
-			identityCount++
-		}
-		if err := holder.Start(); err != nil {
-			return nil, err
-		}
-		close(started)
-
-		return &supervisedLifetime{processGroup: os.Getpid(), exited: make(chan error)}, nil
-	}
+	starter := embedded.start
 	policyValue := policy.DefaultPolicy()
 	policyValue.AdmissionWindow = evidenceDecidesAdmission
 	policyValue.LeaseWait = 50 * time.Millisecond
@@ -2624,7 +3094,7 @@ func TestSchemaOneEmbeddedOwnershipRetiresAfterHolder(t *testing.T) {
 		done <- runResult{code: code, err: err}
 	}()
 	select {
-	case <-started:
+	case <-embedded.started:
 	case result := <-done:
 		t.Fatalf("embedded run exited before lifetime start: code=%d error=%v", result.code, result.err)
 	case <-time.After(time.Second):
@@ -2632,16 +3102,29 @@ func TestSchemaOneEmbeddedOwnershipRetiresAfterHolder(t *testing.T) {
 	}
 	cancel()
 	result := <-done
-	competitor, acquireError := AcquireSession(context.Background(), root, "", policy.TaskEphemeral, 0)
-	premature := acquireError == nil && competitor != nil
-	if competitor != nil {
-		_ = ReleaseSession(root, competitor)
-	}
+	premature := schemaOneEmbeddedOwnershipRetiresAfterHolderStep2(t, root)
+	holder, identityCount := embedded.holder, embedded.identities
 	if holder == nil || holder.Process == nil {
 		t.Fatal("embedded run signalled its lifetime start without starting the holder")
 	}
 	killError := holder.Process.Kill()
 	waitError := holder.Wait()
+	schemaOneEmbeddedOwnershipRetiresAfterHolderStep1(t, killError, waitError, root)
+	if result.code != 1 || !errors.Is(result.err, errChildRetirementUnconfirmed) {
+		t.Fatalf("unexpected bounded embedded result code=%d error=%v", result.code, result.err)
+	}
+	if identityCount == 0 {
+		t.Fatal("schema-one launcher received no lifetime identity")
+	}
+	if premature {
+		t.Fatal("embedded caller released ownership before its holder retired")
+	}
+}
+
+// schemaOneEmbeddedOwnershipRetiresAfterHolderStep1 is one step of TestSchemaOneEmbeddedOwnershipRetiresAfterHolder.
+func schemaOneEmbeddedOwnershipRetiresAfterHolderStep1(t *testing.T, killError, waitError error, root string) {
+	t.Helper()
+
 	if killError != nil && !errors.Is(killError, os.ErrProcessDone) {
 		t.Fatal(killError)
 	}
@@ -2652,8 +3135,8 @@ func TestSchemaOneEmbeddedOwnershipRetiresAfterHolder(t *testing.T) {
 	deadline := time.Now().Add(time.Second)
 	var replacement *Session
 	for {
-		replacement, err := AcquireSession(context.Background(), root, "", policy.TaskEphemeral, 0)
-		if err == nil && replacement != nil {
+		acquireSessionError, err := AcquireSession(context.Background(), root, "", policy.TaskEphemeral, 0)
+		if err == nil && acquireSessionError != nil {
 			break
 		}
 		if time.Now().After(deadline) {
@@ -2664,15 +3147,21 @@ func TestSchemaOneEmbeddedOwnershipRetiresAfterHolder(t *testing.T) {
 	if err := ReleaseSession(root, replacement); err != nil {
 		t.Fatal(err)
 	}
-	if result.code != 1 || !errors.Is(result.err, errChildRetirementUnconfirmed) {
-		t.Fatalf("unexpected bounded embedded result code=%d error=%v", result.code, result.err)
+}
+
+// schemaOneEmbeddedOwnershipRetiresAfterHolderStep2 is one step of TestSchemaOneEmbeddedOwnershipRetiresAfterHolder.
+func schemaOneEmbeddedOwnershipRetiresAfterHolderStep2(t *testing.T, root string) bool {
+	t.Helper()
+
+	competitor, acquireError := AcquireSession(context.Background(), root, "", policy.TaskEphemeral, 0)
+	premature := acquireError == nil && competitor != nil
+	if competitor != nil {
+		if err := ReleaseSession(root, competitor); err != nil {
+			t.Fatalf("ReleaseSession: %v", err)
+		}
 	}
-	if identityCount == 0 {
-		t.Fatal("schema-one launcher received no lifetime identity")
-	}
-	if premature {
-		t.Fatal("embedded caller released ownership before its holder retired")
-	}
+
+	return premature
 }
 
 // unconfirmedRetirementHangLimit only detects a run that never returns. It is
@@ -2700,12 +3189,12 @@ func newRetainedHolder(t *testing.T) *retainedHolder {
 		t.Fatal(err)
 	}
 	holder := &retainedHolder{
-		command:      exec.Command("/bin/sh", "-c", "read -r released || true"),
+		command:      exec.CommandContext(t.Context(), "/bin/sh", "-c", "read -r released || true"),
 		releaseRead:  releaseRead,
 		releaseWrite: releaseWrite,
 	}
 	holder.command.Stdin = releaseRead
-	t.Cleanup(func() { _ = holder.release() })
+	t.Cleanup(func() { _ = holder.release() }) //nolint:errcheck // Teardown after the assertions; the code under test may already have released it.
 
 	return holder
 }
@@ -2770,6 +3259,7 @@ func requireUnconfirmedRetirementResult(t *testing.T, code int, err error, cause
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestRunUnconfirmedRetirementPreservesOwnershipAndExit(t *testing.T) { //nolint:cyclop,funlen,gocognit,gocyclo // The table verifies every stable exit across reservation, port, holder, and competitor lifecycle assertions.
 	cases := []struct {
 		name string
@@ -2782,6 +3272,7 @@ func TestRunUnconfirmedRetirementPreservesOwnershipAndExit(t *testing.T) { //nol
 		{name: "storage", cause: ShedCauseStorage, outcome: evidence.OutcomeStorageShed},
 		{name: "capacity", cause: ShedCausePressure, outcome: evidence.OutcomePressureShed},
 	}
+	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	for index, fixture := range cases {
 		t.Run(fixture.name, func(t *testing.T) {
 			root := t.TempDir()
@@ -2887,13 +3378,17 @@ func TestRunUnconfirmedRetirementPreservesOwnershipAndExit(t *testing.T) { //nol
 			totals, statusError := ReservationStatus(context.Background(), reservationRoot)
 			portCompetitor, portAcquireError := AcquirePortLease(portRoot, port, "competitor", port, port)
 			if portCompetitor != nil {
-				_ = ReleasePortLease(portRoot, portCompetitor)
+				if err := ReleasePortLease(portRoot, portCompetitor); err != nil {
+					t.Fatalf("ReleasePortLease: %v", err)
+				}
 			}
 			reservationCompetitor, reservationAcquireError := AcquireReservation(
 				context.Background(), reservationRoot, "", policy.TaskService, "minimal", "competitor", plan, 1, 0,
 			)
 			if reservationCompetitor != nil {
-				_ = ReleaseReservation(reservationRoot, reservationCompetitor)
+				if err := ReleaseReservation(reservationRoot, reservationCompetitor); err != nil {
+					t.Fatalf("ReleaseReservation: %v", err)
+				}
 			}
 			if statusError != nil || totals.ActiveOwners != 1 || portAcquireError == nil ||
 				reservationCompetitor != nil || !errors.Is(reservationAcquireError, ErrReservationDeferred) {
@@ -2928,10 +3423,12 @@ func TestRunUnconfirmedRetirementPreservesOwnershipAndExit(t *testing.T) { //nol
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestTerminateAndWaitBoundsUnconfirmedCancellation(t *testing.T) {
 	assertTerminateAndWaitIsBounded(t)
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestTerminateAndWaitBoundsUnconfirmedPressureShed(t *testing.T) {
 	assertTerminateAndWaitIsBounded(t)
 }
@@ -2943,7 +3440,7 @@ func assertTerminateAndWaitIsBounded(t *testing.T) {
 	host.Processes.Alive[-4242] = true
 	done := make(chan error, 1)
 	go func() {
-		_, stopError := terminateAndWait(port, &supervisedLifetime{
+		_, stopError := terminateAndWait(port, &supervisedLifetime{ //nolint:errcheck // The test asserts the stop error; after a stop the child exit error is expected.
 			processGroup: 4242, exited: make(chan error),
 		}, 10*time.Millisecond, 0)
 		done <- stopError
@@ -2961,12 +3458,13 @@ func assertTerminateAndWaitIsBounded(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test installs or sends process-wide signals that a parallel test would receive.
 func TestSignalGroupAcceptsAnExitedButUnreapedProcessGroup(t *testing.T) {
 	// Darwin answers EPERM for every signal aimed at a process group whose
 	// members have exited but have not been reaped yet, because no member is
 	// left that the caller may signal. That state means the payload is already
 	// gone, so supervision must never report it as a stop failure.
-	command := exec.Command("/bin/sh", "-c", "sleep 60")
+	command := exec.CommandContext(t.Context(), "/bin/sh", "-c", "sleep 60")
 	command.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	if err := command.Start(); err != nil {
 		t.Fatal(err)
@@ -2988,13 +3486,14 @@ func TestSignalGroupAcceptsAnExitedButUnreapedProcessGroup(t *testing.T) {
 	}
 
 	stopError := signalGroup(system.Production, processGroup, syscall.SIGTERM)
-	_ = command.Wait()
+	_ = command.Wait() //nolint:errcheck // Reaping a child that was killed or failed reports that as an error, which this test expects.
 
 	if stopError != nil {
 		t.Fatalf("stopping an exited but unreaped process group reported %v", stopError)
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestTerminateAndWaitConfirmsRetirementAfterAnAggressiveGrace(t *testing.T) {
 	// The graceful window is the caller's shutdown policy; the window that
 	// confirms a forced stop measures how long the operating system takes to
@@ -3007,7 +3506,7 @@ func TestTerminateAndWaitConfirmsRetirementAfterAnAggressiveGrace(t *testing.T) 
 	exited := make(chan error, 1)
 	retireAfter(exited, 400*time.Millisecond, nil)
 
-	_, stopError := terminateAndWait(port, &supervisedLifetime{
+	_, stopError := terminateAndWait(port, &supervisedLifetime{ //nolint:errcheck // The test asserts the stop error; after a stop the child exit error is expected.
 		processGroup: 4242, exited: exited,
 	}, 10*time.Millisecond, 0)
 
@@ -3019,10 +3518,12 @@ func TestTerminateAndWaitConfirmsRetirementAfterAnAggressiveGrace(t *testing.T) 
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestTerminateAndWaitHonoursAConfiguredRetirementConfirmation(t *testing.T) {
 	// A caller that knows its host can outlast the fixed confirmation window
 	// sets its own, so a forced stop is judged by the killed group's real exit
 	// rather than by how quickly a loaded host reaps it.
+	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	t.Run("longer than the default confirms a slow retirement", func(t *testing.T) {
 		host := systemtest.NewHost(time.Now())
 		port := host.Port()
@@ -3030,20 +3531,21 @@ func TestTerminateAndWaitHonoursAConfiguredRetirementConfirmation(t *testing.T) 
 		exited := make(chan error, 1)
 		retireAfter(exited, childRetirementConfirmation+300*time.Millisecond, nil)
 
-		_, stopError := terminateAndWait(port, &supervisedLifetime{
+		_, stopError := terminateAndWait(port, &supervisedLifetime{ //nolint:errcheck // The test asserts the stop error; after a stop the child exit error is expected.
 			processGroup: 4242, exited: exited,
 		}, 10*time.Millisecond, time.Hour)
 		if stopError != nil {
 			t.Fatalf("a retirement inside the configured window reported %v", stopError)
 		}
 	})
+	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	t.Run("shorter than the default bounds the wait", func(t *testing.T) {
 		host := systemtest.NewHost(time.Now())
 		port := host.Port()
 		host.Processes.Alive[-4242] = true
 		started := time.Now()
 
-		_, stopError := terminateAndWait(port, &supervisedLifetime{
+		_, stopError := terminateAndWait(port, &supervisedLifetime{ //nolint:errcheck // The test asserts the stop error; after a stop the child exit error is expected.
 			processGroup: 4242, exited: make(chan error),
 		}, 10*time.Millisecond, 100*time.Millisecond)
 		if !errors.Is(stopError, errChildRetirementUnconfirmed) {
@@ -3055,6 +3557,7 @@ func TestTerminateAndWaitHonoursAConfiguredRetirementConfirmation(t *testing.T) 
 	})
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestStopConfiguredLifetimeCarriesTheRetirementConfirmation(t *testing.T) {
 	host := systemtest.NewHost(time.Now())
 	port := host.Port()
@@ -3063,7 +3566,7 @@ func TestStopConfiguredLifetimeCarriesTheRetirementConfirmation(t *testing.T) {
 	config.Policy.TerminationGrace = 10 * time.Millisecond
 	started := time.Now()
 
-	_, stopError := stopConfiguredLifetime(port, config, &supervisedLifetime{
+	_, stopError := stopConfiguredLifetime(port, config, &supervisedLifetime{ //nolint:errcheck // The test asserts the stop error; after a stop the child exit error is expected.
 		processGroup: 4242, exited: make(chan error),
 	})
 	if !errors.Is(stopError, errChildRetirementUnconfirmed) {
@@ -3162,13 +3665,14 @@ func holdCoordinationLock(t *testing.T, root string, after, duration time.Durati
 			return
 		}
 		time.Sleep(duration)
-		_ = releaseCoordinationLock(system.Production, lock)
+		_ = releaseCoordinationLock(system.Production, lock) //nolint:errcheck // A helper goroutine tears down what it opened; the test observes the outcome elsewhere.
 	}()
 	if after == 0 {
 		<-ready
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestActivationContentionWaitsWithoutCuttingStartedWork(t *testing.T) {
 	// Several repositories share one coordination root, so a peer holding the
 	// shared lock briefly while this guard activates its reservation is ordinary
@@ -3192,6 +3696,14 @@ func TestActivationContentionWaitsWithoutCuttingStartedWork(t *testing.T) {
 	if readError != nil || string(markerData) != "started" {
 		t.Fatalf("activation payload starts=%q error=%v", markerData, readError)
 	}
+	activationContentionWaitsWithoutCuttingStartedWorkStep1(t, root)
+}
+
+// activationContentionWaitsWithoutCuttingStartedWorkStep1 is one step of TestActivationContentionWaitsWithoutCuttingStartedWork.
+func activationContentionWaitsWithoutCuttingStartedWorkStep1(t *testing.T, root string) {
+	t.Helper()
+
+	var err error
 	summaryPaths, globError := filepath.Glob(filepath.Join(root, "*.summary.json"))
 	if globError != nil || len(summaryPaths) != 1 {
 		t.Fatalf("activation contention summary paths=%v error=%v", summaryPaths, globError)
@@ -3216,6 +3728,7 @@ func TestActivationContentionWaitsWithoutCuttingStartedWork(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestStalledActivationContentionFailsAfterOwnedCleanup(t *testing.T) {
 	// A coordination transaction that outlives the activation deadline remains
 	// a fail-safe started failure: HIPPO stops its one child and never reports a
@@ -3236,6 +3749,14 @@ func TestStalledActivationContentionFailsAfterOwnedCleanup(t *testing.T) {
 	if code != status.GuardFailed {
 		t.Fatalf("stalled activation exited %d, want %d", code, status.GuardFailed)
 	}
+	stalledActivationContentionFailsAfterOwnedCleanupStep1(t, root)
+}
+
+// stalledActivationContentionFailsAfterOwnedCleanupStep1 is one step of TestStalledActivationContentionFailsAfterOwnedCleanup.
+func stalledActivationContentionFailsAfterOwnedCleanupStep1(t *testing.T, root string) {
+	t.Helper()
+
+	var err error
 	summaryPaths, globError := filepath.Glob(filepath.Join(root, "*.summary.json"))
 	if globError != nil || len(summaryPaths) != 1 {
 		t.Fatalf("stalled activation summary paths=%v error=%v", summaryPaths, globError)
@@ -3261,6 +3782,7 @@ func TestStalledActivationContentionFailsAfterOwnedCleanup(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestSupervisionContentionDoesNotStopHealthyWork(t *testing.T) {
 	// Once the child is running, every shared-root read is an observation. A
 	// peer holding the lock through several sample intervals must never cost
@@ -3279,6 +3801,7 @@ func TestSupervisionContentionDoesNotStopHealthyWork(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestReservationStatusWaitsOutABusyCoordinationRoot(t *testing.T) {
 	// Reading the shared root is an inspection every repository performs while
 	// its peers hold the lock for their own bounded transactions. Ordinary
@@ -3292,7 +3815,11 @@ func TestReservationStatusWaitsOutABusyCoordinationRoot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	time.AfterFunc(300*time.Millisecond, func() { _ = releaseCoordinationLock(system.Production, lock) })
+	time.AfterFunc(300*time.Millisecond, func() {
+		if err := releaseCoordinationLock(system.Production, lock); err != nil {
+			t.Fatalf("releaseCoordinationLock: %v", err)
+		}
+	})
 
 	totals, statusError := ReservationStatus(context.Background(), root)
 
@@ -3305,6 +3832,8 @@ func TestReservationStatusWaitsOutABusyCoordinationRoot(t *testing.T) {
 }
 
 func TestRunDefersWhenTheRequestedPortIsHeldByALiveOwner(t *testing.T) {
+	t.Parallel()
+
 	// A service port held by a live peer is retryable lease pressure: the guard
 	// returns the internal capacity-deferral status, which the public contract
 	// reports as exit 124 naming hippo.limit.capacity-deferred. A caller that
@@ -3316,7 +3845,7 @@ func TestRunDefersWhenTheRequestedPortIsHeldByALiveOwner(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = ReleasePortLease(leaseRoot, held) })
+	t.Cleanup(func() { _ = ReleasePortLease(leaseRoot, held) }) //nolint:errcheck // Teardown after the assertions; the code under test may already have released it.
 
 	settings := policy.DefaultPolicy()
 	settings.SampleInterval = 10 * time.Millisecond
@@ -3354,6 +3883,8 @@ func TestRunDefersWhenTheRequestedPortIsHeldByALiveOwner(t *testing.T) {
 // The ordinary Go idiom for overriding one variable, append(os.Environ(), "K=v"),
 // produces exactly this duplicate.
 func TestEnvironmentValueResolvesLastDuplicate(t *testing.T) {
+	t.Parallel()
+
 	environment := []string{"HIPPO_SESSION=ambient", "OTHER=1", "HIPPO_SESSION=override"}
 
 	if got := environmentValue(environment, "HIPPO_SESSION"); got != "override" {
@@ -3379,7 +3910,7 @@ func TestEnvironmentValueResolvesLastDuplicate(t *testing.T) {
 func Run(ctx context.Context, config RunConfig) (int, error) {
 	engine := NewEngine()
 	engine.hooks = config
-	return (application.RunServices{Coordination: engine, Workload: engine, Ports: engine, Evidence: engine, Clock: RunClock{}}).Run(ctx, Input(config))
+	return (application.RunServices{Coordination: engine, Workload: engine, Ports: engine, Evidence: evidence.RunRepository{}, Clock: RunClock{}}).Run(ctx, Input(config))
 }
 
 func finalOutcome(outcome evidence.Outcome) (evidence.Outcome, error) {
@@ -3391,14 +3922,14 @@ func promoteRelease(code int, initial, release error) (int, error) {
 }
 
 func promoteFinalize(code int, initial, finalize error, launched bool) (int, error) {
-	return (application.RunServices{Evidence: NewEngine()}).PromoteFinalize(code, initial, finalize, launched)
+	return (application.RunServices{Evidence: evidence.RunRepository{}}).PromoteFinalize(code, initial, finalize, launched)
 }
 
 func AcquireSession(ctx context.Context, root, inherited string, class policy.TaskClass, wait time.Duration) (*Session, error) {
 	engine := NewEngine()
 	config := application.RunConfig{EvidenceRoot: root, Environment: []string{"HIPPO_SESSION=" + inherited}, TaskClass: class, Now: time.Now}
 	config.Policy.LeaseWait = wait
-	lease, err := (application.RunServices{Coordination: engine, Clock: RunClock{}, Evidence: engine}).Acquire(ctx, config)
+	lease, err := (application.RunServices{Coordination: engine, Clock: RunClock{}, Evidence: evidence.RunRepository{}}).Acquire(ctx, config)
 	return engine.TakeSession(lease.Lease), err
 }
 
@@ -3414,7 +3945,7 @@ func AcquireReservationWithOptions(ctx context.Context, root, inherited string, 
 	}
 	config.Policy.LeaseWait = wait
 	config.Resolution.ResolvedProfile = profile
-	lease, err := (application.RunServices{Coordination: engine, Clock: RunClock{}, Evidence: engine}).Acquire(ctx, config)
+	lease, err := (application.RunServices{Coordination: engine, Clock: RunClock{}, Evidence: evidence.RunRepository{}}).Acquire(ctx, config)
 	return engine.TakeSession(lease.Lease), err
 }
 

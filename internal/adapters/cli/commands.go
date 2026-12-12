@@ -1,15 +1,18 @@
 package cli
 
 import (
-	"errors"
 	"fmt"
 	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
+
 	"github.com/wahidyankf/hippo/internal/policy"
 	"github.com/wahidyankf/hippo/internal/status"
 )
+
+// defaultWatchInterval is the shortest gap between watch snapshots when --interval is not given.
+const defaultWatchInterval = 5 * time.Second
 
 type configOptions struct {
 	configPath string
@@ -301,7 +304,7 @@ func (application Application) watchCommand(execution *commandExecution) *cobra.
 			})
 		},
 	}
-	command.Flags().DurationVar(&options.interval, "interval", 5*time.Second, "minimum interval between snapshots")
+	command.Flags().DurationVar(&options.interval, "interval", defaultWatchInterval, "minimum interval between snapshots")
 	command.Flags().BoolVar(&options.jsonOutput, "json", false, "emit one JSON object per changed snapshot")
 	command.Flags().StringVar(&options.diskPath, "disk-path", ".", "path whose free space is measured")
 	command.Flags().StringVar(&options.source, "source", "", "filter owner and waiter rows by source")
@@ -358,10 +361,10 @@ func (application Application) monitorCommand(execution *commandExecution) *cobr
 func requireGuardedCommand(command *cobra.Command, arguments []string) error {
 	separator := command.ArgsLenAtDash()
 	if separator < 0 || separator >= len(arguments) {
-		return errors.New("run requires -- followed by a command")
+		return errRunRequiresFollowedByA
 	}
 	if separator != 0 {
-		return fmt.Errorf("unknown run arguments: %v", arguments[:separator])
+		return fmt.Errorf("%w: %v", errUnknownRunArguments, arguments[:separator])
 	}
 
 	return nil

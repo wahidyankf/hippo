@@ -29,7 +29,7 @@ type Response struct {
 
 const sysctlTool = "sysctl"
 
-var commands = [][]string{
+var commands = [][]string{ //nolint:gochecknoglobals // A fixed table that the steps only read.
 	{"ps", "-A", "-o", "%cpu="},
 	{"memory_pressure", "-Q"},
 	{"vm_stat"},

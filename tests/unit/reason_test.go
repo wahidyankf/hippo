@@ -14,7 +14,7 @@ import (
 // legacyReasons is every internal reason with the integer v0.8.4 carried for it.
 // The integers survive only where the public contract publishes them: status
 // JSON's profile.exitCode, and the reservation ledger's shedding code.
-var legacyReasons = []struct {
+var legacyReasons = []struct { //nolint:gochecknoglobals // A fixed table that the tests only read.
 	reason policy.Reason
 	code   int
 }{
@@ -27,6 +27,8 @@ var legacyReasons = []struct {
 }
 
 func TestReasonKeepsItsV084Integer(t *testing.T) {
+	t.Parallel()
+
 	for _, row := range legacyReasons {
 		encoded, err := json.Marshal(row.reason)
 		if err != nil || string(encoded) != strconv.Itoa(row.code) {
@@ -36,12 +38,16 @@ func TestReasonKeepsItsV084Integer(t *testing.T) {
 }
 
 func TestReasonEncoderRefusesAValueThatIsNoMember(t *testing.T) {
+	t.Parallel()
+
 	if encoded, err := json.Marshal(policy.Reason(200)); err == nil {
 		t.Errorf("a reason that is no member encoded as %s, want a refusal", encoded)
 	}
 }
 
 func TestReasonDecodesOnlyItsLegacyIntegers(t *testing.T) {
+	t.Parallel()
+
 	for _, row := range legacyReasons {
 		var decoded policy.Reason
 		if err := json.Unmarshal([]byte(strconv.Itoa(row.code)), &decoded); err != nil || decoded != row.reason {
@@ -59,6 +65,8 @@ func TestReasonDecodesOnlyItsLegacyIntegers(t *testing.T) {
 }
 
 func TestStoppedCarriesItsReasonAndUnwrapsToItsCause(t *testing.T) {
+	t.Parallel()
+
 	cause := errors.New("profile fallback cycle")
 	stop := policy.Stopped(policy.ReasonReplanRequired, cause)
 	if stop.Reason != policy.ReasonReplanRequired || !errors.Is(stop.Cause, cause) {
@@ -76,6 +84,8 @@ func TestStoppedCarriesItsReasonAndUnwrapsToItsCause(t *testing.T) {
 }
 
 func TestAStopWithNoCauseNamesItsReasonInWords(t *testing.T) {
+	t.Parallel()
+
 	stop := policy.Stopped(policy.ReasonCapacityDeferred, nil)
 	if stop.Cause != nil || errors.Unwrap(stop) != nil {
 		t.Errorf("a stop given no cause carries %v", stop.Cause)
@@ -87,6 +97,8 @@ func TestAStopWithNoCauseNamesItsReasonInWords(t *testing.T) {
 }
 
 func TestEveryReasonNamesItselfWithADistinctWordAndNoInteger(t *testing.T) {
+	t.Parallel()
+
 	named := map[string]policy.Reason{}
 	for _, row := range legacyReasons {
 		name := row.reason.String()
@@ -106,6 +118,8 @@ func TestEveryReasonNamesItselfWithADistinctWordAndNoInteger(t *testing.T) {
 }
 
 func TestBareStopFindsOnlyATopLevelStopThatCarriesNoCause(t *testing.T) {
+	t.Parallel()
+
 	bare := policy.Stopped(policy.ReasonStorageBlocked, nil)
 	if stop, isBare := policy.BareStop(bare); !isBare || stop != bare {
 		t.Errorf("BareStop(%v) = %v, %v, want that stop", bare, stop, isBare)
@@ -126,6 +140,8 @@ func TestBareStopFindsOnlyATopLevelStopThatCarriesNoCause(t *testing.T) {
 }
 
 func TestCarriesNoErrorForNothingOrATopLevelBareStopOnly(t *testing.T) {
+	t.Parallel()
+
 	bare := policy.Stopped(policy.ReasonPressureShed, nil)
 	for _, row := range []struct {
 		name string

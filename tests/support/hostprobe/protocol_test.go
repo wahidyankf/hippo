@@ -6,7 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"net"
+	"net" //nolint:depguard // The host probe protocol runs over a real loopback connection.
 	"os"
 	"slices"
 	"strings"
@@ -17,6 +17,8 @@ import (
 )
 
 func TestCommandIndexRequiresExactProductionQuery(t *testing.T) {
+	t.Parallel()
+
 	for index, command := range hostprobe.Commands() {
 		request := hostprobe.Request{Name: command[0], Arguments: slices.Clone(command[1:])}
 		if hostprobe.CommandIndex(request) != index {
@@ -82,9 +84,13 @@ type refusingOutput struct{}
 func (refusingOutput) Write([]byte) (int, error) { return 0, io.ErrClosedPipe }
 
 func TestClientRealConnectionRequiresOutputAckAndCommit(t *testing.T) {
+	t.Parallel()
+
 	for _, variant := range []string{"committed", "malformed", "refused", "wrong-commit", "missing-commit", "write-failure"} {
 		t.Run(variant, func(t *testing.T) {
-			listener, err := net.Listen("tcp4", "127.0.0.1:0")
+			t.Parallel()
+
+			listener, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp4", "127.0.0.1:0")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -105,9 +111,9 @@ func TestClientRealConnectionRequiresOutputAckAndCommit(t *testing.T) {
 			request := hostprobe.Request{Nonce: "owned", Executable: "/owned/helper", PID: 17, ParentPID: 23, Name: "ps", Arguments: []string{"-A", "-o", "%cpu="}}
 			go func() {
 				defer close(serverJoined)
-				connection, err := listener.Accept()
-				if err != nil {
-					serverDone <- err
+				connection, acceptError := listener.Accept()
+				if acceptError != nil {
+					serverDone <- acceptError
 					return
 				}
 				serveError := serveProtocolVariant(connection, request, variant)
@@ -136,6 +142,8 @@ func (connection closeFailureConnection) Close() error {
 }
 
 func TestClientRetainsProtocolAndCloseFailure(t *testing.T) {
+	t.Parallel()
+
 	client, server := net.Pipe()
 	if err := server.SetDeadline(time.Now().Add(3 * time.Second)); err != nil {
 		t.Fatal(err)
@@ -183,6 +191,11 @@ func serveProtocolVariant(connection net.Conn, request hostprobe.Request, varian
 		_, err := io.WriteString(connection, "not-json\n")
 		return err
 	}
+	return serveProtocolVariantStep1(connection, variant, decoder)
+}
+
+// serveProtocolVariantStep1 is one step of serveProtocolVariant.
+func serveProtocolVariantStep1(connection net.Conn, variant string, decoder *json.Decoder) error {
 	encoder := json.NewEncoder(connection)
 	response := hostprobe.Response{Output: "240.0\n"}
 	if variant == "refused" {
@@ -242,6 +255,13 @@ func runProtocolVariantClient(ctx context.Context, t *testing.T, connection net.
 	} else if clientError == nil {
 		t.Fatal("invalid protocol succeeded without true commit")
 	}
+	runProtocolVariantClientChecks(t, variant, clientError)
+}
+
+// runProtocolVariantClientChecks is the checks runProtocolVariantClient makes.
+func runProtocolVariantClientChecks(t *testing.T, variant string, clientError error) {
+	t.Helper()
+
 	if variant == "write-failure" && !errors.Is(clientError, io.ErrClosedPipe) {
 		t.Fatalf("output error lost: %v", clientError)
 	}

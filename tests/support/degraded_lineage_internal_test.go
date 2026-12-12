@@ -12,7 +12,10 @@ import (
 // lineage a resolution carries, so a hand-built resolution cannot disagree with
 // itself: Resolution.DegradedAdmission is what status publishes, and a stale or
 // invented value of it neither grants nor takes away the admission.
+//
+//nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 func TestTheGuardReadsDegradedAdmissionFromTheLineageAlone(t *testing.T) {
+	//nolint:paralleltest // Each case writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 	for _, row := range []struct {
 		name      string
 		base      string
@@ -50,7 +53,10 @@ func TestTheGuardReadsDegradedAdmissionFromTheLineageAlone(t *testing.T) {
 // bindings with a runner that takes ten real milliseconds over every reading.
 // The admission window counts the guard's readings, so a slow runner admits
 // balanced's lineage and defers every other one, as a fast runner does.
+//
+//nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 func TestDegradedAdmissionIgnoresARunnerStall(t *testing.T) {
+	//nolint:paralleltest // Each case writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 	for _, row := range []struct {
 		base    string
 		require func(*Driver) error

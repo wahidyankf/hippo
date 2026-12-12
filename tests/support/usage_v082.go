@@ -181,8 +181,8 @@ func (driver *Driver) attemptUsageContext(ctx context.Context, arguments []strin
 	if err = os.Chdir(root); err != nil {
 		return usageAttempt{}, err
 	}
-	defer func() { _ = os.Chdir(workingDirectory) }()
-	attempt.exitCode, _ = bootstrap.WithDefaults(system.Production, cli.Application{
+	defer func() { _ = os.Chdir(workingDirectory) }()                                //nolint:errcheck // This restores shared state on the way out; the step result is already decided.
+	attempt.exitCode, _ = bootstrap.WithDefaults(system.Production, cli.Application{ //nolint:errcheck // The exit status is what this check asserts; the error carries the same outcome.
 		Stdout: stdout, Stderr: stderr, Environment: environment,
 	}).Run(ctx, arguments)
 	attempt.stdout, attempt.stderr = stdout.String(), stderr.String()
@@ -550,8 +550,8 @@ func (driver *Driver) requestRunWithInvalidLabel(value string) error {
 	if err = os.Chdir(root); err != nil {
 		return err
 	}
-	defer func() { _ = os.Chdir(workingDirectory) }()
-	driver.exitCode, _ = bootstrap.WithDefaults(system.Production, cli.Application{
+	defer func() { _ = os.Chdir(workingDirectory) }()                               //nolint:errcheck // This restores shared state on the way out; the step result is already decided.
+	driver.exitCode, _ = bootstrap.WithDefaults(system.Production, cli.Application{ //nolint:errcheck // The exit status is what this check asserts; the error carries the same outcome.
 		Stdout: stdout, Stderr: stderr, Environment: environment,
 	}).Run(ctx, arguments)
 	driver.output, driver.errorOutput = stdout.String(), stderr.String()

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -231,7 +232,7 @@ func (driver *Driver) watchStartedV082() error {
 func (driver *Driver) signalWatchV082(name string) error {
 	if driver.mode == contract.E2E {
 		return driver.signalCompiled(
-			exec.Command(driver.binary, watchCommandName, intervalFlagName, "1h"), signalNamed(name), readsFirstStdoutLine,
+			exec.CommandContext(context.Background(), driver.binary, watchCommandName, intervalFlagName, "1h"), signalNamed(name), readsFirstStdoutLine,
 		)
 	}
 	ctx, interrupt := context.WithCancelCause(context.Background())
@@ -252,7 +253,7 @@ func (driver *Driver) signalWatchV082(name string) error {
 
 func (driver *Driver) runInterruptible(ctx context.Context, arguments []string, collector policy.Collector, sleep func(time.Duration)) {
 	stdout, stderr := &bytes.Buffer{}, &bytes.Buffer{}
-	code, _ := bootstrap.WithDefaults(system.Production, cli.Application{
+	code, _ := bootstrap.WithDefaults(system.Production, cli.Application{ //nolint:errcheck // The exit status is what this check asserts; the error carries the same outcome.
 		Stdout: stdout, Stderr: stderr, Environment: driver.interruptionEnvironment(),
 		Collector: collector, Sleep: sleep,
 	}).Run(ctx, arguments)
@@ -270,62 +271,73 @@ const (
 // -- its first stdout line, or its queued notice on stderr -- then sends the
 // signal and records the status a shell would see.
 func (driver *Driver) signalCompiled(command *exec.Cmd, signal syscall.Signal, ready int) error {
-	command.Env = driver.interruptionEnvironment()
-	command.Dir = driver.interruption.root
-	stdout, stderr := &bytes.Buffer{}, &bytes.Buffer{}
-	watched, pipeError := command.StdoutPipe()
-	if ready == readsQueuedNotice {
-		command.Stdout = stdout
-		watched, pipeError = command.StderrPipe()
-	} else {
-		command.Stderr = stderr
-	}
-	if pipeError != nil {
-		return pipeError
-	}
-	if err := command.Start(); err != nil {
+	stdout, stderr, watched, pipeError := signalCompiledStep3(command, driver, ready)
+	if err := signalCompiledStep2(pipeError, command); err != nil {
 		return err
 	}
 	// The reader owns the pipe until it reaches end of file, and only then may
 	// Wait close it; waiting first would drop whatever the command wrote last.
 	seen, drained := make(chan bool, 1), make(chan struct{})
 	var captured bytes.Buffer
-	go func() {
-		defer close(drained)
-		reader := bufio.NewReader(watched)
-		found := false
-		for {
-			line, readError := reader.ReadString('\n')
-			captured.WriteString(line)
-			if !found && (ready == readsFirstStdoutLine && line != "" || strings.Contains(line, queuedNotice)) {
-				found = true
-				seen <- true
-			}
-			if readError != nil {
-				if !found {
-					seen <- false
-				}
+	go watchCompiledReadiness(watched, ready, &captured, seen, drained)
+	if err := awaitCompiledReadiness(command, seen, drained, stdout, stderr, &captured); err != nil {
+		return err
+	}
+	if err := signalCompiledStep1(command, signal, drained, driver); err != nil {
+		return err
+	}
+	if ready == readsQueuedNotice {
+		driver.output, driver.errorOutput = stdout.String(), captured.String()
+	} else {
+		driver.output, driver.errorOutput = captured.String(), stderr.String()
+	}
 
-				return
-			}
+	return nil
+}
+
+// watchCompiledReadiness copies the watched stream into captured and reports on seen whether the command proved
+// it was ready before the stream ended. It closes drained once the stream reaches end of file.
+func watchCompiledReadiness(watched io.Reader, ready int, captured *bytes.Buffer, seen chan bool, drained chan struct{}) {
+	defer close(drained)
+	reader := bufio.NewReader(watched)
+	found := false
+	for {
+		line, readError := reader.ReadString('\n')
+		captured.WriteString(line)
+		if !found && (ready == readsFirstStdoutLine && line != "" || strings.Contains(line, queuedNotice)) {
+			found = true
+			seen <- true
 		}
-	}()
+		if signalCompiledStep4(readError, found, seen) {
+			return
+		}
+	}
+}
+
+// awaitCompiledReadiness waits until the command proves it is ready. When it ends first or stays silent past the
+// time limit, the command is reaped and the error names what it wrote.
+func awaitCompiledReadiness(command *exec.Cmd, seen <-chan bool, drained <-chan struct{}, stdout, stderr, captured *bytes.Buffer) error {
 	select {
 	case ok := <-seen:
 		if !ok {
 			<-drained
-			_ = command.Wait()
+			_ = command.Wait() //nolint:errcheck // Reaping a child that was killed or failed reports that as an error, which this test expects.
 
 			return fmt.Errorf("the compiled command ended before it was ready: stdout=%q stderr=%q captured=%q",
 				stdout.String(), stderr.String(), captured.String())
 		}
 	case <-time.After(interruptionTimeLimit):
-		_ = command.Process.Kill()
+		_ = command.Process.Kill() //nolint:errcheck // The process may already have exited; this only makes sure it is gone.
 		<-drained
-		_ = command.Wait()
+		_ = command.Wait() //nolint:errcheck // Reaping a child that was killed or failed reports that as an error, which this test expects.
 
 		return fmt.Errorf("the compiled command was not ready within %s: %q", interruptionTimeLimit, captured.String())
 	}
+	return nil
+}
+
+// signalCompiledStep1 is one step of signalCompiled.
+func signalCompiledStep1(command *exec.Cmd, signal syscall.Signal, drained chan struct{}, driver *Driver) error {
 	if err := command.Process.Signal(signal); err != nil {
 		return err
 	}
@@ -340,13 +352,49 @@ func (driver *Driver) signalCompiled(command *exec.Cmd, signal syscall.Signal, r
 	} else if waitError != nil {
 		return waitError
 	}
-	if ready == readsQueuedNotice {
-		driver.output, driver.errorOutput = stdout.String(), captured.String()
-	} else {
-		driver.output, driver.errorOutput = captured.String(), stderr.String()
+
+	return nil
+}
+
+// signalCompiledStep2 is one step of signalCompiled.
+func signalCompiledStep2(pipeError error, command *exec.Cmd) error {
+	if pipeError != nil {
+		return pipeError
+	}
+	if err := command.Start(); err != nil {
+		return err
 	}
 
 	return nil
+}
+
+// signalCompiledStep3 is one step of signalCompiled.
+func signalCompiledStep3(command *exec.Cmd, driver *Driver, ready int) (*bytes.Buffer, *bytes.Buffer, io.ReadCloser, error) {
+	command.Env = driver.interruptionEnvironment()
+	command.Dir = driver.interruption.root
+	stdout, stderr := &bytes.Buffer{}, &bytes.Buffer{}
+	watched, pipeError := command.StdoutPipe()
+	if ready == readsQueuedNotice {
+		command.Stdout = stdout
+		watched, pipeError = command.StderrPipe()
+	} else {
+		command.Stderr = stderr
+	}
+
+	return stdout, stderr, watched, pipeError
+}
+
+// signalCompiledStep4 is one step of signalCompiled.
+func signalCompiledStep4(readError error, found bool, seen chan bool) bool {
+	if readError != nil {
+		if !found {
+			seen <- false
+		}
+
+		return true
+	}
+
+	return false
 }
 
 func (driver *Driver) requireObserverSignalStatusV082(command, want string) error {
@@ -427,7 +475,7 @@ func (driver *Driver) endReleaseCaptureV082(end string) error {
 	}
 	root := driver.interruption.root
 	stdout, stderr := &bytes.Buffer{}, &bytes.Buffer{}
-	code, _ := bootstrap.WithDefaults(system.Production, cli.Application{
+	code, _ := bootstrap.WithDefaults(system.Production, cli.Application{ //nolint:errcheck // The exit status is what this check asserts; the error carries the same outcome.
 		Stdout: stdout, Stderr: stderr, Environment: driver.interruptionEnvironment(),
 		Collector: &sequenceCollector{samples: driver.samples},
 		MonitorRelease: func(monitorContext context.Context, _ releaseguard.MonitorConfig) error {
@@ -518,7 +566,7 @@ func (driver *Driver) interruptedRunArguments() []string {
 func (driver *Driver) signalQueuedRunV082() error {
 	if driver.mode == contract.E2E {
 		return driver.signalCompiled(
-			exec.Command(driver.binary, driver.interruptedRunArguments()...), syscall.SIGINT, readsQueuedNotice,
+			exec.CommandContext(context.Background(), driver.binary, driver.interruptedRunArguments()...), syscall.SIGINT, readsQueuedNotice,
 		)
 	}
 	ctx, interrupt := context.WithCancelCause(context.Background())

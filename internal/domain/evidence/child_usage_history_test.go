@@ -9,6 +9,8 @@ import (
 )
 
 func TestSummaryRoundTripKeepsChildUsage(t *testing.T) {
+	t.Parallel()
+
 	cpu, wall := 0.9, 1.2
 	encoded, err := json.Marshal(evidence.Summary{
 		SchemaVersion: 5, RunID: "run", ChildCPUSeconds: &cpu, ChildWallSeconds: &wall,
@@ -31,6 +33,8 @@ func TestSummaryRoundTripKeepsChildUsage(t *testing.T) {
 }
 
 func TestSummaryWithoutChildUsageDecodesUnmeasured(t *testing.T) {
+	t.Parallel()
+
 	var decoded evidence.Summary
 	if err := json.Unmarshal([]byte(`{"schemaVersion":5,"runId":"old","outcome":"passed"}`), &decoded); err != nil {
 		t.Fatal(err)
@@ -41,6 +45,8 @@ func TestSummaryWithoutChildUsageDecodesUnmeasured(t *testing.T) {
 }
 
 func TestSummaryWithoutChildUsageStillQualifiesForPromotion(t *testing.T) {
+	t.Parallel()
+
 	criteria := evidence.PromotionCriteria{
 		CompletedRuns: 2, MinimumSources: 1, MinimumAvailableMemoryBytes: 1 << 30, MaximumCPUP95Percent: 50,
 	}
@@ -62,6 +68,8 @@ func TestSummaryWithoutChildUsageStillQualifiesForPromotion(t *testing.T) {
 }
 
 func TestAggregateHistoryRowsOmitChildUsage(t *testing.T) {
+	t.Parallel()
+
 	first, second := 0.5, 0.75
 	wallFirst, wallSecond := 1.0, 2.0
 	rows := []evidence.Summary{

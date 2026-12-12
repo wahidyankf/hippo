@@ -1,6 +1,7 @@
 package support
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -37,13 +38,13 @@ func RunCompiled(m *testing.M) int {
 	}
 	binary, cleanup, err := e2eBinary(os.Getenv("HIPPO_BIN"))
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "choose the end-to-end binary: %v\n", err)
+		fmt.Fprintf(os.Stderr, "choose the end-to-end binary: %v\n", err) //nolint:errcheck // A diagnostic on stdio has nowhere to report its own write failure.
 
 		return 1
 	}
 	defer cleanup()
 	if err = os.Setenv("HIPPO_BIN", binary); err != nil {
-		fmt.Fprintf(os.Stderr, "choose the end-to-end binary: %v\n", err)
+		fmt.Fprintf(os.Stderr, "choose the end-to-end binary: %v\n", err) //nolint:errcheck // A diagnostic on stdio has nowhere to report its own write failure.
 
 		return 1
 	}
@@ -61,6 +62,11 @@ func e2eBinary(inherited string) (string, func(), error) {
 	if inherited != "" && requireTestStamp(inherited) == nil {
 		return inherited, func() {}, nil
 	}
+	return e2eBinaryStep1()
+}
+
+// e2eBinaryStep1 is one step of e2eBinary.
+func e2eBinaryStep1() (string, func(), error) {
 	repository, rootError := toolRoot()
 	if rootError != nil {
 		return "", func() {}, rootError
@@ -70,7 +76,7 @@ func e2eBinary(inherited string) (string, func(), error) {
 	if err != nil {
 		return "", func() {}, err
 	}
-	cleanup := func() { _ = os.RemoveAll(directory) } //nolint:gosec // The directory is the one MkdirTemp just created for this build.
+	cleanup := func() { _ = os.RemoveAll(directory) } //nolint:errcheck // Teardown in this step: its result is already decided, and the code under test may have released it.
 	// Register the acquired path first: failed resolution still owns cleanup.
 	canonical, err := filepath.EvalSymlinks(directory)
 	if err != nil {
@@ -92,7 +98,7 @@ func e2eBinary(inherited string) (string, func(), error) {
 		goBinary = "go"
 	}
 	// The same flags and bounded concurrency as tests/e2e/run.sh.
-	build := exec.Command(goBinary, "build", "-p=1", "-trimpath", "-ldflags", //nolint:gosec // HIPPO_GO_BINARY is the harness input naming the Go toolchain, as tests/e2e/run.sh reads it.
+	build := exec.CommandContext(context.Background(), goBinary, "build", "-p=1", "-trimpath", "-ldflags", //nolint:gosec // HIPPO_GO_BINARY is the harness input naming the Go toolchain, as tests/e2e/run.sh reads it.
 		StampedBuildLinkerFlags(), "-o", binary, "./cmd/hippo")
 	build.Dir = repository
 	build.Env = append(os.Environ(), "GOMAXPROCS=2")
@@ -136,7 +142,7 @@ func validateOwnedCandidateDirectory(canonical string) error {
 
 // requireTestStamp fails unless binary reports the identity the harness stamps.
 func requireTestStamp(binary string) error {
-	output, err := exec.Command(binary, versionCommandName, jsonFlag).Output() //nolint:gosec // The binary is the harness input HIPPO_BIN or a fixture, asked only for its version.
+	output, err := exec.CommandContext(context.Background(), binary, versionCommandName, jsonFlag).Output() //nolint:gosec // The binary is the harness input HIPPO_BIN or a fixture, asked only for its version.
 	if err != nil {
 		return fmt.Errorf("query %s for its version: %w", binary, err)
 	}

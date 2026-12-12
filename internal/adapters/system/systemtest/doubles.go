@@ -140,7 +140,7 @@ func (environment *Environment) port() system.Environment {
 		},
 		UserHomeDir: func() (string, error) {
 			if environment.Home == "" {
-				return "", errors.New("systemtest: no home directory configured")
+				return "", errSystemtestNoHomeDirectoryConfigured
 			}
 
 			return environment.Home, nil
@@ -261,94 +261,117 @@ type Files struct {
 
 func (files *Files) port() system.FileSystem {
 	return system.FileSystem{
-		ReadFile: func(name string) ([]byte, error) {
-			data, ok := files.Contents[name]
-			if !ok {
-				return nil, pathError("open", name, fs.ErrNotExist)
-			}
-
-			return bytes.Clone(data), nil
-		},
-		WriteFile: func(name string, data []byte, perm fs.FileMode) error {
-			files.Contents[name] = bytes.Clone(data)
-			files.Modes[name] = perm
-
-			return nil
-		},
-		ReadDir: func(name string) ([]fs.DirEntry, error) {
-			if !files.Dirs[name] {
-				return nil, pathError("open", name, fs.ErrNotExist)
-			}
-
-			return files.children(name), nil
-		},
-		Stat:  files.stat,
-		Lstat: files.stat,
+		ReadFile:  files.readFile,
+		WriteFile: files.writeFile,
+		ReadDir:   files.readDir,
+		Stat:      files.stat,
+		Lstat:     files.stat,
 		Readlink: func(name string) (string, error) {
 			return "", pathError("readlink", name, fs.ErrInvalid)
 		},
-		Mkdir: files.mkdir,
-		MkdirAll: func(name string, _ fs.FileMode) error {
-			files.Dirs[name] = true
-
-			return nil
-		},
-		MkdirTemp: func(dir, pattern string) (string, error) {
-			files.temps++
-			name := path.Join(dir, fmt.Sprintf("%s%d", pattern, files.temps))
-			files.Dirs[name] = true
-
-			return name, nil
-		},
-		Remove:    files.remove,
-		RemoveAll: files.removeAll,
-		Rename:    files.rename,
-		Link:      files.link,
-		Symlink:   unsupported("symlink"),
-		Chmod:     files.chmod,
-		Chtimes: func(name string, _, modified time.Time) error {
-			if _, exists := files.info(name); !exists {
-				return pathError("chtimes", name, fs.ErrNotExist)
-			}
-			files.Modified[name] = modified
-
-			return nil
-		},
-		EvalSymlinks: func(name string) (string, error) {
-			info, exists := files.info(name)
-			if !exists {
-				return "", pathError("lstat", name, fs.ErrNotExist)
-			}
-			if info.Mode()&fs.ModeSymlink != 0 {
-				return "", pathError("readlink", name, fs.ErrInvalid)
-			}
-
-			return path.Clean(name), nil
-		},
-		SameFile: func(first, second fs.FileInfo) bool {
-			if first == nil || second == nil {
-				return false
-			}
-
-			return first.Name() == second.Name() && first.Sys() == second.Sys()
-		},
+		Mkdir:         files.mkdir,
+		MkdirAll:      files.mkdirAll,
+		MkdirTemp:     files.mkdirTemp,
+		Remove:        files.remove,
+		RemoveAll:     files.removeAll,
+		Rename:        files.rename,
+		Link:          files.link,
+		Symlink:       unsupported("symlink"),
+		Chmod:         files.chmod,
+		Chtimes:       files.chtimes,
+		EvalSymlinks:  files.evalSymlinks,
+		SameFile:      sameFile,
 		OpenFile:      files.open,
 		CreateTemp:    files.createTemp,
 		OpenDirectory: files.openDirectory,
 		// The double has no other holder of a lock, so every lock is granted
 		// unless FlockErr names a failure.
 		Flock: func(system.File, int) error { return files.FlockErr },
-		Pipe: func() (*os.File, *os.File, error) {
-			if files.PipeErr != nil {
-				return nil, nil, files.PipeErr
-			}
-			files.Pipes++
-			// Pipe descriptors cross the exec boundary into the launcher
-			// child, which no in-memory double can stand in for, so the
-			// double opens kernel descriptors and counts them.
-			return os.Pipe()
-		},
+		Pipe:  files.pipe,
 	}
+}
+
+func (files *Files) readFile(name string) ([]byte, error) {
+	data, ok := files.Contents[name]
+	if !ok {
+		return nil, pathError("open", name, fs.ErrNotExist)
+	}
+
+	return bytes.Clone(data), nil
+}
+
+func (files *Files) writeFile(name string, data []byte, perm fs.FileMode) error {
+	files.Contents[name] = bytes.Clone(data)
+	files.Modes[name] = perm
+
+	return nil
+}
+
+func (files *Files) readDir(name string) ([]fs.DirEntry, error) {
+	if !files.Dirs[name] {
+		return nil, pathError("open", name, fs.ErrNotExist)
+	}
+
+	return files.children(name), nil
+}
+
+func (files *Files) mkdirAll(name string, _ fs.FileMode) error {
+	files.Dirs[name] = true
+
+	return nil
+}
+
+func (files *Files) mkdirTemp(dir, pattern string) (string, error) {
+	files.temps++
+	name := path.Join(dir, fmt.Sprintf("%s%d", pattern, files.temps))
+	files.Dirs[name] = true
+
+	return name, nil
+}
+
+func (files *Files) chtimes(name string, _, modified time.Time) error {
+	if _, exists := files.info(name); !exists {
+		return pathError("chtimes", name, fs.ErrNotExist)
+	}
+	files.Modified[name] = modified
+
+	return nil
+}
+
+func (files *Files) evalSymlinks(name string) (string, error) {
+	info, exists := files.info(name)
+	if !exists {
+		return "", pathError("lstat", name, fs.ErrNotExist)
+	}
+	if info.Mode()&fs.ModeSymlink != 0 {
+		return "", pathError("readlink", name, fs.ErrInvalid)
+	}
+
+	return path.Clean(name), nil
+}
+
+func sameFile(first, second fs.FileInfo) bool {
+	if first == nil || second == nil {
+		return false
+	}
+
+	return first.Name() == second.Name() && first.Sys() == second.Sys()
+}
+
+func (files *Files) pipe() (*os.File, *os.File, error) {
+	if files.PipeErr != nil {
+		return nil, nil, files.PipeErr
+	}
+	files.Pipes++
+	// Pipe descriptors cross the exec boundary into the launcher
+	// child, which no in-memory double can stand in for, so the
+	// double opens kernel descriptors and counts them.
+	reader, writer, err := os.Pipe()
+	if err != nil {
+		return nil, nil, fmt.Errorf("%w", err)
+	}
+
+	return reader, writer, nil
 }
 
 func (files *Files) mkdir(name string, _ fs.FileMode) error {
@@ -414,7 +437,7 @@ func (files *Files) open(name string, flag int, perm fs.FileMode) (system.File, 
 func (files *Files) createTemp(dir, pattern string) (system.File, error) { //nolint:ireturn // The double implements the same port interfaces as the OS files.
 	files.temps++
 
-	return files.open(path.Join(dir, tempName(pattern, files.temps)), os.O_RDWR|os.O_CREATE|os.O_EXCL, 0o600)
+	return files.open(path.Join(dir, tempName(pattern, files.temps)), os.O_RDWR|os.O_CREATE|os.O_EXCL, system.OwnerReadWrite)
 }
 
 func tempName(pattern string, counter int) string {
@@ -535,7 +558,7 @@ func (files *Files) info(name string) (fileInfo, bool) {
 		}, true
 	}
 	if files.Dirs[name] {
-		return fileInfo{name: path.Base(name), mode: fs.ModeDir | 0o755, modified: files.modified(name)}, true
+		return fileInfo{name: path.Base(name), mode: fs.ModeDir | system.OwnerAllOthersReadExecute, modified: files.modified(name)}, true
 	}
 
 	return fileInfo{}, false
@@ -765,7 +788,7 @@ func (random *Random) port() system.TokenSource {
 	return system.TokenSource{
 		Read: func(buffer []byte) (int, error) {
 			if len(random.Bytes) == 0 {
-				return 0, errors.New("systemtest: no random bytes configured")
+				return 0, errSystemtestNoRandomBytesConfigured
 			}
 			for index := range buffer {
 				buffer[index] = random.Bytes[index%len(random.Bytes)]

@@ -9,6 +9,7 @@ import (
 	"github.com/wahidyankf/hippo/internal/adapters/system"
 )
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestFloorRetainWaiterMonitorRetriesFailedRemoval(t *testing.T) {
 	root := t.TempDir()
 	floorWriteLedger(t, root, floorEmptyLedger())

@@ -48,7 +48,11 @@ func (driver *Driver) runDeferralProbeConformance() error {
 	if err != nil {
 		return err
 	}
+	return runDeferralProbeConformanceStep1(binary, root, driver)
+}
 
+// runDeferralProbeConformanceStep1 is one step of runDeferralProbeConformance.
+func runDeferralProbeConformanceStep1(binary, root string, driver *Driver) error {
 	binaryData, err := os.ReadFile(binary)
 	if err != nil {
 		return err

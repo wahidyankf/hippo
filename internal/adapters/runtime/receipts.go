@@ -3,6 +3,7 @@ package runtime
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"time"
@@ -35,7 +36,7 @@ func writeSafetyReceipt(
 		return nil
 	}
 	directory := filepath.Join(root, "receipts")
-	if err := port.Files.MkdirAll(directory, 0o700); err != nil {
+	if err := port.Files.MkdirAll(directory, system.OwnerAll); err != nil {
 		return err
 	}
 	receipt := SafetyReceipt{
@@ -57,11 +58,11 @@ func writeSafetyReceipt(
 			returnError = errors.Join(returnError, removeError)
 		}
 	}()
-	if err = temporary.Chmod(0o600); err != nil {
+	if err = temporary.Chmod(system.OwnerReadWrite); err != nil {
 		return err
 	}
 	if err = json.NewEncoder(temporary).Encode(receipt); err != nil {
-		return err
+		return fmt.Errorf("%w", err)
 	}
 	if err = temporary.Sync(); err != nil {
 		return err

@@ -93,20 +93,20 @@ func (driver *Driver) signalCompiledConformance(signal syscall.Signal) error {
 		return err
 	}
 	binary := filepath.Join(driver.interruption.root, "hippo-conformance")
-	build := exec.Command("go", "build", "-o", binary, "./cmd/hippo-conformance")
+	build := exec.CommandContext(context.Background(), "go", "build", "-o", binary, "./cmd/hippo-conformance")
 	build.Dir = moduleRoot
 	if output, buildError := build.CombinedOutput(); buildError != nil {
 		return fmt.Errorf("build hippo-conformance: %s: %w", output, buildError)
 	}
-	command := exec.Command(binary, driver.interruption.command)
+	command := exec.CommandContext(context.Background(), binary, driver.interruption.command)
 	stdout, stderr := &bytes.Buffer{}, &bytes.Buffer{}
 	command.Stdout, command.Stderr = stdout, stderr
 	if err = command.Start(); err != nil {
 		return err
 	}
 	if !driver.waitForGate() {
-		_ = command.Process.Kill()
-		_ = command.Wait()
+		_ = command.Process.Kill() //nolint:errcheck // The process may already have exited; this only makes sure it is gone.
+		_ = command.Wait()         //nolint:errcheck // Reaping a child that was killed or failed reports that as an error, which this test expects.
 
 		return fmt.Errorf("the conformance gate never started: %q", stderr.String())
 	}

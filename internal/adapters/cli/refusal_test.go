@@ -40,9 +40,15 @@ func readOnlyDirectory(t *testing.T, path string) {
 	if err := os.Chmod(path, 0o500); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = os.Chmod(path, 0o700) })
+	t.Cleanup(func() {
+		if err := os.Chmod(path, 0o700); err != nil {
+			t.Errorf("os.Chmod: %v", err)
+		}
+	})
 	if probe, err := os.CreateTemp(path, "probe"); err == nil {
-		_ = probe.Close()
+		if err := probe.Close(); err != nil {
+			t.Fatalf("probe.Close: %v", err)
+		}
 		t.Skip("this user can write a read-only directory, so a refused write cannot be staged")
 	}
 }
@@ -153,6 +159,8 @@ func TestRunNamesARefusedEvidenceRootBeforeLaunch(t *testing.T) {
 }
 
 func TestARefusedReceiptOutranksTheSignalThatStoppedAQueuedRun(t *testing.T) {
+	t.Parallel()
+
 	// The never-started receipt is what a caller reads before requeueing. If
 	// the evidence root refuses it, hippo failed at something the caller relies
 	// on, and saying only that the run was interrupted would hide that.
@@ -171,13 +179,13 @@ func TestARefusedReceiptOutranksTheSignalThatStoppedAQueuedRun(t *testing.T) {
 		if err != nil || holder == nil {
 			t.Fatalf("hold the reservation capacity: session=%v error=%v", holder != nil, err)
 		}
-		t.Cleanup(func() { _ = guard.ReleaseReservation(root, holder) })
+		t.Cleanup(func() { _ = guard.ReleaseReservation(root, holder) }) //nolint:errcheck // Teardown after the assertions; the code under test may already have released it.
 	}
 	readOnlyDirectory(t, filepath.Join(root, "receipts"))
 
 	now := time.Date(2026, 9, 26, 8, 0, 0, 0, time.UTC)
 	ctx, interrupt := context.WithCancelCause(context.Background())
-	defer interrupt(nil)
+	t.Cleanup(func() { interrupt(nil) })
 	stderr := &bytes.Buffer{}
 	application := wiredApplication(Application{
 		Stdout: &bytes.Buffer{}, Stderr: stderr, Environment: []string{"HIPPO_ROOT=" + root},
@@ -269,6 +277,8 @@ func TestAHostUnreadableDuringAdmissionIsSummarizedAsAdmissionFailed(t *testing.
 }
 
 func TestARefusedReceiptDuringAdmissionIsSummarizedAsAdmissionFailed(t *testing.T) {
+	t.Parallel()
+
 	// A signal stops the sampling run, and the evidence root then refuses its
 	// never-started receipt. The refusal outranks the signal in the exit
 	// status, and the summary must say the same thing.
@@ -276,7 +286,7 @@ func TestARefusedReceiptDuringAdmissionIsSummarizedAsAdmissionFailed(t *testing.
 	readOnlyDirectory(t, filepath.Join(root, "receipts"))
 	now := time.Date(2026, 9, 26, 8, 0, 0, 0, time.UTC)
 	ctx, interrupt := context.WithCancelCause(context.Background())
-	defer interrupt(nil)
+	t.Cleanup(func() { interrupt(nil) })
 	stderr := &bytes.Buffer{}
 	application := wiredApplication(Application{
 		Stdout: &bytes.Buffer{}, Stderr: stderr, Environment: []string{"HIPPO_ROOT=" + root},
@@ -311,7 +321,9 @@ func TestALaunchThatFailsAfterAdmissionSamplingIsSummarizedAsAdmissionFailed(t *
 		Collector: hookedCollector{sample: stableDevelopmentSample(now), calls: &calls, onCall: func(call int) {
 			// The second collection is the guard's first admission sample.
 			if call == 2 {
-				_ = os.Chmod(script, 0o600)
+				if err := os.Chmod(script, 0o600); err != nil {
+					t.Errorf("os.Chmod: %v", err)
+				}
 			}
 		}},
 		Now: func() time.Time { return now }, Sleep: func(time.Duration) {},

@@ -63,8 +63,12 @@ func requireConfigRefusal(t *testing.T, result observed, detail string) {
 // @scenario specs/behaviours/admission.feature: A swapUsedWarningMiB that is not positive is refused at load
 
 func TestCompiledSwapUsedWarningMiBNotPositiveIsRefusedAtLoad(t *testing.T) {
+	t.Parallel()
+
 	for _, value := range []string{"0", "-1"} {
 		t.Run(value, func(t *testing.T) {
+			t.Parallel()
+
 			result := statusRefusedAtLoad(t, schemaThreeSwapUsedWarningDocument(value))
 			requireConfigRefusal(t, result, "swap used warning must be positive")
 		})
@@ -74,6 +78,8 @@ func TestCompiledSwapUsedWarningMiBNotPositiveIsRefusedAtLoad(t *testing.T) {
 // @scenario specs/behaviours/admission.feature: A swapUsedWarningMiB in a schema two file is refused at load
 
 func TestCompiledSwapUsedWarningMiBInSchemaTwoFileIsRefusedAtLoad(t *testing.T) {
+	t.Parallel()
+
 	result := statusRefusedAtLoad(t, `{"schemaVersion":2,"coordination":{"swapUsedWarningMiB":12288}}`)
 	requireConfigRefusal(t, result, "requires schema 3")
 }

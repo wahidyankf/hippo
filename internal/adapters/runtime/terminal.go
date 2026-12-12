@@ -8,7 +8,7 @@ import (
 	"github.com/wahidyankf/hippo/internal/adapters/system"
 )
 
-var terminalForegroundMutex sync.Mutex
+var terminalForegroundMutex sync.Mutex //nolint:gochecknoglobals // A process has one controlling terminal, so this lock serializes foreground handoff process-wide.
 
 type terminalForeground struct {
 	file          *os.File

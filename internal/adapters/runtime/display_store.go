@@ -1,4 +1,4 @@
-package evidence
+package runtime
 
 import (
 	"bytes"
@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"os"
@@ -13,11 +14,16 @@ import (
 	"strings"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/wahidyankf/hippo/internal/adapters/system"
 	"github.com/wahidyankf/hippo/internal/application"
+	evidencedomain "github.com/wahidyankf/hippo/internal/domain/evidence"
 	"github.com/wahidyankf/hippo/internal/identity"
-	"golang.org/x/sys/unix"
 )
+
+// displayTemporarySuffixBytes is the random length that keeps concurrent temporary display files apart.
+const displayTemporarySuffixBytes = 8
 
 const maximumDisplayBytes = 512
 
@@ -39,9 +45,9 @@ func openDisplayDirectory(port system.System, root string, create bool) (system.
 	if err != nil {
 		return nil, err
 	}
-	defer func() { _ = rootDirectory.Close() }()
+	defer func() { _ = rootDirectory.Close() }() //nolint:errcheck // A directory handle opened for reading holds no data to lose on close.
 	if create {
-		if err = rootDirectory.Mkdir("run-display", 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
+		if err = rootDirectory.Mkdir("run-display", system.OwnerAll); err != nil && !errors.Is(err, fs.ErrExist) {
 			return nil, err
 		}
 	}
@@ -50,7 +56,7 @@ func openDisplayDirectory(port system.System, root string, create bool) (system.
 		return nil, err
 	}
 	if create {
-		if err = directory.Chmod(0o700); err != nil {
+		if err = directory.Chmod(system.OwnerAll); err != nil {
 			return nil, errors.Join(err, directory.Close())
 		}
 	}
@@ -71,11 +77,11 @@ func readDisplays(
 	result := make(map[string]application.DisplayAnnotation, len(runIDs))
 	directory, directoryError := openDisplayDirectory(port, root, false)
 	if directory != nil {
-		defer func() { _ = directory.Close() }()
+		defer func() { _ = directory.Close() }() //nolint:errcheck // A directory handle opened for reading holds no data to lose on close.
 	}
 	for _, runID := range runIDs {
 		if err := ctx.Err(); err != nil {
-			return result, err
+			return result, fmt.Errorf("%w", err)
 		}
 		if !displayTokenPattern.MatchString(runID) {
 			result[runID] = application.DisplayAnnotation{Availability: application.DisplayInvalid}
@@ -110,7 +116,7 @@ func readDisplay(directory system.Directory, runID string) application.DisplayAn
 	}
 	info, err := file.Stat()
 	if err != nil || !info.Mode().IsRegular() {
-		_ = file.Close()
+		_ = file.Close() //nolint:errcheck // Cleanup on a failure path: the error returned beside it already decides the outcome.
 
 		return application.DisplayAnnotation{Availability: application.DisplayUnreadable}
 	}
@@ -141,40 +147,60 @@ func decodeDisplay(data []byte, runID string) application.DisplayAnnotation {
 	return application.DisplayAnnotation{Label: label, Availability: application.DisplayAvailable}
 }
 
+// nextDisplayKey reads the next annotation key, which must be a string not seen before.
+func nextDisplayKey(decoder *json.Decoder, seen map[string]bool) (string, error) {
+	value, readError := decoder.Token()
+	key, valid := value.(string)
+	if readError != nil || !valid || seen[key] {
+		return "", errDisplayAnnotationFieldIsInvalid
+	}
+
+	return key, nil
+}
+
+// decodeDisplayField decodes the value of one known annotation field into record.
+func decodeDisplayField(decoder *json.Decoder, key string, record *displayRecord) error {
+	var err error
+	switch key {
+	case "schemaVersion":
+		err = decoder.Decode(&record.SchemaVersion)
+	case "runId":
+		err = decoder.Decode(&record.RunID)
+	case "label":
+		err = decoder.Decode(&record.Label)
+	default:
+		return errDisplayAnnotationFieldIsUnknown
+	}
+	if err != nil {
+		return fmt.Errorf("%w", err)
+	}
+
+	return nil
+}
+
 func parseDisplayRecord(data []byte) (displayRecord, error) {
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	start, err := decoder.Token()
 	if err != nil || start != json.Delim('{') {
-		return displayRecord{}, errors.New("display annotation must be an object")
+		return displayRecord{}, errDisplayAnnotationMustBeAn
 	}
 	seen := map[string]bool{}
 	var record displayRecord
 	for decoder.More() {
-		value, readError := decoder.Token()
-		key, valid := value.(string)
-		if readError != nil || !valid || seen[key] {
-			return displayRecord{}, errors.New("display annotation field is invalid or duplicated")
+		key, keyError := nextDisplayKey(decoder, seen)
+		if keyError != nil {
+			return displayRecord{}, keyError
 		}
 		seen[key] = true
-		switch key {
-		case "schemaVersion":
-			err = decoder.Decode(&record.SchemaVersion)
-		case "runId":
-			err = decoder.Decode(&record.RunID)
-		case "label":
-			err = decoder.Decode(&record.Label)
-		default:
-			return displayRecord{}, errors.New("display annotation field is unknown")
-		}
-		if err != nil {
+		if err = decodeDisplayField(decoder, key, &record); err != nil {
 			return displayRecord{}, err
 		}
 	}
 	if _, err = decoder.Token(); err != nil {
-		return displayRecord{}, err
+		return displayRecord{}, fmt.Errorf("%w", err)
 	}
 	if err = decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) || len(seen) != 3 {
-		return displayRecord{}, errors.New("display annotation must contain exactly one complete record")
+		return displayRecord{}, errDisplayAnnotationMustContainExactly
 	}
 
 	return record, nil
@@ -186,11 +212,33 @@ func WriteDisplay(root, runID string, label identity.DisplayLabel) error {
 	return writeDisplay(system.Production, root, runID, label)
 }
 
-func writeDisplay(port system.System, root, runID string, label identity.DisplayLabel) (returnError error) {
+// validateDisplayWrite refuses an annotation for a malformed run identifier or label.
+func validateDisplayWrite(runID string, label identity.DisplayLabel) error {
 	if !displayTokenPattern.MatchString(runID) {
-		return errors.New("display annotation token is invalid")
+		return errDisplayAnnotationTokenIsInvalid
 	}
 	if _, err := identity.ParseDisplayLabel(label.String()); err != nil {
+		return err
+	}
+
+	return nil
+}
+
+// discardDisplayTemporary closes a temporary that is still open and removes it if it was not renamed into place.
+func discardDisplayTemporary(directory system.Directory, temporary io.Closer, temporaryName string) error {
+	var closeError, removeError error
+	if temporary != nil {
+		closeError = temporary.Close()
+	}
+	if err := directory.Remove(temporaryName); !errors.Is(err, fs.ErrNotExist) {
+		removeError = err
+	}
+
+	return errors.Join(closeError, removeError)
+}
+
+func writeDisplay(port system.System, root, runID string, label identity.DisplayLabel) (returnError error) {
+	if err := validateDisplayWrite(runID, label); err != nil {
 		return err
 	}
 	directory, err := openDisplayDirectory(port, root, true)
@@ -198,31 +246,28 @@ func writeDisplay(port system.System, root, runID string, label identity.Display
 		return err
 	}
 	defer func() { returnError = errors.Join(returnError, directory.Close()) }()
-	random := make([]byte, 8)
+	random := make([]byte, displayTemporarySuffixBytes)
 	if _, err = port.Random.Read(random); err != nil {
 		return err
 	}
 	temporaryName := ".run-display-" + runID + "-" + hex.EncodeToString(random) + ".tmp"
 	temporary, err := directory.OpenFile(
-		temporaryName, os.O_WRONLY|os.O_CREATE|os.O_EXCL|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0o600,
+		temporaryName, os.O_WRONLY|os.O_CREATE|os.O_EXCL|unix.O_NOFOLLOW|unix.O_CLOEXEC, system.OwnerReadWrite,
 	)
 	if err != nil {
 		return err
 	}
 	defer func() {
-		if temporary != nil {
-			returnError = errors.Join(returnError, temporary.Close())
-		}
-		if removeError := directory.Remove(temporaryName); !errors.Is(removeError, fs.ErrNotExist) {
-			returnError = errors.Join(returnError, removeError)
+		if cleanupError := discardDisplayTemporary(directory, temporary, temporaryName); cleanupError != nil {
+			returnError = errors.Join(returnError, cleanupError)
 		}
 	}()
-	if err = temporary.Chmod(0o600); err != nil {
+	if err = temporary.Chmod(system.OwnerReadWrite); err != nil {
 		return err
 	}
 	record := displayRecord{SchemaVersion: 1, RunID: runID, Label: label.String()}
 	if err = json.NewEncoder(temporary).Encode(record); err != nil {
-		return err
+		return fmt.Errorf("%w", err)
 	}
 	if err = temporary.Sync(); err != nil {
 		return err
@@ -247,7 +292,7 @@ func removeDisplayAt(directory system.Directory, name string) error {
 		return err
 	}
 	if !info.Mode().IsRegular() {
-		return errors.New("display annotation is not a regular file")
+		return errDisplayAnnotationIsNotA
 	}
 	err = directory.Remove(name)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -264,7 +309,7 @@ func RemoveDisplay(root, runID string) error {
 
 func removeDisplay(port system.System, root, runID string) (returnError error) {
 	if !displayTokenPattern.MatchString(runID) {
-		return errors.New("display annotation token is invalid")
+		return errDisplayAnnotationTokenIsInvalid
 	}
 	directory, err := openDisplayDirectory(port, root, false)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -328,7 +373,7 @@ func pruneDisplay(port system.System, root string, provenStaleRunIDs []string, n
 	defer func() { returnError = errors.Join(returnError, directory.Close()) }()
 	for _, runID := range provenStaleRunIDs {
 		if !displayTokenPattern.MatchString(runID) {
-			return errors.New("display annotation stale token is invalid")
+			return errDisplayAnnotationStaleTokenIs
 		}
 		returnError = errors.Join(returnError, removeDisplayAt(directory, runID+".json"))
 	}
@@ -336,27 +381,30 @@ func pruneDisplay(port system.System, root string, provenStaleRunIDs []string, n
 	if err != nil {
 		return errors.Join(returnError, err)
 	}
+
+	return errors.Join(returnError, pruneDisplayTemporaries(directory, entries, now))
+}
+
+// pruneDisplayTemporaries removes every expired annotation temporary among entries, and joins the failures.
+func pruneDisplayTemporaries(directory system.Directory, entries []fs.DirEntry, now time.Time) error {
+	var pruneError error
 	for _, entry := range entries {
 		if !entry.Type().IsRegular() || !displayTemporary(entry.Name()) {
 			continue
 		}
 		info, infoError := directory.Stat(entry.Name())
 		if infoError != nil {
-			if errors.Is(infoError, fs.ErrNotExist) {
-				continue
+			if !errors.Is(infoError, fs.ErrNotExist) {
+				pruneError = errors.Join(pruneError, infoError)
 			}
-			returnError = errors.Join(returnError, infoError)
 			continue
 		}
-		if !info.Mode().IsRegular() {
-			continue
-		}
-		if now.Sub(info.ModTime()) >= atomicWriteTemporaryRetention {
-			returnError = errors.Join(returnError, removeDisplayAt(directory, entry.Name()))
+		if info.Mode().IsRegular() && now.Sub(info.ModTime()) >= evidencedomain.TemporaryRetention {
+			pruneError = errors.Join(pruneError, removeDisplayAt(directory, entry.Name()))
 		}
 	}
 
-	return returnError
+	return pruneError
 }
 
 func displayTemporary(name string) bool {

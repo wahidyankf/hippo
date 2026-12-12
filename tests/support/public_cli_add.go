@@ -123,7 +123,7 @@ func (driver *Driver) buildUnstampedPackage(pkg, name string) (string, error) {
 		goBinary = "go"
 	}
 	binary := filepath.Join(directory, name)
-	build := exec.Command(goBinary, "build", "-p=1", "-trimpath", "-o", binary, pkg) //nolint:gosec // HIPPO_GO_BINARY is the harness input naming the Go toolchain, as the binary builder reads it.
+	build := exec.CommandContext(context.Background(), goBinary, "build", "-p=1", "-trimpath", "-o", binary, pkg) //nolint:gosec // HIPPO_GO_BINARY is the harness input naming the Go toolchain, as the binary builder reads it.
 	build.Dir = repository
 	build.Env = append(os.Environ(), "GOMAXPROCS=2")
 	if output, buildError := build.CombinedOutput(); buildError != nil {
@@ -159,7 +159,7 @@ func (driver *Driver) conformanceUsageRequested(arguments string) error {
 	stdout, stderr := &bytes.Buffer{}, &bytes.Buffer{}
 	code := 0
 	if driver.mode == contract.E2E {
-		command := exec.Command(driver.addCLI.conformanceBinary, operands...)
+		command := exec.CommandContext(context.Background(), driver.addCLI.conformanceBinary, operands...)
 		command.Stdout, command.Stderr = stdout, stderr
 		if err := command.Run(); err != nil {
 			exitError := &exec.ExitError{}
@@ -238,7 +238,7 @@ func (driver *Driver) completionRequested(shell string) error {
 
 // completionMarkers holds, per shell, a line only that shell's generated script
 // contains, so a script for another shell cannot pass.
-var completionMarkers = map[string]string{
+var completionMarkers = map[string]string{ //nolint:gochecknoglobals // A fixed table that the steps only read.
 	"Bash":       "complete -o default -F __start_hippo hippo",
 	"Fish":       "complete -c hippo",
 	"PowerShell": "Register-ArgumentCompleter -CommandName 'hippo'",
@@ -271,7 +271,7 @@ func (driver *Driver) runIsolatedCLI(arguments ...string) error {
 	stdout, stderr := &bytes.Buffer{}, &bytes.Buffer{}
 	// A refused invocation is an outcome the scenario asserts, so its exit status
 	// is recorded, not returned as a step failure.
-	code, _ := bootstrap.WithDefaults(system.Production, cli.Application{
+	code, _ := bootstrap.WithDefaults(system.Production, cli.Application{ //nolint:errcheck // The exit status is what this check asserts; the error carries the same outcome.
 		Stdout: stdout, Stderr: stderr, Environment: []string{hippoRootEnvironment + "=" + root},
 	}).Run(context.Background(), arguments)
 	driver.exitCode, driver.output, driver.errorOutput = code, stdout.String(), stderr.String()
@@ -336,7 +336,7 @@ const (
 // colourEnvironments names the environment each phrase of a colour scenario
 // sets, and the variables it removes, so the scenario never reads the runner's
 // own terminal settings.
-var colourEnvironments = map[string]struct {
+var colourEnvironments = map[string]struct { //nolint:gochecknoglobals // A fixed table that the steps only read.
 	set     map[string]string
 	removed []string
 }{
@@ -377,7 +377,7 @@ func (driver *Driver) usageMistakeWithColour(colour string) error {
 	arguments := []string{annotationColorFlag, colour, "--no-such-flag"}
 	if driver.mode != contract.E2E {
 		stdout, stderr := &bytes.Buffer{}, &bytes.Buffer{}
-		code, _ := bootstrap.WithDefaults(system.Production, cli.Application{
+		code, _ := bootstrap.WithDefaults(system.Production, cli.Application{ //nolint:errcheck // The exit status is what this check asserts; the error carries the same outcome.
 			Stdout: stdout, Stderr: stderr, Environment: environmentPairs(driver.addCLI.colourValues),
 		}).Run(context.Background(), arguments)
 		driver.exitCode, driver.output, driver.errorOutput = code, stdout.String(), stderr.String()
@@ -385,7 +385,7 @@ func (driver *Driver) usageMistakeWithColour(colour string) error {
 		return nil
 	}
 	environment := filterEnvironment(environmentWith(driver.addCLI.colourValues), driver.addCLI.colourRemoved)
-	command := exec.Command(driver.binary, arguments...)
+	command := exec.CommandContext(context.Background(), driver.binary, arguments...)
 	command.Env = environment
 	stdout, stderr := &bytes.Buffer{}, &bytes.Buffer{}
 	command.Stdout, command.Stderr = stdout, stderr
@@ -511,7 +511,7 @@ func (driver *Driver) jsonStatusWithFaultingSampler() error {
 		return err
 	}
 	stdout, stderr := &bytes.Buffer{}, &bytes.Buffer{}
-	code, _ := bootstrap.WithDefaults(system.Production, cli.Application{
+	code, _ := bootstrap.WithDefaults(system.Production, cli.Application{ //nolint:errcheck // The exit status is what this check asserts; the error carries the same outcome.
 		Stdout: stdout, Stderr: stderr, Environment: []string{hippoRootEnvironment + "=" + root},
 		Collector: faultingCollector{}, Sleep: func(time.Duration) {},
 	}).Run(context.Background(), []string{statusCommandName, jsonFlag, diskPathFlag, "."})

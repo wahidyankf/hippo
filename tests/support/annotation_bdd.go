@@ -19,7 +19,6 @@ import (
 	"time"
 
 	"github.com/wahidyankf/hippo/internal/adapters/cli"
-	"github.com/wahidyankf/hippo/internal/adapters/evidence"
 	runtimeadapter "github.com/wahidyankf/hippo/internal/adapters/runtime"
 	"github.com/wahidyankf/hippo/internal/adapters/system"
 	"github.com/wahidyankf/hippo/internal/application"
@@ -233,20 +232,25 @@ func (fixture *annotationBDD) register(ctx context.Context) error {
 			return err
 		}
 	}
+	return registerStep1(ctx, fixture)
+}
+
+// registerStep1 is one step of register.
+func registerStep1(ctx context.Context, fixture *annotationBDD) error {
 	job, err := fixture.start(ctx, fixture.label, "", fixture.label == "")
 	if err != nil {
 		return err
 	}
 	fixture.target = job
 	if fixture.kind == application.DisplayWaiterRegistration {
-		waiter, err := fixture.awaitWaiter(ctx, job, 2)
-		if err != nil {
-			return err
+		waiter, awaitWaiterError := fixture.awaitWaiter(ctx, job, 2)
+		if awaitWaiterError != nil {
+			return awaitWaiterError
 		}
 		fixture.id = waiter.Token
-		ledger, err := fixture.readLedger()
-		if err != nil {
-			return err
+		ledger, awaitWaiterError := fixture.readLedger()
+		if awaitWaiterError != nil {
+			return awaitWaiterError
 		}
 		fixture.ledger = ledger
 		return nil
@@ -363,6 +367,11 @@ func (fixture *annotationBDD) requireFIFO() error {
 	if fixture.ledger.SchemaVersion != coordination.LedgerSchemaVersion || len(fixture.ledger.Waiters) != 2 {
 		return errors.New("queue lost original two FIFO waiters")
 	}
+	return requireFIFOStep1(fixture)
+}
+
+// requireFIFOStep1 is one step of requireFIFO.
+func requireFIFOStep1(fixture *annotationBDD) error {
 	first, target := fixture.ledger.Waiters[0], fixture.ledger.Waiters[1]
 	if target.Token != fixture.id || target.Requested != fixture.request || target.Sequence != first.Sequence+1 || target.Sequence != 3 {
 		return fmt.Errorf("original request/FIFO changed: %+v", fixture.ledger.Waiters)
@@ -400,6 +409,11 @@ func (fixture *annotationBDD) requireExclusiveSchema() error {
 		}
 		return fixture.close()
 	}
+	return requireExclusiveSchemaStep1(fixture)
+}
+
+// requireExclusiveSchemaStep1 is one step of requireExclusiveSchema.
+func requireExclusiveSchemaStep1(fixture *annotationBDD) error {
 	for path, want := range map[string]int{"coordination-mode.json": 2, filepath.Join("sessions", fixture.id+".json"): 6} {
 		data, err := os.ReadFile(filepath.Join(fixture.root, path))
 		if err != nil {
@@ -527,6 +541,12 @@ func (fixture *annotationBDD) prepareRetirement(ctx context.Context, ending stri
 	if err = fixture.awaitStarted(ctx, owner); err != nil {
 		return err
 	}
+	return prepareRetirementStep1(ctx, kind, fixture, owner)
+}
+
+// prepareRetirementStep1 is one step of prepareRetirement.
+func prepareRetirementStep1(ctx context.Context, kind application.DisplayRegistrationKind, fixture *annotationBDD, owner *annotationBDDJob) error {
+	var err error
 	if kind != application.DisplayWaiterRegistration {
 		// Permit the target beside a real live owner; each retains its own identity.
 		if err = fixture.writeNativeFile("config.json", []byte(`{"schemaVersion":2,"coordination":{"mode":"reservation","maxActiveOwners":2}}`)); err != nil {
@@ -552,9 +572,9 @@ func (fixture *annotationBDD) prepareRetirement(ctx context.Context, ending stri
 	}
 	fixture.target = job
 	if kind == application.DisplayWaiterRegistration {
-		waiter, err := fixture.awaitWaiter(ctx, job, 1)
-		if err != nil {
-			return err
+		waiter, awaitWaiterError := fixture.awaitWaiter(ctx, job, 1)
+		if awaitWaiterError != nil {
+			return awaitWaiterError
 		}
 		fixture.id = waiter.Token
 	} else {
@@ -624,6 +644,12 @@ func (fixture *annotationBDD) requireRetired() error {
 	if err != nil {
 		return err
 	}
+	return requireRetiredStep1(ledger, fixture)
+}
+
+// requireRetiredStep1 is one step of requireRetired.
+func requireRetiredStep1(ledger coordination.Ledger, fixture *annotationBDD) error {
+	var err error
 	for _, owner := range ledger.Owners {
 		if owner.Token == fixture.id {
 			return errors.New("native released token retained ownership")
@@ -736,7 +762,7 @@ func (fixture *annotationBDD) prepareUnproven() error {
 	if err != nil {
 		return err
 	}
-	if err = evidence.WriteDisplay(fixture.root, annotationBDDUnproven, label); err != nil {
+	if err = runtimeadapter.WriteDisplay(fixture.root, annotationBDDUnproven, label); err != nil {
 		return err
 	}
 	return fixture.captureNativeAnnotations()
@@ -913,6 +939,12 @@ func (fixture *annotationBDD) start(parent context.Context, label, inherited str
 	if label != "" {
 		args = append(args, "--label", label)
 	}
+	return startStep1(ctx, fixture, args, label, job, printf, cancel, environment)
+}
+
+// startStep1 is one step of start.
+func startStep1(ctx context.Context, fixture *annotationBDD, args []string, label string, job *annotationBDDJob, printf bool, cancel context.CancelFunc, environment []string) (*annotationBDDJob, error) {
+	var err error
 	if fixture.kind != application.DisplayExclusiveRegistration {
 		args = append(args, "--reserve-cpu", "1", "--reserve-memory-mib", "256")
 	}
@@ -977,11 +1009,11 @@ func (fixture *annotationBDD) startPublicJob(ctx context.Context, job *annotatio
 		if command.Process == nil {
 			return os.ErrProcessDone
 		}
-		err := command.Process.Signal(os.Interrupt)
-		if errors.Is(err, os.ErrProcessDone) {
+		signalError := command.Process.Signal(os.Interrupt)
+		if errors.Is(signalError, os.ErrProcessDone) {
 			return os.ErrProcessDone
 		}
-		return err
+		return signalError
 	}
 	command.WaitDelay = 15 * time.Second
 	if err = command.Start(); err != nil {
@@ -1042,27 +1074,32 @@ func (fixture *annotationBDD) awaitStarted(ctx context.Context, job *annotationB
 			}
 			return false, nil
 		}
-		data, err := os.ReadFile(job.ready)
-		if errors.Is(err, os.ErrNotExist) {
-			return false, nil
-		}
-		if err != nil {
-			return false, err
-		}
-		if len(data) != 32 {
-			return false, errors.New("native child exposed incomplete owned token")
-		}
-		job.token = string(data)
-		pid, err := os.ReadFile(job.ready + ".pid")
-		if err != nil {
-			return false, err
-		}
-		job.childPID, err = strconv.Atoi(string(pid))
-		if err != nil || job.childPID <= 0 {
-			return false, errors.New("native child exposed invalid owned PID")
-		}
-		return true, nil
+		return awaitStartedStep1(job)
 	})
+}
+
+// awaitStartedStep1 is one step of awaitStarted.
+func awaitStartedStep1(job *annotationBDDJob) (bool, error) {
+	data, err := os.ReadFile(job.ready)
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if len(data) != 32 {
+		return false, errors.New("native child exposed incomplete owned token")
+	}
+	job.token = string(data)
+	pid, err := os.ReadFile(job.ready + ".pid")
+	if err != nil {
+		return false, err
+	}
+	job.childPID, err = strconv.Atoi(string(pid))
+	if err != nil || job.childPID <= 0 {
+		return false, errors.New("native child exposed invalid owned PID")
+	}
+	return true, nil
 }
 
 func (fixture *annotationBDD) awaitWaiter(ctx context.Context, job *annotationBDDJob, position int) (coordination.Waiter, error) {
@@ -1176,6 +1213,11 @@ func (fixture *annotationBDD) closeJob(job *annotationBDDJob) error {
 			}
 		}
 	}
+	return closeJobStep1(job, failures)
+}
+
+// closeJobStep1 is one step of closeJob.
+func closeJobStep1(job *annotationBDDJob, failures []error) error {
 	if job.pipeReader != nil {
 		if err := job.pipeReader.Close(); err != nil && !errors.Is(err, os.ErrClosed) {
 			failures = append(failures, err)

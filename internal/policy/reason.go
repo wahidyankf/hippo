@@ -2,8 +2,18 @@ package policy
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
+)
+
+// The integers v0.8.4 carried for each reason.
+const (
+	legacyExitStorageBlocked   = 73
+	legacyExitPressureShed     = 74
+	legacyExitCapacityDeferred = 75
+	legacyExitProtocolMismatch = 76
+	legacyExitReplanRequired   = 78
 )
 
 // Reason is why one of HIPPO's own layers stopped work. It is the closed set of
@@ -64,18 +74,18 @@ func (reason Reason) legacyExitCode() (int, error) {
 	case ReasonNone:
 		return 0, nil
 	case ReasonStorageBlocked:
-		return 73, nil
+		return legacyExitStorageBlocked, nil
 	case ReasonPressureShed:
-		return 74, nil
+		return legacyExitPressureShed, nil
 	case ReasonCapacityDeferred:
-		return 75, nil
+		return legacyExitCapacityDeferred, nil
 	case ReasonProtocolMismatch:
-		return 76, nil
+		return legacyExitProtocolMismatch, nil
 	case ReasonReplanRequired:
-		return 78, nil
+		return legacyExitReplanRequired, nil
 	}
 
-	return 0, fmt.Errorf("reason %d is not one hippo carries", uint8(reason))
+	return 0, fmt.Errorf("reason %d %w", uint8(reason), errIsNotOneHippoCarries)
 }
 
 // MarshalJSON writes the integer v0.8.4 published for the reason, and refuses a
@@ -86,7 +96,8 @@ func (reason Reason) MarshalJSON() ([]byte, error) {
 		return nil, err
 	}
 
-	return json.Marshal(code)
+	data, err := json.Marshal(code)
+	return data, errors.Join(err)
 }
 
 // UnmarshalJSON reads one of the integers MarshalJSON writes and refuses every
@@ -109,7 +120,7 @@ func (reason *Reason) UnmarshalJSON(data []byte) error {
 		}
 	}
 
-	return fmt.Errorf("%d is not an integer hippo carries for a reason", code)
+	return fmt.Errorf("%d %w", code, errIsNotAnIntegerHippo)
 }
 
 // Stop is an error that says a layer stopped for a Reason, with the cause it
@@ -167,7 +178,7 @@ func CarriesNoError(err error) bool {
 	if err == nil {
 		return true
 	}
-	_, bare := BareStop(err)
+	_, bare := BareStop(err) //nolint:errcheck // Only whether the error is a bare stop matters here, not the stop it carries.
 
 	return bare
 }

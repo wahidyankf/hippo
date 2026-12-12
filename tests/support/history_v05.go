@@ -203,17 +203,17 @@ func requireEmergencyPressureV05(root string) error {
 	if err != nil {
 		return err
 	}
-	defer func() { _ = guard.ReleaseReservation(root, transactional) }()
+	defer func() { _ = guard.ReleaseReservation(root, transactional) }() //nolint:errcheck // Teardown after the assertions; the code under test may already have released it.
 	service, err := acquireV04Victim(root, policy.TaskService, 25_002)
 	if err != nil {
 		return err
 	}
-	defer func() { _ = guard.ReleaseReservation(root, service) }()
+	defer func() { _ = guard.ReleaseReservation(root, service) }() //nolint:errcheck // Teardown after the assertions; the code under test may already have released it.
 	ephemeral, err := acquireV04Victim(root, policy.TaskEphemeral, 25_003)
 	if err != nil {
 		return err
 	}
-	defer func() { _ = guard.ReleaseReservation(root, ephemeral) }()
+	defer func() { _ = guard.ReleaseReservation(root, ephemeral) }() //nolint:errcheck // Teardown after the assertions; the code under test may already have released it.
 
 	victim, selected, err := guard.SelectEmergencyPressureVictim(root, guard.ShedCausePressure)
 	if err != nil || !selected || victim.Token != ephemeral.Token {
@@ -222,6 +222,14 @@ func requireEmergencyPressureV05(root string) error {
 	if err = guard.ReleaseReservation(root, ephemeral); err != nil {
 		return err
 	}
+	return requireEmergencyPressureV05Step1(root, service, transactional)
+}
+
+// requireEmergencyPressureV05Step1 is one step of requireEmergencyPressureV05.
+func requireEmergencyPressureV05Step1(root string, service, transactional *guard.Session) error {
+	var err error
+	var victim guard.ReservationOwner
+	var selected bool
 	victim, selected, err = guard.SelectEmergencyPressureVictim(root, guard.ShedCausePressure)
 	if err != nil || !selected || victim.Token != service.Token {
 		return fmt.Errorf("emergency service victim=%+v selected=%v error=%w", victim, selected, err)
@@ -263,7 +271,7 @@ func (driver *Driver) corruptHistoryArchive() error {
 
 func (driver *Driver) queryHistory() error {
 	stdout, stderr := &bytes.Buffer{}, &bytes.Buffer{}
-	code, _ := bootstrap.WithDefaults(system.Production, cli.Application{
+	code, _ := bootstrap.WithDefaults(system.Production, cli.Application{ //nolint:errcheck // The exit status is what this check asserts; the error carries the same outcome.
 		Stdout: stdout, Stderr: stderr, Environment: []string{"HIPPO_ROOT=" + driver.leaseRoot},
 	}).Run(context.Background(), []string{historyCommandName, sinceFlagName, historyWindow})
 	driver.exitCode, driver.output, driver.errorOutput = code, stdout.String(), stderr.String()
@@ -360,7 +368,7 @@ func (driver *Driver) runBinaryWith(values map[string]string, arguments ...strin
 	if err != nil {
 		return err
 	}
-	command := exec.Command(driver.binary, arguments...)
+	command := exec.CommandContext(context.Background(), driver.binary, arguments...)
 	command.Env = environment
 	stdout, stderr := &bytes.Buffer{}, &bytes.Buffer{}
 	command.Stdout, command.Stderr = stdout, stderr

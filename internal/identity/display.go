@@ -1,10 +1,12 @@
 package identity
 
 import (
-	"errors"
 	"path"
 	"strings"
 )
+
+// maximumDisplayLabelBytes bounds a display label.
+const maximumDisplayLabelBytes = 64
 
 // DisplayLabel is immutable, validated operator context for a live run.
 // Its zero value means no display label is available.
@@ -13,7 +15,7 @@ type DisplayLabel struct{ value string }
 // ParseDisplayLabel accepts the same bounded ASCII words as identity tag values.
 func ParseDisplayLabel(value string) (DisplayLabel, error) {
 	if !valuePattern.MatchString(value) || strings.Contains(value, "..") {
-		return DisplayLabel{}, errors.New("display label must contain 1-64 safe ASCII characters and must not be path-like")
+		return DisplayLabel{}, errDisplayLabelMustContain1
 	}
 	return DisplayLabel{value: value}, nil
 }
@@ -29,8 +31,8 @@ func ExecutableDisplayLabel(command string) DisplayLabel {
 	}
 	value := strings.ReplaceAll(label.String(), "..", "")
 	value = strings.TrimLeftFunc(value, func(character rune) bool { return !displayAlphanumeric(character) })
-	if len(value) > 64 {
-		value = value[:64]
+	if len(value) > maximumDisplayLabelBytes {
+		value = value[:maximumDisplayLabelBytes]
 	}
 	if value == "" {
 		value = "command"

@@ -10,7 +10,7 @@ import (
 // schemaThreeOmissions gives, for each required pool, owner, promotion, or tier
 // field a scenario can drop, the exact text of that field in tierDocument. A
 // scenario drops one field from an otherwise valid schema-3 file.
-var schemaThreeOmissions = map[string]string{
+var schemaThreeOmissions = map[string]string{ //nolint:gochecknoglobals // A fixed table that the steps only read.
 	"a pool limit":       `"maxCpu":2,`,
 	"an owner limit":     `"baseActiveOwners":2,`,
 	"the promotion gate": `"promotion":{"completedRuns":1,"minimumSources":1,"minimumAvailableMemoryMiB":256,"maximumCpuP95Percent":98},`,
@@ -19,7 +19,7 @@ var schemaThreeOmissions = map[string]string{
 
 // memoryPolicySettings gives, for each memoryPolicy setting a scenario names, the
 // block that sets only that setting, so the one defect is the refused value.
-var memoryPolicySettings = map[string]string{
+var memoryPolicySettings = map[string]string{ //nolint:gochecknoglobals // A fixed table that the steps only read.
 	"warningPercent 0":    `"memoryPolicy":{"warningPercent":0},`,
 	"criticalPercent 101": `"memoryPolicy":{"criticalPercent":101},`,
 	"warningFloorMiB -1":  `"memoryPolicy":{"warningFloorMiB":-1},`,

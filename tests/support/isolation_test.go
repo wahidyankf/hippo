@@ -5,7 +5,7 @@ import (
 	"errors"
 	"io/fs"
 	"os"
-	"os/exec"
+	"os/exec" //nolint:depguard // The isolation probe runs in a fresh test process to see the environment it inherits.
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -37,6 +37,7 @@ func TestMain(m *testing.M) {
 	os.Exit(support.RunCompiled(m))
 }
 
+//nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 func TestRunIsolatedRemovesInheritedCoordination(t *testing.T) {
 	inheritedRoot := t.TempDir()
 	report := runIsolationProbe(t, map[string]string{
@@ -68,6 +69,7 @@ func TestRunIsolatedRemovesInheritedCoordination(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 func TestRunIsolatedKeepsHarnessInputs(t *testing.T) {
 	inputs := map[string]string{
 		"HIPPO_BIN":                         "/fixture/bin/hippo",
@@ -93,6 +95,7 @@ func TestRunIsolatedKeepsHarnessInputs(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 func TestRunIsolatedLeavesMarkedHelpersUnchanged(t *testing.T) {
 	parentRoot := t.TempDir()
 	helper := map[string]string{
@@ -117,6 +120,8 @@ func TestRunIsolatedLeavesMarkedHelpersUnchanged(t *testing.T) {
 // when a parent test asks for a report, and writes every HIPPO_ variable it can
 // see, one per line, after RunIsolated has prepared the process.
 func TestIsolationProbe(t *testing.T) {
+	t.Parallel()
+
 	output := os.Getenv(probeOutputVariable)
 	if output == "" {
 		t.Skip("runs only as a re-executed probe")
@@ -128,12 +133,12 @@ func TestIsolationProbe(t *testing.T) {
 			lines = append(lines, entry)
 		}
 	}
-	info, err := os.Stat(os.Getenv("HIPPO_ROOT")) //nolint:gosec // The probe reports on the root RunIsolated chose; it reads nothing inside it.
+	info, err := os.Stat(os.Getenv("HIPPO_ROOT"))
 	rootExists := err == nil && info != nil && info.IsDir()
 	lines = append(lines, rootExistsKey+"="+strconv.FormatBool(rootExists))
 	slices.Sort(lines)
 
-	if err := os.WriteFile(output, []byte(strings.Join(lines, "\n")+"\n"), 0o600); err != nil { //nolint:gosec // The parent test chose this path inside its own temporary directory.
+	if err := os.WriteFile(output, []byte(strings.Join(lines, "\n")+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -144,7 +149,7 @@ func runIsolationProbe(t *testing.T, environment map[string]string) map[string]s
 	t.Helper()
 
 	output := filepath.Join(t.TempDir(), "probe-report")
-	command := exec.Command(os.Args[0], "-test.run=^TestIsolationProbe$", "-test.count=1") //nolint:gosec // The current test binary is the intentional subprocess boundary.
+	command := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestIsolationProbe$", "-test.count=1") //nolint:gosec // The current test binary is the intentional subprocess boundary.
 	command.Env = []string{probeOutputVariable + "=" + output}
 	for _, entry := range os.Environ() {
 		if !strings.HasPrefix(entry, "HIPPO_") {
@@ -169,7 +174,7 @@ func readProbeReport(t *testing.T, path string) map[string]string {
 	if err != nil {
 		t.Fatalf("the probe wrote no report: %v", err)
 	}
-	defer func() { _ = file.Close() }()
+	defer func() { _ = file.Close() }() //nolint:errcheck // Closing at teardown only releases the descriptor; the test has already checked what it needed.
 
 	report := map[string]string{}
 	scanner := bufio.NewScanner(file)

@@ -11,6 +11,8 @@ import (
 )
 
 func TestIdentityContractDecodeRefusesMalformedAndAmbiguousJSON(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name, data string
 		contains   string
@@ -34,6 +36,8 @@ func TestIdentityContractDecodeRefusesMalformedAndAmbiguousJSON(t *testing.T) {
 	}
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			got, err := identity.Decode([]byte(test.data))
 			if err == nil || !reflect.DeepEqual(got, identity.Value{}) {
 				t.Fatalf("malformed document value=%+v error=%v", got, err)
@@ -46,11 +50,20 @@ func TestIdentityContractDecodeRefusesMalformedAndAmbiguousJSON(t *testing.T) {
 }
 
 func TestIdentityContractDecodeAndResolveOwnIndependentMergedValues(t *testing.T) {
+	t.Parallel()
+
 	data := []byte(`{"schemaVersion":1,"source":"repo","tags":{"group":"local","role":"old"}}`)
 	decoded, err := identity.Decode(data)
 	if err != nil || decoded.SchemaVersion != identity.SchemaVersion || decoded.Source != "repo" || decoded.Tags["group"] != "local" {
 		t.Fatalf("decoded=%+v error=%v", decoded, err)
 	}
+	identityContractDecodeAndResolveOwnIndependentMergedValuesStep1(t, data, decoded)
+}
+
+// identityContractDecodeAndResolveOwnIndependentMergedValuesStep1 is one step of TestIdentityContractDecodeAndResolveOwnIndependentMergedValues.
+func identityContractDecodeAndResolveOwnIndependentMergedValuesStep1(t *testing.T, data []byte, decoded identity.Value) {
+	t.Helper()
+
 	resolved, err := identity.Resolve(data, true, "override", []string{"role=new", "runner=first", "runner=last"})
 	want := identity.Value{SchemaVersion: identity.SchemaVersion, Source: "override", Tags: map[string]string{"group": "local", "role": "new", "runner": "last"}}
 	if err != nil || !reflect.DeepEqual(resolved, want) {
@@ -71,6 +84,8 @@ func TestIdentityContractDecodeAndResolveOwnIndependentMergedValues(t *testing.T
 }
 
 func TestIdentityContractValidateEnforcesPrivacyAndSizeBounds(t *testing.T) {
+	t.Parallel()
+
 	many := map[string]string{}
 	for index := range identity.MaximumTags + 1 {
 		many[fmt.Sprintf("tag%d", index)] = "valid"
@@ -96,6 +111,8 @@ func TestIdentityContractValidateEnforcesPrivacyAndSizeBounds(t *testing.T) {
 	}
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			err := identity.Validate(test.value)
 			if err == nil || !strings.Contains(err.Error(), test.contains) {
 				t.Fatalf("error=%v, want %q", err, test.contains)
@@ -116,6 +133,8 @@ func TestIdentityContractValidateEnforcesPrivacyAndSizeBounds(t *testing.T) {
 }
 
 func TestIdentityContractOverridesAndResolutionFailuresKeepTheirMeaning(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name     string
 		data     string
@@ -134,12 +153,21 @@ func TestIdentityContractOverridesAndResolutionFailuresKeepTheirMeaning(t *testi
 	}
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			got, err := identity.Resolve([]byte(test.data), test.present, test.source, test.tags)
 			if err == nil || !strings.Contains(err.Error(), test.contains) || !reflect.DeepEqual(got, identity.Value{}) {
 				t.Fatalf("value=%+v error=%v", got, err)
 			}
 		})
 	}
+	identityContractOverridesAndResolutionFailuresKeepTheirMeaningStep1(t)
+}
+
+// identityContractOverridesAndResolutionFailuresKeepTheirMeaningStep1 is one step of TestIdentityContractOverridesAndResolutionFailuresKeepTheirMeaning.
+func identityContractOverridesAndResolutionFailuresKeepTheirMeaningStep1(t *testing.T) {
+	t.Helper()
+
 	if err := identity.ValidateOverrides("bad source", []string{"bad"}); err == nil || !strings.Contains(err.Error(), "source") {
 		t.Fatalf("override precedence error=%v", err)
 	}

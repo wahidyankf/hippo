@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/url"
 	"strings"
@@ -12,6 +13,15 @@ import (
 
 	"github.com/wahidyankf/hippo/internal/domain/evidence"
 	"github.com/wahidyankf/hippo/internal/policy"
+)
+
+const (
+	// releaseReadySamples is how many consecutive samples must admit the release.
+	releaseReadySamples = 3
+	// releaseReadyAttempts is how many samples the release check takes before it gives up.
+	releaseReadyAttempts = 30
+	// releaseSampleInterval spaces the release check's samples.
+	releaseSampleInterval = 500 * time.Millisecond
 )
 
 // ReleaseLimits bounds one release evidence stream.
@@ -65,7 +75,7 @@ type ReleaseServices struct {
 // AssessFile reads and assesses one completed release summary.
 func (services ReleaseServices) AssessFile(path string) (policy.ReleaseSummary, error) {
 	if services.Evidence == nil {
-		return policy.ReleaseSummary{}, errors.New("release evidence repository is required")
+		return policy.ReleaseSummary{}, errReleaseEvidenceRepositoryIsRequired
 	}
 	data, err := services.Evidence.ReadReleaseSummary(path)
 	if err != nil {
@@ -102,9 +112,22 @@ func CheckWithPolicy(ctx context.Context, collector policy.Collector, diskPath s
 	})
 }
 
+// releaseSampleRefusal is why a sample refuses a release outright: too little memory headroom, or a disk below its
+// reserve. It is nil when the sample refuses nothing.
+func releaseSampleRefusal(sample policy.Sample, resourcePolicy policy.Policy) error {
+	if policy.MemoryState(sample, resourcePolicy) != policy.StateNormal {
+		return ErrMemoryHeadroom
+	}
+	if sample.DiskFreeBytes == nil || *sample.DiskFreeBytes < resourcePolicy.DiskWarningBytes {
+		return ErrDiskReserve
+	}
+
+	return nil
+}
+
 func checkWithPolicyWait(ctx context.Context, collector policy.Collector, diskPath string, resourcePolicy policy.Policy, wait func(context.Context, time.Duration) error) error {
 	if collector == nil {
-		return errors.New("host collector is required")
+		return errHostCollectorIsRequired
 	}
 
 	var previous policy.CPUState
@@ -112,7 +135,7 @@ func checkWithPolicyWait(ctx context.Context, collector policy.Collector, diskPa
 
 	for attempt := range 31 {
 		if err := ctx.Err(); err != nil {
-			return err
+			return fmt.Errorf("%w", err)
 		}
 
 		reading, err := collector.Collect(ctx, previous, diskPath)
@@ -122,11 +145,8 @@ func checkWithPolicyWait(ctx context.Context, collector policy.Collector, diskPa
 
 		previous = reading.CPUState
 
-		if policy.MemoryState(reading.Sample, resourcePolicy) != policy.StateNormal {
-			return ErrMemoryHeadroom
-		}
-		if reading.Sample.DiskFreeBytes == nil || *reading.Sample.DiskFreeBytes < resourcePolicy.DiskWarningBytes {
-			return ErrDiskReserve
+		if refusal := releaseSampleRefusal(reading.Sample, resourcePolicy); refusal != nil {
+			return refusal
 		}
 
 		if policy.CPUAdmissionReady(reading.Sample, resourcePolicy) {
@@ -135,12 +155,12 @@ func checkWithPolicyWait(ctx context.Context, collector policy.Collector, diskPa
 			consecutive = 0
 		}
 
-		if consecutive >= 3 {
+		if consecutive >= releaseReadySamples {
 			return nil
 		}
 
-		if attempt < 30 {
-			if err := wait(ctx, 500*time.Millisecond); err != nil {
+		if attempt < releaseReadyAttempts {
+			if err := wait(ctx, releaseSampleInterval); err != nil {
 				return err
 			}
 		}
@@ -149,34 +169,30 @@ func checkWithPolicyWait(ctx context.Context, collector policy.Collector, diskPa
 	return ErrCPUHeadroom
 }
 
+// waitForContext spaces two samples of the compatibility check through the caller's pause. The application never
+// reads the clock: without a pause the samples follow each other at once, and the release command spaces them through
+// its ReleaseClock port instead.
 func waitForContext(ctx context.Context, duration time.Duration, pause func(time.Duration)) error {
 	if pause != nil {
 		pause(duration)
-
-		return ctx.Err()
+	}
+	if err := ctx.Err(); err != nil {
+		return fmt.Errorf("%w", err)
 	}
 
-	timer := time.NewTimer(duration)
-	defer timer.Stop()
-
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-timer.C:
-		return nil
-	}
+	return nil
 }
 
 // Assess validates one completed release summary from a stream.
 func Assess(reader io.Reader) (policy.ReleaseSummary, error) {
 	data, err := io.ReadAll(reader)
 	if err != nil {
-		return policy.ReleaseSummary{}, err
+		return policy.ReleaseSummary{}, fmt.Errorf("%w", err)
 	}
 
 	var summary policy.ReleaseSummary
 	if err = json.Unmarshal(data, &summary); err != nil {
-		return policy.ReleaseSummary{}, err
+		return policy.ReleaseSummary{}, fmt.Errorf("%w", err)
 	}
 
 	if err := evidence.ValidateReleaseSummary(summary); err != nil {
@@ -242,17 +258,57 @@ func (failure monitorInputError) Error() string { return string(failure) }
 func (monitorInputError) Is(target error) bool { return target == ErrMonitorInput }
 
 func (services ReleaseServices) normalizeMonitorConfig(config MonitorConfig) (MonitorConfig, error) {
-	if err := validateMonitorDestinations(config); err != nil {
+	if err := validateMonitorConfig(config); err != nil {
 		return MonitorConfig{}, err
 	}
+	needsHealthProbe := monitorNeedsHealthProbe(config)
+
+	config, err := services.defaultMonitorProbes(config)
+	if err != nil {
+		return MonitorConfig{}, err
+	}
+
+	if services.Health == nil && needsHealthProbe {
+		return MonitorConfig{}, errReleaseHealthProbeIsRequired
+	}
+	if config.LoadAverage == nil {
+		config.LoadAverage = services.Health.LoadAverage
+	}
+	if services.Clock == nil {
+		return MonitorConfig{}, errReleaseClockIsRequired
+	}
+	if config.Interval == 0 {
+		config.Interval = time.Second
+	}
+	if config.Now == nil {
+		config.Now = services.Clock.Now
+	}
+
+	return config, nil
+}
+
+// validateMonitorConfig refuses a monitor configuration that names no usable destination, collector, or interval.
+func validateMonitorConfig(config MonitorConfig) error {
+	if err := validateMonitorDestinations(config); err != nil {
+		return err
+	}
 	if config.Collector == nil {
-		return MonitorConfig{}, errors.New("host collector is required")
+		return errHostCollectorIsRequired
 	}
 	if config.Interval < 0 {
-		return MonitorConfig{}, errors.New("release monitor interval must be nonnegative")
+		return errReleaseMonitorIntervalMustBe
 	}
-	needsHealthProbe := config.ServiceRSS == nil || config.Health == nil || config.RoutedHealth == nil || config.LoadAverage == nil
 
+	return nil
+}
+
+// monitorNeedsHealthProbe reports whether any probe the monitor reads must come from the health port.
+func monitorNeedsHealthProbe(config MonitorConfig) bool {
+	return config.ServiceRSS == nil || config.Health == nil || config.RoutedHealth == nil || config.LoadAverage == nil
+}
+
+// defaultMonitorProbes fills the service RSS, local health, and routed health probes the caller left unset.
+func (services ReleaseServices) defaultMonitorProbes(config MonitorConfig) (MonitorConfig, error) {
 	if config.ServiceRSS == nil {
 		config.ServiceRSS = func(ctx context.Context) int64 { return services.Health.ServiceRSS(ctx, config.ServicePorts) }
 	}
@@ -269,22 +325,6 @@ func (services ReleaseServices) normalizeMonitorConfig(config MonitorConfig) (Mo
 			return MonitorConfig{}, err
 		}
 		config.RoutedHealth = probe
-	}
-
-	if services.Health == nil && needsHealthProbe {
-		return MonitorConfig{}, errors.New("release health probe is required")
-	}
-	if config.LoadAverage == nil {
-		config.LoadAverage = services.Health.LoadAverage
-	}
-	if services.Clock == nil {
-		return MonitorConfig{}, errors.New("release clock is required")
-	}
-	if config.Interval == 0 {
-		config.Interval = time.Second
-	}
-	if config.Now == nil {
-		config.Now = services.Clock.Now
 	}
 
 	return config, nil
@@ -365,11 +405,11 @@ func (services ReleaseServices) RunMonitor(ctx context.Context, config MonitorCo
 	}
 
 	if services.Evidence == nil {
-		return errors.New("release evidence repository is required")
+		return errReleaseEvidenceRepositoryIsRequired
 	}
 
 	if err = ctx.Err(); err != nil {
-		return err
+		return fmt.Errorf("%w", err)
 	}
 
 	output, root, err := services.Evidence.OpenReleaseOutput(config)
@@ -379,7 +419,7 @@ func (services ReleaseServices) RunMonitor(ctx context.Context, config MonitorCo
 	closed := false
 	defer func() {
 		if !closed {
-			_ = output.Close()
+			_ = output.Close() //nolint:errcheck // This close runs only when an earlier step failed, and that failure is what the caller gets.
 		}
 	}()
 

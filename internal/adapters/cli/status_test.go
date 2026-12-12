@@ -13,7 +13,7 @@ import (
 // the exit status, and the sentence a stop with no error of its own carries.
 // They are the v0.8.4 statuses, codes, and messages, which docs/reference/
 // exit-codes.md publishes and the contract scenarios hold.
-var reasonReports = []struct {
+var reasonReports = []struct { //nolint:gochecknoglobals // A fixed table that the tests only read.
 	reason  policy.Reason
 	code    status.Code
 	status  int
@@ -42,6 +42,8 @@ var reasonReports = []struct {
 }
 
 func TestEveryReasonKeepsItsCodeStatusAndMessage(t *testing.T) {
+	t.Parallel()
+
 	for _, row := range reasonReports {
 		if code := reasonCode(row.reason); code != row.code {
 			t.Errorf("reasonCode(%d) = %s, want %s", row.reason, code, row.code)
@@ -61,6 +63,8 @@ func TestEveryReasonKeepsItsCodeStatusAndMessage(t *testing.T) {
 }
 
 func TestAStopReportsItsCauseWhenItHasOne(t *testing.T) {
+	t.Parallel()
+
 	cause := errors.New("verify schema-3 activation: legacy owners remain")
 	failure := classify(&commandExecution{}, policy.Stopped(policy.ReasonProtocolMismatch, cause))
 	if failure == nil || failure.Code != status.CodeCoordinationProtocolMismatch || failure.Message != cause.Error() {
@@ -75,6 +79,8 @@ func TestAStopReportsItsCauseWhenItHasOne(t *testing.T) {
 }
 
 func TestAStopInsideAWrapperReportsTheWrappersText(t *testing.T) {
+	t.Parallel()
+
 	// A wrapper says more than the stop it wraps, so the stop is not bare: the
 	// failure carries the wrapper's text, and the result is not read as no error.
 	wrapped := fmt.Errorf("release: %w", policy.Stopped(policy.ReasonPressureShed, nil))
@@ -91,6 +97,8 @@ func TestAStopInsideAWrapperReportsTheWrappersText(t *testing.T) {
 }
 
 func TestReasonNoneInsideAStopReportsASupervisionFailure(t *testing.T) {
+	t.Parallel()
+
 	// A stop that names no reason is hippo's own fault, never a limit: the
 	// zero reason and a value that is no member both report it.
 	for _, reason := range []policy.Reason{policy.ReasonNone, policy.Reason(200)} {
@@ -106,6 +114,8 @@ func TestReasonNoneInsideAStopReportsASupervisionFailure(t *testing.T) {
 }
 
 func TestAClassifiedFailureOutranksTheStopThatCarriesIt(t *testing.T) {
+	t.Parallel()
+
 	// A handler that hands the boundary its own classified failure keeps it,
 	// as it did when the status travelled beside the error.
 	cause := status.Fail(status.CodeConfigUnresolvable, "no configuration resolves")
@@ -116,6 +126,8 @@ func TestAClassifiedFailureOutranksTheStopThatCarriesIt(t *testing.T) {
 }
 
 func TestAStartedChildsStatusIsNeverExplainedByAStop(t *testing.T) {
+	t.Parallel()
+
 	childStatus := 3
 	execution := &commandExecution{childStatus: &childStatus}
 	if failure := classify(execution, policy.Stopped(policy.ReasonPressureShed, nil)); failure != nil {

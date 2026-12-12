@@ -59,7 +59,7 @@ func (driver *Driver) checkReleaseThroughCLI() error {
 		return err
 	}
 	stdout, stderr := &bytes.Buffer{}, &bytes.Buffer{}
-	driver.exitCode, _ = bootstrap.WithDefaults(system.Production, cli.Application{
+	driver.exitCode, _ = bootstrap.WithDefaults(system.Production, cli.Application{ //nolint:errcheck // The exit status is what this check asserts; the error carries the same outcome.
 		Stdout: stdout, Stderr: stderr,
 		Environment: []string{"HIPPO_ROOT=" + root, "HOME=" + root, "PATH=/usr/bin:/bin"},
 		Collector:   &sequenceCollector{samples: driver.samples, failureFrom: driver.releaseCheckFailureFrom},

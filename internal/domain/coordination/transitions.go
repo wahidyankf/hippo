@@ -1,7 +1,6 @@
 package coordination
 
 import (
-	"errors"
 	"slices"
 
 	"github.com/wahidyankf/hippo/internal/policy"
@@ -49,7 +48,7 @@ func AdmitHead(ledger *Ledger, token string, minimum, maximum ReservationVector,
 // ElectVictim marks one newest revocable owner without signaling a process.
 func ElectVictim(ledger *Ledger, cause ShedCause, includeTransactional bool) (ReservationOwner, bool, error) {
 	if cause.Reason() == policy.ReasonNone {
-		return ReservationOwner{}, false, errors.New("reservation shed cause is invalid")
+		return ReservationOwner{}, false, errReservationShedCauseIsInvalid
 	}
 	if slices.ContainsFunc(ledger.Owners, func(owner ReservationOwner) bool { return owner.Shedding }) {
 		return ReservationOwner{}, false, nil
@@ -60,13 +59,7 @@ func ElectVictim(ledger *Ledger, cause ShedCause, includeTransactional bool) (Re
 		classes = append(classes, policy.TaskTransactional)
 	}
 	for _, class := range classes {
-		for index := range ledger.Owners {
-			owner := ledger.Owners[index]
-			if owner.Class == class && !owner.Shedding && owner.ProcessGroup > 0 &&
-				(selected < 0 || owner.Sequence > ledger.Owners[selected].Sequence) {
-				selected = index
-			}
-		}
+		selected = newestRevocableOwner(ledger.Owners, class)
 		if selected >= 0 {
 			break
 		}
@@ -78,4 +71,19 @@ func ElectVictim(ledger *Ledger, cause ShedCause, includeTransactional bool) (Re
 	ledger.Owners[selected].SheddingCause = cause
 
 	return ledger.Owners[selected], true, nil
+}
+
+// newestRevocableOwner returns the index of the newest owner of class that is not shedding and has a process
+// group, or -1 when there is none.
+func newestRevocableOwner(owners []ReservationOwner, class policy.TaskClass) int {
+	selected := -1
+	for index := range owners {
+		owner := owners[index]
+		if owner.Class == class && !owner.Shedding && owner.ProcessGroup > 0 &&
+			(selected < 0 || owner.Sequence > owners[selected].Sequence) {
+			selected = index
+		}
+	}
+
+	return selected
 }

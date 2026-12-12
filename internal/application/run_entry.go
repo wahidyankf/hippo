@@ -15,6 +15,15 @@ import (
 	"github.com/wahidyankf/hippo/internal/status"
 )
 
+const (
+	// reservationSchemaVersion is the first configuration schema with a reservation queue.
+	reservationSchemaVersion = 2
+	// adaptiveSchemaVersion is the first configuration schema with adaptive coordination and resource tiers.
+	adaptiveSchemaVersion = 3
+	// minimumChoicesToJoin is the smallest list that needs separators.
+	minimumChoicesToJoin = 2
+)
+
 // RunConfiguration supplies optional identity discovery and diagnostic paths.
 type RunConfiguration interface {
 	ConfigurationProvider
@@ -74,12 +83,12 @@ func admissionWaitConflict(schemaVersion int, resourceTier string, wait time.Dur
 	switch {
 	case wait == 0:
 		return nil
-	case schemaVersion < 2:
+	case schemaVersion < reservationSchemaVersion:
 		return status.Fail(
 			status.CodeArgsInvalid,
 			"--wait-for-admission bounds the schema 2 reservation queue; schema 1 exclusive coordination has none",
 		)
-	case schemaVersion >= 3:
+	case schemaVersion >= adaptiveSchemaVersion:
 		return status.Fail(status.CodeArgsInvalid, "schema 3 queue deadlines come from --resource-tier")
 	case resourceTier != "":
 		return status.Fail(
@@ -119,7 +128,7 @@ func tierDeclaredConflict(declared map[string]coordination.ResourceTierPolicy, r
 
 // joinChoices reads a list as English alternatives: "a, b, or c".
 func joinChoices(names []string) string {
-	if len(names) < 2 {
+	if len(names) < minimumChoicesToJoin {
 		return strings.Join(names, "")
 	}
 
@@ -174,7 +183,7 @@ func (application RunEntryServices) executePrepared(ctx context.Context, options
 
 	root := application.Configuration.StateRoot(environmentMap(application.Environment))
 	if root == "" {
-		return 1, errors.New("resource evidence root is unavailable")
+		return 1, errResourceEvidenceRootIsUnavailable
 	}
 
 	configuration, configError := application.Configuration.Load(options.ConfigPath, environmentMap(application.Environment))
@@ -220,7 +229,7 @@ func (application RunEntryServices) executePrepared(ctx context.Context, options
 		configuration.Coordination.SwapUsedWarningMiB,
 	)
 	if resolution.Reason != policy.ReasonNone {
-		_, _ = fmt.Fprintf(
+		_, _ = fmt.Fprintf( //nolint:errcheck // A diagnostic on stderr has nowhere to report its own write failure.
 			application.Stderr,
 			"HIPPO decision=%s requested=%s resolved=%s.\n",
 			resolution.Decision,
@@ -235,16 +244,13 @@ func (application RunEntryServices) executePrepared(ctx context.Context, options
 	if promotionError != nil {
 		return 1, fmt.Errorf("evaluate owner promotion: %w", promotionError)
 	}
-	if configuration.Coordination.SchemaVersion >= 3 {
+	if configuration.Coordination.SchemaVersion >= adaptiveSchemaVersion {
 		coordination, coordinationError := application.Observation.Snapshot(ctx, root, configuration.Coordination.Mode)
 		if coordinationError != nil {
 			return CoordinationFailure("verify schema-3 activation", coordinationError)
 		}
 		if coordination.LegacyEntries > 0 {
-			return 0, policy.Stopped(policy.ReasonProtocolMismatch, fmt.Errorf(
-				"schema 3 activation requires legacy owners and waiters to drain (remaining=%d)",
-				coordination.LegacyEntries,
-			))
+			return 0, policy.Stopped(policy.ReasonProtocolMismatch, fmt.Errorf("%w=%d)", errSchema3ActivationRequiresLegacy, coordination.LegacyEntries))
 		}
 	}
 

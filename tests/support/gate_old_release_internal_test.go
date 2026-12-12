@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
-	"os/exec"
+	"os/exec" //nolint:depguard // These tests run the real gate scripts, which a runner double cannot stand in for.
 	"path/filepath"
 	"strings"
 	"testing"
@@ -14,7 +14,10 @@ import (
 // These actual shell preparation controls replace archive/hash/platform tools
 // with recording stand-ins. They prove refusal and orchestration, never release
 // provenance. A real checksum-authenticated archive remains separate evidence.
+//
+//nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 func TestBDDGateOldReleasePreparationChecksEveryHostAndRefusal(t *testing.T) {
+	//nolint:paralleltest // Each case writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 	for _, row := range []struct {
 		name, system, architecture, failure string
 		want                                int
@@ -68,8 +71,8 @@ func runBDDGateReleaseFixture(t *testing.T, system, architecture, failure string
 		t.Fatal(err)
 	}
 	root := filepath.Join(t.TempDir(), "old release fixture with spaces")
-	if err := os.Mkdir(root, 0o700); err != nil {
-		t.Fatal(err)
+	if mkdirError := os.Mkdir(root, 0o700); mkdirError != nil {
+		t.Fatal(mkdirError)
 	}
 	fixtureRoot, err := os.OpenRoot(root)
 	if err != nil {
@@ -104,16 +107,14 @@ func runBDDGateReleaseFixture(t *testing.T, system, architecture, failure string
 			t.Fatal(err)
 		}
 	}
-	for _, path := range []string{"tests/e2e/old-release.sh", "tests/e2e/hippo-old.lock"} {
-		if v085 {
-			path = adaptV085.Replace(path)
-		}
-		data, err := os.ReadFile(filepath.Join(owner, path))
-		if err != nil {
-			t.Fatal(err)
-		}
-		write(path, string(data))
-	}
+	runBDDGateReleaseFixtureStep2(t, v085, adaptV085, owner, write)
+	return runBDDGateReleaseFixtureStep1(t, failure, write, root, system, architecture, v085, adaptV085, release)
+}
+
+// runBDDGateReleaseFixtureStep1 is one step of runBDDGateReleaseFixture.
+func runBDDGateReleaseFixtureStep1(t *testing.T, failure string, write func(path, content string), root, system, architecture string, v085 bool, adaptV085 *strings.Replacer, release string) (int, []byte, string) {
+	t.Helper()
+
 	if failure == "lock" {
 		write("tests/e2e/hippo-old.lock", "version=v0.8.4\ncommit=incorrect\ndarwin-arm64=invalid\n")
 	}
@@ -155,6 +156,22 @@ func runBDDGateReleaseFixture(t *testing.T, system, architecture, failure string
 	return code, output, filepath.Join(root, "owned-e2e")
 }
 
+// runBDDGateReleaseFixtureStep2 is one step of runBDDGateReleaseFixture.
+func runBDDGateReleaseFixtureStep2(t *testing.T, v085 bool, adaptV085 *strings.Replacer, owner string, write func(path, content string)) {
+	t.Helper()
+
+	for _, path := range []string{"tests/e2e/old-release.sh", "tests/e2e/hippo-old.lock"} {
+		if v085 {
+			path = adaptV085.Replace(path)
+		}
+		data, err := os.ReadFile(filepath.Join(owner, path))
+		if err != nil {
+			t.Fatal(err)
+		}
+		write(path, string(data))
+	}
+}
+
 func requireReleasePreparationObservations(t *testing.T, root, failure, release string, v085 bool, code int) {
 	t.Helper()
 	if strings.HasPrefix(failure, "offline") {
@@ -175,6 +192,13 @@ func requireReleasePreparationObservations(t *testing.T, root, failure, release 
 			t.Fatalf("real parser runtime was not registered before binding: %s: %v", parser, err)
 		}
 	}
+	requireReleasePreparationObservationsChecks(t, code, failure, root, release)
+}
+
+// requireReleasePreparationObservationsChecks is the checks requireReleasePreparationObservations makes.
+func requireReleasePreparationObservationsChecks(t *testing.T, code int, failure, root, release string) {
+	t.Helper()
+
 	if code == 0 && !strings.HasPrefix(failure, "offline") {
 		argv, err := os.ReadFile(filepath.Join(root, "curl.argv"))
 		if err != nil || !strings.Contains(string(argv), "https://github.com/wahidyankf/hippo/releases/download/"+release+"/hippo_"+release+"_") || !strings.Contains(string(argv), "--max-time\n120\n") || !strings.Contains(string(argv), "--proto-redir\n=https\n") {
@@ -231,6 +255,11 @@ fi
 [ "$FIXTURE_FAILURE" != parser ] || exit 73
 printf '%s\n' "$@" >"$FIXTURE_ROOT/parser.argv"
 `)
+	prepareRecordedReleaseToolsStep1(write)
+}
+
+// prepareRecordedReleaseToolsStep1 is one step of prepareRecordedReleaseTools.
+func prepareRecordedReleaseToolsStep1(write func(string, string)) {
 	write("bin/tar", `#!/bin/sh
 set -eu
 if [ "$1" = -tzf ]; then

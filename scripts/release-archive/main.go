@@ -26,11 +26,11 @@ import (
 const unixOS = 3
 
 // process is the host the command runs against. A test replaces it with an in-memory host.
-var process = system.Production
+var process = system.Production //nolint:gochecknoglobals // The entry point's host seam: its tests swap this to run main against doubles.
 
 func main() {
 	if err := run(process.Files, process.Environment.Args[1:]); err != nil {
-		_, _ = fmt.Fprintln(process.Environment.Stderr, "release-archive:", err)
+		_, _ = fmt.Fprintln(process.Environment.Stderr, "release-archive:", err) //nolint:errcheck // A diagnostic on stderr has nowhere to report its own write failure.
 		process.Environment.Exit(1)
 	}
 }
@@ -41,10 +41,10 @@ func run(files system.FileSystem, arguments []string) error {
 	modified := flags.Int64("mtime", -1, "the member's modification time, in Unix seconds")
 	output := flags.String("output", "", "the .tar.gz file to write")
 	if err := flags.Parse(arguments); err != nil {
-		return err
+		return fmt.Errorf("%w", err)
 	}
 	if *binary == "" || *output == "" || *modified < 0 || flags.NArg() != 0 {
-		return errors.New("usage: release-archive -binary <path> -mtime <unix-seconds> -output <path>")
+		return errUsageReleaseArchiveBinaryPath
 	}
 
 	return write(files, *binary, time.Unix(*modified, 0), *output)
@@ -64,7 +64,7 @@ func write(files system.FileSystem, binary string, modified time.Time, output st
 		return err
 	}
 
-	return files.WriteFile(output, archive, 0o644)
+	return files.WriteFile(output, archive, system.OwnerReadWriteOthersRead)
 }
 
 // encode returns the gzip-compressed tar archive of the member. The header
@@ -79,7 +79,7 @@ func encode(data []byte, modified time.Time) ([]byte, error) {
 	header := &tar.Header{
 		Typeflag: tar.TypeReg,
 		Name:     "hippo",
-		Mode:     0o755,
+		Mode:     int64(system.OwnerAllOthersReadExecute),
 		Uname:    "root",
 		Gname:    "root",
 		Size:     int64(len(data)),

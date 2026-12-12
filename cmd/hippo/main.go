@@ -9,7 +9,7 @@ import (
 )
 
 // process is the host the entry point runs against. A test replaces it with an in-memory host.
-var process = system.Production
+var process = system.Production //nolint:gochecknoglobals // The entry point's host seam: its tests swap this to run main against doubles.
 
 // run is the one place operating-system signals become cancellation. The
 // cancellation carries the signal itself, so the application can end an

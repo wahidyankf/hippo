@@ -2,12 +2,12 @@ package system_test
 
 import (
 	"io/fs"
-	"net"
+	"net" //nolint:depguard // The host file port must refuse a real socket file, so the test creates one.
 	"os"
 	"path/filepath"
 	"testing"
 
-	"golang.org/x/sys/unix" //nolint:depguard // The host assertion must name the same flock constants as the production call.
+	"golang.org/x/sys/unix"
 
 	"github.com/wahidyankf/hippo/internal/adapters/system"
 )
@@ -15,12 +15,14 @@ import (
 // TestProductionFlockLocksARealFile proves the flock binding grants and
 // releases an exclusive lock on an operating-system file.
 func TestProductionFlockLocksARealFile(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	file, err := os.Create(filepath.Join(root, "locked"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = file.Close() }()
+	t.Cleanup(func() { _ = file.Close() }) //nolint:errcheck // Closing at teardown only releases the descriptor; the test has already checked what it needed.
 	if err = system.Production.Files.Flock(file, unix.LOCK_EX|unix.LOCK_NB); err != nil {
 		t.Fatalf("flock exclusive: %v", err)
 	}
@@ -38,6 +40,8 @@ type nonOperatingSystemFile struct {
 // TestProductionFlockRefusesADoubleWithoutADescriptor proves the flock binding
 // locks only an operating-system file.
 func TestProductionFlockRefusesADoubleWithoutADescriptor(t *testing.T) {
+	t.Parallel()
+
 	if err := system.Production.Files.Flock(nonOperatingSystemFile{}, unix.LOCK_EX); err == nil {
 		t.Fatal("flock double without descriptor = nil, want the refusal")
 	}
@@ -46,6 +50,8 @@ func TestProductionFlockRefusesADoubleWithoutADescriptor(t *testing.T) {
 // TestProductionOpenDirectoryRefusesAMissingRoot proves the directory binding
 // reports a missing root instead of a handle.
 func TestProductionOpenDirectoryRefusesAMissingRoot(t *testing.T) {
+	t.Parallel()
+
 	if _, err := system.Production.Files.OpenDirectory(filepath.Join(t.TempDir(), "missing")); err == nil {
 		t.Fatal("open missing directory = nil, want the kernel refusal")
 	}
@@ -54,11 +60,13 @@ func TestProductionOpenDirectoryRefusesAMissingRoot(t *testing.T) {
 // TestProductionDirectoryReadsRefuseAMissingEntry proves the directory-relative
 // open and stat report a missing entry instead of a handle.
 func TestProductionDirectoryReadsRefuseAMissingEntry(t *testing.T) {
+	t.Parallel()
+
 	directory, err := system.Production.Files.OpenDirectory(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = directory.Close() }()
+	t.Cleanup(func() { _ = directory.Close() }) //nolint:errcheck // Closing at teardown only releases the descriptor; the test has already checked what it needed.
 	if _, err = directory.OpenFile("missing", os.O_RDONLY, 0); err == nil {
 		t.Fatal("open missing entry = nil, want the kernel refusal")
 	}
@@ -78,6 +86,8 @@ func shortDirectory(t *testing.T) string {
 // TestProductionDirectoryStatDescribesEveryFileKind proves one stat reports
 // the name, size, mode, modification time, directory flag, and system value
 // for each file kind the status layer distinguishes.
+//
+//nolint:paralleltest // The test sets a process environment variable, which a parallel test may not do.
 func TestProductionDirectoryStatDescribesEveryFileKind(t *testing.T) {
 	root := shortDirectory(t)
 	regular := filepath.Join(root, "regular")
@@ -93,16 +103,23 @@ func TestProductionDirectoryStatDescribesEveryFileKind(t *testing.T) {
 	if err := unix.Mkfifo(filepath.Join(root, "pipe"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	listener, err := net.Listen("unix", filepath.Join(root, "socket"))
+	listener, err := (&net.ListenConfig{}).Listen(t.Context(), "unix", filepath.Join(root, "socket"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = listener.Close() }()
+	defer func() { _ = listener.Close() }() //nolint:errcheck // Closing at teardown only releases the descriptor; the test has already checked what it needed.
 	directory, err := system.Production.Files.OpenDirectory(root)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = directory.Close() }()
+	productionDirectoryStatDescribesEveryFileKindStep1(t, directory)
+}
+
+// productionDirectoryStatDescribesEveryFileKindStep1 is one step of TestProductionDirectoryStatDescribesEveryFileKind.
+func productionDirectoryStatDescribesEveryFileKindStep1(t *testing.T, directory system.Directory) {
+	t.Helper()
+
+	defer func() { _ = directory.Close() }() //nolint:errcheck // Closing at teardown only releases the descriptor; the test has already checked what it needed.
 	for name, kind := range map[string]fs.FileMode{
 		"regular":   0,
 		"directory": fs.ModeDir,
@@ -143,11 +160,13 @@ func TestProductionDirectoryStatDescribesEveryFileKind(t *testing.T) {
 // TestProductionStatReportsACharacterDevice proves the mode mapping keeps the
 // device and character-device flags a character device reports.
 func TestProductionStatReportsACharacterDevice(t *testing.T) {
+	t.Parallel()
+
 	directory, err := system.Production.Files.OpenDirectory("/dev")
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = directory.Close() }()
+	t.Cleanup(func() { _ = directory.Close() }) //nolint:errcheck // Closing at teardown only releases the descriptor; the test has already checked what it needed.
 	info, err := directory.Stat("null")
 	if err != nil {
 		t.Fatal(err)

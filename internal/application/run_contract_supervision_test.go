@@ -33,6 +33,8 @@ func postlaunchContractReading(fixture *runContractFixture, modify func(*policy.
 }
 
 func TestRunContractSelectedOwnerStopsBeforeNewSample(t *testing.T) {
+	t.Parallel()
+
 	for _, test := range []struct {
 		name    string
 		class   policy.TaskClass
@@ -44,6 +46,8 @@ func TestRunContractSelectedOwnerStopsBeforeNewSample(t *testing.T) {
 		{"transactional", policy.TaskTransactional, coordination.ShedCausePressure, evidence.OutcomeEmergencySafetyStop},
 	} {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			fixture := newRunContractFixture()
 			tickRunContract(fixture)
 			fixture.selected = true
@@ -56,59 +60,101 @@ func TestRunContractSelectedOwnerStopsBeforeNewSample(t *testing.T) {
 			if code != 0 || fixture.starts != 1 || fixture.stops != 1 || fixture.collectCalls != 1 || fixture.outcome != test.outcome || fixture.finalizations != 1 || fixture.releases != 1 {
 				t.Fatalf("code=%d outcome=%s trace=%v", code, fixture.outcome, fixture.trace)
 			}
-			assertRunTraceOrder(t, fixture.trace, "start", "activate", "ticker", "selection", "stop", "stop-ticker", "finalize", "release")
-			if test.class == policy.TaskTransactional && (fixture.receipts != 1 || fixture.receiptStates[0] != "started-safety-stop" || fixture.receiptReasons[0] != "emergency-pressure") {
-				t.Fatalf("receipt=%v/%v", fixture.receiptStates, fixture.receiptReasons)
-			}
+			runContractSelectedOwnerStopsBeforeNewSampleStep1(t, fixture, test)
 		})
 	}
 }
 
+// runContractSelectedOwnerStopsBeforeNewSampleStep1 is one step of TestRunContractSelectedOwnerStopsBeforeNewSample.
+func runContractSelectedOwnerStopsBeforeNewSampleStep1(t *testing.T, fixture *runContractFixture, test struct {
+	name    string
+	class   policy.TaskClass
+	cause   coordination.ShedCause
+	outcome evidence.Outcome
+},
+) {
+	t.Helper()
+
+	assertRunTraceOrder(t, fixture.trace, "start", "activate", "ticker", "selection", "stop", "stop-ticker", "finalize", "release")
+	if test.class == policy.TaskTransactional && (fixture.receipts != 1 || fixture.receiptStates[0] != "started-safety-stop" || fixture.receiptReasons[0] != "emergency-pressure") {
+		t.Fatalf("receipt=%v/%v", fixture.receiptStates, fixture.receiptReasons)
+	}
+}
+
 func TestRunContractActivationFailureNeverClaimsDeferral(t *testing.T) {
+	t.Parallel()
+
 	for _, contention := range []bool{false, true} {
-		fixture := newRunContractFixture()
-		fixture.initialDone = false
-		config := fixture.settings()
-		config.ReservationPolicy.Enabled = true
-		fixture.activationError = errRunContract
-		reason := "coordination-activation-failure"
-		if contention {
-			fixture.activationError = coordination.ErrCoordinationDeferred
-			reason = "coordination-contention"
-		}
-		fixture.stopError = errRunContract
-		fixture.receiptError = errRunContract
-		code, err := fixture.services().Run(context.Background(), config)
-		assertRunContractFailure(t, err, status.CodeSupervisionFailed)
-		if code != 125 || fixture.starts != 1 || fixture.stops != 1 || fixture.outcome != evidence.OutcomeTaskFailed || fixture.receipts != 1 || fixture.receiptStates[0] != "started-activation-failure" || fixture.receiptReasons[0] != reason || fixture.finalizations != 1 {
-			t.Fatalf("code=%d err=%v trace=%v", code, err, fixture.trace)
-		}
+		runContractActivationFailureNeverClaimsDeferralStep1(t, contention)
+	}
+}
+
+// runContractActivationFailureNeverClaimsDeferralStep1 is one step of TestRunContractActivationFailureNeverClaimsDeferral.
+func runContractActivationFailureNeverClaimsDeferralStep1(t *testing.T, contention bool) {
+	t.Helper()
+
+	fixture := newRunContractFixture()
+	fixture.initialDone = false
+	config := fixture.settings()
+	config.ReservationPolicy.Enabled = true
+	fixture.activationError = errRunContract
+	reason := "coordination-activation-failure"
+	if contention {
+		fixture.activationError = coordination.ErrCoordinationDeferred
+		reason = "coordination-contention"
+	}
+	fixture.stopError = errRunContract
+	fixture.receiptError = errRunContract
+	code, err := fixture.services().Run(context.Background(), config)
+	assertRunContractFailure(t, err, status.CodeSupervisionFailed)
+	if code != 125 || fixture.starts != 1 || fixture.stops != 1 || fixture.outcome != evidence.OutcomeTaskFailed || fixture.receipts != 1 || fixture.receiptStates[0] != "started-activation-failure" || fixture.receiptReasons[0] != reason || fixture.finalizations != 1 {
+		t.Fatalf("code=%d err=%v trace=%v", code, err, fixture.trace)
 	}
 }
 
 func TestRunContractPostlaunchReadAndWriteFailures(t *testing.T) {
+	t.Parallel()
+
 	for _, stage := range []string{"selection", "collect", "typed-collect", "append", "peak", "collect-cancelled", "collect-cancelled-stop-error"} {
-		t.Run(stage, func(t *testing.T) { checkRunContractPostlaunchReadAndWriteFailures(t, stage) })
+		t.Run(stage, func(t *testing.T) {
+			t.Parallel()
+			checkRunContractPostlaunchReadAndWriteFailures(t, stage)
+		})
 	}
 }
 
 func TestRunContractSampleRetentionAndContendedMetadata(t *testing.T) {
+	t.Parallel()
+
 	for _, mode := range []string{"compatibility", "reservation-contention", "reservation-cancelled-peak", "transactional"} {
-		t.Run(mode, func(t *testing.T) { checkRunContractSampleRetentionAndContendedMetadata(t, mode) })
+		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
+			checkRunContractSampleRetentionAndContendedMetadata(t, mode)
+		})
 	}
 }
 
 func TestRunContractPressureAndStorageStops(t *testing.T) {
+	t.Parallel()
+
 	for _, mode := range []string{"compatibility-critical", "service-warning", "compatibility-storage", "reservation-self", "reservation-emergency", "reservation-fallback-emergency", "victim-error", "remote-error", "no-victim", "victim-contention", "remote-retired"} {
-		t.Run(mode, func(t *testing.T) { checkRunContractPressureAndStorageStops(t, mode) })
+		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
+			checkRunContractPressureAndStorageStops(t, mode)
+		})
 	}
 }
 
 type runContractContextKey struct{}
 
 func TestRunContractVictimCleanupPreservesValuesAndBounds(t *testing.T) {
+	t.Parallel()
+
 	for _, stage := range []string{"retired", "observe-error", "wait-error", "two-observations"} {
-		t.Run(stage, func(t *testing.T) { checkRunContractVictimCleanupPreservesValuesAndBounds(t, stage) })
+		t.Run(stage, func(t *testing.T) {
+			t.Parallel()
+			checkRunContractVictimCleanupPreservesValuesAndBounds(t, stage)
+		})
 	}
 }
 
@@ -122,6 +168,25 @@ func checkRunContractPostlaunchReadAndWriteFailures(t *testing.T, stage string) 
 
 	setupRunContractPostlaunchFailures(fixture, &config, cancel, stage)
 	code, err := fixture.services().Run(ctx, config)
+	checkRunContractPostlaunchReadAndWriteFailuresStep1(t, stage, fixture)
+	switch stage {
+	case "collect-cancelled":
+		checkRunContractPostlaunchReadAndWriteFailuresChecks(t, code, err)
+	case "typed-collect":
+		if code != 1 || err == nil || strings.Contains(err.Error(), string(status.CodeEvidenceUnwritable)) {
+			t.Fatalf("postlaunch error falsely named prelaunch refusal: %d %v", code, err)
+		}
+	default:
+		if code != 1 || !errors.Is(err, errRunContract) {
+			t.Fatalf("original fault=%d %v", code, err)
+		}
+	}
+}
+
+// checkRunContractPostlaunchReadAndWriteFailuresStep1 is one step of checkRunContractPostlaunchReadAndWriteFailures.
+func checkRunContractPostlaunchReadAndWriteFailuresStep1(t *testing.T, stage string, fixture *runContractFixture) {
+	t.Helper()
+
 	expected := evidence.OutcomeSupervisionFailed
 	if strings.HasPrefix(stage, "collect-cancelled") {
 		expected = evidence.OutcomeTaskFailed
@@ -133,19 +198,14 @@ func checkRunContractPostlaunchReadAndWriteFailures(t *testing.T, stage string) 
 	if fixture.starts != 1 || fixture.stops != 1 || fixture.outcome != expected && finalized != 0 || fixture.finalizations != finalized || fixture.releases != 1 || fixture.receipts != 0 {
 		t.Fatalf("outcome=%s trace=%v", fixture.outcome, fixture.trace)
 	}
-	switch stage {
-	case "collect-cancelled":
-		if code != 137 || err != nil {
-			t.Fatalf("cancelled=%d %v", code, err)
-		}
-	case "typed-collect":
-		if code != 1 || err == nil || strings.Contains(err.Error(), string(status.CodeEvidenceUnwritable)) {
-			t.Fatalf("postlaunch error falsely named prelaunch refusal: %d %v", code, err)
-		}
-	default:
-		if code != 1 || !errors.Is(err, errRunContract) {
-			t.Fatalf("original fault=%d %v", code, err)
-		}
+}
+
+// checkRunContractPostlaunchReadAndWriteFailuresChecks is the checks checkRunContractPostlaunchReadAndWriteFailures makes.
+func checkRunContractPostlaunchReadAndWriteFailuresChecks(t *testing.T, code int, err error) {
+	t.Helper()
+
+	if code != 137 || err != nil {
+		t.Fatalf("cancelled=%d %v", code, err)
 	}
 }
 
@@ -158,23 +218,33 @@ func checkRunContractSampleRetentionAndContendedMetadata(t *testing.T, mode stri
 	config.ReservationPolicy.Enabled = strings.HasPrefix(mode, "reservation")
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	fixture.startHook = func() {
-		for range 4 {
-			fixture.ticks <- fixture.now
-		}
-	}
-	fixture.collectHook = func(call int, _ context.Context, reading *policy.Reading) {
-		if mode == "transactional" && call > 1 {
-			criticalRunContractReading(reading)
-		}
-		// Cancellation must not compete with an unrelated synthetic healthy completion.
-		if call == 5 && mode != "reservation-cancelled-peak" {
-			fixture.done <- application.ChildCompletion{}
-		}
-	}
+	checkRunContractSampleRetentionAndContendedMetadataStep2(fixture, mode)
 	if mode == "transactional" {
 		config.TaskClass = policy.TaskTransactional
 	}
+	checkRunContractSampleRetentionAndContendedMetadataStep1(mode, fixture, cancel)
+	code, err := fixture.services().Run(ctx, config)
+	if err != nil || fixture.starts != 1 || fixture.finalizations != 1 || fixture.releases != 1 {
+		t.Fatalf("code=%d err=%v trace=%v", code, err, fixture.trace)
+	}
+	checkRunContractSampleRetentionAndContendedMetadataChecks(t, mode, code, fixture)
+}
+
+// checkRunContractSampleRetentionAndContendedMetadataChecks is the checks checkRunContractSampleRetentionAndContendedMetadata makes.
+func checkRunContractSampleRetentionAndContendedMetadataChecks(t *testing.T, mode string, code int, fixture *runContractFixture) {
+	t.Helper()
+
+	if mode == "reservation-cancelled-peak" {
+		if code != 137 || fixture.stops != 1 {
+			t.Fatalf("cancelled peak=%d stops=%d", code, fixture.stops)
+		}
+	} else if code != 0 || fixture.stops != 0 || fixture.appends != 5 || fixture.outcome != evidence.OutcomePassed {
+		t.Fatalf("healthy/transactional=%d outcome=%s trace=%v", code, fixture.outcome, fixture.trace)
+	}
+}
+
+// checkRunContractSampleRetentionAndContendedMetadataStep1 is one step of checkRunContractSampleRetentionAndContendedMetadata.
+func checkRunContractSampleRetentionAndContendedMetadataStep1(mode string, fixture *runContractFixture, cancel context.CancelFunc) {
 	if mode == "reservation-contention" {
 		fixture.selectionError = coordination.ErrCoordinationDeferred
 		fixture.peakError = coordination.ErrCoordinationDeferred
@@ -190,16 +260,23 @@ func checkRunContractSampleRetentionAndContendedMetadata(t *testing.T, mode stri
 			return 2, nil
 		}
 	}
-	code, err := fixture.services().Run(ctx, config)
-	if err != nil || fixture.starts != 1 || fixture.finalizations != 1 || fixture.releases != 1 {
-		t.Fatalf("code=%d err=%v trace=%v", code, err, fixture.trace)
-	}
-	if mode == "reservation-cancelled-peak" {
-		if code != 137 || fixture.stops != 1 {
-			t.Fatalf("cancelled peak=%d stops=%d", code, fixture.stops)
+}
+
+// checkRunContractSampleRetentionAndContendedMetadataStep2 is one step of checkRunContractSampleRetentionAndContendedMetadata.
+func checkRunContractSampleRetentionAndContendedMetadataStep2(fixture *runContractFixture, mode string) {
+	fixture.startHook = func() {
+		for range 4 {
+			fixture.ticks <- fixture.now
 		}
-	} else if code != 0 || fixture.stops != 0 || fixture.appends != 5 || fixture.outcome != evidence.OutcomePassed {
-		t.Fatalf("healthy/transactional=%d outcome=%s trace=%v", code, fixture.outcome, fixture.trace)
+	}
+	fixture.collectHook = func(call int, _ context.Context, reading *policy.Reading) {
+		if mode == "transactional" && call > 1 {
+			criticalRunContractReading(reading)
+		}
+		// Cancellation must not compete with an unrelated synthetic healthy completion.
+		if call == 5 && mode != "reservation-cancelled-peak" {
+			fixture.done <- application.ChildCompletion{}
+		}
 	}
 }
 
@@ -217,35 +294,63 @@ func checkRunContractPressureAndStorageStops(t *testing.T, mode string) {
 
 	setupRunContractPressureStop(fixture, &config, mode)
 	code, err := fixture.services().Run(context.Background(), config)
+	checkRunContractPressureAndStorageStopsChecks(t, fixture)
+	switch mode {
+	case "victim-error", "remote-error":
+		checkRunContractPressureAndStorageStopsChecks2(t, code, err, fixture)
+	case "no-victim", "victim-contention", "remote-retired":
+		checkRunContractPressureAndStorageStopsChecks3(t, code, err, fixture)
+	default:
+		checkRunContractPressureAndStorageStopsStep1(t, mode, fixture, err, code)
+	}
+}
+
+// checkRunContractPressureAndStorageStopsChecks is the checks checkRunContractPressureAndStorageStops makes.
+func checkRunContractPressureAndStorageStopsChecks(t *testing.T, fixture *runContractFixture) {
+	t.Helper()
+
 	if fixture.starts != 1 || fixture.finalizations != 1 || fixture.releases != 1 {
 		t.Fatalf("lifetime trace=%v", fixture.trace)
 	}
-	switch mode {
-	case "victim-error", "remote-error":
-		if code != 1 || !errors.Is(err, errRunContract) || fixture.stops != 1 {
-			t.Fatalf("fault=%d %v trace=%v", code, err, fixture.trace)
+}
+
+// checkRunContractPressureAndStorageStopsChecks2 is the checks checkRunContractPressureAndStorageStops makes.
+func checkRunContractPressureAndStorageStopsChecks2(t *testing.T, code int, err error, fixture *runContractFixture) {
+	t.Helper()
+
+	if code != 1 || !errors.Is(err, errRunContract) || fixture.stops != 1 {
+		t.Fatalf("fault=%d %v trace=%v", code, err, fixture.trace)
+	}
+}
+
+// checkRunContractPressureAndStorageStopsChecks3 is the checks checkRunContractPressureAndStorageStops makes.
+func checkRunContractPressureAndStorageStopsChecks3(t *testing.T, code int, err error, fixture *runContractFixture) {
+	t.Helper()
+
+	if code != 0 || err != nil || fixture.stops != 0 || fixture.outcome != evidence.OutcomePassed {
+		t.Fatalf("peer/contended election stopped local work: %d %v trace=%v", code, err, fixture.trace)
+	}
+}
+
+// checkRunContractPressureAndStorageStopsStep1 is one step of checkRunContractPressureAndStorageStops.
+func checkRunContractPressureAndStorageStopsStep1(t *testing.T, mode string, fixture *runContractFixture, err error, code int) {
+	t.Helper()
+
+	reason := policy.ReasonPressureShed
+	outcome := evidence.OutcomePressureShed
+	if mode == "compatibility-storage" {
+		reason = policy.ReasonStorageBlocked
+		outcome = evidence.OutcomeStorageShed
+	}
+	if strings.HasSuffix(mode, "emergency") {
+		outcome = evidence.OutcomeEmergencySafetyStop
+		if fixture.receipts != 1 || !strings.Contains(strings.Join(fixture.trace, " "), "emergency-victim") {
+			t.Fatalf("emergency receipt/selection trace=%v", fixture.trace)
 		}
-	case "no-victim", "victim-contention", "remote-retired":
-		if code != 0 || err != nil || fixture.stops != 0 || fixture.outcome != evidence.OutcomePassed {
-			t.Fatalf("peer/contended election stopped local work: %d %v trace=%v", code, err, fixture.trace)
-		}
-	default:
-		reason := policy.ReasonPressureShed
-		outcome := evidence.OutcomePressureShed
-		if mode == "compatibility-storage" {
-			reason = policy.ReasonStorageBlocked
-			outcome = evidence.OutcomeStorageShed
-		}
-		if strings.HasSuffix(mode, "emergency") {
-			outcome = evidence.OutcomeEmergencySafetyStop
-			if fixture.receipts != 1 || !strings.Contains(strings.Join(fixture.trace, " "), "emergency-victim") {
-				t.Fatalf("emergency receipt/selection trace=%v", fixture.trace)
-			}
-		}
-		assertRunContractStop(t, err, reason)
-		if code != 0 || fixture.stops != 1 || fixture.outcome != outcome {
-			t.Fatalf("shed=%d %v outcome=%s want=%s trace=%v", code, err, fixture.outcome, outcome, fixture.trace)
-		}
+	}
+	assertRunContractStop(t, err, reason)
+	if code != 0 || fixture.stops != 1 || fixture.outcome != outcome {
+		t.Fatalf("shed=%d %v outcome=%s want=%s trace=%v", code, err, fixture.outcome, outcome, fixture.trace)
 	}
 }
 
@@ -275,6 +380,27 @@ func checkRunContractVictimCleanupPreservesValuesAndBounds(t *testing.T, stage s
 			return true, nil
 		}
 	}
+	checkRunContractVictimCleanupPreservesValuesAndBoundsStep2(parent, t, stage, fixture)
+	checkRunContractVictimCleanupPreservesValuesAndBoundsStep1(t, stage, fixture)
+}
+
+// checkRunContractVictimCleanupPreservesValuesAndBoundsStep1 is one step of checkRunContractVictimCleanupPreservesValuesAndBounds.
+func checkRunContractVictimCleanupPreservesValuesAndBoundsStep1(t *testing.T, stage string, fixture *runContractFixture) {
+	t.Helper()
+
+	want := 0
+	if stage == "wait-error" || stage == "two-observations" {
+		want = 1
+	}
+	if fixture.waits != want {
+		t.Fatalf("waits=%d want=%d", fixture.waits, want)
+	}
+}
+
+// checkRunContractVictimCleanupPreservesValuesAndBoundsStep2 is one step of checkRunContractVictimCleanupPreservesValuesAndBounds.
+func checkRunContractVictimCleanupPreservesValuesAndBoundsStep2(parent context.Context, t *testing.T, stage string, fixture *runContractFixture) {
+	t.Helper()
+
 	if stage == "wait-error" {
 		fixture.waitError = context.DeadlineExceeded
 	}
@@ -292,13 +418,6 @@ func checkRunContractVictimCleanupPreservesValuesAndBounds(t *testing.T, stage s
 		if err != nil {
 			t.Fatal(err)
 		}
-	}
-	want := 0
-	if stage == "wait-error" || stage == "two-observations" {
-		want = 1
-	}
-	if fixture.waits != want {
-		t.Fatalf("waits=%d want=%d", fixture.waits, want)
 	}
 }
 

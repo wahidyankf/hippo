@@ -26,7 +26,9 @@ func floorRescueOwnerLedger(t *testing.T, root string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_ = seed.Close()
+	if err := seed.Close(); err != nil {
+		t.Fatalf("seed.Close: %v", err)
+	}
 	if err := os.Link(lockPath, anchorPath); err != nil {
 		t.Fatal(err)
 	}
@@ -65,6 +67,7 @@ func floorPollForRemoval(t *testing.T, paths ...string) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestFloorRescueMonitorRetriesContestedIdentity(t *testing.T) {
 	root := t.TempDir()
 	floorRescueOwnerLedger(t, root)
@@ -80,15 +83,15 @@ func TestFloorRescueMonitorRetriesContestedIdentity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := syscall.Flock(int(contender.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		t.Fatal(err)
+	if flockError := syscall.Flock(int(contender.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); flockError != nil {
+		t.Fatal(flockError)
 	}
 	released := false
 	defer func() {
 		if !released {
-			_ = syscall.Flock(int(contender.Fd()), syscall.LOCK_UN)
+			_ = syscall.Flock(int(contender.Fd()), syscall.LOCK_UN) //nolint:errcheck // Teardown in this step: its result is already decided, and the code under test may have released it.
 		}
-		_ = contender.Close()
+		_ = contender.Close() //nolint:errcheck // Closing at teardown only releases the descriptor; the test has already checked what it needed.
 	}()
 	session := &Session{Token: floorToken, identityLock: identity}
 	err = retainReleaseForReconciliation(

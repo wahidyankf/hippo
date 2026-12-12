@@ -9,6 +9,23 @@ import (
 )
 
 const (
+	// percentScale converts a fraction to a percentage.
+	percentScale = 100
+	// The memory pressure levels the kernel reports: 2 is a warning and 4 is critical.
+	memoryPressureWarning  = 2
+	memoryPressureCritical = 4
+	// releaseSwapCeiling caps the available memory below which swap-outs reject a release.
+	releaseSwapCeiling = 4 * GiB
+	// releaseSwapNumerator and releaseSwapDenominator are the 2/5 (40%) of physical memory that can lower that cap.
+	releaseSwapNumerator   = 2
+	releaseSwapDenominator = 5
+	// releaseReservedCPUUnits are kept free when the release check sets its CPU ceiling.
+	releaseReservedCPUUnits = 2
+	// routedJourneySchemaVersion is the first release summary schema that records the routed journey.
+	routedJourneySchemaVersion = 4
+)
+
+const (
 	// GiB is one binary gibibyte.
 	GiB = int64(1024 * 1024 * 1024)
 	// MiB is one binary mebibyte.
@@ -195,7 +212,7 @@ func proportionalThreshold(limit int64, percent float64) int64 {
 	if limit <= 0 || percent <= 0 {
 		return 0
 	}
-	scaled := float64(limit) * percent / 100
+	scaled := float64(limit) * percent / percentScale
 	if scaled >= float64(math.MaxInt64) {
 		return math.MaxInt64
 	}
@@ -312,21 +329,28 @@ func MemoryState(sample Sample, policy Policy) State {
 
 	available := availableMemory(sample)
 	warning, critical := memoryThresholds(sample, policy, policy.AdmissionMemoryBytes)
-	criticalPressure := sample.MemoryPressureLevel != nil && *sample.MemoryPressureLevel == 4
-	compressorFailed := sample.CompressorAvailable != nil &&
-		!*sample.CompressorAvailable &&
-		(sample.Platform == "" || hasCapability(sample, "compressor"))
-	if criticalPressure || compressorFailed || psiCriticalBand(sample) || *available < critical {
+	if pressureAt(sample, memoryPressureCritical) || compressorFailed(sample) || psiCriticalBand(sample) ||
+		*available < critical {
 		return StateCritical
 	}
 
-	warningPressure := sample.MemoryPressureLevel != nil && *sample.MemoryPressureLevel == 2
-
-	if warningPressure || psiWarningBand(sample) || *available < warning {
+	if pressureAt(sample, memoryPressureWarning) || psiWarningBand(sample) || *available < warning {
 		return StateWarning
 	}
 
 	return StateNormal
+}
+
+// pressureAt reports whether the sample reads exactly this memory pressure level.
+func pressureAt(sample Sample, level int) bool {
+	return sample.MemoryPressureLevel != nil && *sample.MemoryPressureLevel == level
+}
+
+// compressorFailed reports whether the sample reads the compressor unavailable on a host that has one.
+func compressorFailed(sample Sample) bool {
+	return sample.CompressorAvailable != nil &&
+		!*sample.CompressorAvailable &&
+		(sample.Platform == "" || hasCapability(sample, "compressor"))
 }
 
 // CPUAdmissionReady reports whether utilization preserves reserved execution units.
@@ -343,7 +367,7 @@ func CPUAdmissionReady(sample Sample, policy Policy) bool {
 	ceiling := policy.MaxCPUUtilizationPercent
 	if ceiling <= 0 {
 		reserved := min(policy.ReservedCPUUnits, sample.AvailableParallelism)
-		ceiling = 100 * (1 - float64(reserved)/float64(sample.AvailableParallelism))
+		ceiling = percentScale * (1 - float64(reserved)/float64(sample.AvailableParallelism))
 	}
 
 	return *sample.CPUUtilizationPercent <= ceiling
@@ -378,7 +402,7 @@ func scaledWindowDelta(samples []Sample, value func(Sample) *int64, multiplier i
 }
 
 // ResourceAssessment classifies the newest sample and bounded pressure trends.
-func ResourceAssessment(samples []Sample, policy Policy) Assessment { //nolint:cyclop // Ordered independent resource signals must remain visibly auditable.
+func ResourceAssessment(samples []Sample, policy Policy) Assessment {
 	if len(samples) == 0 {
 		return Assessment{Reason: "missing-sample", State: StateCritical}
 	}
@@ -404,66 +428,115 @@ func ResourceAssessment(samples []Sample, policy Policy) Assessment { //nolint:c
 	}
 
 	result.StorageBlocked = *current.DiskFreeBytes < policy.DiskWarningBytes
-	type candidate struct {
-		reason string
-		state  State
-	}
-	candidates := []candidate{}
-
-	if len(samples) > 1 {
-		previous := samples[len(samples)-2]
-		oomIncreased := current.OOMEvents != nil && previous.OOMEvents != nil && *current.OOMEvents > *previous.OOMEvents
-		oomKillIncreased := current.OOMKillEvents != nil && previous.OOMKillEvents != nil && *current.OOMKillEvents > *previous.OOMKillEvents
-		if oomIncreased || oomKillIncreased {
-			candidates = append(candidates, candidate{reason: "memory-oom", state: StateCritical})
-		}
-	}
-
-	if *current.DiskFreeBytes < policy.DiskCriticalBytes {
-		candidates = append(candidates, candidate{reason: "disk-critical", state: StateCritical})
-	} else if result.StorageBlocked {
-		candidates = append(candidates, candidate{reason: "disk-warning", state: StateWarning})
-	}
-
+	candidates := oomCandidates(samples)
+	candidates = append(candidates, diskCandidates(current, policy, result.StorageBlocked)...)
 	if state := MemoryState(current, policy); state != StateNormal {
-		candidates = append(candidates, candidate{reason: memoryReason(current, state), state: state})
+		candidates = append(candidates, assessmentCandidate{reason: memoryReason(current, state), state: state})
+	}
+	candidates = append(candidates, swapRateCandidates(&result, current, policy)...)
+	if swapAboveWarning(current, policy) {
+		candidates = append(candidates, assessmentCandidate{reason: "memory-swap", state: StateWarning})
+	}
+	candidates = append(candidates, compressorCandidates(result, current, policy)...)
+
+	if worst, found := worstCandidate(candidates); found {
+		result.Reason, result.State = worst.reason, worst.state
 	}
 
+	return result
+}
+
+// assessmentCandidate is one resource signal's reason and state, of which the assessment reports the worst.
+type assessmentCandidate struct {
+	reason string
+	state  State
+}
+
+// oomCandidates names a critical memory-oom signal when either OOM counter rose since the previous sample.
+func oomCandidates(samples []Sample) []assessmentCandidate {
+	if len(samples) <= 1 {
+		return nil
+	}
+	current, previous := samples[len(samples)-1], samples[len(samples)-2]
+	oomIncreased := current.OOMEvents != nil && previous.OOMEvents != nil && *current.OOMEvents > *previous.OOMEvents
+	oomKillIncreased := current.OOMKillEvents != nil && previous.OOMKillEvents != nil && *current.OOMKillEvents > *previous.OOMKillEvents
+	if oomIncreased || oomKillIncreased {
+		return []assessmentCandidate{{reason: "memory-oom", state: StateCritical}}
+	}
+
+	return nil
+}
+
+// diskCandidates names a critical disk signal below the critical floor, or a warning one while storage is blocked.
+func diskCandidates(current Sample, policy Policy, storageBlocked bool) []assessmentCandidate {
+	if *current.DiskFreeBytes < policy.DiskCriticalBytes {
+		return []assessmentCandidate{{reason: "disk-critical", state: StateCritical}}
+	}
+	if storageBlocked {
+		return []assessmentCandidate{{reason: "disk-warning", state: StateWarning}}
+	}
+
+	return nil
+}
+
+// swapRateCandidates names a swap-rate signal and marks swap stressed when the assessed swap-out window reaches a
+// threshold.
+func swapRateCandidates(result *Assessment, current Sample, policy Policy) []assessmentCandidate {
 	// While swap counts and PSI is readable, PSI is the memory signal, so the
 	// swap-out rate is not assessed. The per-machine swap gate waives the same
 	// byte-based swap reasons while readable swap in use fits within its
 	// multiple of physical memory; every other signal stays in force.
 	swapRateAssessed := (!countsAllowance(current) || !psiReadable(current)) && !swapRateWaived(current, policy)
-	if swapRateAssessed && current.SwapState != swapUnavailableState && result.SwapOutWindowBytes >= float64(policy.SwapOutCriticalBytes) {
+	if !swapRateAssessed || current.SwapState == swapUnavailableState {
+		return nil
+	}
+	if result.SwapOutWindowBytes >= float64(policy.SwapOutCriticalBytes) {
 		result.SwapState = "stressed"
-		candidates = append(candidates, candidate{reason: "swap-critical", state: StateCritical})
-	} else if swapRateAssessed && current.SwapState != swapUnavailableState && result.SwapOutWindowBytes >= float64(policy.SwapOutWarningBytes) {
+
+		return []assessmentCandidate{{reason: "swap-critical", state: StateCritical}}
+	}
+	if result.SwapOutWindowBytes >= float64(policy.SwapOutWarningBytes) {
 		result.SwapState = "stressed"
-		candidates = append(candidates, candidate{reason: "swap-warning", state: StateWarning})
+
+		return []assessmentCandidate{{reason: "swap-warning", state: StateWarning}}
 	}
 
-	if swapAboveWarning(current, policy) {
-		candidates = append(candidates, candidate{reason: "memory-swap", state: StateWarning})
-	}
+	return nil
+}
 
-	if current.CompressorPayloadBytes != nil &&
-		*current.CompressorPayloadBytes >= policy.CompressorCriticalPayloadBytes &&
+// compressorCandidates names a compressor signal when both its payload and its growth window reach a threshold.
+func compressorCandidates(result Assessment, current Sample, policy Policy) []assessmentCandidate {
+	if current.CompressorPayloadBytes == nil {
+		return nil
+	}
+	payload := *current.CompressorPayloadBytes
+	if payload >= policy.CompressorCriticalPayloadBytes &&
 		result.CompressorGrowthWindowBytes >= float64(policy.CompressorCriticalGrowthBytes) {
-		candidates = append(candidates, candidate{reason: "compressor-critical", state: StateCritical})
-	} else if current.CompressorPayloadBytes != nil &&
-		*current.CompressorPayloadBytes >= policy.CompressorWarningPayloadBytes &&
+		return []assessmentCandidate{{reason: "compressor-critical", state: StateCritical}}
+	}
+	if payload >= policy.CompressorWarningPayloadBytes &&
 		result.CompressorGrowthWindowBytes >= float64(policy.CompressorWarningGrowthBytes) {
-		candidates = append(candidates, candidate{reason: "compressor-warning", state: StateWarning})
+		return []assessmentCandidate{{reason: "compressor-warning", state: StateWarning}}
 	}
 
-	severity := map[State]int{StateNormal: 0, StateWarning: 1, StateCritical: 2}
+	return nil
+}
+
+// worstCandidate returns the first candidate of the most severe state, keeping signal order among equals.
+func worstCandidate(candidates []assessmentCandidate) (assessmentCandidate, bool) {
+	const (
+		severityNormal = iota
+		severityWarning
+		severityCritical
+	)
+	severity := map[State]int{StateNormal: severityNormal, StateWarning: severityWarning, StateCritical: severityCritical}
 	sort.SliceStable(candidates, func(i, j int) bool { return severity[candidates[i].state] > severity[candidates[j].state] })
 
 	if len(candidates) > 0 {
-		result.Reason, result.State = candidates[0].reason, candidates[0].state
+		return candidates[0], true
 	}
 
-	return result
+	return assessmentCandidate{reason: "", state: StateNormal}, false
 }
 
 // AdmissionReady requires a normal assessment and consecutive safe CPU samples.
@@ -518,7 +591,7 @@ func WarningAdmissionReady(samples []Sample, policy Policy) bool { //nolint:cycl
 		available := availableMemory(sample)
 		warning, _ := memoryThresholds(sample, policy, policy.WarningAdmissionMemoryBytes)
 		if sample.Platform != platformDarwin || !EssentialReadingsValid(sample) || available == nil || *available < warning ||
-			sample.MemoryPressureLevel == nil || *sample.MemoryPressureLevel == 4 ||
+			sample.MemoryPressureLevel == nil || *sample.MemoryPressureLevel == memoryPressureCritical ||
 			sample.CompressorAvailable == nil || !*sample.CompressorAvailable ||
 			sample.DiskFreeBytes == nil || *sample.DiskFreeBytes < policy.DiskWarningBytes {
 			return false
@@ -573,11 +646,12 @@ type ReleaseSummary struct {
 // floor(2p/5), computed as 2*(p/5) + 2*(p%5)/5, which is exact and cannot overflow where p*2 could.
 func releaseSwapThreshold(physical int64) int64 {
 	if physical <= 0 {
-		return 4 * GiB
+		return releaseSwapCeiling
 	}
-	scaled := 2*(physical/5) + 2*(physical%5)/5
+	scaled := releaseSwapNumerator*(physical/releaseSwapDenominator) +
+		releaseSwapNumerator*(physical%releaseSwapDenominator)/releaseSwapDenominator
 
-	return min(4*GiB, scaled)
+	return min(releaseSwapCeiling, scaled)
 }
 
 // ReleaseHeadroomAvailable validates aggregate capacity for release overlap. The CPU-p95 ceiling keeps two whole CPUs
@@ -587,32 +661,54 @@ func releaseSwapThreshold(physical int64) int64 {
 // show the release forcing memory out, while a swap-in only reads back a page already evicted. See releaseSwapThreshold
 // for the threshold.
 func ReleaseHeadroomAvailable(summary ReleaseSummary) bool {
-	swapPressure := summary.SwapOutsDelta >= ReleaseSwapOutMinimumPages &&
-		summary.AvailableNonCompressedEstimateMinBytes < releaseSwapThreshold(summary.PhysicalMemoryBytes)
-
 	if summary.AvailableParallelism <= 0 {
 		return false
 	}
 
-	ceiling := 100 * (1 - 2/float64(summary.AvailableParallelism))
-	compressorHealthy := summary.Platform != platformDarwin && summary.Platform != "" || summary.CompressorAvailableAll
-	routedWithinBudget := summary.RoutedJourneyFailures == 0 &&
-		summary.RoutedJourneyLatencyP95Ms > 0 &&
-		summary.RoutedJourneyLatencyP95Ms <= ReleaseRoutedLatencyP95BudgetMs &&
-		summary.RoutedJourneyLatencyMaxMs > 0 &&
-		summary.RoutedJourneyLatencyMaxMs <= ReleaseRoutedLatencyMaxBudgetMs
-	routedHealthy := summary.SchemaVersion < 4 || routedWithinBudget
-	cpuHeadroom := summary.CPUUtilizationP95Percent <= ceiling ||
-		summary.AvailableParallelism <= 2 && summary.SchemaVersion >= 4 && routedWithinBudget
+	swapPressure := releaseSwapPressure(summary)
+	compressorHealthy := releaseCompressorHealthy(summary)
+	routedWithinBudget := releaseRoutedWithinBudget(summary)
+	routedHealthy := summary.SchemaVersion < routedJourneySchemaVersion || routedWithinBudget
 
 	return summary.SampleCount > 0 &&
 		summary.AvailableNonCompressedEstimateMinBytes >= 2*GiB &&
 		summary.MemoryPressureLevelMax == 1 &&
 		compressorHealthy &&
 		!swapPressure &&
-		cpuHeadroom &&
+		releaseCPUHeadroom(summary, routedWithinBudget) &&
 		summary.HealthFailures == 0 &&
 		routedHealthy
+}
+
+// releaseSwapPressure reports whether at least the minimum swap-outs happened under the release swap threshold.
+func releaseSwapPressure(summary ReleaseSummary) bool {
+	return summary.SwapOutsDelta >= ReleaseSwapOutMinimumPages &&
+		summary.AvailableNonCompressedEstimateMinBytes < releaseSwapThreshold(summary.PhysicalMemoryBytes)
+}
+
+// releaseCompressorHealthy reports whether the host has no compressor to fail, or the compressor stayed available
+// in every sample.
+func releaseCompressorHealthy(summary ReleaseSummary) bool {
+	return summary.Platform != platformDarwin && summary.Platform != "" || summary.CompressorAvailableAll
+}
+
+// releaseRoutedWithinBudget reports whether every routed journey succeeded within the p95 and maximum latency
+// budgets.
+func releaseRoutedWithinBudget(summary ReleaseSummary) bool {
+	return summary.RoutedJourneyFailures == 0 &&
+		summary.RoutedJourneyLatencyP95Ms > 0 &&
+		summary.RoutedJourneyLatencyP95Ms <= ReleaseRoutedLatencyP95BudgetMs &&
+		summary.RoutedJourneyLatencyMaxMs > 0 &&
+		summary.RoutedJourneyLatencyMaxMs <= ReleaseRoutedLatencyMaxBudgetMs
+}
+
+// releaseCPUHeadroom reports whether the CPU p95 keeps two whole CPUs free, or, on a host of at most two CPUs,
+// whether schema 4 or later routed evidence stayed within budget instead. AvailableParallelism must be positive.
+func releaseCPUHeadroom(summary ReleaseSummary, routedWithinBudget bool) bool {
+	ceiling := percentScale * (1 - releaseReservedCPUUnits/float64(summary.AvailableParallelism))
+
+	return summary.CPUUtilizationP95Percent <= ceiling ||
+		summary.AvailableParallelism <= 2 && summary.SchemaVersion >= 4 && routedWithinBudget
 }
 
 // ReleaseMemoryAvailable reports whether one sample preserves release memory headroom.

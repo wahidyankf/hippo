@@ -58,7 +58,7 @@ func (driver *Driver) runGuardedCommand(root, marker string, arguments ...string
 		return driver.runBinaryWith(values, arguments...)
 	}
 	stdout, stderr := &bytes.Buffer{}, &bytes.Buffer{}
-	code, _ := bootstrap.WithDefaults(system.Production, cli.Application{
+	code, _ := bootstrap.WithDefaults(system.Production, cli.Application{ //nolint:errcheck // The exit status is what this check asserts; the error carries the same outcome.
 		Stdout: stdout, Stderr: stderr, Environment: append(environmentPairs(values), isolatedPath),
 		Collector: &sequenceCollector{samples: []policy.Sample{healthySample(time.Now()), healthySample(time.Now())}},
 		Sleep:     func(time.Duration) {},
@@ -129,7 +129,7 @@ func (driver *Driver) runWithUnmeasurableDisk() error {
 		collector = unmeasurableDiskCollector{unreadable: unreadable}
 	}
 	stdout, stderr := &bytes.Buffer{}, &bytes.Buffer{}
-	code, _ := bootstrap.WithDefaults(system.Production, cli.Application{
+	code, _ := bootstrap.WithDefaults(system.Production, cli.Application{ //nolint:errcheck // The exit status is what this check asserts; the error carries the same outcome.
 		Stdout: stdout, Stderr: stderr,
 		Environment: []string{hippoRootEnvironment + "=" + root, "CHILD_MARKER=" + marker, isolatedPath},
 		Collector:   collector,

@@ -9,7 +9,10 @@ import (
 	"github.com/wahidyankf/hippo/internal/status"
 )
 
+//nolint:tparallel // The cases record the codes they saw for the check after them, so they run in turn; the test runs in parallel.
 func TestStatusContractPublishedCodesHaveDeclaredStatusesAndRetryAdvice(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		code      status.Code
 		exit      int
@@ -37,8 +40,8 @@ func TestStatusContractPublishedCodesHaveDeclaredStatusesAndRetryAdvice(t *testi
 	if len(cases) != len(status.All) {
 		t.Fatalf("published vocabulary=%d, documented cases=%d", len(status.All), len(cases))
 	}
-	seen := map[status.Code]bool{}
-	for _, test := range cases {
+	seen := make(map[status.Code]bool)
+	for _, test := range cases { //nolint:paralleltest // The cases record seen codes for the check after them, so they stay serial.
 		t.Run(string(test.code), func(t *testing.T) {
 			if !status.Known(test.code) || status.Status(test.code) != test.exit || status.Retryable(test.code) != test.retryable {
 				t.Fatalf("known=%t exit=%d retryable=%t", status.Known(test.code), status.Status(test.code), status.Retryable(test.code))
@@ -46,6 +49,13 @@ func TestStatusContractPublishedCodesHaveDeclaredStatusesAndRetryAdvice(t *testi
 			seen[test.code] = true
 		})
 	}
+	statusContractPublishedCodesHaveDeclaredStatusesAndRetryAdviceStep1(t, seen)
+}
+
+// statusContractPublishedCodesHaveDeclaredStatusesAndRetryAdviceStep1 is one step of TestStatusContractPublishedCodesHaveDeclaredStatusesAndRetryAdvice.
+func statusContractPublishedCodesHaveDeclaredStatusesAndRetryAdviceStep1(t *testing.T, seen map[status.Code]bool) {
+	t.Helper()
+
 	for _, code := range status.All {
 		if !seen[code] {
 			t.Fatalf("published code missing semantic expectation: %s", code)
@@ -59,6 +69,8 @@ func TestStatusContractPublishedCodesHaveDeclaredStatusesAndRetryAdvice(t *testi
 }
 
 func TestStatusContractFailurePreservesStructuredFieldsAndHumanDescription(t *testing.T) {
+	t.Parallel()
+
 	failure := status.Fail(status.CodeLimitCapacityDeferred, "capacity needs %d more CPU units", 2)
 	failure.Field = "--reserve-cpu"
 	want := "hippo: [hippo.limit.capacity-deferred] capacity needs 2 more CPU units"
@@ -77,6 +89,8 @@ func TestStatusContractFailurePreservesStructuredFieldsAndHumanDescription(t *te
 }
 
 func TestStatusContractInterruptionNamesAndShellStatuses(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name         string
 		interruption status.Interruption
@@ -90,6 +104,8 @@ func TestStatusContractInterruptionNamesAndShellStatuses(t *testing.T) {
 	}
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			if test.interruption.Error() != test.description || test.interruption.Status() != test.exit {
 				t.Fatalf("description=%q status=%d", test.interruption.Error(), test.interruption.Status())
 			}
@@ -105,6 +121,8 @@ func TestStatusContractInterruptionNamesAndShellStatuses(t *testing.T) {
 }
 
 func TestStatusContractOrdinaryContextCancellationIsNotASignal(t *testing.T) {
+	t.Parallel()
+
 	if actual, ok := status.Interrupted(context.Background()); ok || actual != (status.Interruption{}) {
 		t.Fatalf("active context interruption=%+v found=%t", actual, ok)
 	}
@@ -114,7 +132,7 @@ func TestStatusContractOrdinaryContextCancellationIsNotASignal(t *testing.T) {
 		t.Fatalf("ordinary cancellation=%+v found=%t", actual, ok)
 	}
 	ctx, cancelCause := context.WithCancelCause(context.Background())
-	defer cancelCause(nil)
+	t.Cleanup(func() { cancelCause(nil) })
 	cancelCause(status.Fail(status.CodeSupervisionFailed, "probe failed"))
 	if actual, ok := status.Interrupted(ctx); ok || actual != (status.Interruption{}) {
 		t.Fatalf("classified failure misread as signal=%+v found=%t", actual, ok)

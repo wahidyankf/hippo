@@ -27,11 +27,12 @@ func terminalSliceFile(t *testing.T) *os.File {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = file.Close() })
+	t.Cleanup(func() { _ = file.Close() }) //nolint:errcheck // Closing at teardown only releases the descriptor; the test has already checked what it needed.
 
 	return file
 }
 
+//nolint:paralleltest // The test moves the controlling terminal's foreground group, which every test shares.
 func TestPrepareTerminalForegroundLocksTheMatchingGroup(t *testing.T) {
 	host, port := terminalSliceSystem()
 	file := terminalSliceFile(t)
@@ -40,32 +41,36 @@ func TestPrepareTerminalForegroundLocksTheMatchingGroup(t *testing.T) {
 	if !terminal.locked || terminal.file != file || terminal.originalGroup != 7 {
 		t.Fatalf("foreground = %+v, want the locked file at group 7", terminal)
 	}
-	t.Cleanup(func() { _ = terminal.restore(port) })
+	t.Cleanup(func() { _ = terminal.restore(port) }) //nolint:errcheck // Restoring the terminal is cleanup after the assertions this test makes.
 }
 
+//nolint:paralleltest // The test moves the controlling terminal's foreground group, which every test shares.
 func TestPrepareTerminalForegroundRefusesAGroupMismatch(t *testing.T) {
 	host, port := terminalSliceSystem()
 	file := terminalSliceFile(t)
 	host.Terminal.Groups[file.Name()] = 8
 	terminal := prepareTerminalForeground(port, file)
 	if terminal.locked {
-		_ = terminal.restore(port)
+		_ = terminal.restore(port) //nolint:errcheck // Restoring the terminal is cleanup after the assertions this test makes.
 		t.Fatal("foreground mismatch locked, want unlocked")
 	}
 }
 
+//nolint:paralleltest // The test moves the controlling terminal's foreground group, which every test shares.
 func TestPrepareTerminalForegroundReportsDoubleFailure(t *testing.T) {
 	host, port := terminalSliceSystem()
 	host.Terminal.Groups[terminalSliceFile(t).Name()] = 7
 	host.Terminal.ForegroundErr = errTerminalSliceBoom
 	terminal := prepareTerminalForeground(port, terminalSliceFile(t))
 	if terminal.locked {
-		_ = terminal.restore(port)
+		_ = terminal.restore(port) //nolint:errcheck // Restoring the terminal is cleanup after the assertions this test makes.
 		t.Fatal("foreground failure locked, want unlocked")
 	}
 }
 
 func TestPrepareTerminalForegroundRefusesANonFile(t *testing.T) {
+	t.Parallel()
+
 	_, port := terminalSliceSystem()
 	if terminal := prepareTerminalForeground(port, "not-a-file"); terminal.locked {
 		t.Fatal("non-file stdin locked, want unlocked")
@@ -73,6 +78,8 @@ func TestPrepareTerminalForegroundRefusesANonFile(t *testing.T) {
 }
 
 func TestTerminalConfigurePlacesTheChildInTheForeground(t *testing.T) {
+	t.Parallel()
+
 	file := terminalSliceFile(t)
 	terminal := &terminalForeground{file: file, originalGroup: 7, locked: true}
 	attributes := &syscall.SysProcAttr{}
@@ -88,6 +95,7 @@ func TestTerminalConfigurePlacesTheChildInTheForeground(t *testing.T) {
 	(&terminalForeground{}).configure(&syscall.SysProcAttr{})
 }
 
+//nolint:paralleltest // The test moves the controlling terminal's foreground group, which every test shares.
 func TestTerminalRestoreReleasesTheLockAndTheGroup(t *testing.T) {
 	host, port := terminalSliceSystem()
 	file := terminalSliceFile(t)
@@ -111,6 +119,7 @@ func TestTerminalRestoreReleasesTheLockAndTheGroup(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test moves the controlling terminal's foreground group, which every test shares.
 func TestTerminalRestoreKeepsAnIgnoredSignalAlone(t *testing.T) {
 	host, port := terminalSliceSystem()
 	host.Signals.Ignored = []os.Signal{syscall.SIGTTOU}
@@ -128,6 +137,7 @@ func TestTerminalRestoreKeepsAnIgnoredSignalAlone(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test moves the controlling terminal's foreground group, which every test shares.
 func TestTerminalRestoreReportsDoubleFailure(t *testing.T) {
 	host, port := terminalSliceSystem()
 	host.Terminal.SetErr = errTerminalSliceBoom
@@ -142,6 +152,7 @@ func TestTerminalRestoreReportsDoubleFailure(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test moves the controlling terminal's foreground group, which every test shares.
 func TestTerminalRestoreWithoutALockIsANoOp(t *testing.T) {
 	host, port := terminalSliceSystem()
 	if err := (&terminalForeground{}).restore(port); err != nil {

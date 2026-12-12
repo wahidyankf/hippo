@@ -14,7 +14,7 @@ import (
 // overlappingRunEvidence gives, for each evidence phrase, the summary fields of one
 // completed run that overlapped another owner. The healthy run passes every
 // promotion check; the swap run differs only in its swap-out count.
-var overlappingRunEvidence = map[string]map[string]any{
+var overlappingRunEvidence = map[string]map[string]any{ //nolint:gochecknoglobals // A fixed table that the steps only read.
 	"passed healthy": {
 		"peakOwnerCount": 2, "availableNonCompressedEstimateMinBytes": 12884901888,
 		"memoryPressureLevelMax": 1, "cpuUtilizationP95Percent": 20.0, "swapOutsDelta": 0,
@@ -28,7 +28,7 @@ var overlappingRunEvidence = map[string]map[string]any{
 // coordinationLimitDocuments gives, for each coordination limit a scenario names,
 // the schema-2 file that sets that one limit and nothing else. Each file holds
 // one refused value, so the refusal can only come from that value.
-var coordinationLimitDocuments = map[string]string{
+var coordinationLimitDocuments = map[string]string{ //nolint:gochecknoglobals // A fixed table that the steps only read.
 	"maxMemoryMiB 255":   `{"schemaVersion":2,"coordination":{"maxMemoryMiB":255}}`,
 	"maxActiveOwners 21": `{"schemaVersion":2,"coordination":{"maxActiveOwners":21}}`,
 }

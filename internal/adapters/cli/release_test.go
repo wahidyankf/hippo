@@ -10,6 +10,8 @@ import (
 )
 
 func TestReleaseMonitorReportsMissingOrInvalidFlagsAsUsageErrors(t *testing.T) {
+	t.Parallel()
+
 	// A flag the caller left out or gave an unusable value is a usage mistake,
 	// not HIPPO failing to supervise anything: it exits 2 naming
 	// hippo.args.invalid before any sample is taken.
@@ -26,6 +28,8 @@ func TestReleaseMonitorReportsMissingOrInvalidFlagsAsUsageErrors(t *testing.T) {
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
 			root := t.TempDir()
 			stderr := &bytes.Buffer{}
 			application := wiredApplication(Application{
@@ -37,7 +41,7 @@ func TestReleaseMonitorReportsMissingOrInvalidFlagsAsUsageErrors(t *testing.T) {
 				"release", "monitor", "--output", root + "/raw.jsonl", "--summary", root + "/summary.json",
 				"--deployment-root", root,
 			}, testCase.arguments...)
-			code, _ := application.Run(context.Background(), arguments)
+			code, _ := application.Run(context.Background(), arguments) //nolint:errcheck // The exit status is what this check asserts; the error carries the same outcome.
 			if code != status.CallerError {
 				t.Fatalf("exit %d, want %d: %q", code, status.CallerError, stderr.String())
 			}

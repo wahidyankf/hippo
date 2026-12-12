@@ -26,6 +26,8 @@ func policySample(at time.Time) policy.Sample {
 }
 
 func TestEssentialReadingsAndMemoryStates(t *testing.T) {
+	t.Parallel()
+
 	healthy := policySample(time.Unix(0, 0))
 	if !policy.EssentialReadingsValid(healthy) || policy.MemoryState(healthy, policy.DefaultPolicy()) != "normal" {
 		t.Fatal("healthy sample rejected")
@@ -71,6 +73,8 @@ func TestEssentialReadingsAndMemoryStates(t *testing.T) {
 }
 
 func TestCPUAdmissionBoundaries(t *testing.T) {
+	t.Parallel()
+
 	sample := policySample(time.Unix(0, 0))
 	sample.CPUUtilizationPercent = new(100 * (1 - 2.0/12))
 	if !policy.CPUAdmissionReady(sample, policy.DefaultPolicy()) {
@@ -104,6 +108,8 @@ func TestCPUAdmissionBoundaries(t *testing.T) {
 }
 
 func TestResourceAssessmentBranches(t *testing.T) {
+	t.Parallel()
+
 	resourcePolicy := policy.DefaultPolicy()
 	base := time.Unix(0, 0)
 	if got := policy.ResourceAssessment(nil, resourcePolicy); got.Reason != "missing-sample" || got.State != "critical" {
@@ -128,6 +134,12 @@ func TestResourceAssessmentBranches(t *testing.T) {
 	if got := policy.ResourceAssessment([]policy.Sample{diskWarning}, resourcePolicy); got.Reason != "disk-warning" || got.State != "warning" {
 		t.Fatalf("unexpected warning disk %+v", got)
 	}
+	resourceAssessmentBranchesStep1(t, base, resourcePolicy)
+}
+
+// resourceAssessmentBranchesStep1 is one step of TestResourceAssessmentBranches.
+func resourceAssessmentBranchesStep1(t *testing.T, base time.Time, resourcePolicy policy.Policy) {
+	t.Helper()
 
 	memoryWarning := policySample(base)
 	memoryWarning.MemoryPressureLevel = new(2)
@@ -172,6 +184,8 @@ func TestResourceAssessmentBranches(t *testing.T) {
 }
 
 func TestAdmissionPercentileAndReleasePolicies(t *testing.T) {
+	t.Parallel()
+
 	base := time.Unix(0, 0)
 	samples := []policy.Sample{policySample(base), policySample(base.Add(time.Second)), policySample(base.Add(2 * time.Second))}
 	if !policy.AdmissionReady(samples, policy.DefaultPolicy()) {
@@ -182,28 +196,7 @@ func TestAdmissionPercentileAndReleasePolicies(t *testing.T) {
 	if policy.AdmissionReady(samples, policy.DefaultPolicy()) {
 		t.Fatal("busy tail accepted")
 	}
-
-	histogram := evidence.NewHistogram(100, 1)
-	if evidence.NewHistogram(math.NaN(), 1).Add(1) {
-		t.Fatal("histogram with invalid bounds accepted a value")
-	}
-	if histogram.Add(math.NaN()) || histogram.Add(math.Inf(1)) {
-		t.Fatal("invalid histogram values were accepted")
-	}
-	if histogram.Add(101) {
-		t.Fatal("out-of-range histogram value was accepted")
-	}
-	if _, ok := histogram.Quantile(0); ok {
-		t.Fatal("invalid histogram quantile was accepted")
-	}
-	for _, value := range []float64{3, 1, 2} {
-		if !histogram.Add(value) {
-			t.Fatalf("valid histogram value %v was rejected", value)
-		}
-	}
-	if got, ok := histogram.Quantile(.5); !ok || got != 2 {
-		t.Fatalf("unexpected percentile %v, valid=%t", got, ok)
-	}
+	admissionPercentileAndReleasePoliciesStep2(t)
 
 	healthy := policy.ReleaseSummary{
 		SchemaVersion:                          2,
@@ -227,6 +220,13 @@ func TestAdmissionPercentileAndReleasePolicies(t *testing.T) {
 	}
 
 	slowRouted := healthyRouted
+	admissionPercentileAndReleasePoliciesStep1(t, slowRouted, healthyRouted, healthy, base)
+}
+
+// admissionPercentileAndReleasePoliciesStep1 is one step of TestAdmissionPercentileAndReleasePolicies.
+func admissionPercentileAndReleasePoliciesStep1(t *testing.T, slowRouted, healthyRouted, healthy policy.ReleaseSummary, base time.Time) {
+	t.Helper()
+
 	slowRouted.RoutedJourneyLatencyP95Ms++
 	if policy.ReleaseHeadroomAvailable(slowRouted) {
 		t.Fatal("slow routed p95 accepted")
@@ -280,9 +280,38 @@ func TestAdmissionPercentileAndReleasePolicies(t *testing.T) {
 	}
 }
 
+// admissionPercentileAndReleasePoliciesStep2 is one step of TestAdmissionPercentileAndReleasePolicies.
+func admissionPercentileAndReleasePoliciesStep2(t *testing.T) {
+	t.Helper()
+
+	histogram := evidence.NewHistogram(100, 1)
+	if evidence.NewHistogram(math.NaN(), 1).Add(1) {
+		t.Fatal("histogram with invalid bounds accepted a value")
+	}
+	if histogram.Add(math.NaN()) || histogram.Add(math.Inf(1)) {
+		t.Fatal("invalid histogram values were accepted")
+	}
+	if histogram.Add(101) {
+		t.Fatal("out-of-range histogram value was accepted")
+	}
+	if _, ok := histogram.Quantile(0); ok {
+		t.Fatal("invalid histogram quantile was accepted")
+	}
+	for _, value := range []float64{3, 1, 2} {
+		if !histogram.Add(value) {
+			t.Fatalf("valid histogram value %v was rejected", value)
+		}
+	}
+	if got, ok := histogram.Quantile(.5); !ok || got != 2 {
+		t.Fatalf("unexpected percentile %v, valid=%t", got, ok)
+	}
+}
+
 // TestReleaseCPUCeilingForSmallHosts pins where the release CPU ceiling applies. Above two CPUs it always does. A host
 // with at most two CPUs cannot reserve two whole CPUs, so only healthy schema 4 or later routed evidence replaces it.
 func TestReleaseCPUCeilingForSmallHosts(t *testing.T) {
+	t.Parallel()
+
 	busyTwoCPU := policy.ReleaseSummary{
 		SchemaVersion:                          4,
 		SampleCount:                            3,
@@ -346,6 +375,8 @@ func TestReleaseCPUCeilingForSmallHosts(t *testing.T) {
 // reach 1024 pages and available memory is under 4 GiB. Fewer swap-outs are incidental. A swap-in reads back a page
 // already evicted, so it does not show the release forcing memory out.
 func TestReleaseSwapPressureCountsSwapOutsOnly(t *testing.T) {
+	t.Parallel()
+
 	summary := func(parallelism int, percent float64, swapIns, swapOuts, available int64) policy.ReleaseSummary {
 		return policy.ReleaseSummary{
 			SchemaVersion:                          5,
@@ -388,6 +419,8 @@ func TestReleaseSwapPressureCountsSwapOutsOnly(t *testing.T) {
 // TestReleaseSwapThresholdScalesWithPhysicalMemory pins the swap-out threshold: 4 GiB capped, otherwise 40% of physical
 // memory, and exactly 4 GiB when physical memory is absent or not positive. Boundaries are tested one byte either side.
 func TestReleaseSwapThresholdScalesWithPhysicalMemory(t *testing.T) {
+	t.Parallel()
+
 	host := func(physical, available, swapIns, swapOuts int64) policy.ReleaseSummary {
 		return policy.ReleaseSummary{
 			SchemaVersion:                          5,
@@ -464,6 +497,8 @@ func warningAdmissionSamples() []policy.Sample {
 }
 
 func TestWarningAdmissionRequiresStableDarwinHeadroom(t *testing.T) {
+	t.Parallel()
+
 	resourcePolicy := policy.DefaultPolicy()
 	baseline := warningAdmissionSamples()
 	if !policy.WarningAdmissionReady(baseline, resourcePolicy) {
@@ -510,7 +545,7 @@ func TestWarningAdmissionRequiresStableDarwinHeadroom(t *testing.T) {
 // capacity when nothing configures it. Balanced, constrained, and minimal carry
 // v0.8.4's answers; an unset lineage grants no privilege and keeps the share a
 // profile of an unknown name was given.
-var lineageAnswers = []struct {
+var lineageAnswers = []struct { //nolint:gochecknoglobals // A fixed table that the tests only read.
 	lineage  policy.Lineage
 	degraded bool
 	floor    bool
@@ -525,6 +560,8 @@ var lineageAnswers = []struct {
 }
 
 func TestEachLineageAnswersItsThreeQuestions(t *testing.T) {
+	t.Parallel()
+
 	for _, row := range lineageAnswers {
 		if got := row.lineage.DegradedAdmission(); got != row.degraded {
 			t.Errorf("lineage %d DegradedAdmission() = %v, want %v", row.lineage, got, row.degraded)
@@ -539,6 +576,8 @@ func TestEachLineageAnswersItsThreeQuestions(t *testing.T) {
 }
 
 func TestBuiltinProfilesCarryTheirLineage(t *testing.T) {
+	t.Parallel()
+
 	catalog := policy.BuiltinCatalog()
 	for name, want := range map[policy.ProfileName]policy.Lineage{
 		"balanced":    policy.LineageBalanced,
@@ -566,6 +605,8 @@ func deriveProfile(catalog policy.Catalog, name, parent policy.ProfileName) poli
 }
 
 func TestTheLastResortFloorFollowsTheMinimalLineage(t *testing.T) {
+	t.Parallel()
+
 	catalog := policy.BuiltinCatalog()
 	deriveProfile(catalog, "local-minimal", "minimal")
 	deriveProfile(catalog, "local-minimal-child", "local-minimal")
@@ -590,6 +631,12 @@ func TestTheLastResortFloorFollowsTheMinimalLineage(t *testing.T) {
 				name, resolution.Policy.AdmissionMemoryBytes, resolution.Policy.DiskWarningBytes)
 		}
 	}
+	theLastResortFloorFollowsTheMinimalLineageStep1(t, catalog, tiny)
+}
+
+// theLastResortFloorFollowsTheMinimalLineageStep1 is one step of TestTheLastResortFloorFollowsTheMinimalLineage.
+func theLastResortFloorFollowsTheMinimalLineageStep1(t *testing.T, catalog policy.Catalog, tiny policy.Sample) {
+	t.Helper()
 
 	// Strict work never takes the floor, whatever its lineage.
 	strict, err := catalog.Resolve("local-minimal", "transactional", tiny)
@@ -610,6 +657,8 @@ func TestTheLastResortFloorFollowsTheMinimalLineage(t *testing.T) {
 }
 
 func TestResolveRefusesAProfileWithNoLineage(t *testing.T) {
+	t.Parallel()
+
 	catalog := policy.BuiltinCatalog()
 	odd := deriveProfile(catalog, "odd", "balanced")
 	odd.Lineage = policy.LineageUnset

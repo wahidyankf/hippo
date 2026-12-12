@@ -11,6 +11,8 @@ import (
 const conformanceUsage = "usage: hippo-conformance <manifest.json>\n"
 
 func TestRunReportsUsageAndReturnsTwoForBadArguments(t *testing.T) {
+	t.Parallel()
+
 	host := systemtest.NewHost(time.Time{})
 	host.Environment.Arguments = []string{"hippo-conformance"}
 
@@ -30,6 +32,7 @@ func TestRunReportsUsageAndReturnsTwoForBadArguments(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestMainExitsWithTheStatusOfRun(t *testing.T) {
 	host := systemtest.NewHost(time.Time{})
 	host.Environment.Arguments = []string{"hippo-conformance"}

@@ -32,11 +32,11 @@ func (driver *Driver) releaseMonitorAddBindings() []contract.StepBinding {
 // memory of the process that owns a listening port, so this test process is the
 // service it counts. The listener closes when the scenario's paths are released.
 func (driver *Driver) listenForServiceMemory() error {
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	listener, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", "127.0.0.1:0")
 	if err != nil {
 		return err
 	}
-	driver.stops = append(driver.stops, func() { _ = listener.Close() })
+	driver.stops = append(driver.stops, func() { _ = listener.Close() }) //nolint:errcheck // The test is done with this descriptor; closing it cannot change what was already checked.
 	address, isTCP := listener.Addr().(*net.TCPAddr)
 	if !isTCP {
 		return fmt.Errorf("listener address %v is not TCP", listener.Addr())

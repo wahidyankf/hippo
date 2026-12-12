@@ -1,0 +1,38 @@
+package coordination
+
+import "errors"
+
+// The static errors this package returns. Each keeps the exact text that its callers print and match.
+var (
+	errIsBelowImmutableFloors                         = errors.New("is below immutable floors")
+	errIsNeither73Nor75                               = errors.New("is neither 73 nor 75")
+	errIsNotOneTheLedger                              = errors.New("is not one the ledger records")
+	errMustBeBetweenTheLease                          = errors.New("must be between the lease minimum")
+	errPortLeaseOwnerIsInvalid                        = errors.New("port lease owner is invalid")
+	errPortMustBeBetween1                             = errors.New("port must be between 1 and")
+	errReservationLedger                              = errors.New("reservation ledger")
+	errReservationLedgerActiveCapacityIs              = errors.New("reservation ledger active capacity is below immutable floors")
+	errReservationLedgerAllocatedTotalsExceed         = errors.New("reservation ledger allocated totals exceed capacity")
+	errReservationLedgerCapacityMustBe                = errors.New("reservation ledger capacity must be nonnegative")
+	errReservationLedgerOwnerAllocationDiffers        = errors.New("reservation ledger owner allocation differs from its immutable request")
+	errReservationLedgerOwnerClassIs                  = errors.New("reservation ledger owner class is invalid")
+	errReservationLedgerOwnerIdentityMetadata         = errors.New("reservation ledger owner identity metadata is invalid")
+	errReservationLedgerOwnerMaximumIs                = errors.New("reservation ledger owner maximum is invalid")
+	errReservationLedgerOwnerPeakIs                   = errors.New("reservation ledger owner peak is invalid")
+	errReservationLedgerOwnerPidIs                    = errors.New("reservation ledger owner PID is invalid")
+	errReservationLedgerOwnerProcessState             = errors.New("reservation ledger owner process state is invalid")
+	errReservationLedgerOwnerProfileIs                = errors.New("reservation ledger owner profile is invalid")
+	errReservationLedgerOwnerSequenceIs               = errors.New("reservation ledger owner sequence is invalid")
+	errReservationLedgerOwnerTokenIs                  = errors.New("reservation ledger owner token is invalid or duplicated")
+	errReservationLedgerSchemaMustBe                  = errors.New("reservation ledger schema must be positive")
+	errReservationLedgerWaiterClassIs                 = errors.New("reservation ledger waiter class is invalid")
+	errReservationLedgerWaiterIdentityMetadata        = errors.New("reservation ledger waiter identity metadata is invalid")
+	errReservationLedgerWaiterMaximumIs               = errors.New("reservation ledger waiter maximum is invalid")
+	errReservationLedgerWaiterPidIs                   = errors.New("reservation ledger waiter PID is invalid")
+	errReservationLedgerWaiterProfileIs               = errors.New("reservation ledger waiter profile is invalid")
+	errReservationLedgerWaiterSequenceIs              = errors.New("reservation ledger waiter sequence is invalid or not FIFO")
+	errReservationLedgerWaiterTokenIs                 = errors.New("reservation ledger waiter token is invalid or duplicated")
+	errReservationShedCauseIsInvalid                  = errors.New("reservation shed cause is invalid")
+	errReservationVectorAggregateExceedsRepresentable = errors.New("reservation vector aggregate exceeds representable totals")
+	errUnknownResourceTier                            = errors.New("unknown resource tier")
+)

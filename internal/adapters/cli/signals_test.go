@@ -23,7 +23,7 @@ func TestSignalContextCancelsWithTheSignalThatArrives(t *testing.T) {
 
 	host := systemtest.NewHost(time.Time{})
 	ctx, stop := SignalContext(context.Background(), host.Port().Signals)
-	defer stop()
+	t.Cleanup(stop)
 
 	host.Signals.Deliver(syscall.SIGTERM)
 	select {
@@ -55,7 +55,7 @@ func TestSignalContextStopUnregistersItsChannelAndCancelsWithoutAnInterruption(t
 	if !errors.Is(context.Cause(ctx), context.Canceled) {
 		t.Fatalf("cause after stop = %v, want context.Canceled", context.Cause(ctx))
 	}
-	if _, interrupted := status.Interrupted(ctx); interrupted {
+	if _, interrupted := status.Interrupted(ctx); interrupted { //nolint:errcheck // Only whether an interruption was recorded matters here.
 		t.Fatal("stopping the entry reported a signal interruption")
 	}
 }
@@ -73,7 +73,7 @@ func TestSignalContextIgnoresASignalThatIsNotAnOperatingSystemSignal(t *testing.
 	if !errors.Is(context.Cause(ctx), context.Canceled) {
 		t.Fatalf("cause = %v, want only stop's context.Canceled", context.Cause(ctx))
 	}
-	if _, interrupted := status.Interrupted(ctx); interrupted {
+	if _, interrupted := status.Interrupted(ctx); interrupted { //nolint:errcheck // Only whether an interruption was recorded matters here.
 		t.Fatal("a signal that is not an operating-system signal became an interruption")
 	}
 }

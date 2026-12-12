@@ -8,6 +8,8 @@ import (
 )
 
 func TestResourceTierSetsAreClosedOrderedAndSeparateRequiredFromOptional(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name string
 		got  []coordination.ResourceTier
@@ -34,6 +36,8 @@ func TestResourceTierSetsAreClosedOrderedAndSeparateRequiredFromOptional(t *test
 	}
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			if !reflect.DeepEqual(test.got, test.want) {
 				t.Fatalf("tiers = %v, want %v", test.got, test.want)
 			}
@@ -42,6 +46,8 @@ func TestResourceTierSetsAreClosedOrderedAndSeparateRequiredFromOptional(t *test
 }
 
 func TestParseResourceTierAcceptsOnlyKnownNamesAndRefusesTypos(t *testing.T) {
+	t.Parallel()
+
 	for _, name := range []string{"light", "standard", "heavy", "very-heavy"} {
 		tier, err := coordination.ParseResourceTier(name)
 		if err != nil || tier.String() != name {
@@ -56,6 +62,8 @@ func TestParseResourceTierAcceptsOnlyKnownNamesAndRefusesTypos(t *testing.T) {
 }
 
 func TestDefaultResourceTiersStaysThreeWithoutCompiledVeryHeavyBounds(t *testing.T) {
+	t.Parallel()
+
 	tiers := coordination.DefaultResourceTiers()
 	if len(tiers) != 3 {
 		t.Fatalf("DefaultResourceTiers has %d tiers, want the three required tiers", len(tiers))

@@ -10,6 +10,7 @@ import (
 	"github.com/wahidyankf/hippo/internal/adapters/system"
 )
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestFloorRescueMonitorPassthroughReturnsLockError(t *testing.T) {
 	root := t.TempDir()
 	floorRescueOwnerLedger(t, root)

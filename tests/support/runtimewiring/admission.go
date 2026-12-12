@@ -6,6 +6,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/wahidyankf/hippo/internal/adapters/evidence"
 	runtimeadapter "github.com/wahidyankf/hippo/internal/adapters/runtime"
 	"github.com/wahidyankf/hippo/internal/application"
 	"github.com/wahidyankf/hippo/internal/domain/coordination"
@@ -18,7 +19,7 @@ func AcquireSession(ctx context.Context, root, inherited string, class policy.Ta
 	engine := runtimeadapter.NewEngine()
 	config := application.RunConfig{EvidenceRoot: root, Environment: []string{"HIPPO_SESSION=" + inherited}, TaskClass: class, Now: time.Now}
 	config.Policy.LeaseWait = wait
-	lease, err := (application.RunServices{Coordination: engine, Clock: runtimeadapter.RunClock{}, Evidence: engine}).Acquire(ctx, config)
+	lease, err := (application.RunServices{Coordination: engine, Clock: runtimeadapter.RunClock{}, Evidence: evidence.RunRepository{}}).Acquire(ctx, config)
 	return engine.TakeSession(lease.Lease), err
 }
 
@@ -38,7 +39,7 @@ func AcquireReservationWithOptions(ctx context.Context, root, inherited string, 
 	}
 	config.Policy.LeaseWait = wait
 	config.Resolution.ResolvedProfile = profile
-	lease, err := (application.RunServices{Coordination: engine, Clock: runtimeadapter.RunClock{}, Evidence: engine}).Acquire(ctx, config)
+	lease, err := (application.RunServices{Coordination: engine, Clock: runtimeadapter.RunClock{}, Evidence: evidence.RunRepository{}}).Acquire(ctx, config)
 	return engine.TakeSession(lease.Lease), err
 }
 

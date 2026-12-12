@@ -51,6 +51,8 @@ func readOwnerDocument(t *testing.T, path string) map[string]any {
 }
 
 func TestHeavyLeaseLifecycleAndInheritance(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	session, err := runtimewiring.AcquireSession(context.Background(), root, "", "ephemeral", time.Second)
 	if err != nil || session == nil || session.Inherited {
@@ -60,6 +62,13 @@ func TestHeavyLeaseLifecycleAndInheritance(t *testing.T) {
 	if !guard.InheritedSession(root, session.Token) || guard.InheritedSession(root, "") || guard.InheritedSession(root, "wrong") {
 		t.Fatal("inheritance validation failed")
 	}
+	heavyLeaseLifecycleAndInheritanceStep1(t, root, session)
+}
+
+// heavyLeaseLifecycleAndInheritanceStep1 is one step of TestHeavyLeaseLifecycleAndInheritance.
+func heavyLeaseLifecycleAndInheritanceStep1(t *testing.T, root string, session *guard.Session) {
+	t.Helper()
+
 	inherited, err := runtimewiring.AcquireSession(context.Background(), root, session.Token, "ephemeral", 0)
 	if err != nil || inherited == nil || !inherited.Inherited {
 		t.Fatalf("inherit failed: %+v %v", inherited, err)
@@ -82,6 +91,8 @@ func TestHeavyLeaseLifecycleAndInheritance(t *testing.T) {
 }
 
 func TestCoordinationModeLifecycleAcrossConcurrentServices(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	const owners = 12
 
@@ -90,19 +101,7 @@ func TestCoordinationModeLifecycleAcrossConcurrentServices(t *testing.T) {
 	var wait sync.WaitGroup
 	for range owners {
 		wait.Go(func() {
-			session, err := runtimewiring.AcquireSession(context.Background(), root, "", policy.TaskService, time.Second)
-			if err != nil {
-				errorsFound <- err
-
-				return
-			}
-			if session == nil {
-				errorsFound <- errors.New("service admission was deferred")
-
-				return
-			}
-
-			sessions <- session
+			coordinationModeLifecycleAcrossConcurrentServicesStep2(root, errorsFound, sessions)
 		})
 	}
 	wait.Wait()
@@ -136,6 +135,14 @@ func TestCoordinationModeLifecycleAcrossConcurrentServices(t *testing.T) {
 	if len(owned) != owners {
 		t.Fatalf("acquired %d service sessions, want %d", len(owned), owners)
 	}
+	coordinationModeLifecycleAcrossConcurrentServicesStep1(t, owned, root, markerPath)
+}
+
+// coordinationModeLifecycleAcrossConcurrentServicesStep1 is one step of TestCoordinationModeLifecycleAcrossConcurrentServices.
+func coordinationModeLifecycleAcrossConcurrentServicesStep1(t *testing.T, owned []*guard.Session, root, markerPath string) {
+	t.Helper()
+
+	var err error
 
 	for _, session := range owned[:len(owned)-1] {
 		if err = guard.ReleaseSession(root, session); err != nil {
@@ -153,7 +160,26 @@ func TestCoordinationModeLifecycleAcrossConcurrentServices(t *testing.T) {
 	}
 }
 
+// coordinationModeLifecycleAcrossConcurrentServicesStep2 is one step of TestCoordinationModeLifecycleAcrossConcurrentServices.
+func coordinationModeLifecycleAcrossConcurrentServicesStep2(root string, errorsFound chan error, sessions chan *guard.Session) {
+	session, err := runtimewiring.AcquireSession(context.Background(), root, "", policy.TaskService, time.Second)
+	if err != nil {
+		errorsFound <- err
+
+		return
+	}
+	if session == nil {
+		errorsFound <- errors.New("service admission was deferred")
+
+		return
+	}
+
+	sessions <- session
+}
+
 func TestCoordinationMarkerRejectsIncompatibleOrMalformedState(t *testing.T) {
+	t.Parallel()
+
 	testCases := []struct {
 		name             string
 		marker           string
@@ -169,6 +195,8 @@ func TestCoordinationMarkerRejectsIncompatibleOrMalformedState(t *testing.T) {
 
 	for _, testCase := range testCases {
 		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
 			root := t.TempDir()
 			markerPath := filepath.Join(root, "coordination-mode.json")
 			if err := os.WriteFile(markerPath, []byte(testCase.marker), 0o600); err != nil {
@@ -194,7 +222,9 @@ func TestCoordinationMarkerRejectsIncompatibleOrMalformedState(t *testing.T) {
 	}
 }
 
-func TestReservationCoordinationRejectsEveryCompatibilityClassAsProtocolMismatch(t *testing.T) {
+func TestReservationCoordinationRejectsEveryCompatibilityClassAsProtocolMismatch(t *testing.T) { //nolint:tparallel // The class cases share one coordination root, so they run in turn rather than contend for its lock.
+	t.Parallel()
+
 	root := t.TempDir()
 	marker := []byte("{\"schemaVersion\":1,\"mode\":\"reservation\"}\n")
 	markerPath := filepath.Join(root, "coordination-mode.json")
@@ -202,7 +232,7 @@ func TestReservationCoordinationRejectsEveryCompatibilityClassAsProtocolMismatch
 		t.Fatal(err)
 	}
 
-	for _, class := range []policy.TaskClass{policy.TaskEphemeral, policy.TaskTransactional, policy.TaskService} {
+	for _, class := range []policy.TaskClass{policy.TaskEphemeral, policy.TaskTransactional, policy.TaskService} { //nolint:paralleltest // The class cases share one coordination root, so they run in turn rather than contend for its lock.
 		t.Run(string(class), func(t *testing.T) {
 			session, err := runtimewiring.AcquireSession(context.Background(), root, "", class, 0)
 			if err == nil || session != nil {
@@ -227,6 +257,8 @@ func TestReservationCoordinationRejectsEveryCompatibilityClassAsProtocolMismatch
 }
 
 func TestMalformedHeavyLeaseRemainsFailClosed(t *testing.T) {
+	t.Parallel()
+
 	testCases := []struct {
 		name             string
 		owner            string
@@ -237,43 +269,59 @@ func TestMalformedHeavyLeaseRemainsFailClosed(t *testing.T) {
 	}
 
 	for _, testCase := range testCases {
-		t.Run(testCase.name, func(t *testing.T) {
-			root := t.TempDir()
-			heavyPath := filepath.Join(root, "heavy.lock")
-			if err := os.Mkdir(heavyPath, 0o700); err != nil {
-				t.Fatal(err)
-			}
-			ownerPath := filepath.Join(heavyPath, "owner.json")
-			if err := os.WriteFile(ownerPath, []byte(testCase.owner), 0o600); err != nil {
-				t.Fatal(err)
-			}
-
-			session, err := runtimewiring.AcquireSession(context.Background(), root, "", policy.TaskEphemeral, 0)
-			if err == nil || session != nil {
-				t.Fatalf("unverifiable heavy lease did not fail closed: session=%+v error=%v", session, err)
-			}
-			if guard.IsCoordinationProtocolMismatch(err) != testCase.protocolMismatch {
-				t.Fatalf("protocol mismatch classification=%t, want %t: %v", guard.IsCoordinationProtocolMismatch(err), testCase.protocolMismatch, err)
-			}
-			if description := guard.DescribeHeavyLease(root); !strings.Contains(description, "cannot be verified") {
-				t.Fatalf("unverifiable owner diagnostic was not actionable: %q", description)
-			}
-
-			data, readError := os.ReadFile(ownerPath)
-			if readError != nil {
-				t.Fatal(readError)
-			}
-			if string(data) != testCase.owner {
-				t.Fatalf("unverifiable heavy owner changed from %q to %q", testCase.owner, data)
-			}
-			if _, readError := os.Stat(filepath.Join(root, "coordination-mode.json")); !errors.Is(readError, os.ErrNotExist) {
-				t.Fatalf("failed acquisition mutated the coordination marker: %v", readError)
-			}
-		})
+		malformedHeavyLeaseRemainsFailClosedStep1(t, testCase)
 	}
 }
 
+// malformedHeavyLeaseRemainsFailClosedStep1 is one step of TestMalformedHeavyLeaseRemainsFailClosed.
+func malformedHeavyLeaseRemainsFailClosedStep1(t *testing.T, testCase struct {
+	name             string
+	owner            string
+	protocolMismatch bool
+},
+) {
+	t.Helper()
+
+	t.Run(testCase.name, func(t *testing.T) {
+		t.Parallel()
+
+		root := t.TempDir()
+		heavyPath := filepath.Join(root, "heavy.lock")
+		if err := os.Mkdir(heavyPath, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		ownerPath := filepath.Join(heavyPath, "owner.json")
+		if err := os.WriteFile(ownerPath, []byte(testCase.owner), 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		session, err := runtimewiring.AcquireSession(context.Background(), root, "", policy.TaskEphemeral, 0)
+		if err == nil || session != nil {
+			t.Fatalf("unverifiable heavy lease did not fail closed: session=%+v error=%v", session, err)
+		}
+		if guard.IsCoordinationProtocolMismatch(err) != testCase.protocolMismatch {
+			t.Fatalf("protocol mismatch classification=%t, want %t: %v", guard.IsCoordinationProtocolMismatch(err), testCase.protocolMismatch, err)
+		}
+		if description := guard.DescribeHeavyLease(root); !strings.Contains(description, "cannot be verified") {
+			t.Fatalf("unverifiable owner diagnostic was not actionable: %q", description)
+		}
+
+		data, readError := os.ReadFile(ownerPath)
+		if readError != nil {
+			t.Fatal(readError)
+		}
+		if string(data) != testCase.owner {
+			t.Fatalf("unverifiable heavy owner changed from %q to %q", testCase.owner, data)
+		}
+		if _, readError := os.Stat(filepath.Join(root, "coordination-mode.json")); !errors.Is(readError, os.ErrNotExist) {
+			t.Fatalf("failed acquisition mutated the coordination marker: %v", readError)
+		}
+	})
+}
+
 func TestHeavyLeaseRejectsInvalidReleaseAndReclaimsStaleOwner(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	lock := filepath.Join(root, "heavy.lock")
 	if err := os.Mkdir(lock, 0o700); err != nil {
@@ -301,20 +349,26 @@ func TestHeavyLeaseRejectsInvalidReleaseAndReclaimsStaleOwner(t *testing.T) {
 	owner := readOwnerDocument(t, ownerPath)
 	owner["token"] = "other"
 	ownerData := marshalJSON(t, owner)
-	_ = os.WriteFile(ownerPath, ownerData, 0o600)
+	if err := os.WriteFile(ownerPath, ownerData, 0o600); err != nil {
+		t.Fatalf("os.WriteFile: %v", err)
+	}
 	if guard.ReleaseSession(root, session) == nil {
 		t.Fatal("foreign owner release accepted")
 	}
 
 	owner["token"] = session.Token
 	ownerData = marshalJSON(t, owner)
-	_ = os.WriteFile(ownerPath, ownerData, 0o600)
+	if err := os.WriteFile(ownerPath, ownerData, 0o600); err != nil {
+		t.Fatalf("os.WriteFile: %v", err)
+	}
 	if err := guard.ReleaseSession(root, session); err != nil {
 		t.Fatal(err)
 	}
 }
 
 func TestPortLeaseLifecycleValidationAndStaleRecovery(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	if _, err := runtimewiring.AcquirePortLease(root, 10, "owner", 20, 30); err == nil {
 		t.Fatal("out-of-range port accepted")
@@ -329,7 +383,7 @@ func TestPortLeaseLifecycleValidationAndStaleRecovery(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := runtimewiring.AcquirePortLease(root, 25, "second-owner", 20, 30); err == nil {
+	if _, acquirePortLeaseError := runtimewiring.AcquirePortLease(root, 25, "second-owner", 20, 30); acquirePortLeaseError == nil {
 		t.Fatal("live collision accepted")
 	}
 	invalid := *lease
@@ -337,30 +391,44 @@ func TestPortLeaseLifecycleValidationAndStaleRecovery(t *testing.T) {
 	if guard.ReleasePortLease(root, &invalid) == nil {
 		t.Fatal("invalid release accepted")
 	}
+	portLeaseLifecycleValidationAndStaleRecoveryStep1(t, lease, root)
+}
+
+// portLeaseLifecycleValidationAndStaleRecoveryStep1 is one step of TestPortLeaseLifecycleValidationAndStaleRecovery.
+func portLeaseLifecycleValidationAndStaleRecoveryStep1(t *testing.T, lease *guard.PortLease, root string) {
+	t.Helper()
 
 	ownerPath := filepath.Join(lease.Path, "owner.json")
 	owner := readOwnerDocument(t, ownerPath)
 	owner["owner"] = "other"
 	data := marshalJSON(t, owner)
-	_ = os.WriteFile(ownerPath, data, 0o600)
+	if writeFileError := os.WriteFile(ownerPath, data, 0o600); writeFileError != nil {
+		t.Fatalf("os.WriteFile: %v", writeFileError)
+	}
 	if guard.ReleasePortLease(root, lease) == nil {
 		t.Fatal("foreign port release accepted")
 	}
 
 	owner["owner"] = lease.Owner
 	data = marshalJSON(t, owner)
-	_ = os.WriteFile(ownerPath, data, 0o600)
-	if err := guard.ReleasePortLease(root, lease); err != nil {
-		t.Fatal(err)
+	if writeFileError := os.WriteFile(ownerPath, data, 0o600); writeFileError != nil {
+		t.Fatalf("os.WriteFile: %v", writeFileError)
 	}
-	if err := guard.ReleasePortLease(root, nil); err != nil {
-		t.Fatal(err)
+	if releasePortLeaseError := guard.ReleasePortLease(root, lease); releasePortLeaseError != nil {
+		t.Fatal(releasePortLeaseError)
+	}
+	if releasePortLeaseError := guard.ReleasePortLease(root, nil); releasePortLeaseError != nil {
+		t.Fatal(releasePortLeaseError)
 	}
 
 	stalePath := filepath.Join(root, "26.lock")
-	_ = os.Mkdir(stalePath, 0o700)
+	if mkdirError := os.Mkdir(stalePath, 0o700); mkdirError != nil {
+		t.Fatalf("os.Mkdir: %v", mkdirError)
+	}
 	stale := marshalJSON(t, map[string]any{"schemaVersion": 1, "pid": 2_147_483_647, "port": 26, "owner": "stale"})
-	_ = os.WriteFile(filepath.Join(stalePath, "owner.json"), stale, 0o600)
+	if writeFileError := os.WriteFile(filepath.Join(stalePath, "owner.json"), stale, 0o600); writeFileError != nil {
+		t.Fatalf("os.WriteFile: %v", writeFileError)
+	}
 
 	replacement, err := runtimewiring.AcquirePortLease(root, 26, "replacement", 20, 30)
 	if err != nil {
@@ -372,40 +440,51 @@ func TestPortLeaseLifecycleValidationAndStaleRecovery(t *testing.T) {
 }
 
 func TestEvidenceLifecycleSummaryAndCleanup(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	now := time.Unix(2_000_000, 0)
 	if err := evidence.Cleanup(root, now); err != nil {
 		t.Fatal(err)
 	}
+	evidenceLifecycleSummaryAndCleanupStep3(t, root, now)
 
-	old := filepath.Join(root, "old.jsonl")
-	summaryOld := filepath.Join(root, "old.summary.json")
-	preserve := filepath.Join(root, "preserve.jsonl")
-	for _, path := range []string{old, summaryOld, preserve} {
-		if err := os.WriteFile(path, []byte("x"), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		stale := now.Add(-31 * 24 * time.Hour)
-		_ = os.Chtimes(path, stale, stale)
-	}
-
-	if err := evidence.Cleanup(root, now, preserve); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(old); !os.IsNotExist(err) {
-		t.Fatal("expired evidence retained")
-	}
-	if _, err := os.Stat(summaryOld); !os.IsNotExist(err) {
-		t.Fatal("expired summary retained")
-	}
-	if _, err := os.Stat(preserve); err != nil {
-		t.Fatal("preserved evidence removed")
-	}
-
-	writer, err := guard.NewEvidenceWriter(root, guard.EvidenceIdentifier("integration/test", now, os.Getpid()), evidence.DefaultLimits())
+	writer, err := evidence.NewRunWriter(root, evidence.Identifier("integration/test", now, os.Getpid()), evidence.DefaultLimits())
 	if err != nil {
 		t.Fatal(err)
 	}
+	evidenceLifecycleSummaryAndCleanupStep2(t, writer)
+	evidenceLifecycleSummaryAndCleanupStep1(t, writer)
+
+	if _, err := writer.Finalize("ephemeral", evidence.OutcomePassed, 0); err == nil {
+		t.Fatal("second finalize accepted")
+	}
+}
+
+// evidenceLifecycleSummaryAndCleanupStep1 is one step of TestEvidenceLifecycleSummaryAndCleanup.
+func evidenceLifecycleSummaryAndCleanupStep1(t *testing.T, writer *evidence.RunWriter) {
+	t.Helper()
+
+	summary, err := writer.Finalize("ephemeral", evidence.OutcomePassed, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if summary.SchemaVersion != 5 ||
+		summary.SampleCount != 2 ||
+		summary.CompressorAvailableAll ||
+		summary.SwapInsDelta != 1 ||
+		summary.SwapOutsDelta != 1 ||
+		summary.HealthFailures != 1 ||
+		summary.ResolvedProfile != "minimal" ||
+		summary.ConfigHash != "config-hash" {
+		t.Fatalf("unexpected summary %+v", summary)
+	}
+}
+
+// evidenceLifecycleSummaryAndCleanupStep2 is one step of TestEvidenceLifecycleSummaryAndCleanup.
+func evidenceLifecycleSummaryAndCleanupStep2(t *testing.T, writer *evidence.RunWriter) {
+	t.Helper()
+
 	writer.SetContext(policy.Resolution{
 		RequestedProfile: "balanced",
 		ResolvedProfile:  "minimal",
@@ -446,34 +525,48 @@ func TestEvidenceLifecycleSummaryAndCleanup(t *testing.T) {
 		SwapFreeBytes:                       &one,
 	}
 
-	if err := writer.Append(first); err != nil {
-		t.Fatal(err)
+	if appendError := writer.Append(first); appendError != nil {
+		t.Fatal(appendError)
 	}
-	if err := writer.Append(second); err != nil {
-		t.Fatal(err)
+	if appendError := writer.Append(second); appendError != nil {
+		t.Fatal(appendError)
+	}
+}
+
+// evidenceLifecycleSummaryAndCleanupStep3 is one step of TestEvidenceLifecycleSummaryAndCleanup.
+func evidenceLifecycleSummaryAndCleanupStep3(t *testing.T, root string, now time.Time) {
+	t.Helper()
+
+	old := filepath.Join(root, "old.jsonl")
+	summaryOld := filepath.Join(root, "old.summary.json")
+	preserve := filepath.Join(root, "preserve.jsonl")
+	for _, path := range []string{old, summaryOld, preserve} {
+		if err := os.WriteFile(path, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		stale := now.Add(-31 * 24 * time.Hour)
+		if err := os.Chtimes(path, stale, stale); err != nil {
+			t.Fatalf("os.Chtimes: %v", err)
+		}
 	}
 
-	summary, err := writer.Finalize("ephemeral", evidence.OutcomePassed, 1)
-	if err != nil {
+	if err := evidence.Cleanup(root, now, preserve); err != nil {
 		t.Fatal(err)
 	}
-	if summary.SchemaVersion != 5 ||
-		summary.SampleCount != 2 ||
-		summary.CompressorAvailableAll ||
-		summary.SwapInsDelta != 1 ||
-		summary.SwapOutsDelta != 1 ||
-		summary.HealthFailures != 1 ||
-		summary.ResolvedProfile != "minimal" ||
-		summary.ConfigHash != "config-hash" {
-		t.Fatalf("unexpected summary %+v", summary)
+	if _, err := os.Stat(old); !os.IsNotExist(err) {
+		t.Fatal("expired evidence retained")
 	}
-
-	if _, err := writer.Finalize("ephemeral", evidence.OutcomePassed, 0); err == nil {
-		t.Fatal("second finalize accepted")
+	if _, err := os.Stat(summaryOld); !os.IsNotExist(err) {
+		t.Fatal("expired summary retained")
+	}
+	if _, err := os.Stat(preserve); err != nil {
+		t.Fatal("preserved evidence removed")
 	}
 }
 
 func TestEvidenceCleanupPreservesCoordinationProtocolFiles(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	now := time.Unix(2_000_000, 0)
 	coordinationLock := filepath.Join(root, "coordination.lock")
@@ -507,6 +600,8 @@ func TestEvidenceCleanupPreservesCoordinationProtocolFiles(t *testing.T) {
 }
 
 func TestEvidenceCleanupBoundsAtomicTemporaryRetentionWithoutApplyingTheInactiveCap(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	now := time.Unix(2_000_000, 0)
 	fresh := filepath.Join(root, ".coordination-mode-fresh.tmp")
@@ -546,6 +641,8 @@ func TestEvidenceCleanupBoundsAtomicTemporaryRetentionWithoutApplyingTheInactive
 }
 
 func TestServiceSessionsDoNotHoldTheHeavyLease(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	service, err := runtimewiring.AcquireSession(context.Background(), root, "", "service", time.Second)
 	if err != nil || service == nil {
@@ -559,6 +656,12 @@ func TestServiceSessionsDoNotHoldTheHeavyLease(t *testing.T) {
 	if err != nil || heavy == nil {
 		t.Fatalf("heavy work was deferred by a live service: session=%+v error=%v", heavy, err)
 	}
+	serviceSessionsDoNotHoldTheHeavyLeaseStep1(t, root, service, heavy)
+}
+
+// serviceSessionsDoNotHoldTheHeavyLeaseStep1 is one step of TestServiceSessionsDoNotHoldTheHeavyLease.
+func serviceSessionsDoNotHoldTheHeavyLeaseStep1(t *testing.T, root string, service, heavy *guard.Session) {
+	t.Helper()
 
 	if !guard.InheritedSession(root, service.Token) {
 		t.Fatal("a service child could not inherit its own session")
@@ -587,6 +690,8 @@ func TestServiceSessionsDoNotHoldTheHeavyLease(t *testing.T) {
 }
 
 func TestHeavyLeaseDeferralDescribesItsHolder(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	holder, err := runtimewiring.AcquireSession(context.Background(), root, "", "ephemeral", time.Second)
 	if err != nil || holder == nil {
@@ -614,6 +719,8 @@ func TestHeavyLeaseDeferralDescribesItsHolder(t *testing.T) {
 }
 
 func TestDescribeHeavyLeaseReportsNullOwnerDocumentAsUnverifiable(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	owner := filepath.Join(root, "heavy.lock", "owner.json")
 	if err := os.MkdirAll(filepath.Dir(owner), 0o700); err != nil {
@@ -630,6 +737,8 @@ func TestDescribeHeavyLeaseReportsNullOwnerDocumentAsUnverifiable(t *testing.T) 
 }
 
 func TestDescribeHeavyLeaseReportsEmptyOwnerDocumentAsUnverifiable(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	owner := filepath.Join(root, "heavy.lock", "owner.json")
 	if err := os.MkdirAll(filepath.Dir(owner), 0o700); err != nil {
@@ -648,39 +757,52 @@ func TestDescribeHeavyLeaseReportsEmptyOwnerDocumentAsUnverifiable(t *testing.T)
 // A lease record whose class this version has no member for is read, not refused, so that a record a later version
 // wrote can still be described; whether the record is acceptable is decided afterwards and stays decided.
 func TestExclusiveStatusKeepsRefusingASessionRecordWhoseClassHasNoMember(t *testing.T) {
-	for name, class := range map[string]any{"batch": "batch", "empty": "", "absent": nil} {
-		t.Run(name, func(t *testing.T) {
-			root := t.TempDir()
-			session, err := runtimewiring.AcquireSession(context.Background(), root, "", policy.TaskService, time.Second)
-			if err != nil || session == nil {
-				t.Fatalf("acquire service session: session=%v error=%v", session != nil, err)
-			}
-			defer func() { _ = guard.ReleaseSession(root, session) }()
-			record := readOwnerDocument(t, session.RecordPath)
-			if class == nil {
-				delete(record, "class")
-			} else {
-				record["class"] = class
-			}
-			forged := append(marshalJSON(t, record), '\n')
-			if err = os.WriteFile(session.RecordPath, forged, 0o600); err != nil {
-				t.Fatal(err)
-			}
+	t.Parallel()
 
-			_, statusError := guard.ExclusiveStatus(context.Background(), root)
-			if statusError == nil || guard.IsCoordinationProtocolMismatch(statusError) ||
-				!strings.Contains(statusError.Error(), "session record is invalid") {
-				t.Fatalf("a session record of class %q was not refused as invalid: %v", name, statusError)
-			}
-			after, readError := os.ReadFile(session.RecordPath)
-			if readError != nil || !bytes.Equal(after, forged) {
-				t.Fatalf("status changed the refused record: %q error=%v", after, readError)
-			}
-		})
+	for name, class := range map[string]any{"batch": "batch", "empty": "", "absent": nil} {
+		exclusiveStatusKeepsRefusingASessionRecordWhoseClassHasNoMemberStep1(t, name, class)
 	}
 }
 
+// exclusiveStatusKeepsRefusingASessionRecordWhoseClassHasNoMemberStep1 is one step of TestExclusiveStatusKeepsRefusingASessionRecordWhoseClassHasNoMember.
+func exclusiveStatusKeepsRefusingASessionRecordWhoseClassHasNoMemberStep1(t *testing.T, name string, class any) {
+	t.Helper()
+
+	t.Run(name, func(t *testing.T) {
+		t.Parallel()
+
+		root := t.TempDir()
+		session, err := runtimewiring.AcquireSession(context.Background(), root, "", policy.TaskService, time.Second)
+		if err != nil || session == nil {
+			t.Fatalf("acquire service session: session=%v error=%v", session != nil, err)
+		}
+		defer func() { _ = guard.ReleaseSession(root, session) }() //nolint:errcheck // Teardown after the assertions; the code under test may already have released it.
+		record := readOwnerDocument(t, session.RecordPath)
+		if class == nil {
+			delete(record, "class")
+		} else {
+			record["class"] = class
+		}
+		forged := append(marshalJSON(t, record), '\n')
+		if err = os.WriteFile(session.RecordPath, forged, 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		_, statusError := guard.ExclusiveStatus(context.Background(), root)
+		if statusError == nil || guard.IsCoordinationProtocolMismatch(statusError) ||
+			!strings.Contains(statusError.Error(), "session record is invalid") {
+			t.Fatalf("a session record of class %q was not refused as invalid: %v", name, statusError)
+		}
+		after, readError := os.ReadFile(session.RecordPath)
+		if readError != nil || !bytes.Equal(after, forged) {
+			t.Fatalf("status changed the refused record: %q error=%v", after, readError)
+		}
+	})
+}
+
 func TestHeavyLeaseDescriptionKeepsTheClassTheOwnerRecorded(t *testing.T) {
+	t.Parallel()
+
 	for name, test := range map[string]struct {
 		class any
 		want  string
@@ -691,6 +813,8 @@ func TestHeavyLeaseDescriptionKeepsTheClassTheOwnerRecorded(t *testing.T) {
 		"a member":               {"service", "(class service)"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
 			root := t.TempDir()
 			owner := map[string]any{"schemaVersion": 1, "pid": os.Getpid()}
 			if test.class != nil {

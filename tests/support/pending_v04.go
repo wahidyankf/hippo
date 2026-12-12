@@ -24,6 +24,7 @@ import (
 	"github.com/wahidyankf/hippo/internal/adapters/conformance"
 	"github.com/wahidyankf/hippo/internal/adapters/evidence"
 	guard "github.com/wahidyankf/hippo/internal/adapters/runtime"
+	evidencedomain "github.com/wahidyankf/hippo/internal/domain/evidence"
 	"github.com/wahidyankf/hippo/internal/policy"
 )
 
@@ -188,9 +189,14 @@ func requireV04AllClasses(root string) error {
 		}
 		sessions = append(sessions, session)
 	}
+	return requireV04AllClassesStep1(sessions, root)
+}
+
+// requireV04AllClassesStep1 is one step of requireV04AllClasses.
+func requireV04AllClassesStep1(sessions []*guard.Session, root string) error {
 	defer func() {
 		for _, session := range sessions {
-			_ = guard.ReleaseReservation(root, session)
+			_ = guard.ReleaseReservation(root, session) //nolint:errcheck // Teardown in this step: its result is already decided, and the code under test may have released it.
 		}
 	}()
 
@@ -211,7 +217,7 @@ func requireV04AtomicAdmission(root string) error {
 	if err != nil || owner == nil {
 		return fmt.Errorf("create asymmetric owner: %w", err)
 	}
-	defer func() { _ = guard.ReleaseReservation(root, owner) }()
+	defer func() { _ = guard.ReleaseReservation(root, owner) }() //nolint:errcheck // Teardown after the assertions; the code under test may already have released it.
 	candidate, acquireError := runtimewiring.AcquireReservation(
 		context.Background(), root, "", policy.TaskEphemeral, profileBalanced, "",
 		v04Plan(2, 256*policy.MiB), 20, 0,
@@ -246,7 +252,7 @@ func requireV04TemporaryExhaustion(root string) error {
 	if err != nil || owner == nil {
 		return fmt.Errorf("create exhausted capacity: %w", err)
 	}
-	defer func() { _ = guard.ReleaseReservation(root, owner) }()
+	defer func() { _ = guard.ReleaseReservation(root, owner) }() //nolint:errcheck // Teardown after the assertions; the code under test may already have released it.
 	started := time.Now()
 	session, acquireError := runtimewiring.AcquireReservation(
 		context.Background(), root, "", policy.TaskEphemeral, profileBalanced, "",
@@ -286,18 +292,24 @@ func requireV04FIFO(root string) error {
 			break
 		}
 		if time.Now().After(deadline) {
-			_ = guard.ReleaseReservation(root, owner)
+			_ = guard.ReleaseReservation(root, owner) //nolint:errcheck // Cleanup on a failure path: the error returned below already decides the result.
 
 			return errors.New("large FIFO head did not enqueue")
 		}
 		time.Sleep(time.Millisecond)
 	}
+	return requireV04FIFOStep1(root, owner, result, errorsFound)
+}
+
+// requireV04FIFOStep1 is one step of requireV04FIFO.
+func requireV04FIFOStep1(root string, owner *guard.Session, result chan *guard.Session, errorsFound chan error) error {
+	var err error
 	small, smallError := runtimewiring.AcquireReservation(
 		context.Background(), root, "", policy.TaskTransactional, profileBalanced, "",
 		v04Plan(1, 256*policy.MiB), 20, 50*time.Millisecond,
 	)
 	if small != nil || !errors.Is(smallError, guard.ErrReservationDeferred) && !guard.IsCoordinationDeferred(smallError) {
-		_ = guard.ReleaseReservation(root, owner)
+		_ = guard.ReleaseReservation(root, owner) //nolint:errcheck // Cleanup on a failure path: the error returned below already decides the result.
 
 		return fmt.Errorf("small waiter bypassed FIFO head: session=%+v error=%w", small, smallError)
 	}
@@ -318,7 +330,12 @@ func requireV04Inheritance(root string) error {
 	if err != nil || owner == nil {
 		return fmt.Errorf("create inheritable reservation: %w", err)
 	}
-	defer func() { _ = guard.ReleaseReservation(root, owner) }()
+	return requireV04InheritanceStep1(root, owner, plan)
+}
+
+// requireV04InheritanceStep1 is one step of requireV04Inheritance.
+func requireV04InheritanceStep1(root string, owner *guard.Session, plan guard.ReservationPlan) error {
+	defer func() { _ = guard.ReleaseReservation(root, owner) }() //nolint:errcheck // Teardown after the assertions; the code under test may already have released it.
 	before, err := guard.ReservationStatus(context.Background(), root)
 	if err != nil {
 		return err
@@ -406,7 +423,7 @@ func acquireV04Victim(root string, class policy.TaskClass, processGroup int) (*g
 		return nil, err
 	}
 	if err = guard.ActivateReservation(root, session, processGroup); err != nil {
-		_ = guard.ReleaseReservation(root, session)
+		_ = guard.ReleaseReservation(root, session) //nolint:errcheck // Cleanup on a failure path: the error returned below already decides the result.
 
 		return nil, err
 	}
@@ -419,22 +436,22 @@ func requireV04NewestEphemeral(root string) error {
 	if err != nil {
 		return err
 	}
-	defer func() { _ = guard.ReleaseReservation(root, transactional) }()
+	defer func() { _ = guard.ReleaseReservation(root, transactional) }() //nolint:errcheck // Teardown after the assertions; the code under test may already have released it.
 	service, err := acquireV04Victim(root, policy.TaskService, 21_002)
 	if err != nil {
 		return err
 	}
-	defer func() { _ = guard.ReleaseReservation(root, service) }()
+	defer func() { _ = guard.ReleaseReservation(root, service) }() //nolint:errcheck // Teardown after the assertions; the code under test may already have released it.
 	older, err := acquireV04Victim(root, policy.TaskEphemeral, 21_003)
 	if err != nil {
 		return err
 	}
-	defer func() { _ = guard.ReleaseReservation(root, older) }()
+	defer func() { _ = guard.ReleaseReservation(root, older) }() //nolint:errcheck // Teardown after the assertions; the code under test may already have released it.
 	newer, err := acquireV04Victim(root, policy.TaskEphemeral, 21_004)
 	if err != nil {
 		return err
 	}
-	defer func() { _ = guard.ReleaseReservation(root, newer) }()
+	defer func() { _ = guard.ReleaseReservation(root, newer) }() //nolint:errcheck // Teardown after the assertions; the code under test may already have released it.
 	victim, selected, err := guard.SelectPressureVictim(root, guard.ShedCausePressure)
 	if err != nil || !selected || victim.Token != newer.Token {
 		return fmt.Errorf("newest ephemeral was not selected first: victim=%+v selected=%v error=%w", victim, selected, err)
@@ -448,12 +465,12 @@ func requireV04NewestService(root string) error {
 	if err != nil {
 		return err
 	}
-	defer func() { _ = guard.ReleaseReservation(root, older) }()
+	defer func() { _ = guard.ReleaseReservation(root, older) }() //nolint:errcheck // Teardown after the assertions; the code under test may already have released it.
 	newer, err := acquireV04Victim(root, policy.TaskService, 22_002)
 	if err != nil {
 		return err
 	}
-	defer func() { _ = guard.ReleaseReservation(root, newer) }()
+	defer func() { _ = guard.ReleaseReservation(root, newer) }() //nolint:errcheck // Teardown after the assertions; the code under test may already have released it.
 	victim, selected, err := guard.SelectPressureVictim(root, guard.ShedCausePressure)
 	if err != nil || !selected || victim.Token != newer.Token {
 		return fmt.Errorf("newest service was not selected: victim=%+v selected=%v error=%w", victim, selected, err)
@@ -470,7 +487,7 @@ func requireV04TransactionalProtection(root string) error {
 	if err != nil || transactional == nil {
 		return fmt.Errorf("create protected transaction: %w", err)
 	}
-	defer func() { _ = guard.ReleaseReservation(root, transactional) }()
+	defer func() { _ = guard.ReleaseReservation(root, transactional) }() //nolint:errcheck // Teardown after the assertions; the code under test may already have released it.
 	if err = guard.ActivateReservation(root, transactional, 23_001); err != nil {
 		return err
 	}
@@ -586,17 +603,23 @@ func requireV04SummaryAndRetention(root string) error {
 	if err != nil || session == nil {
 		return fmt.Errorf("create summary reservation: %w", err)
 	}
-	defer func() { _ = guard.ReleaseReservation(root, session) }()
+	defer func() { _ = guard.ReleaseReservation(root, session) }() //nolint:errcheck // Teardown after the assertions; the code under test may already have released it.
 	totals, err := guard.ReservationStatus(context.Background(), root)
 	if err != nil || totals.SchemaVersion != 5 || totals.ActiveOwners != 1 || totals.Allocated != session.Allocation {
 		return fmt.Errorf("schema 5 reservation status: %+v: %w", totals, err)
 	}
-	writer, err := guard.NewEvidenceWriter(root, "reservation-summary", evidence.Limits{})
+	writer, err := evidence.NewRunWriter(root, "reservation-summary", evidence.Limits{})
 	if err != nil {
 		return err
 	}
+	return requireV04SummaryAndRetentionStep1(writer, session, totals, root)
+}
+
+// requireV04SummaryAndRetentionStep1 is one step of requireV04SummaryAndRetention.
+func requireV04SummaryAndRetentionStep1(writer *evidence.RunWriter, session *guard.Session, totals guard.ReservationTotals, root string) error {
+	var err error
 	writer.SetContext(policy.Resolution{RequestedProfile: profileBalanced, ResolvedProfile: profileBalanced, Concurrency: 2}, "")
-	writer.SetReservationContext(session, totals.ActiveOwners, evidence.BudgetOutcomeAdmitted)
+	writer.SetReservationContext(&coordination.LeaseMetadata{Requested: session.Requested, Allocation: session.Allocation, WaitDuration: session.WaitDuration}, totals.ActiveOwners, evidence.BudgetOutcomeAdmitted)
 	if err = writer.Append(healthySample(time.Now())); err != nil {
 		return err
 	}
@@ -605,8 +628,8 @@ func requireV04SummaryAndRetention(root string) error {
 		return fmt.Errorf("schema 5 development summary: %+v: %w", summary, err)
 	}
 	encoded, err := json.Marshal(struct {
-		Status  guard.ReservationTotals `json:"status"`
-		Summary guard.EvidenceSummary   `json:"summary"`
+		Status  guard.ReservationTotals   `json:"status"`
+		Summary evidencedomain.RunSummary `json:"summary"`
 	}{totals, summary})
 	if err != nil || bytes.Contains(encoded, []byte("command")) || bytes.Contains(encoded, []byte("repository")) || bytes.Contains(encoded, []byte(root)) {
 		return fmt.Errorf("schema 5 reservation evidence exposed private inputs: %s: %w", encoded, err)
@@ -753,17 +776,22 @@ func (driver *Driver) requireCompiledSummaryV04(root string) error {
 		"--reserve-cpu", "1", "--reserve-memory-mib", "256", "--", shellPath, "-c", "exit 0",
 	)
 	run.Env = environment
-	if output, err := run.CombinedOutput(); err != nil {
-		if saturatedDeferralV04(sharedRoot, output, err, false) {
+	if output, combinedOutputError := run.CombinedOutput(); combinedOutputError != nil {
+		if saturatedDeferralV04(sharedRoot, output, combinedOutputError, false) {
 			return nil
 		}
 
-		return fmt.Errorf("compiled schema 5 summary run failed: %s: %w", output, err)
+		return fmt.Errorf("compiled schema 5 summary run failed: %s: %w", output, combinedOutputError)
 	}
 	entries, err := os.ReadDir(sharedRoot)
 	if err != nil {
 		return err
 	}
+	return requireCompiledSummaryV04Step1(entries, sharedRoot)
+}
+
+// requireCompiledSummaryV04Step1 is one step of requireCompiledSummaryV04.
+func requireCompiledSummaryV04Step1(entries []os.DirEntry, sharedRoot string) error {
 	for _, entry := range entries {
 		if !strings.HasSuffix(entry.Name(), ".summary.json") {
 			continue
@@ -772,7 +800,7 @@ func (driver *Driver) requireCompiledSummaryV04(root string) error {
 		if readError != nil {
 			return readError
 		}
-		var summary guard.EvidenceSummary
+		var summary evidencedomain.RunSummary
 		if decodeError := json.Unmarshal(data, &summary); decodeError != nil {
 			return decodeError
 		}
@@ -876,7 +904,12 @@ func (driver *Driver) requireCompiledPTYV04() error {
 	if err != nil {
 		return err
 	}
-	defer func() { _ = reader.Close() }()
+	defer func() { _ = reader.Close() }() //nolint:errcheck // Closing at teardown only releases the descriptor; the test has already checked what it needed.
+	return requireCompiledPTYV04Step1(ctx, command, reader, writer, readyPath, resultPath, root)
+}
+
+// requireCompiledPTYV04Step1 is one step of requireCompiledPTYV04.
+func requireCompiledPTYV04Step1(ctx context.Context, command *exec.Cmd, reader, writer *os.File, readyPath, resultPath, root string) error {
 	command.Stdin = reader
 	go func() {
 		// Synchronise on the child rather than on the clock. A constant cannot
@@ -891,11 +924,11 @@ func (driver *Driver) requireCompiledPTYV04() error {
 		// terms. It is not a proven fix for the one CI timeout seen on macOS: that
 		// failure did not reproduce locally (0/30 at load 16), and its captured echo
 		// showed the input had been delivered, so its mechanism is still unknown.
-		defer func() { _ = writer.Close() }()
+		defer func() { _ = writer.Close() }() //nolint:errcheck // Closing at teardown only releases the descriptor; the test has already checked what it needed.
 		if !awaitMarkerFileContext(ctx, readyPath) {
 			return
 		}
-		_, _ = writer.WriteString("compiled-terminal-input\n")
+		_, _ = writer.WriteString("compiled-terminal-input\n") //nolint:errcheck // This write feeds the child's terminal input; the step fails on the result marker if it is lost.
 		_ = awaitMarkerFileContext(ctx, resultPath)
 	}()
 	started := time.Now()

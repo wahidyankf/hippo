@@ -45,7 +45,7 @@ func integrationModuleRoot(t *testing.T) string {
 func buildConformanceBinary(t *testing.T, root string) string {
 	t.Helper()
 	binary := filepath.Join(root, "hippo-conformance")
-	command := exec.Command("go", "build", "-o", binary, "./cmd/hippo-conformance")
+	command := exec.CommandContext(t.Context(), "go", "build", "-o", binary, "./cmd/hippo-conformance")
 	command.Dir = integrationModuleRoot(t)
 	if output, err := command.CombinedOutput(); err != nil {
 		t.Fatalf("build conformance binary: %s: %v", output, err)
@@ -106,6 +106,8 @@ func writeCompiledConformanceManifest(t *testing.T, path string, manifest confor
 }
 
 func TestCompiledConformanceRejectsReplacedCheckoutDirectory(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	runner := buildConformanceBinary(t, root)
 	manifest, manifestPath := compiledConformanceManifest(t, root, runner)
@@ -120,7 +122,7 @@ func TestCompiledConformanceRejectsReplacedCheckoutDirectory(t *testing.T) {
 	}}}
 	writeCompiledConformanceManifest(t, manifestPath, manifest)
 
-	command := exec.Command(runner, manifestPath)
+	command := exec.CommandContext(t.Context(), runner, manifestPath)
 	output, err := command.CombinedOutput()
 	if err == nil {
 		t.Fatal("compiled conformance accepted a replacement checkout directory")
@@ -137,8 +139,12 @@ func TestCompiledConformanceRejectsReplacedCheckoutDirectory(t *testing.T) {
 }
 
 func TestCompiledConformanceRejectsReplacedSharedRoot(t *testing.T) {
+	t.Parallel()
+
 	for _, replacement := range []string{"directory", "symlink"} {
 		t.Run(replacement, func(t *testing.T) {
+			t.Parallel()
+
 			root := t.TempDir()
 			runner := buildConformanceBinary(t, root)
 			manifest, manifestPath := compiledConformanceManifest(t, root, runner)
@@ -160,7 +166,7 @@ func TestCompiledConformanceRejectsReplacedSharedRoot(t *testing.T) {
 			}}
 			writeCompiledConformanceManifest(t, manifestPath, manifest)
 
-			command := exec.Command(runner, manifestPath)
+			command := exec.CommandContext(t.Context(), runner, manifestPath)
 			output, err := command.CombinedOutput()
 			if err == nil {
 				t.Fatalf("compiled conformance accepted a replacement shared root: %s", output)
@@ -179,6 +185,8 @@ func TestCompiledConformanceRejectsReplacedSharedRoot(t *testing.T) {
 }
 
 func TestCompiledConformanceScrubsCallerReservationEnvironment(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	runner := buildConformanceBinary(t, root)
 	manifest, manifestPath := compiledConformanceManifest(t, root, runner)
@@ -193,7 +201,7 @@ func TestCompiledConformanceScrubsCallerReservationEnvironment(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = guard.ReleaseReservation(manifest.SharedRoot, caller) })
+	t.Cleanup(func() { _ = guard.ReleaseReservation(manifest.SharedRoot, caller) }) //nolint:errcheck // Teardown after the assertions; the code under test may already have released it.
 	explicitConfig := filepath.Join(root, "operator-override.json")
 	for index := range manifest.Consumers {
 		manifest.Consumers[index].Gates = []conformance.Command{{Arguments: []string{
@@ -204,7 +212,7 @@ func TestCompiledConformanceScrubsCallerReservationEnvironment(t *testing.T) {
 	}
 	writeCompiledConformanceManifest(t, manifestPath, manifest)
 
-	command := exec.Command(runner, manifestPath)
+	command := exec.CommandContext(t.Context(), runner, manifestPath)
 	command.Env = append(os.Environ(),
 		"HIPPO_SESSION="+caller.Token,
 		"HIPPO_PROFILE=balanced",
@@ -219,6 +227,7 @@ func TestCompiledConformanceScrubsCallerReservationEnvironment(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 func TestCompiledConformancePinsVerifiedBinaryBytes(t *testing.T) {
 	root := t.TempDir()
 	runner := buildConformanceBinary(t, root)
@@ -238,19 +247,29 @@ func TestCompiledConformancePinsVerifiedBinaryBytes(t *testing.T) {
 		"conformance", ready, continued,
 	}}}
 	writeCompiledConformanceManifest(t, manifestPath, manifest)
-	command := exec.Command(runner, manifestPath)
+	command := exec.CommandContext(t.Context(), runner, manifestPath)
 	var output bytes.Buffer
 	command.Stdout, command.Stderr = &output, &output
 	if err := command.Start(); err != nil {
 		t.Fatal(err)
 	}
+	compiledConformancePinsVerifiedBinaryBytesStep1(t, ready, command, root, replacement, hippoBinary, continued, originalMarker, replacementMarker)
+	if strings.Contains(output.String(), root) {
+		t.Fatalf("compiled identity error exposed private path: %s", output.String())
+	}
+}
+
+// compiledConformancePinsVerifiedBinaryBytesStep1 is one step of TestCompiledConformancePinsVerifiedBinaryBytes.
+func compiledConformancePinsVerifiedBinaryBytesStep1(t *testing.T, ready string, command *exec.Cmd, root, replacement, hippoBinary, continued, originalMarker, replacementMarker string) {
+	t.Helper()
+
 	deadline := time.Now().Add(3 * time.Second)
 	for {
 		if _, err := os.Stat(ready); err == nil {
 			break
 		}
 		if time.Now().After(deadline) {
-			_ = command.Process.Kill()
+			_ = command.Process.Kill() //nolint:errcheck // The process may already have exited; this only makes sure it is gone.
 			t.Fatal("compiled conformance command did not reach execution boundary")
 		}
 		time.Sleep(time.Millisecond)
@@ -274,11 +293,9 @@ func TestCompiledConformancePinsVerifiedBinaryBytes(t *testing.T) {
 	if _, err := os.Stat(replacementMarker); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("replacement bytes executed")
 	}
-	if strings.Contains(output.String(), root) {
-		t.Fatalf("compiled identity error exposed private path: %s", output.String())
-	}
 }
 
+//nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 func TestCompiledConformanceStartErrorsStayPrivate(t *testing.T) {
 	root := t.TempDir()
 	runner := buildConformanceBinary(t, root)
@@ -290,7 +307,7 @@ func TestCompiledConformanceStartErrorsStayPrivate(t *testing.T) {
 	privateExecutable := filepath.Join(root, "private-missing-command")
 	manifest.Consumers[0].Gates = []conformance.Command{{Arguments: []string{privateExecutable}}}
 	writeCompiledConformanceManifest(t, manifestPath, manifest)
-	command := exec.Command(runner, manifestPath)
+	command := exec.CommandContext(t.Context(), runner, manifestPath)
 	output, err := command.CombinedOutput()
 	if err == nil {
 		t.Fatal("compiled conformance accepted a missing command")
@@ -304,7 +321,76 @@ func TestCompiledConformanceStartErrorsStayPrivate(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 func TestCompiledConformanceSignalCleansDescendantsAndReconciles(t *testing.T) {
+	childPIDPath, command := compiledConformanceSignalCleansDescendantsAndReconcilesStep1(t)
+	var output bytes.Buffer
+	command.Stdout, command.Stderr = &output, &output
+	if err := command.Start(); err != nil {
+		t.Fatal(err)
+	}
+	childPID := awaitCompiledDescendantPID(t, command, childPIDPath)
+	if err := command.Process.Signal(syscall.SIGTERM); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- command.Wait() }()
+	select {
+	case err := <-done:
+		if err == nil || !strings.Contains(output.String(), "checkout changed") {
+			t.Fatalf("compiled cancellation did not reconcile mutation: %s: %v", output.String(), err)
+		}
+	case <-time.After(3 * time.Second):
+		_ = command.Process.Kill() //nolint:errcheck // The process may already have exited; this only makes sure it is gone.
+		t.Fatal("compiled cancellation was not bounded")
+	}
+	awaitCompiledDescendantGone(t, childPID)
+}
+
+// awaitCompiledDescendantPID waits up to three seconds for the gate's descendant to record its process ID.
+func awaitCompiledDescendantPID(t *testing.T, command *exec.Cmd, childPIDPath string) int {
+	t.Helper()
+	deadline := time.Now().Add(3 * time.Second)
+	childPID := 0
+	for {
+		data, err := os.ReadFile(childPIDPath)
+		if err == nil {
+			if _, err := fmt.Sscan(string(data), &childPID); err != nil {
+				t.Fatalf("fmt.Sscan: %v", err)
+			}
+		}
+		if childPID > 0 {
+			return childPID
+		}
+		if time.Now().After(deadline) {
+			_ = command.Process.Kill() //nolint:errcheck // The process may already have exited; this only makes sure it is gone.
+			t.Fatal("compiled descendant did not start")
+		}
+		time.Sleep(time.Millisecond)
+	}
+}
+
+// awaitCompiledDescendantGone waits up to thirty seconds for the cancelled gate's descendant to exit.
+func awaitCompiledDescendantGone(t *testing.T, childPID int) {
+	t.Helper()
+	deadline := time.Now().Add(30 * time.Second)
+	for {
+		err := syscall.Kill(childPID, 0)
+		if errors.Is(err, syscall.ESRCH) {
+			return
+		}
+		if time.Now().After(deadline) {
+			_ = syscall.Kill(childPID, syscall.SIGKILL) //nolint:errcheck // The process may already have exited; this only makes sure it is gone.
+			t.Fatal("compiled cancellation left a descendant live")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// compiledConformanceSignalCleansDescendantsAndReconcilesStep1 is one step of TestCompiledConformanceSignalCleansDescendantsAndReconciles.
+func compiledConformanceSignalCleansDescendantsAndReconcilesStep1(t *testing.T) (string, *exec.Cmd) {
+	t.Helper()
+
 	root := t.TempDir()
 	runner := buildConformanceBinary(t, root)
 	hippoBinary := filepath.Join(root, "hippo-source")
@@ -319,56 +405,12 @@ func TestCompiledConformanceSignalCleansDescendantsAndReconciles(t *testing.T) {
 		"conformance", mutation, childPIDPath,
 	}}}
 	writeCompiledConformanceManifest(t, manifestPath, manifest)
-	command := exec.Command(runner, manifestPath)
-	var output bytes.Buffer
-	command.Stdout, command.Stderr = &output, &output
-	if err := command.Start(); err != nil {
-		t.Fatal(err)
-	}
-	deadline := time.Now().Add(3 * time.Second)
-	childPID := 0
-	for {
-		data, err := os.ReadFile(childPIDPath)
-		if err == nil {
-			_, _ = fmt.Sscan(string(data), &childPID)
-		}
-		if childPID > 0 {
-			break
-		}
-		if time.Now().After(deadline) {
-			_ = command.Process.Kill()
-			t.Fatal("compiled descendant did not start")
-		}
-		time.Sleep(time.Millisecond)
-	}
-	if err := command.Process.Signal(syscall.SIGTERM); err != nil {
-		t.Fatal(err)
-	}
-	done := make(chan error, 1)
-	go func() { done <- command.Wait() }()
-	select {
-	case err := <-done:
-		if err == nil || !strings.Contains(output.String(), "checkout changed") {
-			t.Fatalf("compiled cancellation did not reconcile mutation: %s: %v", output.String(), err)
-		}
-	case <-time.After(3 * time.Second):
-		_ = command.Process.Kill()
-		t.Fatal("compiled cancellation was not bounded")
-	}
-	deadline = time.Now().Add(30 * time.Second)
-	for {
-		err := syscall.Kill(childPID, 0)
-		if errors.Is(err, syscall.ESRCH) {
-			break
-		}
-		if time.Now().After(deadline) {
-			_ = syscall.Kill(childPID, syscall.SIGKILL)
-			t.Fatal("compiled cancellation left a descendant live")
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+	command := exec.CommandContext(t.Context(), runner, manifestPath)
+
+	return childPIDPath, command
 }
 
+//nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 func TestCompiledConformanceLeaderFirstCancellationRetiresDescendant(t *testing.T) {
 	root := t.TempDir()
 	runner := buildConformanceBinary(t, root)
@@ -386,7 +428,7 @@ func TestCompiledConformanceLeaderFirstCancellationRetiresDescendant(t *testing.
 		"conformance", mutation, childPIDPath, leaderExitPath,
 	}}}
 	writeCompiledConformanceManifest(t, manifestPath, manifest)
-	command := exec.Command(runner, manifestPath)
+	command := exec.CommandContext(t.Context(), runner, manifestPath)
 	var output bytes.Buffer
 	command.Stdout, command.Stderr = &output, &output
 	if err := command.Start(); err != nil {
@@ -401,21 +443,23 @@ func TestCompiledConformanceLeaderFirstCancellationRetiresDescendant(t *testing.
 	select {
 	case err := <-done:
 		if err == nil || !strings.Contains(output.String(), "checkout changed") {
-			_ = syscall.Kill(childPID, syscall.SIGKILL)
+			_ = syscall.Kill(childPID, syscall.SIGKILL) //nolint:errcheck // The process may already have exited; this only makes sure it is gone.
 			t.Fatalf("leader-first cancellation reconciled before late mutation: %s: %v", output.String(), err)
 		}
 	case <-time.After(3 * time.Second):
-		_ = command.Process.Kill()
-		_ = syscall.Kill(childPID, syscall.SIGKILL)
+		_ = command.Process.Kill()                  //nolint:errcheck // The process may already have exited; this only makes sure it is gone.
+		_ = syscall.Kill(childPID, syscall.SIGKILL) //nolint:errcheck // The process may already have exited; this only makes sure it is gone.
 		t.Fatal("leader-first cancellation was not bounded")
 	}
 	if signalError := syscall.Kill(childPID, 0); !errors.Is(signalError, syscall.ESRCH) {
-		_ = syscall.Kill(childPID, syscall.SIGKILL)
+		_ = syscall.Kill(childPID, syscall.SIGKILL) //nolint:errcheck // The process may already have exited; this only makes sure it is gone.
 		t.Fatalf("leader-first descendant survived reconciliation: %v", signalError)
 	}
 }
 
+//nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 func TestCompiledConformanceCompletedLeaderRetiresDescendant(t *testing.T) {
+	//nolint:paralleltest // Each case writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 	for _, fixture := range []struct {
 		name string
 		exit int
@@ -438,7 +482,7 @@ func TestCompiledConformanceCompletedLeaderRetiresDescendant(t *testing.T) {
 				"/bin/sh", "-c", script, "conformance", childPIDPath, mutation,
 			}}}
 			writeCompiledConformanceManifest(t, manifestPath, manifest)
-			command := exec.Command(runner, manifestPath)
+			command := exec.CommandContext(t.Context(), runner, manifestPath)
 			var output bytes.Buffer
 			command.Stdout, command.Stderr = &output, &output
 			if err := command.Start(); err != nil {
@@ -464,17 +508,18 @@ func TestCompiledConformanceCompletedLeaderRetiresDescendant(t *testing.T) {
 				err = <-runnerDone
 			}
 			if err == nil || !strings.Contains(output.String(), "checkout changed") {
-				_ = syscall.Kill(childPID, syscall.SIGKILL)
+				_ = syscall.Kill(childPID, syscall.SIGKILL) //nolint:errcheck // The process may already have exited; this only makes sure it is gone.
 				t.Fatalf("completed leader reconciled before late mutation: %s: %v", output.String(), err)
 			}
 			if signalError := syscall.Kill(childPID, 0); !errors.Is(signalError, syscall.ESRCH) {
-				_ = syscall.Kill(childPID, syscall.SIGKILL)
+				_ = syscall.Kill(childPID, syscall.SIGKILL) //nolint:errcheck // The process may already have exited; this only makes sure it is gone.
 				t.Fatalf("completed leader descendant survived reconciliation: %v", signalError)
 			}
 		})
 	}
 }
 
+//nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 func TestCompiledConformanceRejectsTamperedPinnedBinary(t *testing.T) {
 	root := t.TempDir()
 	runner := buildConformanceBinary(t, root)
@@ -493,7 +538,7 @@ func TestCompiledConformanceRejectsTamperedPinnedBinary(t *testing.T) {
 	}}}
 	manifest.Consumers[0].Gates = []conformance.Command{{Arguments: []string{"/bin/sh", "-c", `"$HIPPO_BIN"`}}}
 	writeCompiledConformanceManifest(t, manifestPath, manifest)
-	command := exec.Command(runner, manifestPath)
+	command := exec.CommandContext(t.Context(), runner, manifestPath)
 	output, err := command.CombinedOutput()
 	if err == nil {
 		t.Fatalf("tampered pinned binary was accepted: %s: %v", output, err)
@@ -509,6 +554,7 @@ func TestCompiledConformanceRejectsTamperedPinnedBinary(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 func TestCompiledConformanceParallelGateCannotReplacePinnedBinary(t *testing.T) {
 	root := t.TempDir()
 	runner := buildConformanceBinary(t, root)
@@ -536,7 +582,7 @@ func TestCompiledConformanceParallelGateCannotReplacePinnedBinary(t *testing.T) 
 		"conformance", ready, replaced,
 	}}}
 	writeCompiledConformanceManifest(t, manifestPath, manifest)
-	command := exec.Command(runner, manifestPath)
+	command := exec.CommandContext(t.Context(), runner, manifestPath)
 	output, runError := command.CombinedOutput()
 	if runError == nil || !strings.Contains(string(output), "checkout changed") {
 		t.Fatalf("parallel replacement attempt was not reconciled: %s: %v", output, runError)
@@ -552,7 +598,9 @@ func TestCompiledConformanceParallelGateCannotReplacePinnedBinary(t *testing.T) 
 	}
 }
 
+//nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 func TestCompiledConformanceCapacitySkipDoesNotHideIntegrity(t *testing.T) {
+	//nolint:paralleltest // Each case writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 	for _, fixture := range []struct {
 		name           string
 		command        string
@@ -586,7 +634,7 @@ func TestCompiledConformanceCapacitySkipDoesNotHideIntegrity(t *testing.T) {
 				Command: conformance.Command{Arguments: []string{"/bin/sh", "-c", fixture.command, "conformance", privateSentinel}},
 			}}
 			writeCompiledConformanceManifest(t, manifestPath, manifest)
-			command := exec.Command(runner, manifestPath)
+			command := exec.CommandContext(t.Context(), runner, manifestPath)
 			output, err := command.CombinedOutput()
 			if err == nil || strings.Contains(string(output), "skipped") {
 				t.Fatalf("integrity failure was treated as a capacity skip: %s: %v", output, err)
@@ -601,6 +649,7 @@ func TestCompiledConformanceCapacitySkipDoesNotHideIntegrity(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 func TestCompiledConformanceProtocolMismatchIsNotCapacitySkip(t *testing.T) {
 	root := t.TempDir()
 	runner := buildConformanceBinary(t, root)
@@ -618,7 +667,7 @@ func TestCompiledConformanceProtocolMismatchIsNotCapacitySkip(t *testing.T) {
 		"/bin/sh", "-c", `printf started > "$1"`, "conformance", gateMarker,
 	}}}
 	writeCompiledConformanceManifest(t, manifestPath, manifest)
-	command := exec.Command(runner, manifestPath)
+	command := exec.CommandContext(t.Context(), runner, manifestPath)
 	output, runError := command.CombinedOutput()
 	if runError == nil || strings.Contains(string(output), "skipped") {
 		t.Fatalf("protocol mismatch passed as a capacity skip: %s: %v", output, runError)
@@ -632,7 +681,10 @@ func TestCompiledConformanceProtocolMismatchIsNotCapacitySkip(t *testing.T) {
 // that had started, so it is never a skip. With a never-started receipt beside
 // it only the reason can refuse it, which is the case that proves the runner
 // reads the reason rather than the status.
+//
+//nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 func TestCompiledConformancePressureShedIsNotCapacitySkip(t *testing.T) {
+	//nolint:paralleltest // Each case writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 	for _, testCase := range []struct {
 		name         string
 		writeReceipt bool
@@ -662,7 +714,7 @@ func TestCompiledConformancePressureShedIsNotCapacitySkip(t *testing.T) {
 			}}}
 			writeCompiledConformanceManifest(t, manifestPath, manifest)
 
-			output, runError := exec.Command(runner, manifestPath).CombinedOutput()
+			output, runError := exec.CommandContext(t.Context(), runner, manifestPath).CombinedOutput()
 			if runError == nil || strings.Contains(string(output), "skipped") {
 				t.Fatalf("a pressure shed passed as a capacity skip: %s: %v", output, runError)
 			}
@@ -673,7 +725,9 @@ func TestCompiledConformancePressureShedIsNotCapacitySkip(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 func TestCompiledConformanceCapacitySkipRequiresNewNeverStartedReceipt(t *testing.T) {
+	//nolint:paralleltest // Each case writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 	for _, testCase := range []struct {
 		name         string
 		writeReceipt bool
@@ -700,7 +754,7 @@ func TestCompiledConformanceCapacitySkipRequiresNewNeverStartedReceipt(t *testin
 			}}
 			writeCompiledConformanceManifest(t, manifestPath, manifest)
 
-			command := exec.Command(runner, manifestPath)
+			command := exec.CommandContext(t.Context(), runner, manifestPath)
 			output, runError := command.CombinedOutput()
 			accepted := runError == nil && strings.Contains(string(output), "skipped")
 			if accepted != testCase.wantAccepted {
@@ -710,9 +764,11 @@ func TestCompiledConformanceCapacitySkipRequiresNewNeverStartedReceipt(t *testin
 	}
 }
 
+//nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 func TestCompiledConformanceSetupErrorsStayPrivate(t *testing.T) {
 	buildRoot := t.TempDir()
 	runner := buildConformanceBinary(t, buildRoot)
+	//nolint:paralleltest // Each case shares one in-memory host double, whose records are not synchronised, with the other cases.
 	for _, fixture := range []struct {
 		name     string
 		category string
@@ -728,20 +784,7 @@ func TestCompiledConformanceSetupErrorsStayPrivate(t *testing.T) {
 			name: "uncreatable_shared_root", category: "conformance shared root is unavailable",
 			prepare: func(t *testing.T, root string) string {
 				t.Helper()
-				hippoBinary := filepath.Join(root, "hippo-source")
-				if err := os.WriteFile(hippoBinary, []byte("#!/bin/sh\nexit 0\n"), 0o700); err != nil {
-					t.Fatal(err)
-				}
-				manifest, manifestPath := compiledConformanceManifest(t, root, hippoBinary)
-				blocker := filepath.Join(root, "private-uncreatable-shared-root-sentinel")
-				if err := os.Mkdir(blocker, 0o500); err != nil {
-					t.Fatal(err)
-				}
-				t.Cleanup(func() { _ = os.Chmod(blocker, 0o700) })
-				manifest.SharedRoot = filepath.Join(blocker, "nested")
-				writeCompiledConformanceManifest(t, manifestPath, manifest)
-
-				return manifestPath
+				return compiledConformanceSetupErrorsStayPrivateStep1(t, root)
 			},
 		},
 	} {
@@ -752,13 +795,37 @@ func TestCompiledConformanceSetupErrorsStayPrivate(t *testing.T) {
 			if directError == nil || !strings.Contains(directError.Error(), fixture.category) || strings.Contains(directError.Error(), root) {
 				t.Fatalf("direct setup error was not private: %v", directError)
 			}
-			command := exec.Command(runner, manifestPath)
+			command := exec.CommandContext(t.Context(), runner, manifestPath)
 			output, runError := command.CombinedOutput()
 			if runError == nil || !strings.Contains(string(output), fixture.category) || strings.Contains(string(output), root) {
 				t.Fatalf("compiled setup error was not private: %s: %v", output, runError)
 			}
 		})
 	}
+}
+
+// compiledConformanceSetupErrorsStayPrivateStep1 is one step of TestCompiledConformanceSetupErrorsStayPrivate.
+func compiledConformanceSetupErrorsStayPrivateStep1(t *testing.T, root string) string {
+	t.Helper()
+
+	hippoBinary := filepath.Join(root, "hippo-source")
+	if err := os.WriteFile(hippoBinary, []byte("#!/bin/sh\nexit 0\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	manifest, manifestPath := compiledConformanceManifest(t, root, hippoBinary)
+	blocker := filepath.Join(root, "private-uncreatable-shared-root-sentinel")
+	if err := os.Mkdir(blocker, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := os.Chmod(blocker, 0o700); err != nil {
+			t.Errorf("os.Chmod: %v", err)
+		}
+	})
+	manifest.SharedRoot = filepath.Join(blocker, "nested")
+	writeCompiledConformanceManifest(t, manifestPath, manifest)
+
+	return manifestPath
 }
 
 func waitForConformancePID(t *testing.T, path string) int {
@@ -768,7 +835,9 @@ func waitForConformancePID(t *testing.T, path string) int {
 		data, err := os.ReadFile(path)
 		var pid int
 		if err == nil {
-			_, _ = fmt.Sscan(string(data), &pid)
+			if _, err := fmt.Sscan(string(data), &pid); err != nil {
+				t.Fatalf("fmt.Sscan: %v", err)
+			}
 		}
 		if pid > 0 {
 			return pid
@@ -780,6 +849,7 @@ func waitForConformancePID(t *testing.T, path string) int {
 	}
 }
 
+//nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 func TestCompiledConformanceCancellationPreventsNextBootstrapStart(t *testing.T) {
 	root := t.TempDir()
 	runner := buildConformanceBinary(t, root)
@@ -798,7 +868,7 @@ func TestCompiledConformanceCancellationPreventsNextBootstrapStart(t *testing.T)
 		{Arguments: []string{"/bin/sh", "-c", `printf started > "$1"`, "conformance", nextStarted}},
 	}
 	writeCompiledConformanceManifest(t, manifestPath, manifest)
-	command := exec.Command(runner, manifestPath)
+	command := exec.CommandContext(t.Context(), runner, manifestPath)
 	output, err := command.CombinedOutput()
 	if err == nil {
 		t.Fatal("compiled conformance ignored bootstrap cancellation")
@@ -812,6 +882,7 @@ func TestCompiledConformanceCancellationPreventsNextBootstrapStart(t *testing.T)
 	}
 }
 
+//nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 func TestConformanceApplicationRunsTwoIdenticalDeferralInvocations(t *testing.T) {
 	root := t.TempDir()
 	// This private admission fixture has exactly the two outcomes the declared

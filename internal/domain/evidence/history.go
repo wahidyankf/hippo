@@ -10,11 +10,20 @@ import (
 	"github.com/wahidyankf/hippo/internal/policy"
 )
 
+// A history aggregate key holds the source, class, tier and outcome, then a key and a value for each tag.
+const (
+	aggregateKeyFields = 4
+	tagKeyFields       = 2
+)
+
 const (
 	// RawRetention is the rolling lifetime of compressed raw evidence.
 	RawRetention = 7 * 24 * time.Hour
 	// HistoryRetention is the rolling lifetime of queryable summary evidence.
 	HistoryRetention = 30 * 24 * time.Hour
+	// TemporaryRetention is the age after which an abandoned atomic-write temporary file is expired; younger ones may
+	// still belong to a writer that is about to publish them.
+	TemporaryRetention = time.Hour
 	// RawMaximumBytes is the shared compressed raw-evidence cap.
 	RawMaximumBytes = int64(512 * 1024 * 1024)
 	// HistoryMaxBytes is the shared compacted-summary cap.
@@ -94,24 +103,35 @@ func MatchesClass(recorded policy.RecordedTaskClass, wanted policy.TaskClass) bo
 
 // MatchesQuery applies the validated history query to one summary.
 func MatchesQuery(summary Summary, query Query) bool {
-	if query.Source != "" && summary.Source != query.Source || !MatchesClass(summary.TaskClass, query.Class) ||
-		query.Tier != "" && summary.ResourceTier != query.Tier ||
-		query.Outcome != OutcomeUnset && summary.Outcome.Outcome() != query.Outcome {
-		return false
-	}
+	return matchesQueryFields(summary, query) && matchesQueryTags(summary, query) && withinQueryWindow(summary, query)
+}
+
+// matchesQueryFields reports whether the summary has the source, class, tier, and outcome the query names.
+func matchesQueryFields(summary Summary, query Query) bool {
+	return (query.Source == "" || summary.Source == query.Source) && MatchesClass(summary.TaskClass, query.Class) &&
+		(query.Tier == "" || summary.ResourceTier == query.Tier) &&
+		(query.Outcome == OutcomeUnset || summary.Outcome.Outcome() == query.Outcome)
+}
+
+// matchesQueryTags reports whether the summary carries every tag value the query names.
+func matchesQueryTags(summary Summary, query Query) bool {
 	for key, value := range query.Tags {
 		if summary.Tags[key] != value {
 			return false
 		}
 	}
-	if query.Since > 0 {
-		measured := SummaryTime(summary, time.Time{})
-		if measured.IsZero() || measured.Before(query.Now.Add(-query.Since)) {
-			return false
-		}
-	}
 
 	return true
+}
+
+// withinQueryWindow reports whether the summary was measured within the query's window, when it has one.
+func withinQueryWindow(summary Summary, query Query) bool {
+	if query.Since <= 0 {
+		return true
+	}
+	measured := SummaryTime(summary, time.Time{})
+
+	return !measured.IsZero() && !measured.Before(query.Now.Add(-query.Since))
 }
 
 // HealthyPromotionSummary checks the aggregate safety conditions for owner promotion.
@@ -168,46 +188,12 @@ func EvaluatePromotion(rows []Summary, criteria PromotionCriteria) (PromotionEva
 func AggregateHistoryRows(rows []Summary) []Summary {
 	groups := map[string]Summary{}
 	for _, row := range rows {
-		tagKeys := make([]string, 0, len(row.Tags))
-		for tagKey := range row.Tags {
-			tagKeys = append(tagKeys, tagKey)
-		}
-		sort.Strings(tagKeys)
-		parts := make([]string, 0, 4+2*len(tagKeys))
-		parts = append(parts, row.Source, row.TaskClass.String(), row.ResourceTier, row.Outcome.String())
-		for _, tagKey := range tagKeys {
-			parts = append(parts, tagKey, row.Tags[tagKey])
-		}
-		key := strings.Join(parts, "\x00")
+		key := aggregateKey(row)
 		aggregate := groups[key]
 		if aggregate.AggregateCount == 0 {
-			aggregate = Summary{
-				SchemaVersion: 5, Source: row.Source, Tags: row.Tags, TaskClass: row.TaskClass,
-				ResourceTier: row.ResourceTier, Outcome: row.Outcome,
-				StartedAt: row.StartedAt, FinishedAt: row.FinishedAt,
-			}
-			hash := sha256.Sum256([]byte(key))
-			aggregate.RunID = "aggregate-" + hex.EncodeToString(hash[:8])
+			aggregate = newAggregate(row, key)
 		}
-		count := max(row.AggregateCount, 1)
-		aggregate.AggregateCount += count
-		if row.AvailableNonCompressedEstimateMinBytes != nil &&
-			(aggregate.AvailableNonCompressedEstimateMinBytes == nil ||
-				*row.AvailableNonCompressedEstimateMinBytes < *aggregate.AvailableNonCompressedEstimateMinBytes) {
-			value := *row.AvailableNonCompressedEstimateMinBytes
-			aggregate.AvailableNonCompressedEstimateMinBytes = &value
-		}
-		if row.MemoryPressureLevelMax != nil &&
-			(aggregate.MemoryPressureLevelMax == nil || *row.MemoryPressureLevelMax > *aggregate.MemoryPressureLevelMax) {
-			value := *row.MemoryPressureLevelMax
-			aggregate.MemoryPressureLevelMax = &value
-		}
-		aggregate.CPUUtilizationP95Percent = max(aggregate.CPUUtilizationP95Percent, row.CPUUtilizationP95Percent)
-		aggregate.SwapOutsDelta += row.SwapOutsDelta
-		aggregate.PeakOwnerCount = max(aggregate.PeakOwnerCount, row.PeakOwnerCount)
-		if SummaryTime(row, time.Time{}).After(SummaryTime(aggregate, time.Time{})) {
-			aggregate.FinishedAt = row.FinishedAt
-		}
+		mergeAggregateRow(&aggregate, row)
 		groups[key] = aggregate
 	}
 	result := make([]Summary, 0, len(groups))
@@ -217,4 +203,56 @@ func AggregateHistoryRows(rows []Summary) []Summary {
 	sort.Slice(result, func(left, right int) bool { return result[left].RunID < result[right].RunID })
 
 	return result
+}
+
+// aggregateKey joins the row's source, class, tier, outcome, and sorted tags into its group key.
+func aggregateKey(row Summary) string {
+	tagKeys := make([]string, 0, len(row.Tags))
+	for tagKey := range row.Tags {
+		tagKeys = append(tagKeys, tagKey)
+	}
+	sort.Strings(tagKeys)
+	parts := make([]string, 0, aggregateKeyFields+tagKeyFields*len(tagKeys))
+	parts = append(parts, row.Source, row.TaskClass.String(), row.ResourceTier, row.Outcome.String())
+	for _, tagKey := range tagKeys {
+		parts = append(parts, tagKey, row.Tags[tagKey])
+	}
+
+	return strings.Join(parts, "\x00")
+}
+
+// newAggregate starts the aggregate of the group key names, from its first row.
+func newAggregate(row Summary, key string) Summary {
+	aggregate := Summary{
+		SchemaVersion: summarySchemaVersion, Source: row.Source, Tags: row.Tags, TaskClass: row.TaskClass,
+		ResourceTier: row.ResourceTier, Outcome: row.Outcome,
+		StartedAt: row.StartedAt, FinishedAt: row.FinishedAt,
+	}
+	hash := sha256.Sum256([]byte(key))
+	aggregate.RunID = "aggregate-" + hex.EncodeToString(hash[:8])
+
+	return aggregate
+}
+
+// mergeAggregateRow adds one row's run count, safety extrema, swap-out delta, and finish time to the aggregate.
+func mergeAggregateRow(aggregate *Summary, row Summary) {
+	count := max(row.AggregateCount, 1)
+	aggregate.AggregateCount += count
+	if row.AvailableNonCompressedEstimateMinBytes != nil &&
+		(aggregate.AvailableNonCompressedEstimateMinBytes == nil ||
+			*row.AvailableNonCompressedEstimateMinBytes < *aggregate.AvailableNonCompressedEstimateMinBytes) {
+		value := *row.AvailableNonCompressedEstimateMinBytes
+		aggregate.AvailableNonCompressedEstimateMinBytes = &value
+	}
+	if row.MemoryPressureLevelMax != nil &&
+		(aggregate.MemoryPressureLevelMax == nil || *row.MemoryPressureLevelMax > *aggregate.MemoryPressureLevelMax) {
+		value := *row.MemoryPressureLevelMax
+		aggregate.MemoryPressureLevelMax = &value
+	}
+	aggregate.CPUUtilizationP95Percent = max(aggregate.CPUUtilizationP95Percent, row.CPUUtilizationP95Percent)
+	aggregate.SwapOutsDelta += row.SwapOutsDelta
+	aggregate.PeakOwnerCount = max(aggregate.PeakOwnerCount, row.PeakOwnerCount)
+	if SummaryTime(row, time.Time{}).After(SummaryTime(*aggregate, time.Time{})) {
+		aggregate.FinishedAt = row.FinishedAt
+	}
 }

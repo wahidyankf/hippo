@@ -84,8 +84,10 @@ func releaseTestConfig(collector policy.Collector) application.MonitorConfig {
 }
 
 func TestReleaseMonitorUsesInjectedTicksAndFinalizesAfterClosing(t *testing.T) {
+	t.Parallel()
+
 	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
-	defer cancel()
+	t.Cleanup(cancel)
 	clock := &releaseTestClock{ticks: make(chan time.Time, 1)}
 	clock.ticks <- time.Unix(101, 0)
 	collector := &releaseTestCollector{cancel: cancel}
@@ -104,6 +106,8 @@ func TestReleaseMonitorUsesInjectedTicksAndFinalizesAfterClosing(t *testing.T) {
 }
 
 func TestReleaseMonitorStopsFinalizationAtFailedPrimitive(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name string
 		want []string
@@ -116,6 +120,8 @@ func TestReleaseMonitorStopsFinalizationAtFailedPrimitive(t *testing.T) {
 	}
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			clock := &releaseTestClock{ticks: make(chan time.Time, 1)}
@@ -157,8 +163,10 @@ func (probe *releaseTestHealth) LoadAverage(context.Context) float64 {
 }
 
 func TestReleaseMonitorUsesHealthCapabilitiesAndKeepsUnavailableMetrics(t *testing.T) {
+	t.Parallel()
+
 	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	t.Cleanup(cancel)
 	clock := &releaseTestClock{ticks: make(chan time.Time, 1)}
 	clock.ticks <- time.Unix(101, 0)
 	collector := &releaseTestCollector{cancel: cancel}
@@ -186,6 +194,8 @@ func TestReleaseMonitorUsesHealthCapabilitiesAndKeepsUnavailableMetrics(t *testi
 }
 
 func TestReleaseMonitorValidatesEndpointsBeforeCancelledContext(t *testing.T) {
+	t.Parallel()
+
 	for _, test := range []struct{ name, health, origin string }{
 		{"missing health", "", "https://example.invalid"},
 		{"credentialed health", "http://user@localhost/", "https://example.invalid"},
@@ -193,6 +203,8 @@ func TestReleaseMonitorValidatesEndpointsBeforeCancelledContext(t *testing.T) {
 		{"routed query", "http://localhost/health", "https://example.invalid?query=1"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			ctx, cancel := context.WithCancel(context.Background())
 			cancel()
 			repository := &releaseTestRepository{}
@@ -229,6 +241,8 @@ func (collector *releaseCheckCollector) Collect(_ context.Context, previous poli
 }
 
 func TestReleaseCheckUsesBoundedConsecutiveObservationsAndTypedVerdicts(t *testing.T) {
+	t.Parallel()
+
 	memory, disk := 20*policy.GiB, 40*policy.GiB
 	pressure := 1
 	compressor := true
@@ -247,6 +261,8 @@ func TestReleaseCheckUsesBoundedConsecutiveObservationsAndTypedVerdicts(t *testi
 	}
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			sample := healthy
 			test.mutate(&sample)
 			collector := &releaseCheckCollector{sample: sample}
@@ -263,16 +279,25 @@ func TestReleaseCheckUsesBoundedConsecutiveObservationsAndTypedVerdicts(t *testi
 			if collector.readings != test.readings || waits != test.waits {
 				t.Fatalf("readings=%d waits=%d, want %d/%d", collector.readings, waits, test.readings, test.waits)
 			}
-			for index, previous := range collector.previous {
-				if index == 0 && len(previous) != 0 || index > 0 && (len(previous) != 1 || previous[0] != uint64(index)) {
-					t.Fatalf("CPU state at observation %d=%v", index, previous)
-				}
-			}
+			releaseCheckUsesBoundedConsecutiveObservationsAndTypedVerdictsStep1(t, collector)
 		})
 	}
 }
 
+// releaseCheckUsesBoundedConsecutiveObservationsAndTypedVerdictsStep1 is one step of TestReleaseCheckUsesBoundedConsecutiveObservationsAndTypedVerdicts.
+func releaseCheckUsesBoundedConsecutiveObservationsAndTypedVerdictsStep1(t *testing.T, collector *releaseCheckCollector) {
+	t.Helper()
+
+	for index, previous := range collector.previous {
+		if index == 0 && len(previous) != 0 || index > 0 && (len(previous) != 1 || previous[0] != uint64(index)) {
+			t.Fatalf("CPU state at observation %d=%v", index, previous)
+		}
+	}
+}
+
 func TestReleaseAssessmentUsesEvidencePortAndPreservesReaderFailure(t *testing.T) {
+	t.Parallel()
+
 	services := application.ReleaseServices{Evidence: &releaseTestRepository{}}
 	if _, err := services.AssessFile("summary"); !errors.Is(err, io.ErrClosedPipe) {
 		t.Fatalf("assessment error=%v", err)

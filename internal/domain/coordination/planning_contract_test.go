@@ -16,8 +16,12 @@ func planningInputs() (policy.Sample, policy.Resolution, coordination.Reservatio
 }
 
 func TestTierPlanningPinsExplicitDimensionsAndClampsBurstCapacity(t *testing.T) {
+	t.Parallel()
+
 	for _, explicit := range []bool{false, true} {
 		t.Run(map[bool]string{false: "safe burst", true: "explicit fixed dimensions"}[explicit], func(t *testing.T) {
+			t.Parallel()
+
 			sample, resolution, settings := planningInputs()
 			settings.MaxCPU, settings.MaxMemoryBytes = 3, 5*policy.GiB
 			cpu, memory := 0, int64(0)
@@ -41,6 +45,8 @@ func TestTierPlanningPinsExplicitDimensionsAndClampsBurstCapacity(t *testing.T) 
 }
 
 func TestTierPlanningRejectsImpossibleRequestsBeforeQueueing(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name   string
 		cpu    int
@@ -55,6 +61,8 @@ func TestTierPlanningRejectsImpossibleRequestsBeforeQueueing(t *testing.T) {
 	}
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			sample, resolution, settings := planningInputs()
 			plan, deadline, err := coordination.PlanTierReservation(sample, resolution, settings, "standard", test.cpu, test.memory)
 			if !errors.Is(err, coordination.ErrReservationReplan) || plan != (coordination.ReservationPlan{}) || deadline != 0 {
@@ -65,6 +73,8 @@ func TestTierPlanningRejectsImpossibleRequestsBeforeQueueing(t *testing.T) {
 }
 
 func TestTierPlanningRejectsUnsafeConfigurationAndHostFloors(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name   string
 		change func(*policy.Sample, *policy.Resolution, *coordination.ReservationPolicy)
@@ -89,6 +99,8 @@ func TestTierPlanningRejectsUnsafeConfigurationAndHostFloors(t *testing.T) {
 	}
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			sample, resolution, settings := planningInputs()
 			test.change(&sample, &resolution, &settings)
 			plan, deadline, err := coordination.PlanTierReservation(sample, resolution, settings, "standard", 0, 0)
@@ -100,6 +112,8 @@ func TestTierPlanningRejectsUnsafeConfigurationAndHostFloors(t *testing.T) {
 }
 
 func TestFairSharePlanningRejectsMemoryBelowImmutableFloor(t *testing.T) {
+	t.Parallel()
+
 	sample, resolution, settings := planningInputs()
 	settings.MaxMemoryBytes = coordination.MinimumReservationMemoryBytes - 1
 	plan, err := coordination.PlanReservation(sample, resolution, settings, 0, 0)

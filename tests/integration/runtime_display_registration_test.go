@@ -67,12 +67,16 @@ func assertRegisteredDisplay(t *testing.T, root, runID string) {
 }
 
 func TestRuntimeDisplayPublishedAtFirstVisibleRegistration(t *testing.T) {
+	t.Parallel()
+
 	for _, reservation := range []bool{false, true} {
 		name := "exclusive"
 		if reservation {
 			name = "reservation"
 		}
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
 			root := t.TempDir()
 			config := displayRegistrationConfig(root, reservation)
 			engine := runtime.NewEngine()
@@ -86,6 +90,8 @@ func TestRuntimeDisplayPublishedAtFirstVisibleRegistration(t *testing.T) {
 }
 
 func TestRuntimeDisplayPublishedAtFirstVisibleWaiter(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	config := displayRegistrationConfig(root, true)
 	owner := displayRegister(t, runtime.NewEngine(), config)

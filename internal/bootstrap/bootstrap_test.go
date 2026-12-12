@@ -32,6 +32,8 @@ func (collector *countingCollector) Collect(_ context.Context, previous policy.C
 }
 
 func TestBootstrapUsesPauseChangedBeforeRun(t *testing.T) {
+	t.Parallel()
+
 	now := time.Date(2026, 9, 17, 8, 0, 0, 0, time.UTC)
 	collector := &countingCollector{now: now}
 	boundary := bootstrap.WithDefaults(system.Production, cli.Application{
@@ -45,7 +47,7 @@ func TestBootstrapUsesPauseChangedBeforeRun(t *testing.T) {
 		now = now.Add(duration)
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 250*time.Millisecond)
-	defer cancel()
+	t.Cleanup(cancel)
 	code, err := boundary.Run(ctx, []string{"status", "--json"})
 	if code != 0 || err != nil || pauses != 1 || collector.calls != 2 {
 		t.Fatalf("status after changing pause: exit=%d error=%v pauses=%d samples=%d, want 0/nil/1/2", code, err, pauses, collector.calls)
@@ -53,6 +55,8 @@ func TestBootstrapUsesPauseChangedBeforeRun(t *testing.T) {
 }
 
 func TestBootstrapUsesCollectorClockAndStreamsChangedBeforeRun(t *testing.T) {
+	t.Parallel()
+
 	now := time.Date(2026, 9, 17, 8, 0, 0, 0, time.UTC)
 	original, replacement := &countingCollector{now: now}, &countingCollector{now: now}
 	oldOutput, newOutput := &bytes.Buffer{}, &bytes.Buffer{}
@@ -69,7 +73,7 @@ func TestBootstrapUsesCollectorClockAndStreamsChangedBeforeRun(t *testing.T) {
 		return now
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
-	defer cancel()
+	t.Cleanup(cancel)
 	code, err := boundary.Run(ctx, []string{"status", "--json"})
 	if code != 0 || err != nil || original.calls != 0 || replacement.calls != 2 || clockCalls == 0 {
 		t.Fatalf("status after changing dependencies: exit=%d error=%v old/new samples=%d/%d clock=%d", code, err, original.calls, replacement.calls, clockCalls)
@@ -80,8 +84,12 @@ func TestBootstrapUsesCollectorClockAndStreamsChangedBeforeRun(t *testing.T) {
 }
 
 func TestBootstrapPreservesCustomMonitorCallbacks(t *testing.T) {
+	t.Parallel()
+
 	for _, when := range []string{"before composition", "after composition"} {
 		t.Run(when, func(t *testing.T) {
+			t.Parallel()
+
 			root := t.TempDir()
 			collector := &countingCollector{}
 			calls := 0

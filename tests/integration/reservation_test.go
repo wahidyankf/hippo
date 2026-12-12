@@ -53,9 +53,11 @@ func integrationReservationPlan(cpu int, memory int64) guard.ReservationPlan {
 }
 
 func TestCompiledReservationRejectsHIPPOConcurrencyMappingBeforeChild(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	binary := filepath.Join(root, "hippo")
-	build := exec.Command("go", "build", "-o", binary, "./cmd/hippo")
+	build := exec.CommandContext(t.Context(), "go", "build", "-o", binary, "./cmd/hippo")
 	build.Dir = integrationModuleRoot(t)
 	if output, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("build HIPPO: %s: %v", output, err)
@@ -66,7 +68,7 @@ func TestCompiledReservationRejectsHIPPOConcurrencyMappingBeforeChild(t *testing
 	}
 	for _, name := range []string{"HIPPO_ROOT", "HIPPO_RESERVED_MEMORY_BYTES", "HIPPO_CONFIG", "HIPPO_DEFAULT_CONFIG"} {
 		marker := filepath.Join(root, name+"-started")
-		command := exec.Command(
+		command := exec.CommandContext(t.Context(),
 			binary, "run", "--config", configPath, "--disk-path", ".",
 			"--reserve-cpu", "1", "--reserve-memory-mib", "256", "--concurrency-env", name,
 			"--", "/bin/sh", "-c", `printf started > "$CHILD_MARKER"`,
@@ -86,6 +88,8 @@ func TestCompiledReservationRejectsHIPPOConcurrencyMappingBeforeChild(t *testing
 }
 
 func TestReservationRecoversOwnerWhosePIDWasReused(t *testing.T) {
+	t.Parallel()
+
 	if os.Getenv("HIPPO_STALE_RESERVATION_HELPER") == "1" {
 		root := os.Getenv("HIPPO_STALE_RESERVATION_ROOT")
 		session, err := runtimewiring.AcquireReservation(
@@ -100,7 +104,7 @@ func TestReservationRecoversOwnerWhosePIDWasReused(t *testing.T) {
 	}
 
 	root := t.TempDir()
-	command := exec.Command(os.Args[0], "-test.run=^TestReservationRecoversOwnerWhosePIDWasReused$") //nolint:gosec // The current signed test binary is the intentional subprocess boundary.
+	command := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestReservationRecoversOwnerWhosePIDWasReused$") //nolint:gosec // The current signed test binary is the intentional subprocess boundary.
 	command.Env = append(os.Environ(), "HIPPO_STALE_RESERVATION_HELPER=1", "HIPPO_STALE_RESERVATION_ROOT="+root)
 	if output, err := command.CombinedOutput(); err != nil {
 		t.Fatalf("stale owner helper failed: %s: %v", output, err)
@@ -111,6 +115,14 @@ func TestReservationRecoversOwnerWhosePIDWasReused(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	reservationRecoversOwnerWhosePIDWasReusedStep1(t, data, ledgerPath, root)
+}
+
+// reservationRecoversOwnerWhosePIDWasReusedStep1 is one step of TestReservationRecoversOwnerWhosePIDWasReused.
+func reservationRecoversOwnerWhosePIDWasReusedStep1(t *testing.T, data []byte, ledgerPath, root string) {
+	t.Helper()
+
+	var err error
 	var ledger map[string]any
 	if err = json.Unmarshal(data, &ledger); err != nil {
 		t.Fatal(err)
@@ -145,6 +157,8 @@ func TestReservationRecoversOwnerWhosePIDWasReused(t *testing.T) {
 }
 
 func TestOnlyOneConcurrentOwnerWinsTheLastVectorSlot(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	owner, err := runtimewiring.AcquireReservation(
 		context.Background(), root, "", policy.TaskService, "balanced", "",
@@ -180,6 +194,13 @@ func TestOnlyOneConcurrentOwnerWinsTheLastVectorSlot(t *testing.T) {
 			t.Fatal(acquireError)
 		}
 	}
+	onlyOneConcurrentOwnerWinsTheLastVectorSlotStep1(t, results, root, owner)
+}
+
+// onlyOneConcurrentOwnerWinsTheLastVectorSlotStep1 is one step of TestOnlyOneConcurrentOwnerWinsTheLastVectorSlot.
+func onlyOneConcurrentOwnerWinsTheLastVectorSlotStep1(t *testing.T, results chan *guard.Session, root string, owner *guard.Session) {
+	t.Helper()
+
 	winners := []*guard.Session{}
 	for session := range results {
 		if session != nil {
@@ -202,6 +223,8 @@ func TestOnlyOneConcurrentOwnerWinsTheLastVectorSlot(t *testing.T) {
 }
 
 func TestConcurrentVictimSelectionAndReleaseKeepsLedgerConsistent(t *testing.T) {
+	t.Parallel()
+
 	for iteration := range 20 {
 		root := t.TempDir()
 		service, err := runtimewiring.AcquireReservation(
@@ -218,43 +241,53 @@ func TestConcurrentVictimSelectionAndReleaseKeepsLedgerConsistent(t *testing.T) 
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err = guard.ActivateReservation(root, service, 30_000+iteration*2); err != nil {
-			t.Fatal(err)
-		}
-		if err = guard.ActivateReservation(root, ephemeral, 30_001+iteration*2); err != nil {
-			t.Fatal(err)
-		}
-
-		errorsFound := make(chan error, 2)
-		var group sync.WaitGroup
-		group.Go(func() {
-			errorsFound <- retryDeferred(func() error {
-				_, _, selectionError := guard.SelectPressureVictim(root, guard.ShedCausePressure)
-
-				return selectionError
-			})
-		})
-		group.Go(func() {
-			errorsFound <- retryDeferred(func() error { return guard.ReleaseReservation(root, ephemeral) })
-		})
-		group.Wait()
-		close(errorsFound)
-		for operationError := range errorsFound {
-			if operationError != nil {
-				t.Fatal(operationError)
-			}
-		}
-		totals, statusError := guard.ReservationStatus(context.Background(), root)
-		if statusError != nil || totals.ActiveOwners != 1 || totals.Allocated.CPU != 1 || totals.Allocated.MemoryBytes != 256*policy.MiB {
-			t.Fatalf("iteration %d left inconsistent totals %+v error=%v", iteration, totals, statusError)
-		}
-		if err = guard.ReleaseReservation(root, service); err != nil {
-			t.Fatal(err)
-		}
+		concurrentVictimSelectionAndReleaseKeepsLedgerConsistentStep1(t, root, service, iteration, ephemeral)
 	}
 }
 
-func TestConcurrentVictimSelectorsCannotCascadeBeforeOwnedRelease(t *testing.T) { //nolint:gocognit // The race regression keeps both selectors, owner observation, and post-release election in one lifecycle.
+// concurrentVictimSelectionAndReleaseKeepsLedgerConsistentStep1 is one step of TestConcurrentVictimSelectionAndReleaseKeepsLedgerConsistent.
+func concurrentVictimSelectionAndReleaseKeepsLedgerConsistentStep1(t *testing.T, root string, service *guard.Session, iteration int, ephemeral *guard.Session) {
+	t.Helper()
+
+	var err error
+	if err = guard.ActivateReservation(root, service, 30_000+iteration*2); err != nil {
+		t.Fatal(err)
+	}
+	if err = guard.ActivateReservation(root, ephemeral, 30_001+iteration*2); err != nil {
+		t.Fatal(err)
+	}
+
+	errorsFound := make(chan error, 2)
+	var group sync.WaitGroup
+	group.Go(func() {
+		errorsFound <- retryDeferred(func() error {
+			_, _, selectionError := guard.SelectPressureVictim(root, guard.ShedCausePressure)
+
+			return selectionError
+		})
+	})
+	group.Go(func() {
+		errorsFound <- retryDeferred(func() error { return guard.ReleaseReservation(root, ephemeral) })
+	})
+	group.Wait()
+	close(errorsFound)
+	for operationError := range errorsFound {
+		if operationError != nil {
+			t.Fatal(operationError)
+		}
+	}
+	totals, statusError := guard.ReservationStatus(context.Background(), root)
+	if statusError != nil || totals.ActiveOwners != 1 || totals.Allocated.CPU != 1 || totals.Allocated.MemoryBytes != 256*policy.MiB {
+		t.Fatalf("iteration %d left inconsistent totals %+v error=%v", iteration, totals, statusError)
+	}
+	if err = guard.ReleaseReservation(root, service); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestConcurrentVictimSelectorsCannotCascadeBeforeOwnedRelease(t *testing.T) {
+	t.Parallel()
+
 	for iteration := range 25 {
 		root := t.TempDir()
 		service, err := runtimewiring.AcquireReservation(
@@ -271,12 +304,7 @@ func TestConcurrentVictimSelectorsCannotCascadeBeforeOwnedRelease(t *testing.T) 
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err = guard.ActivateReservation(root, service, 40_000+iteration*2); err != nil {
-			t.Fatal(err)
-		}
-		if err = guard.ActivateReservation(root, ephemeral, 40_001+iteration*2); err != nil {
-			t.Fatal(err)
-		}
+		concurrentVictimSelectorsCannotCascadeBeforeOwnedReleaseChecks(t, root, service, iteration, ephemeral)
 
 		const selectors = 12
 		start := make(chan struct{})
@@ -296,10 +324,10 @@ func TestConcurrentVictimSelectorsCannotCascadeBeforeOwnedRelease(t *testing.T) 
 				var selected bool
 
 				selectionError := retryDeferred(func() error {
-					candidate, chose, err := guard.SelectPressureVictim(root, guard.ShedCausePressure)
+					candidate, chose, selectPressureVictimError := guard.SelectPressureVictim(root, guard.ShedCausePressure)
 					victim, selected = candidate, chose
 
-					return err
+					return selectPressureVictimError
 				})
 				results <- selectionResult{victim: victim, selected: selected}
 				errorsFound <- selectionError
@@ -308,37 +336,66 @@ func TestConcurrentVictimSelectorsCannotCascadeBeforeOwnedRelease(t *testing.T) 
 		close(start)
 		group.Wait()
 		close(results)
-		close(errorsFound)
-		for selectionError := range errorsFound {
-			if selectionError != nil {
-				t.Fatalf("iteration %d selector: %v", iteration, selectionError)
-			}
-		}
+		concurrentVictimSelectorsCannotCascadeBeforeOwnedReleaseStep2(t, errorsFound, iteration)
 		victims := make([]guard.ReservationOwner, 0, 1)
 		for result := range results {
 			if result.selected {
 				victims = append(victims, result.victim)
 			}
 		}
-		if len(victims) != 1 || victims[0].Token != ephemeral.Token {
-			t.Fatalf("iteration %d selected victims %+v", iteration, victims)
-		}
-		if victim, selected, selectionError := guard.SelectPressureVictim(root, guard.ShedCausePressure); selectionError != nil || selected {
-			t.Fatalf("iteration %d cascaded before release: victim=%+v selected=%v error=%v", iteration, victim, selected, selectionError)
-		}
-		if err = guard.ReleaseReservation(root, ephemeral); err != nil {
-			t.Fatal(err)
-		}
-		victim, selected, selectionError := guard.SelectPressureVictim(root, guard.ShedCausePressure)
-		if selectionError != nil || !selected || victim.Token != service.Token {
-			t.Fatalf("iteration %d did not select service after release: victim=%+v selected=%v error=%v", iteration, victim, selected, selectionError)
-		}
-		if err = guard.ReleaseReservation(root, service); err != nil {
-			t.Fatal(err)
+		concurrentVictimSelectorsCannotCascadeBeforeOwnedReleaseStep1(t, victims, ephemeral, iteration, root, service)
+	}
+}
+
+// concurrentVictimSelectorsCannotCascadeBeforeOwnedReleaseStep1 is one step of TestConcurrentVictimSelectorsCannotCascadeBeforeOwnedRelease.
+func concurrentVictimSelectorsCannotCascadeBeforeOwnedReleaseStep1(t *testing.T, victims []guard.ReservationOwner, ephemeral *guard.Session, iteration int, root string, service *guard.Session) {
+	t.Helper()
+
+	var err error
+	if len(victims) != 1 || victims[0].Token != ephemeral.Token {
+		t.Fatalf("iteration %d selected victims %+v", iteration, victims)
+	}
+	if victim, selected, selectionError := guard.SelectPressureVictim(root, guard.ShedCausePressure); selectionError != nil || selected {
+		t.Fatalf("iteration %d cascaded before release: victim=%+v selected=%v error=%v", iteration, victim, selected, selectionError)
+	}
+	if err = guard.ReleaseReservation(root, ephemeral); err != nil {
+		t.Fatal(err)
+	}
+	victim, selected, selectionError := guard.SelectPressureVictim(root, guard.ShedCausePressure)
+	if selectionError != nil || !selected || victim.Token != service.Token {
+		t.Fatalf("iteration %d did not select service after release: victim=%+v selected=%v error=%v", iteration, victim, selected, selectionError)
+	}
+	if err = guard.ReleaseReservation(root, service); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// concurrentVictimSelectorsCannotCascadeBeforeOwnedReleaseStep2 is one step of TestConcurrentVictimSelectorsCannotCascadeBeforeOwnedRelease.
+func concurrentVictimSelectorsCannotCascadeBeforeOwnedReleaseStep2(t *testing.T, errorsFound chan error, iteration int) {
+	t.Helper()
+
+	close(errorsFound)
+	for selectionError := range errorsFound {
+		if selectionError != nil {
+			t.Fatalf("iteration %d selector: %v", iteration, selectionError)
 		}
 	}
 }
 
+// concurrentVictimSelectorsCannotCascadeBeforeOwnedReleaseChecks is the checks TestConcurrentVictimSelectorsCannotCascadeBeforeOwnedRelease makes.
+func concurrentVictimSelectorsCannotCascadeBeforeOwnedReleaseChecks(t *testing.T, root string, service *guard.Session, iteration int, ephemeral *guard.Session) {
+	t.Helper()
+
+	var err error
+	if err = guard.ActivateReservation(root, service, 40_000+iteration*2); err != nil {
+		t.Fatal(err)
+	}
+	if err = guard.ActivateReservation(root, ephemeral, 40_001+iteration*2); err != nil {
+		t.Fatal(err)
+	}
+}
+
+//nolint:paralleltest // The test installs or sends process-wide signals that a parallel test would receive.
 func TestRemoteObservationTreatsReleasedOwnerAsCompleteWithoutSignaling(t *testing.T) {
 	root := t.TempDir()
 	session, err := runtimewiring.AcquireReservation(
@@ -348,7 +405,7 @@ func TestRemoteObservationTreatsReleasedOwnerAsCompleteWithoutSignaling(t *testi
 	if err != nil {
 		t.Fatal(err)
 	}
-	command := exec.Command("sh", "-c", `while :; do sleep 1; done`)
+	command := exec.CommandContext(t.Context(), "sh", "-c", `while :; do sleep 1; done`)
 	command.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	if err = command.Start(); err != nil {
 		t.Fatal(err)
@@ -356,7 +413,7 @@ func TestRemoteObservationTreatsReleasedOwnerAsCompleteWithoutSignaling(t *testi
 	exited := make(chan error, 1)
 	go func() { exited <- command.Wait() }()
 	t.Cleanup(func() {
-		_ = syscall.Kill(-command.Process.Pid, syscall.SIGKILL)
+		_ = syscall.Kill(-command.Process.Pid, syscall.SIGKILL) //nolint:errcheck // The process may already have exited; this only makes sure it is gone.
 	})
 	if err = guard.ActivateReservation(root, session, command.Process.Pid); err != nil {
 		t.Fatal(err)
@@ -378,6 +435,7 @@ func TestRemoteObservationTreatsReleasedOwnerAsCompleteWithoutSignaling(t *testi
 	}
 }
 
+//nolint:paralleltest // The test installs or sends process-wide signals that a parallel test would receive.
 func TestRemoteSelectorNeverSignalsUnresponsiveOwner(t *testing.T) {
 	root := t.TempDir()
 	session, err := runtimewiring.AcquireReservation(
@@ -387,15 +445,15 @@ func TestRemoteSelectorNeverSignalsUnresponsiveOwner(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	command := exec.Command("sh", "-c", `while :; do sleep 1; done`)
+	command := exec.CommandContext(t.Context(), "sh", "-c", `while :; do sleep 1; done`)
 	command.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	if err = command.Start(); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		_ = guard.ReleaseReservation(root, session)
-		_ = syscall.Kill(-command.Process.Pid, syscall.SIGKILL)
-		_ = command.Wait()
+		_ = guard.ReleaseReservation(root, session)             //nolint:errcheck // Teardown after the assertions; the code under test may already have released it.
+		_ = syscall.Kill(-command.Process.Pid, syscall.SIGKILL) //nolint:errcheck // The process may already have exited; this only makes sure it is gone.
+		_ = command.Wait()                                      //nolint:errcheck // Reaping a child that was killed or failed reports that as an error, which this test expects.
 	})
 	if err = guard.ActivateReservation(root, session, command.Process.Pid); err != nil {
 		t.Fatal(err)

@@ -9,6 +9,8 @@ import (
 )
 
 func TestDisplayAvailabilityHasSafeClosedWords(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		availability application.DisplayAvailability
 		word         string
@@ -29,6 +31,8 @@ func TestDisplayAvailabilityHasSafeClosedWords(t *testing.T) {
 }
 
 func TestRunDisplayInvalidExplicitLabelPrecedesEveryEffect(t *testing.T) {
+	t.Parallel()
+
 	for _, label := range []string{"", "../private", "bad\x1b[31m"} {
 		code, err := (application.RunEntryServices{}).Execute(t.Context(), application.RunRequest{Command: []string{"payload"}, Label: label, LabelSet: true})
 		var failure status.Failure
@@ -39,6 +43,8 @@ func TestRunDisplayInvalidExplicitLabelPrecedesEveryEffect(t *testing.T) {
 }
 
 func TestRunDisplayPreparationKeepsNamingIndependentOfIdentityAndArguments(t *testing.T) {
+	t.Parallel()
+
 	for _, explicit := range []bool{false, true} {
 		fixture := newRunEntryContractFixture()
 		request := runEntryContractRequest()

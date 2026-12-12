@@ -4,6 +4,7 @@ import (
 	"archive/tar"
 	"bytes"
 	"compress/gzip"
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -63,13 +64,13 @@ func copyFixtureEntryV04(sourceRoot, targetRoot, name string) error {
 	if err != nil {
 		return err
 	}
-	defer func() { _ = input.Close() }()
+	defer func() { _ = input.Close() }() //nolint:errcheck // Closing at teardown only releases the descriptor; the test has already checked what it needed.
 	output, err := os.OpenFile(target, os.O_CREATE|os.O_EXCL|os.O_WRONLY, info.Mode().Perm())
 	if err != nil {
 		return err
 	}
 	if _, err = io.Copy(output, input); err != nil {
-		_ = output.Close()
+		_ = output.Close() //nolint:errcheck // Cleanup on a failure path: the error returned below already decides the result.
 
 		return err
 	}
@@ -82,6 +83,12 @@ func cleanReleaseFixtureV04(root string) (string, string, error) {
 	if err != nil {
 		return "", "", err
 	}
+	return cleanReleaseFixtureV04Step1(root, sourceRoot)
+}
+
+// cleanReleaseFixtureV04Step1 is one step of cleanReleaseFixtureV04.
+func cleanReleaseFixtureV04Step1(root, sourceRoot string) (string, string, error) {
+	var err error
 	fixtureRoot := filepath.Join(root, "repository")
 	if err = os.MkdirAll(fixtureRoot, 0o700); err != nil {
 		return "", "", err
@@ -217,7 +224,7 @@ func replaceEnvironmentV04(environment []string, name, value string) []string {
 }
 
 func invokeReleaseBuilderEnvironmentV04(repository, version, commit, output, fakeGo string, extra map[string]string) error {
-	command := exec.Command(filepath.Join(repository, "scripts", "build-release.sh"), version, commit, output)
+	command := exec.CommandContext(context.Background(), filepath.Join(repository, "scripts", "build-release.sh"), version, commit, output)
 	command.Dir = repository
 	command.Env = append([]string{}, os.Environ()...)
 	if fakeGo != "" {
@@ -411,28 +418,33 @@ func requireV04ReleaseNoOutputClass(root, identity string) error {
 		commit = head[:12]
 	case "nonexistent commit":
 		commit = strings.Repeat("0", 40)
-	case "non-HEAD commit":
-		if _, err = appendFixtureCommitV04(repository, "next"); err != nil {
-			return err
-		}
-	case "tracked dirt":
-		if err = os.WriteFile(filepath.Join(repository, "README.md"), []byte("tracked dirt\n"), 0o600); err != nil {
-			return err
-		}
-	case "untracked dirt":
-		if err = os.WriteFile(filepath.Join(repository, "untracked-release-input"), []byte("untracked dirt\n"), 0o600); err != nil {
-			return err
-		}
 	case "git status failure":
 		fakeGo, err = installGitStatusFailureToolchainV04(root)
 		if err != nil {
 			return err
 		}
 	default:
-		return fmt.Errorf("unknown invalid release identity %q", identity)
+		if err = dirtyReleaseRepositoryV04(repository, identity); err != nil {
+			return err
+		}
 	}
 
 	return releaseBuilderRejectedBeforeOutputV04(repository, version, commit, filepath.Join(root, "forbidden-output"), fakeGo)
+}
+
+// dirtyReleaseRepositoryV04 moves HEAD past the release commit or leaves tracked or untracked dirt in the checkout.
+func dirtyReleaseRepositoryV04(repository, identity string) error {
+	switch identity {
+	case "non-HEAD commit":
+		_, err := appendFixtureCommitV04(repository, "next")
+		return err
+	case "tracked dirt":
+		return os.WriteFile(filepath.Join(repository, "README.md"), []byte("tracked dirt\n"), 0o600)
+	case "untracked dirt":
+		return os.WriteFile(filepath.Join(repository, "untracked-release-input"), []byte("untracked dirt\n"), 0o600)
+	default:
+		return fmt.Errorf("unknown invalid release identity %q", identity)
+	}
 }
 
 func requireV04ReleaseStatusFailure(root string) error {
@@ -500,6 +512,11 @@ func requireV04ReleaseTempCleanup(root, result string) error {
 	default:
 		return fmt.Errorf("unknown release result %q", result)
 	}
+	return requireV04ReleaseTempCleanupStep1(err, repository, head, root, toolchain, temporaryRoot, result)
+}
+
+// requireV04ReleaseTempCleanupStep1 is one step of requireV04ReleaseTempCleanup.
+func requireV04ReleaseTempCleanupStep1(err error, repository, head, root, toolchain, temporaryRoot, result string) error {
 	if err != nil {
 		return err
 	}
@@ -537,7 +554,7 @@ func commitFixtureIgnoreV04(repository, pattern string) error {
 		return err
 	}
 	if _, err = fmt.Fprintln(file, pattern); err != nil {
-		_ = file.Close()
+		_ = file.Close() //nolint:errcheck // Cleanup on a failure path: the error returned below already decides the result.
 
 		return err
 	}
@@ -608,7 +625,7 @@ func requireV04ReleaseExactSource(root string) error {
 
 func invokeReleaseValidatorCustomV04(repository, output, commit, toolchain string, extra map[string]string) error {
 	validatorPath := filepath.Join(repository, "tests", "artifacts", "release-assets.sh")
-	validator := exec.Command(validatorPath, output, releaseFixtureVersion, commit)
+	validator := exec.CommandContext(context.Background(), validatorPath, output, releaseFixtureVersion, commit)
 	validator.Dir = repository
 	if toolchain != "" {
 		validator.Env = replaceEnvironmentV04(append([]string{}, os.Environ()...), "PATH", toolchain+string(os.PathListSeparator)+os.Getenv("PATH"))
@@ -735,7 +752,7 @@ func requireV04ReleaseAssetSet(root string) error {
 }
 
 func regenerateChecksumsV04(output string) error {
-	command := exec.Command("sh", "-c", `if command -v sha256sum >/dev/null 2>&1; then sha256sum hippo_*.tar.gz >checksums.txt; else shasum -a 256 hippo_*.tar.gz >checksums.txt; fi`)
+	command := exec.CommandContext(context.Background(), "sh", "-c", `if command -v sha256sum >/dev/null 2>&1; then sha256sum hippo_*.tar.gz >checksums.txt; else shasum -a 256 hippo_*.tar.gz >checksums.txt; fi`)
 	command.Dir = output
 	combined, err := command.CombinedOutput()
 	if err != nil {
@@ -761,7 +778,7 @@ func requireV04ReleaseArchiveMember(root string) error {
 		return err
 	}
 	archive := filepath.Join(output, "hippo_"+releaseFixtureVersion+"_linux_amd64.tar.gz")
-	command := exec.Command("tar", "-C", staging, "-czf", archive, "hippo", "extra")
+	command := exec.CommandContext(context.Background(), "tar", "-C", staging, "-czf", archive, "hippo", "extra")
 	if combined, archiveError := command.CombinedOutput(); archiveError != nil {
 		return fmt.Errorf("create invalid archive: %s: %w", bytes.TrimSpace(combined), archiveError)
 	}
@@ -784,7 +801,7 @@ func requireV04ReleaseArchiveLink(root string) error {
 	if err = invokeReleaseBuilderV04(repository, releaseFixtureVersion, head, output, ""); err != nil {
 		return err
 	}
-	nativeTargetCommand := exec.Command("go", "env", "GOOS", "GOARCH")
+	nativeTargetCommand := exec.CommandContext(context.Background(), "go", "env", "GOOS", "GOARCH")
 	platform, err := nativeTargetCommand.Output()
 	if err != nil {
 		return err
@@ -830,15 +847,15 @@ func rewriteReleaseArchiveOwnershipV04(path string) error {
 	}
 	compressed, err := gzip.NewReader(input)
 	if err != nil {
-		_ = input.Close()
+		_ = input.Close() //nolint:errcheck // Cleanup on a failure path: the error returned below already decides the result.
 
 		return err
 	}
 	reader := tar.NewReader(compressed)
 	header, err := reader.Next()
 	if err != nil {
-		_ = compressed.Close()
-		_ = input.Close()
+		_ = compressed.Close() //nolint:errcheck // Cleanup on a failure path: the error returned below already decides the result.
+		_ = input.Close()      //nolint:errcheck // Cleanup on a failure path: the error returned below already decides the result.
 
 		return err
 	}
@@ -1033,6 +1050,11 @@ func requireV04ReleaseMainReachability(root string) error {
 	if !bytes.Contains(workflow, []byte("merge-base --is-ancestor")) || !bytes.Contains(workflow, []byte("origin/main")) {
 		return errors.New("release workflow omits the origin-main ancestry gate")
 	}
+	return requireV04ReleaseMainReachabilityStep1(root)
+}
+
+// requireV04ReleaseMainReachabilityStep1 is one step of requireV04ReleaseMainReachability.
+func requireV04ReleaseMainReachabilityStep1(root string) error {
 	repository, err := initializeWorkflowHistoryV04(root)
 	if err != nil {
 		return err
@@ -1069,6 +1091,11 @@ func requireV04ReleaseEventCommitMismatch(root string) error {
 	if err != nil {
 		return err
 	}
+	return requireV04ReleaseEventCommitMismatchStep1(moduleRoot, root)
+}
+
+// requireV04ReleaseEventCommitMismatchStep1 is one step of requireV04ReleaseEventCommitMismatch.
+func requireV04ReleaseEventCommitMismatchStep1(moduleRoot, root string) error {
 	workflow, err := os.ReadFile(filepath.Join(moduleRoot, ".github", "workflows", "release.yml"))
 	if err != nil {
 		return err
@@ -1281,6 +1308,22 @@ func goModReleaseV04(repository string) (string, error) {
 // a toolchain line, and requires every go invocation to see the go.mod release
 // and none of the host's settings.
 func requireV04ReleasePinnedToolchain(root string) error {
+	host := requireV04ReleasePinnedToolchainStep1(root)
+	for _, toolchainLine := range []string{"", "go1.26.9"} {
+		caseRoot := filepath.Join(root, "go-line")
+		if toolchainLine != "" {
+			caseRoot = filepath.Join(root, "toolchain-line")
+		}
+		if err := requireV04ReleasePinnedToolchainStep2(caseRoot, toolchainLine, host); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+// requireV04ReleasePinnedToolchainStep1 is one step of requireV04ReleasePinnedToolchain.
+func requireV04ReleasePinnedToolchainStep1(root string) map[string]string {
 	host := map[string]string{
 		"GOTOOLCHAIN":  "local",
 		"GOENV":        filepath.Join(root, "host-go-env"),
@@ -1290,46 +1333,46 @@ func requireV04ReleasePinnedToolchain(root string) error {
 		"GOARM64":      "v9.0",
 		"GOFIPS140":    "latest",
 	}
-	for _, toolchainLine := range []string{"", "go1.26.9"} {
-		caseRoot := filepath.Join(root, "go-line")
-		if toolchainLine != "" {
-			caseRoot = filepath.Join(root, "toolchain-line")
+
+	return host
+}
+
+// requireV04ReleasePinnedToolchainStep2 is one step of requireV04ReleasePinnedToolchain.
+func requireV04ReleasePinnedToolchainStep2(caseRoot, toolchainLine string, host map[string]string) error {
+	repository, _, err := cleanReleaseFixtureV04(caseRoot)
+	if err != nil {
+		return err
+	}
+	head, err := pinFixtureToolchainV04(repository, toolchainLine)
+	if err != nil {
+		return err
+	}
+	release, err := goModReleaseV04(repository)
+	if err != nil {
+		return err
+	}
+	record := filepath.Join(caseRoot, "go-invocations")
+	toolchain, err := installStampedFakeGoV04(filepath.Join(caseRoot, "tool"), record, "")
+	if err != nil {
+		return err
+	}
+	if err = invokeReleaseBuilderEnvironmentV04(repository, releaseFixtureVersion, head, filepath.Join(caseRoot, "assets"), toolchain, host); err != nil {
+		return err
+	}
+	recorded, err := os.ReadFile(record)
+	if err != nil {
+		return err
+	}
+	want := "GOTOOLCHAIN=" + release + " GOENV=off GOFLAGS=unset GOEXPERIMENT=unset GOAMD64=unset GOARM64=unset GOFIPS140=unset"
+	invocations := strings.Split(strings.TrimSpace(string(recorded)), "\n")
+	for _, invocation := range invocations {
+		if invocation != want {
+			return fmt.Errorf("release build ran go with %q, want %q", invocation, want)
 		}
-		repository, _, err := cleanReleaseFixtureV04(caseRoot)
-		if err != nil {
-			return err
-		}
-		head, err := pinFixtureToolchainV04(repository, toolchainLine)
-		if err != nil {
-			return err
-		}
-		release, err := goModReleaseV04(repository)
-		if err != nil {
-			return err
-		}
-		record := filepath.Join(caseRoot, "go-invocations")
-		toolchain, err := installStampedFakeGoV04(filepath.Join(caseRoot, "tool"), record, "")
-		if err != nil {
-			return err
-		}
-		if err = invokeReleaseBuilderEnvironmentV04(repository, releaseFixtureVersion, head, filepath.Join(caseRoot, "assets"), toolchain, host); err != nil {
-			return err
-		}
-		recorded, err := os.ReadFile(record)
-		if err != nil {
-			return err
-		}
-		want := "GOTOOLCHAIN=" + release + " GOENV=off GOFLAGS=unset GOEXPERIMENT=unset GOAMD64=unset GOARM64=unset GOFIPS140=unset"
-		invocations := strings.Split(strings.TrimSpace(string(recorded)), "\n")
-		for _, invocation := range invocations {
-			if invocation != want {
-				return fmt.Errorf("release build ran go with %q, want %q", invocation, want)
-			}
-		}
-		// The archiver and the four platform binaries.
-		if len(invocations) != 5 {
-			return fmt.Errorf("release builder ran go %d times, want 5", len(invocations))
-		}
+	}
+	// The archiver and the four platform binaries.
+	if len(invocations) != 5 {
+		return fmt.Errorf("release builder ran go %d times, want 5", len(invocations))
 	}
 
 	return nil
@@ -1342,6 +1385,11 @@ func pinFixtureToolchainV04(repository, toolchain string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	return pinFixtureToolchainV04Step1(fixtureRoot, toolchain, repository)
+}
+
+// pinFixtureToolchainV04Step1 is one step of pinFixtureToolchainV04.
+func pinFixtureToolchainV04Step1(fixtureRoot *os.Root, toolchain, repository string) (string, error) {
 	data, err := fixtureRoot.ReadFile("go.mod")
 	if err != nil {
 		return "", errors.Join(err, fixtureRoot.Close())
@@ -1401,6 +1449,11 @@ func requireV04ReleaseReproducibleArchives(root string) error {
 		}
 		outputs[index] = output
 	}
+	return requireV04ReleaseReproducibleArchivesStep1(outputs)
+}
+
+// requireV04ReleaseReproducibleArchivesStep1 is one step of requireV04ReleaseReproducibleArchives.
+func requireV04ReleaseReproducibleArchivesStep1(outputs [2]string) error {
 	entries, err := os.ReadDir(outputs[0])
 	if err != nil {
 		return err

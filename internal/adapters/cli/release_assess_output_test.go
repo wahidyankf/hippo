@@ -17,7 +17,7 @@ func TestReleaseAssessReportsAWriterThatRefusesItsVerdict(t *testing.T) {
 		Stdout: &refusingWriter{}, Stderr: stderr, Environment: []string{"HIPPO_ROOT=" + t.TempDir()},
 		Stdin: strings.NewReader(`{"schemaVersion":3,"sampleCount":1,"availableParallelism":8}`),
 	})
-	code, _ := application.Run(context.Background(), []string{"release", "assess", "--summary", "-"})
+	code, _ := application.Run(context.Background(), []string{"release", "assess", "--summary", "-"}) //nolint:errcheck // The exit status is what this check asserts; the error carries the same outcome.
 	if code == 0 || !strings.Contains(stderr.String(), "stdout refused the write") {
 		t.Fatalf("code=%d stderr=%q, want the refused verdict reported", code, stderr)
 	}

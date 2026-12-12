@@ -13,6 +13,8 @@ import (
 // drives one failing double and reports the advisory it leaves behind.
 
 func TestRegisterDisplayRecordsPublicationFailureAsAdvisory(t *testing.T) {
+	t.Parallel()
+
 	var advisories application.DisplayAdvisories
 	effects := application.DisplayRegistrationEffects{
 		Publish: func(string, identity.DisplayLabel) error { return errors.New("publish refused") },
@@ -33,6 +35,8 @@ func TestRegisterDisplayRecordsPublicationFailureAsAdvisory(t *testing.T) {
 }
 
 func TestRegisterDisplayCompensatesFailedExclusiveCommitAndRecordsRemoval(t *testing.T) {
+	t.Parallel()
+
 	var advisories application.DisplayAdvisories
 	commitError := errors.New("commit refused")
 	removed := ""
@@ -58,6 +62,8 @@ func TestRegisterDisplayCompensatesFailedExclusiveCommitAndRecordsRemoval(t *tes
 }
 
 func TestRetireDisplayRecordsRemovalFailureAsAdvisory(t *testing.T) {
+	t.Parallel()
+
 	var advisories application.DisplayAdvisories
 	effects := application.DisplayRetirementEffects{
 		RemoveOwnership: func() (application.DisplayRetirementResult, error) {
@@ -77,6 +83,8 @@ func TestRetireDisplayRecordsRemovalFailureAsAdvisory(t *testing.T) {
 }
 
 func TestDiscardUnregisteredDisplayOnlyRemovesOwnedContext(t *testing.T) {
+	t.Parallel()
+
 	var advisories application.DisplayAdvisories
 	calls := 0
 	remove := func(string) error { calls++; return errors.New("remove refused") }

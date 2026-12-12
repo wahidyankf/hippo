@@ -58,7 +58,7 @@ func TestWatchInterruptedWhileSamplingExitsWithTheSignalStatus(t *testing.T) {
 
 	now := time.Date(2026, 9, 26, 8, 0, 0, 0, time.UTC)
 	ctx, interrupt := context.WithCancelCause(context.Background())
-	defer interrupt(nil)
+	t.Cleanup(func() { interrupt(nil) })
 	calls := 0
 	stdout, stderr := &bytes.Buffer{}, &bytes.Buffer{}
 	application := wiredApplication(Application{
@@ -90,7 +90,7 @@ func TestWatchInterruptedBetweenSamplesExitsWithTheSignalStatus(t *testing.T) {
 
 	now := time.Date(2026, 9, 26, 8, 0, 0, 0, time.UTC)
 	ctx, interrupt := context.WithCancelCause(context.Background())
-	defer interrupt(nil)
+	t.Cleanup(func() { interrupt(nil) })
 	sleeps := 0
 	stdout, stderr := &bytes.Buffer{}, &bytes.Buffer{}
 	application := wiredApplication(Application{
@@ -121,7 +121,7 @@ func TestMonitorInterruptedWhileSamplingExitsWithTheSignalStatus(t *testing.T) {
 
 	now := time.Date(2026, 9, 26, 8, 0, 0, 0, time.UTC)
 	ctx, interrupt := context.WithCancelCause(context.Background())
-	defer interrupt(nil)
+	t.Cleanup(func() { interrupt(nil) })
 	calls := 0
 	stdout, stderr := &bytes.Buffer{}, &bytes.Buffer{}
 	application := wiredApplication(Application{
@@ -198,6 +198,8 @@ func TestReleaseMonitorEndsWithTheSignalStatusOnlyWhenASignalEndsIt(t *testing.T
 }
 
 func TestInterruptedQueuedRunExitsWithTheSignalStatusAndKeepsItsReceipt(t *testing.T) {
+	t.Parallel()
+
 	// A run still waiting in the reservation FIFO never started its child. A
 	// signal there is the caller cancelling work that never began, so it gets
 	// the signal status rather than hippo's own failure, and the never-started
@@ -219,13 +221,13 @@ func TestInterruptedQueuedRunExitsWithTheSignalStatusAndKeepsItsReceipt(t *testi
 		if err != nil || holder == nil {
 			t.Fatalf("hold the reservation capacity: session=%v error=%v", holder != nil, err)
 		}
-		t.Cleanup(func() { _ = guard.ReleaseReservation(root, holder) })
+		t.Cleanup(func() { _ = guard.ReleaseReservation(root, holder) }) //nolint:errcheck // Teardown after the assertions; the code under test may already have released it.
 	}
 
 	childMarker := filepath.Join(root, "child-started")
 	now := time.Date(2026, 9, 26, 8, 0, 0, 0, time.UTC)
 	ctx, interrupt := context.WithCancelCause(context.Background())
-	defer interrupt(nil)
+	t.Cleanup(func() { interrupt(nil) })
 	stderr := &bytes.Buffer{}
 	application := wiredApplication(Application{
 		Stdout: &bytes.Buffer{}, Stderr: stderr,
@@ -260,6 +262,8 @@ func TestInterruptedQueuedRunExitsWithTheSignalStatusAndKeepsItsReceipt(t *testi
 }
 
 func TestInterruptedHostAdmissionWaitKeepsANeverStartedReceipt(t *testing.T) {
+	t.Parallel()
+
 	// After the reservation is granted, the guard still samples the host until
 	// admission is safe. A signal during that wait also cancels work that never
 	// started, and it must leave the same never-started receipt a queued waiter
@@ -268,7 +272,7 @@ func TestInterruptedHostAdmissionWaitKeepsANeverStartedReceipt(t *testing.T) {
 	childMarker := filepath.Join(root, "child-started")
 	now := time.Date(2026, 9, 26, 8, 0, 0, 0, time.UTC)
 	ctx, interrupt := context.WithCancelCause(context.Background())
-	defer interrupt(nil)
+	t.Cleanup(func() { interrupt(nil) })
 	stderr := &bytes.Buffer{}
 	application := wiredApplication(Application{
 		Stdout: &bytes.Buffer{}, Stderr: stderr,

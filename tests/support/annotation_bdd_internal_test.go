@@ -9,6 +9,8 @@ import (
 )
 
 func TestAnnotationExclusiveSchemaRejectsDrift(t *testing.T) {
+	t.Parallel()
+
 	owner := runtimeadapter.NewExclusiveSessionRecord(7, annotationBDDToken, policy.TaskEphemeral, 13, 17)
 	session, err := owner.Encode()
 	if err != nil {
@@ -18,6 +20,14 @@ func TestAnnotationExclusiveSchemaRejectsDrift(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	annotationExclusiveSchemaRejectsDriftStep1(t, session, marker)
+}
+
+// annotationExclusiveSchemaRejectsDriftStep1 is one step of TestAnnotationExclusiveSchemaRejectsDrift.
+func annotationExclusiveSchemaRejectsDriftStep1(t *testing.T, session, marker []byte) {
+	t.Helper()
+
+	var err error
 	if err = requireUnitExclusiveWire(session, marker, annotationBDDToken); err != nil {
 		t.Fatalf("actual production encoding rejected: %v", err)
 	}
@@ -39,6 +49,8 @@ func TestAnnotationExclusiveSchemaRejectsDrift(t *testing.T) {
 		{name: "marker annotation field added", marker: true, field: "label", value: `"build-web"`},
 	} {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			data := session
 			if test.marker {
 				data = marker

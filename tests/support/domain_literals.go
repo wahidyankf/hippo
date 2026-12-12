@@ -3,6 +3,7 @@ package support
 import (
 	"bytes"
 	"cmp"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -49,7 +50,7 @@ const (
 // purpose: they name file paths, human-readable text, and receipt words this
 // module does not type. Raw command-line text lives in fields named ...Flag,
 // which the list does not match.
-var domainNames = []string{
+var domainNames = []string{ //nolint:gochecknoglobals // A fixed table that the steps only read.
 	"Outcome",
 	"BudgetOutcome",
 	"Profile",
@@ -162,7 +163,7 @@ func (walker *domainWalker) walk(file *ast.File) {
 }
 
 func (walker *domainWalker) visit(node ast.Node) {
-	switch typed := node.(type) {
+	switch typed := node.(type) { //nolint:exhaustive // The walk acts on a few node kinds; every other kind needs nothing from it.
 	case *ast.StructType:
 		walker.checkRawNames(typed.Fields)
 	case *ast.FuncType:
@@ -298,7 +299,7 @@ func (walker *domainWalker) domainValue(expr ast.Expr) (string, bool) {
 func (walker *domainWalker) variableName(expr ast.Expr) string {
 	var ident *ast.Ident
 
-	switch typed := expr.(type) {
+	switch typed := expr.(type) { //nolint:exhaustive // The walk acts on a few node kinds; every other kind needs nothing from it.
 	case *ast.Ident:
 		ident = typed
 	case *ast.SelectorExpr:
@@ -372,7 +373,11 @@ func analyzeDomainLiterals(root string) ([]domainFinding, error) {
 	if err != nil {
 		return nil, err
 	}
+	return analyzeDomainLiteralsStep1(absolute)
+}
 
+// analyzeDomainLiteralsStep1 is one step of analyzeDomainLiterals.
+func analyzeDomainLiteralsStep1(absolute string) ([]domainFinding, error) {
 	listed, err := listDomainPackages(absolute)
 	if err != nil {
 		return nil, err
@@ -429,7 +434,7 @@ func analyzeDomainLiterals(root string) ([]domainFinding, error) {
 // export file, and -export without -deps lists none for the dependencies. A
 // pattern that matches no directory is an error, not a warning.
 func listDomainPackages(root string) ([]listedPackage, error) {
-	command := exec.Command("go", "list", "-export", "-deps", "-json", "./cmd/...", "./internal/...")
+	command := exec.CommandContext(context.Background(), "go", "list", "-export", "-deps", "-json", "./cmd/...", "./internal/...")
 	command.Dir = root
 
 	var stdout, stderr bytes.Buffer

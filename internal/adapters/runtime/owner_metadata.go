@@ -31,7 +31,7 @@ type reservationMetadataFile struct {
 
 func reservationMetadataPath(root, token string) (string, error) {
 	if !sessionTokenPattern.MatchString(token) {
-		return "", errors.New("invalid reservation metadata token")
+		return "", errInvalidReservationMetadataToken
 	}
 
 	return filepath.Join(root, "owner-metadata", token+".json"), nil
@@ -53,7 +53,7 @@ func writeReservationMetadata(
 	if err != nil {
 		return err
 	}
-	if err = port.Files.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+	if err = port.Files.MkdirAll(filepath.Dir(path), system.OwnerAll); err != nil {
 		return err
 	}
 	value := reservationMetadataFile{
@@ -74,11 +74,11 @@ func writeReservationMetadata(
 			returnError = errors.Join(returnError, removeError)
 		}
 	}()
-	if err = temporary.Chmod(0o600); err != nil {
+	if err = temporary.Chmod(system.OwnerReadWrite); err != nil {
 		return err
 	}
 	if err = json.NewEncoder(temporary).Encode(value); err != nil {
-		return err
+		return fmt.Errorf("%w", err)
 	}
 	if err = temporary.Sync(); err != nil {
 		return err
@@ -103,10 +103,10 @@ func readReservationMetadata(port system.System, root, token string) (reservatio
 	decoder.DisallowUnknownFields()
 	var value reservationMetadataFile
 	if err = decoder.Decode(&value); err != nil {
-		return reservationMetadataFile{}, false, err
+		return reservationMetadataFile{}, false, fmt.Errorf("%w", err)
 	}
 	if value.SchemaVersion != reservationMetadataSchemaVersion || value.RunID != token {
-		return reservationMetadataFile{}, false, errors.New("reservation metadata identity is invalid")
+		return reservationMetadataFile{}, false, errReservationMetadataIdentityIsInvalid
 	}
 	if err = identity.Validate(identity.Value{
 		SchemaVersion: identity.SchemaVersion, Source: value.Source, Tags: value.Tags,
@@ -129,6 +129,30 @@ func removeReservationMetadata(port system.System, root, token string) error {
 	return err
 }
 
+// ledgerTokens is the set of every owner and waiter token in ledger.
+func ledgerTokens(ledger reservationLedger) map[string]bool {
+	live := map[string]bool{}
+	for _, owner := range ledger.Owners {
+		live[owner.Token] = true
+	}
+	for _, waiter := range ledger.Waiters {
+		live[waiter.Token] = true
+	}
+
+	return live
+}
+
+// staleReservationMetadata reports whether entry is the metadata record of a well-formed token the ledger no
+// longer holds.
+func staleReservationMetadata(entry os.DirEntry, live map[string]bool) bool {
+	if !entry.Type().IsRegular() || !strings.HasSuffix(entry.Name(), ".json") {
+		return false
+	}
+	token := strings.TrimSuffix(entry.Name(), ".json")
+
+	return !live[token] && sessionTokenPattern.MatchString(token)
+}
+
 func pruneReservationMetadata(port system.System, root string, ledger reservationLedger) error {
 	directory := filepath.Join(root, "owner-metadata")
 	entries, err := port.Files.ReadDir(directory)
@@ -138,19 +162,9 @@ func pruneReservationMetadata(port system.System, root string, ledger reservatio
 	if err != nil {
 		return err
 	}
-	live := map[string]bool{}
-	for _, owner := range ledger.Owners {
-		live[owner.Token] = true
-	}
-	for _, waiter := range ledger.Waiters {
-		live[waiter.Token] = true
-	}
+	live := ledgerTokens(ledger)
 	for _, entry := range entries {
-		if !entry.Type().IsRegular() || !strings.HasSuffix(entry.Name(), ".json") {
-			continue
-		}
-		token := strings.TrimSuffix(entry.Name(), ".json")
-		if live[token] || !sessionTokenPattern.MatchString(token) {
+		if !staleReservationMetadata(entry, live) {
 			continue
 		}
 		if err = port.Files.Remove(filepath.Join(directory, entry.Name())); err != nil && !errors.Is(err, os.ErrNotExist) {

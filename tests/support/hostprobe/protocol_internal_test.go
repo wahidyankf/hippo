@@ -2,7 +2,7 @@ package hostprobe
 
 import (
 	"io"
-	"net"
+	"net" //nolint:depguard // The host probe protocol runs over a real connection.
 )
 
 // ExchangeAndCloseForTest exposes only the existing private exchange to external protocol tests.

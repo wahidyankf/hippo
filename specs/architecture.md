@@ -111,7 +111,10 @@ flowchart TD
     classDef default fill:#FFFFFF,stroke:#000000,color:#000000
 ```
 
-Every component above sits inside the `Go CLI process` container.
+Every component above sits inside the `Go CLI process` container. The import direction is enforced by
+`tests/architecture`, which parses every package with `go/parser` and fails on a layer that reaches outward: the domain
+imports only the domain, the application imports the domain, an adapter never imports another adapter, and only
+bootstrap and the entry points wire adapters together.
 
 - **Process entry and bootstrap** translate signals into portable cancellation and construct configuration, host,
   runtime, health, and evidence capabilities. Build identity selects the isolated Linux collector only in test builds.

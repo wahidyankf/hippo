@@ -124,7 +124,7 @@ func TestHistoryReportsAnUnreadableArchiveAsUnreadable(t *testing.T) {
 		Stdout: &bytes.Buffer{}, Stderr: stderr,
 		Environment: []string{"HIPPO_ROOT=" + root}, Now: func() time.Time { return now },
 	})
-	code, _ := application.Run(context.Background(), []string{"history", "--since", "30d"})
+	code, _ := application.Run(context.Background(), []string{"history", "--since", "30d"}) //nolint:errcheck // The exit status is what this check asserts; the error carries the same outcome.
 	if code != status.GuardFailed {
 		t.Fatalf("exit %d, want %d: %q", code, status.GuardFailed, stderr.String())
 	}
@@ -133,7 +133,7 @@ func TestHistoryReportsAnUnreadableArchiveAsUnreadable(t *testing.T) {
 	}
 }
 
-func TestHistoryListsAClassThisVersionHasNoMemberForAsRecordedInEveryFormat(t *testing.T) {
+func TestHistoryListsAClassThisVersionHasNoMemberForAsRecordedInEveryFormat(t *testing.T) { //nolint:tparallel // The output forms read one history root that a history run may compact, so they run in turn.
 	t.Parallel()
 
 	root := t.TempDir()
@@ -145,7 +145,7 @@ func TestHistoryListsAClassThisVersionHasNoMemberForAsRecordedInEveryFormat(t *t
 			t.Fatal(err)
 		}
 	}
-	for name, test := range map[string]struct {
+	for name, test := range map[string]struct { //nolint:paralleltest // The output forms read one history root that a history run may compact, so they run in turn.
 		arguments []string
 		want      string
 		unwanted  string
@@ -157,8 +157,6 @@ func TestHistoryListsAClassThisVersionHasNoMemberForAsRecordedInEveryFormat(t *t
 		"a service filter": {[]string{"history", "--class", "service"}, "", "run="},
 	} {
 		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-
 			output := &bytes.Buffer{}
 			application := wiredApplication(Application{
 				Stdout: output, Stderr: &bytes.Buffer{}, Environment: []string{"HIPPO_ROOT=" + root},

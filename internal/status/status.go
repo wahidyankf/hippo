@@ -30,6 +30,14 @@ import (
 	"fmt"
 )
 
+const (
+	// SignalStatusBase is added to a signal number to give the exit status of a process that signal ended.
+	SignalStatusBase = 128
+	// signalInterrupt and signalTerminate are the POSIX numbers of SIGINT and SIGTERM.
+	signalInterrupt = 2
+	signalTerminate = 15
+)
+
 // The closed exit vocabulary. Nothing else is ever returned, except a status
 // the operating system produced: a started child's own status passes through
 // verbatim, and a death by signal N surfaces as 128+N.
@@ -125,7 +133,7 @@ const (
 
 // All is the published vocabulary in the order docs/reference/exit-codes.md
 // lists it.
-var All = []Code{
+var All = []Code{ //nolint:gochecknoglobals // A fixed table that nothing writes after initialization.
 	CodeArgsInvalid,
 	CodeConfigUnreadable,
 	CodeConfigUnresolvable,
@@ -149,7 +157,7 @@ var All = []Code{
 // statuses maps each code to the one status it returns. It is exhaustive by
 // construction: Status panics on a code that is missing, and a unit case walks
 // All so a new code cannot be added without landing here.
-var statuses = map[Code]int{
+var statuses = map[Code]int{ //nolint:gochecknoglobals // A fixed table that nothing writes after initialization.
 	CodeArgsInvalid:                  CallerError,
 	CodeConfigUnreadable:             GuardFailed,
 	CodeConfigUnresolvable:           GuardFailed,
@@ -175,7 +183,7 @@ var statuses = map[Code]int{
 // what error.retryable reports. Every code is listed, the false ones too, so a
 // new code cannot land without a decision on whether waiting helps; the
 // exhaustive linter refuses a map that omits one.
-var retryable = map[Code]bool{
+var retryable = map[Code]bool{ //nolint:gochecknoglobals // A fixed table that nothing writes after initialization.
 	CodeArgsInvalid:                  false,
 	CodeConfigUnreadable:             false,
 	CodeConfigUnresolvable:           false,
@@ -268,9 +276,9 @@ func (interruption Interruption) Error() string {
 	name := interruption.Name
 	if name == "" {
 		switch interruption.Signal {
-		case 2:
+		case signalInterrupt:
 			name = "interrupt"
-		case 15:
+		case signalTerminate:
 			name = "terminated"
 		default:
 			name = fmt.Sprintf("signal %d", interruption.Signal)
@@ -280,7 +288,7 @@ func (interruption Interruption) Error() string {
 }
 
 // Status is the exit status a signal-ended process reports: 128+N.
-func (interruption Interruption) Status() int { return 128 + interruption.Signal }
+func (interruption Interruption) Status() int { return SignalStatusBase + interruption.Signal }
 
 // Interrupted reports the interruption that cancelled ctx, if a signal did.
 // A context cancelled for any other reason reports none.

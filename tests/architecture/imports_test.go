@@ -39,51 +39,81 @@ func pureOwner(owner string) bool {
 }
 
 func concreteIOImport(imported string) bool {
-	return imported == "os" || strings.HasPrefix(imported, "os/") || imported == "syscall" ||
-		imported == "unsafe" || imported == "net" || strings.HasPrefix(imported, "net/") && imported != "net/url" ||
-		imported == "io/fs" || imported == "runtime" || imported == "golang.org/x/sys/unix" ||
+	return concreteIOImportPart1(imported) || concreteIOImportPart2(imported)
+}
+
+// concreteIOImportPart1 reports whether any of one group of the concreteIOImport terms holds.
+func concreteIOImportPart1(imported string) bool {
+	return imported == "os" ||
+		strings.HasPrefix(imported, "os/") ||
+		imported == "syscall" ||
+		imported == "unsafe" ||
+		imported == "net"
+}
+
+// concreteIOImportPart2 reports whether any of one group of the concreteIOImport terms holds.
+func concreteIOImportPart2(imported string) bool {
+	return strings.HasPrefix(imported, "net/") && imported != "net/url" ||
+		imported == "io/fs" ||
+		imported == "runtime" ||
+		imported == "golang.org/x/sys/unix" ||
 		imported == "golang.org/x/term"
 }
 
 func forbiddenImport(owner, imported string) bool {
-	const module = "github.com/wahidyankf/hippo/"
-	if strings.HasPrefix(imported, "charm.land/") || strings.HasPrefix(imported, "github.com/charmbracelet/") {
-		return true
-	}
-	// In-memory system doubles are test support: only _test.go files and tests/ may import them (C21).
-	if imported == module+"internal/adapters/system/systemtest" {
+	if forbiddenAnywhere(imported) {
 		return true
 	}
 	if imported == "github.com/spf13/cobra" || imported == "github.com/spf13/pflag" {
 		return owner != "internal/adapters/cli"
 	}
-	application := strings.HasPrefix(owner, "internal/application")
-	if pureOwner(owner) || application {
-		if concreteIOImport(imported) {
-			return true
-		}
-		if strings.HasPrefix(imported, module+"internal/") {
-			target := strings.TrimPrefix(imported, module)
-			inward := pureOwner(target) || application && strings.HasPrefix(target, "internal/application")
-			if !inward {
-				return true
-			}
-		}
+	if outwardFromCore(owner, imported) {
+		return true
 	}
-	if strings.HasPrefix(imported, module+"internal/bootstrap") && !strings.HasPrefix(owner, "cmd/") {
+	if strings.HasPrefix(imported, modulePath+"/internal/bootstrap") && !strings.HasPrefix(owner, "cmd/") {
 		return true
 	}
 	for _, legacy := range legacyPackages {
-		if imported == module+"internal/"+legacy {
+		if imported == modulePath+"/internal/"+legacy {
 			return true
 		}
 	}
 	return false
 }
 
-var legacyPackages = []string{"guard", "cli", "config", "host", "evidence", "release", "conformance"}
+// forbiddenAnywhere reports whether no production package may import the path: a terminal UI library, or the
+// in-memory system doubles.
+func forbiddenAnywhere(imported string) bool {
+	if strings.HasPrefix(imported, "charm.land/") || strings.HasPrefix(imported, "github.com/charmbracelet/") {
+		return true
+	}
+	// In-memory system doubles are test support: only _test.go files and tests/ may import them (C21).
+	return imported == modulePath+"/internal/adapters/system/systemtest"
+}
+
+// outwardFromCore reports whether a domain, pure, or application package imports concrete I/O or an internal
+// package outside the layers it may depend on.
+func outwardFromCore(owner, imported string) bool {
+	application := strings.HasPrefix(owner, "internal/application")
+	if !pureOwner(owner) && !application {
+		return false
+	}
+	if concreteIOImport(imported) {
+		return true
+	}
+	if strings.HasPrefix(imported, modulePath+"/internal/") {
+		target := strings.TrimPrefix(imported, modulePath+"/")
+		inward := pureOwner(target) || application && strings.HasPrefix(target, "internal/application")
+		return !inward
+	}
+	return false
+}
+
+var legacyPackages = []string{"guard", "cli", "config", "host", "evidence", "release", "conformance"} //nolint:gochecknoglobals // A fixed table that the tests only read.
 
 func TestProductionDependencies(t *testing.T) {
+	t.Parallel()
+
 	root, err := os.OpenRoot(filepath.Join("..", ".."))
 	if err != nil {
 		t.Fatal(err)
@@ -105,6 +135,13 @@ func TestProductionDependencies(t *testing.T) {
 			t.Errorf("required migrated package %s: %v", owner, err)
 		}
 	}
+	productionDependenciesStep1(t, root)
+}
+
+// productionDependenciesStep1 is one step of TestProductionDependencies.
+func productionDependenciesStep1(t *testing.T, root *os.Root) {
+	t.Helper()
+
 	for _, tree := range []string{"internal", "cmd"} {
 		err := fs.WalkDir(root.FS(), tree, func(name string, entry fs.DirEntry, walkError error) error {
 			if walkError != nil {
@@ -133,6 +170,8 @@ func TestProductionDependencies(t *testing.T) {
 }
 
 func TestFixtureDependencies(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name, owner string
 		forbidden   bool
@@ -147,6 +186,8 @@ func TestFixtureDependencies(t *testing.T) {
 	}
 	for _, fixture := range cases {
 		t.Run(fixture.name, func(t *testing.T) {
+			t.Parallel()
+
 			source, err := os.ReadFile(filepath.Join("testdata", fixture.name+".go.txt"))
 			if err != nil {
 				t.Fatal(err)

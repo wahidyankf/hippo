@@ -23,23 +23,40 @@ func (services ObservationServices) Watch(ctx context.Context, request StatusReq
 		if err != nil || code != 0 {
 			return code, err
 		}
-		projected, err := project(view)
-		if err != nil {
+		if prior, err = emitChangedProjection(view, prior, project, emit); err != nil {
 			return 1, err
-		}
-		if !bytes.Equal(projected, prior) {
-			if err := emit(projected); err != nil {
-				return 1, err
-			}
-			prior = projected
 		}
 		if err := services.Clock.Wait(ctx, interval); err != nil {
-			if stoppedByCaller(ctx, err) {
-				return 0, nil
-			}
-			return 1, err
+			return stopOrFailure(ctx, err)
 		}
 	}
+}
+
+// emitChangedProjection projects view and emits it when it differs from prior. It returns the projection the next
+// observation compares against.
+func emitChangedProjection(view StatusView, prior []byte, project func(StatusView) ([]byte, error), emit func([]byte) error) ([]byte, error) {
+	projected, err := project(view)
+	if err != nil {
+		return prior, err
+	}
+	if bytes.Equal(projected, prior) {
+		return prior, nil
+	}
+	if err := emit(projected); err != nil {
+		return prior, err
+	}
+
+	return projected, nil
+}
+
+// stopOrFailure ends an observer loop after err: with exit status 0 when the caller stopped it, else as a failure
+// with exit status 1.
+func stopOrFailure(ctx context.Context, err error) (int, error) {
+	if stoppedByCaller(ctx, err) {
+		return 0, nil
+	}
+
+	return 1, err
 }
 
 // stoppedByCaller reports whether an observer loop failed only because its

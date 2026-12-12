@@ -2,12 +2,14 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
+
 	releaseguard "github.com/wahidyankf/hippo/internal/application"
 	"github.com/wahidyankf/hippo/internal/policy"
 	"github.com/wahidyankf/hippo/internal/status"
@@ -16,10 +18,10 @@ import (
 const unavailableValue = "unavailable"
 
 // Version is replaced by release builds through ldflags.
-var Version = "dev"
+var Version = "dev" //nolint:gochecknoglobals // Release builds set this with -ldflags -X, which needs a package variable.
 
 // Commit is replaced by release builds through ldflags.
-var Commit = "unknown"
+var Commit = "unknown" //nolint:gochecknoglobals // Release builds set this with -ldflags -X, which needs a package variable.
 
 // testBuildVersion is the identity only the repository's own test builds
 // stamp through ldflags. A release build carries its tag and a plain build
@@ -159,6 +161,28 @@ func (application Application) Run(ctx context.Context, arguments []string) (exi
 		exitCode, runError = failure.Status(), failure
 	}()
 
+	application.prepareRootCommand(command, execution, arguments)
+
+	// Cobra finds the command by the same rule it executes with, so the
+	// command named here is the one that runs, wherever the global flags sit.
+	if found, _, findError := command.Find(arguments); findError == nil {
+		invoked = found
+	}
+	environment := environmentMap(application.Environment)
+	execution.colour = wantsColour(globalFlagRequest(arguments, invoked, colourFlagName), environment)
+	execution.machineReadable = globalFlagRequest(arguments, invoked, outputFlagName) == outputJSON
+
+	executed, err := command.ExecuteContextC(ctx)
+	if executed != nil {
+		invoked = executed
+	}
+
+	return application.result(ctx, execution, invoked, err)
+}
+
+// prepareRootCommand binds the root command to the invocation's arguments and streams, and routes every flag error
+// through the one place that reports failures.
+func (application Application) prepareRootCommand(command *cobra.Command, execution *commandExecution, arguments []string) {
 	// A non-nil empty slice prevents Cobra from falling back to the test
 	// process's os.Args when an injected application runs without arguments.
 	command.SetArgs(append([]string{}, arguments...))
@@ -188,21 +212,10 @@ func (application Application) Run(ctx context.Context, arguments []string) (exi
 
 		return flagError
 	})
+}
 
-	// Cobra finds the command by the same rule it executes with, so the
-	// command named here is the one that runs, wherever the global flags sit.
-	if found, _, findError := command.Find(arguments); findError == nil {
-		invoked = found
-	}
-	environment := environmentMap(application.Environment)
-	execution.colour = wantsColour(globalFlagRequest(arguments, invoked, colourFlagName), environment)
-	execution.machineReadable = globalFlagRequest(arguments, invoked, outputFlagName) == outputJSON
-
-	executed, err := command.ExecuteContextC(ctx)
-	if executed != nil {
-		invoked = executed
-	}
-
+// result turns what the executed command left behind into the exit status and error the caller sees.
+func (application Application) result(ctx context.Context, execution *commandExecution, invoked *cobra.Command, err error) (int, error) {
 	if execution.childStatus != nil {
 		return *execution.childStatus, nil
 	}
@@ -216,32 +229,37 @@ func (application Application) Run(ctx context.Context, arguments []string) (exi
 	}
 
 	failure := classify(execution, err)
+	if failure == nil {
+		return execution.exitCode, errors.Join(err)
+	}
+
+	return application.reportFailure(execution, invoked, *failure, err)
+}
+
+// reportFailure writes a classified failure, and the usage block of a mistyped invocation, to stderr.
+func (application Application) reportFailure(execution *commandExecution, invoked *cobra.Command, failure status.Failure, err error) (int, error) {
 	// The usage block belongs to a mistyped invocation and nothing else. A
 	// handler that rejects its arguments after Cobra accepted them has a
 	// precise complaint to make, and burying it under a flag list would be the
 	// same unhelpfulness this contract exists to remove.
-	if failure != nil && execution.usage == "" && !execution.accepted {
+	if execution.usage == "" && !execution.accepted {
 		execution.usage = invoked.UsageString()
 	}
 
-	if failure != nil {
-		report(application.Stderr, invoked.CommandPath(), *failure, failure.Status(), execution)
-		if execution.usage != "" {
-			_, _ = fmt.Fprint(application.Stderr, "\n", execution.usage)
-		}
-		if policy.CarriesNoError(err) {
-			// The guard stops with no error of its own when it sheds work
-			// against a limit, because being shed is an outcome and not a
-			// fault. Reporting it is this boundary's job; turning it into an
-			// error here would tell every in-process caller that something
-			// went wrong.
-			return failure.Status(), nil
-		}
-
-		return failure.Status(), *failure
+	report(application.Stderr, invoked.CommandPath(), failure, failure.Status(), execution)
+	if execution.usage != "" {
+		_, _ = fmt.Fprint(application.Stderr, "\n", execution.usage) //nolint:errcheck // A diagnostic on stderr has nowhere to report its own write failure.
+	}
+	if policy.CarriesNoError(err) {
+		// The guard stops with no error of its own when it sheds work
+		// against a limit, because being shed is an outcome and not a
+		// fault. Reporting it is this boundary's job; turning it into an
+		// error here would tell every in-process caller that something
+		// went wrong.
+		return failure.Status(), nil
 	}
 
-	return execution.exitCode, err
+	return failure.Status(), failure
 }
 
 // helpRequested reports whether argv asks for help before any --. Cobra reads

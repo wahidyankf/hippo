@@ -1,10 +1,35 @@
 package policy
 
 import (
-	"errors"
 	"fmt"
 	"math"
 	"slices"
+)
+
+// Thresholds derived from the host's memory: a percentage of it, clamped between a floor and a ceiling.
+const (
+	balancedOwnerShares    = 4
+	constrainedOwnerShares = 2
+
+	warningAdmissionMemoryPercent = 25
+	warningAdmissionMemoryFloor   = 4 * GiB
+	warningAdmissionMemoryCeiling = 8 * GiB
+	// criticalMemoryFloor and criticalMemoryReserveDivisor make the critical threshold at least 64 MiB and at least
+	// half the memory reserve.
+	criticalMemoryFloor          = 64 * MiB
+	criticalMemoryReserveDivisor = 2
+
+	swapOutWarningPercent  = .4
+	swapOutWarningFloor    = 64 * MiB
+	swapOutWarningCeiling  = 128 * MiB
+	swapOutCriticalPercent = 1.6
+	swapOutCriticalFloor   = 256 * MiB
+	swapOutCriticalCeiling = 512 * MiB
+
+	compressorWarningPayloadPercent  = 37.5
+	compressorWarningGrowthPercent   = 3.125
+	compressorCriticalPayloadPercent = 50
+	compressorCriticalGrowthPercent  = 6.25
 )
 
 const (
@@ -80,9 +105,9 @@ func (lineage Lineage) LastResortFloor() bool {
 func (lineage Lineage) DefaultOwnerShares() int {
 	switch lineage {
 	case LineageBalanced:
-		return 4
+		return balancedOwnerShares
 	case LineageConstrained:
-		return 2
+		return constrainedOwnerShares
 	case LineageMinimal:
 		return 1
 	case LineageUnset:
@@ -123,7 +148,7 @@ func TaskClasses() []TaskClass {
 func ParseTaskClass(text string) (TaskClass, error) {
 	class := TaskClass(text)
 	if !slices.Contains(TaskClasses(), class) {
-		return "", fmt.Errorf("unknown task class %q", text)
+		return "", fmt.Errorf("%w %q", errUnknownTaskClass, text)
 	}
 
 	return class, nil
@@ -315,7 +340,7 @@ func BuiltinCatalog() Catalog {
 }
 
 func clampPercent(capacity int64, percentage float64, minimum, maximum int64) int64 {
-	value := int64(math.Ceil(float64(capacity) * percentage / 100))
+	value := int64(math.Ceil(float64(capacity) * percentage / percentScale))
 	return min(maximum, max(minimum, value))
 }
 
@@ -354,21 +379,23 @@ func profilePolicy(profile Profile, sample Sample) (Policy, int64, int64, int) {
 
 	policy := DefaultPolicy()
 	policy.AdmissionMemoryBytes = memoryReserve
-	policy.WarningAdmissionMemoryBytes = clampPercent(memoryCapacity, 25, 4*GiB, 8*GiB)
-	policy.CriticalMemoryBytes = max(64*MiB, memoryReserve/2)
+	policy.WarningAdmissionMemoryBytes = clampPercent(
+		memoryCapacity, warningAdmissionMemoryPercent, warningAdmissionMemoryFloor, warningAdmissionMemoryCeiling,
+	)
+	policy.CriticalMemoryBytes = max(criticalMemoryFloor, memoryReserve/criticalMemoryReserveDivisor)
 
 	policy.DiskWarningBytes = diskReserve
 	policy.DiskCriticalBytes = HardDiskFloorBytes
 
 	policy.MaxCPUUtilizationPercent = profile.MaxCPUUtilizationPercent
 
-	policy.SwapOutWarningBytes = clampPercent(memoryCapacity, .4, 64*MiB, 128*MiB)
-	policy.SwapOutCriticalBytes = clampPercent(memoryCapacity, 1.6, 256*MiB, 512*MiB)
+	policy.SwapOutWarningBytes = clampPercent(memoryCapacity, swapOutWarningPercent, swapOutWarningFloor, swapOutWarningCeiling)
+	policy.SwapOutCriticalBytes = clampPercent(memoryCapacity, swapOutCriticalPercent, swapOutCriticalFloor, swapOutCriticalCeiling)
 
-	policy.CompressorWarningPayloadBytes = clampPercent(memoryCapacity, 37.5, 0, math.MaxInt64)
-	policy.CompressorWarningGrowthBytes = clampPercent(memoryCapacity, 3.125, 0, math.MaxInt64)
-	policy.CompressorCriticalPayloadBytes = clampPercent(memoryCapacity, 50, 0, math.MaxInt64)
-	policy.CompressorCriticalGrowthBytes = clampPercent(memoryCapacity, 6.25, 0, math.MaxInt64)
+	policy.CompressorWarningPayloadBytes = clampPercent(memoryCapacity, compressorWarningPayloadPercent, 0, math.MaxInt64)
+	policy.CompressorWarningGrowthBytes = clampPercent(memoryCapacity, compressorWarningGrowthPercent, 0, math.MaxInt64)
+	policy.CompressorCriticalPayloadBytes = clampPercent(memoryCapacity, compressorCriticalPayloadPercent, 0, math.MaxInt64)
+	policy.CompressorCriticalGrowthBytes = clampPercent(memoryCapacity, compressorCriticalGrowthPercent, 0, math.MaxInt64)
 
 	return policy, memoryReserve, diskReserve, concurrency
 }
@@ -394,65 +421,93 @@ func (catalog Catalog) Resolve(requested ProfileName, taskClass TaskClass, sampl
 	}
 
 	strictClass := taskClass == TaskTransactional || taskClass == TaskRelease
-	seen := map[ProfileName]bool{}
+	seen := make(map[ProfileName]bool)
 	chain := []ProfileName{}
 	current := requested
 
 	for current != "" {
-		if seen[current] {
-			return Resolution{}, fmt.Errorf("profile fallback cycle at %q", current)
-		}
-
-		seen[current] = true
-		profile, exists := catalog.Profiles[current]
-		if !exists {
-			return Resolution{}, fmt.Errorf("unknown resource profile %q", current)
-		}
-
-		if profile.Lineage == LineageUnset {
-			return Resolution{}, fmt.Errorf("resource profile %q has no lineage", current)
+		profile, err := catalog.chainProfile(current, seen)
+		if err != nil {
+			return Resolution{}, err
 		}
 
 		chain = append(chain, current)
-		policy, memoryReserve, diskReserve, concurrency := profilePolicy(profile, sample)
-		resolution := Resolution{
-			RequestedProfile:  requested,
-			ResolvedProfile:   current,
-			FallbackChain:     append([]ProfileName(nil), chain...),
-			Strict:            strictClass || profile.Strict,
-			Concurrency:       concurrency,
-			MemoryReserve:     memoryReserve,
-			DiskReserve:       diskReserve,
-			Decision:          DecisionRun,
-			DegradedAdmission: profile.Lineage.DegradedAdmission(),
-			Lineage:           profile.Lineage,
-			Policy:            policy,
-		}
-
-		if sample.DiskFreeBytes == nil || *sample.DiskFreeBytes < HardDiskFloorBytes {
-			resolution.Decision, resolution.Reason = DecisionCleanup, ReasonStorageBlocked
-
-			return resolution, nil
-		}
-
-		fits := profileFits(sample, policy)
-		if fits || profile.Lineage.LastResortFloor() && profile.Fallback == "" && !resolution.Strict {
-			if !fits {
-				resolution.Policy.AdmissionMemoryBytes = resolution.Policy.CriticalMemoryBytes
-				resolution.Policy.DiskWarningBytes = HardDiskFloorBytes
-			}
-
-			return resolution, nil
-		}
-
-		if resolution.Strict {
-			resolution.Decision, resolution.Reason = DecisionReplan, ReasonReplanRequired
-
-			return resolution, nil
+		resolution := profileResolution(profile, requested, current, chain, strictClass, sample)
+		if settled, decided := settleResolution(resolution, profile, sample); decided {
+			return settled, nil
 		}
 
 		current = profile.Fallback
 	}
 
-	return Resolution{}, errors.New("resource profile has no usable fallback")
+	return Resolution{}, errResourceProfileHasNoUsable
+}
+
+// chainProfile looks up the next profile of a fallback chain, refusing a cycle, an unknown profile, and one with no
+// lineage.
+func (catalog Catalog) chainProfile(current ProfileName, seen map[ProfileName]bool) (Profile, error) {
+	if seen[current] {
+		return Profile{}, fmt.Errorf("%w %q", errProfileFallbackCycleAt, current)
+	}
+
+	seen[current] = true
+	profile, exists := catalog.Profiles[current]
+	if !exists {
+		return Profile{}, fmt.Errorf("%w %q", errUnknownResourceProfile, current)
+	}
+
+	if profile.Lineage == LineageUnset {
+		return Profile{}, fmt.Errorf("%w %q has no lineage", errResourceProfile, current)
+	}
+
+	return profile, nil
+}
+
+// profileResolution is the run resolution one profile of the chain gives for the sample.
+func profileResolution(
+	profile Profile, requested, current ProfileName, chain []ProfileName, strictClass bool, sample Sample,
+) Resolution {
+	policy, memoryReserve, diskReserve, concurrency := profilePolicy(profile, sample)
+
+	return Resolution{
+		RequestedProfile:  requested,
+		ResolvedProfile:   current,
+		FallbackChain:     append([]ProfileName(nil), chain...),
+		Strict:            strictClass || profile.Strict,
+		Concurrency:       concurrency,
+		MemoryReserve:     memoryReserve,
+		DiskReserve:       diskReserve,
+		Decision:          DecisionRun,
+		DegradedAdmission: profile.Lineage.DegradedAdmission(),
+		Lineage:           profile.Lineage,
+		Policy:            policy,
+	}
+}
+
+// settleResolution decides whether the chain ends at this profile: below the hard disk floor is cleanup, a fit
+// or a non-strict last resort runs, and a strict misfit replans. Otherwise the chain falls back.
+func settleResolution(resolution Resolution, profile Profile, sample Sample) (Resolution, bool) {
+	if sample.DiskFreeBytes == nil || *sample.DiskFreeBytes < HardDiskFloorBytes {
+		resolution.Decision, resolution.Reason = DecisionCleanup, ReasonStorageBlocked
+
+		return resolution, true
+	}
+
+	fits := profileFits(sample, resolution.Policy)
+	if fits || profile.Lineage.LastResortFloor() && profile.Fallback == "" && !resolution.Strict {
+		if !fits {
+			resolution.Policy.AdmissionMemoryBytes = resolution.Policy.CriticalMemoryBytes
+			resolution.Policy.DiskWarningBytes = HardDiskFloorBytes
+		}
+
+		return resolution, true
+	}
+
+	if resolution.Strict {
+		resolution.Decision, resolution.Reason = DecisionReplan, ReasonReplanRequired
+
+		return resolution, true
+	}
+
+	return resolution, false
 }

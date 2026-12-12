@@ -13,6 +13,8 @@ import (
 // TestSwapAllowanceEntersThePlannedPoolOnly proves the pool grows by the
 // allowance, and that a tier which needs the allowance replans without it.
 func TestSwapAllowanceEntersThePlannedPoolOnly(t *testing.T) {
+	t.Parallel()
+
 	host := swapHost(7618*policy.MiB, 4*policy.GiB, 8*policy.GiB, 0)
 	host.AvailableParallelism = 9
 	settings := reservationPolicy()
@@ -43,10 +45,10 @@ func TestSwapAllowanceEntersThePlannedPoolOnly(t *testing.T) {
 		t.Fatalf("pool without counting = %d", withoutCounting.Capacity.MemoryBytes)
 	}
 
-	if _, _, err := coordination.PlanTierReservation(counted, resolution, settings, "heavy", 0, 0); err != nil {
-		t.Fatalf("heavy tier refused with counting on: %v", err)
+	if _, _, planTierReservationError := coordination.PlanTierReservation(counted, resolution, settings, "heavy", 0, 0); planTierReservationError != nil {
+		t.Fatalf("heavy tier refused with counting on: %v", planTierReservationError)
 	}
-	if _, _, err := coordination.PlanTierReservation(host, resolution, settings, "heavy", 0, 0); err == nil {
+	if _, _, planTierReservationError := coordination.PlanTierReservation(host, resolution, settings, "heavy", 0, 0); planTierReservationError == nil {
 		t.Fatal("heavy tier admitted without the swap allowance")
 	}
 	capped := settings
@@ -63,6 +65,8 @@ func TestSwapAllowanceEntersThePlannedPoolOnly(t *testing.T) {
 // TestSwapCountingConfigurationIsSchemaThreeOnly proves countSwap is a boolean
 // that only a schema-3 file may carry.
 func TestSwapCountingConfigurationIsSchemaThreeOnly(t *testing.T) {
+	t.Parallel()
+
 	loadWith := func(countSwap string) (resourceconfig.Result, error) {
 		document := strings.Replace(veryHeavyPool, `"coordination":{`, `"coordination":{"countSwap":`+countSwap+`,`, 1) + "}}}"
 
@@ -73,11 +77,20 @@ func TestSwapCountingConfigurationIsSchemaThreeOnly(t *testing.T) {
 	if err != nil || !loaded.Coordination.CountSwap {
 		t.Fatalf("schema three countSwap true: CountSwap=%v err=%v", loaded.Coordination.CountSwap, err)
 	}
+	swapCountingConfigurationIsSchemaThreeOnlyStep1(t, loadWith)
+}
+
+// swapCountingConfigurationIsSchemaThreeOnlyStep1 is one step of TestSwapCountingConfigurationIsSchemaThreeOnly.
+func swapCountingConfigurationIsSchemaThreeOnlyStep1(t *testing.T, loadWith func(countSwap string) (resourceconfig.Result, error)) {
+	t.Helper()
+
+	var loaded resourceconfig.Result
+	var err error
 	loaded, err = loadWith("false")
 	if err != nil || loaded.Coordination.CountSwap {
 		t.Fatalf("schema three countSwap false: CountSwap=%v err=%v", loaded.Coordination.CountSwap, err)
 	}
-	if _, err := loadWith(`"yes"`); err == nil {
+	if _, loadError := loadWith(`"yes"`); loadError == nil {
 		t.Fatal("a non-boolean countSwap was accepted")
 	}
 

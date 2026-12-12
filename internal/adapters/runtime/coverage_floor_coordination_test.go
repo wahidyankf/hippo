@@ -27,6 +27,8 @@ func writeFloorMarker(t *testing.T, root, content string) {
 }
 
 func TestFloorReadCoordinationMarkerMatrix(t *testing.T) {
+	t.Parallel()
+
 	cases := map[string]struct {
 		content     string
 		wantPresent bool
@@ -54,60 +56,88 @@ func TestFloorReadCoordinationMarkerMatrix(t *testing.T) {
 		"reservation marker":   {content: `{"schemaVersion":1,"mode":"reservation"}`, wantPresent: true},
 	}
 	for name, kase := range cases {
-		t.Run(name, func(t *testing.T) {
-			root := t.TempDir()
-			if kase.useFileRoot {
-				marker, err := os.CreateTemp(t.TempDir(), "root-*")
-				if err != nil {
-					t.Fatal(err)
-				}
-				_ = marker.Close()
-				root = marker.Name()
-			} else if kase.content != "" {
-				writeFloorMarker(t, root, kase.content)
-			}
-			marker, present, err := readCoordinationMarker(root)
-			if kase.wantErr && err == nil {
-				t.Fatalf("readCoordinationMarker(%q) = %+v, %v, nil, want error", kase.content, marker, present)
-			}
-			if !kase.wantErr && err != nil {
-				t.Fatalf("readCoordinationMarker(%q): %v", kase.content, err)
-			}
-			if present != kase.wantPresent {
-				t.Fatalf("readCoordinationMarker(%q) present = %v, want %v", kase.content, present, kase.wantPresent)
-			}
-		})
+		floorReadCoordinationMarkerMatrixStep1(t, name, kase)
 	}
 }
 
+// floorReadCoordinationMarkerMatrixStep1 is one step of TestFloorReadCoordinationMarkerMatrix.
+func floorReadCoordinationMarkerMatrixStep1(t *testing.T, name string, kase struct {
+	content     string
+	wantPresent bool
+	wantErr     bool
+	useFileRoot bool
+},
+) {
+	t.Helper()
+
+	t.Run(name, func(t *testing.T) {
+		t.Parallel()
+
+		root := t.TempDir()
+		if kase.useFileRoot {
+			marker, err := os.CreateTemp(t.TempDir(), "root-*")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := marker.Close(); err != nil {
+				t.Fatalf("marker.Close: %v", err)
+			}
+			root = marker.Name()
+		} else if kase.content != "" {
+			writeFloorMarker(t, root, kase.content)
+		}
+		marker, present, err := readCoordinationMarker(root)
+		if kase.wantErr && err == nil {
+			t.Fatalf("readCoordinationMarker(%q) = %+v, %v, nil, want error", kase.content, marker, present)
+		}
+		if !kase.wantErr && err != nil {
+			t.Fatalf("readCoordinationMarker(%q): %v", kase.content, err)
+		}
+		if present != kase.wantPresent {
+			t.Fatalf("readCoordinationMarker(%q) present = %v, want %v", kase.content, present, kase.wantPresent)
+		}
+	})
+}
+
 func TestFloorWriteCoordinationMarkerRefusesFileRoot(t *testing.T) {
+	t.Parallel()
+
 	marker, err := os.CreateTemp(t.TempDir(), "root-*")
 	if err != nil {
 		t.Fatal(err)
 	}
-	_ = marker.Close()
+	if err := marker.Close(); err != nil {
+		t.Fatalf("marker.Close: %v", err)
+	}
 	if err := writeCoordinationMarker(marker.Name(), NewExclusiveCoordinationMarker()); err == nil {
 		t.Fatal("writeCoordinationMarker under a file = nil, want error")
 	}
 }
 
 func TestFloorEnsureExclusiveCoordinationReportsUnreadableMarker(t *testing.T) {
+	t.Parallel()
+
 	marker, err := os.CreateTemp(t.TempDir(), "root-*")
 	if err != nil {
 		t.Fatal(err)
 	}
-	_ = marker.Close()
+	if err := marker.Close(); err != nil {
+		t.Fatalf("marker.Close: %v", err)
+	}
 	if err := ensureExclusiveCoordination(marker.Name()); err == nil {
 		t.Fatal("ensureExclusiveCoordination under a file = nil, want error")
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestFloorCoordinationProcessGateRefusesClosedFile(t *testing.T) {
 	file, err := os.CreateTemp(t.TempDir(), "gate-*.lock")
 	if err != nil {
 		t.Fatal(err)
 	}
-	_ = file.Close()
+	if err := file.Close(); err != nil {
+		t.Fatalf("file.Close: %v", err)
+	}
 	if err := acquireCoordinationProcessGate(context.Background(), file, 0); err == nil {
 		t.Fatal("acquireCoordinationProcessGate on a closed file = nil, want error")
 	}
@@ -119,9 +149,10 @@ func floorHeldLock(t *testing.T, root string) {
 	if err != nil {
 		t.Fatalf("seed coordination lock: %v", err)
 	}
-	t.Cleanup(func() { _ = releaseCoordinationLock(system.Production, first) })
+	t.Cleanup(func() { _ = releaseCoordinationLock(system.Production, first) }) //nolint:errcheck // Teardown after the assertions; the code under test may already have released it.
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestFloorCoordinationGateRefusesContendedWait(t *testing.T) {
 	root := t.TempDir()
 	floorHeldLock(t, root)
@@ -132,6 +163,7 @@ func TestFloorCoordinationGateRefusesContendedWait(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestFloorCoordinationGateTimesOutOnContention(t *testing.T) {
 	root := t.TempDir()
 	floorHeldLock(t, root)
@@ -142,6 +174,7 @@ func TestFloorCoordinationGateTimesOutOnContention(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestFloorCoordinationGateHonoursCancellation(t *testing.T) {
 	root := t.TempDir()
 	floorHeldLock(t, root)
@@ -158,11 +191,12 @@ func floorOpenLock(t *testing.T, root string) *os.File {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = file.Close() })
+	t.Cleanup(func() { _ = file.Close() }) //nolint:errcheck // Closing at teardown only releases the descriptor; the test has already checked what it needed.
 
 	return file
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestFloorAcquireCoordinationLockReportsFlockContention(t *testing.T) {
 	host, port := floorDoublesSystem()
 	host.Files.FlockErr = syscall.EWOULDBLOCK
@@ -171,6 +205,7 @@ func TestFloorAcquireCoordinationLockReportsFlockContention(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestFloorAcquireCoordinationLockReportsFlockFailure(t *testing.T) {
 	host, port := floorDoublesSystem()
 	boom := errors.New("floor: flock refused")
@@ -180,6 +215,7 @@ func TestFloorAcquireCoordinationLockReportsFlockFailure(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestFloorAcquireCoordinationLockHonoursCancellation(t *testing.T) {
 	host, port := floorDoublesSystem()
 	host.Files.FlockErr = syscall.EWOULDBLOCK

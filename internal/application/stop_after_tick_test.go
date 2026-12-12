@@ -49,6 +49,8 @@ func (ctx *stopAfterTickContext) Err() error {
 }
 
 func TestObservationContractMonitorStopLandingWithATickWinsOverTheTick(t *testing.T) {
+	t.Parallel()
+
 	fixture := newObservationFixture()
 	fixture.ticks <- fixture.now
 	ctx := newStopAfterTickContext(fixture.ticks)
@@ -59,6 +61,8 @@ func TestObservationContractMonitorStopLandingWithATickWinsOverTheTick(t *testin
 }
 
 func TestReleaseMonitorStopLandingWithATickWinsOverTheTick(t *testing.T) {
+	t.Parallel()
+
 	clock := &releaseTestClock{ticks: make(chan time.Time, 1)}
 	clock.ticks <- time.Unix(101, 0)
 	ctx := newStopAfterTickContext(clock.ticks)

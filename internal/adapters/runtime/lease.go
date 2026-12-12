@@ -13,13 +13,17 @@ import (
 	"syscall"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/wahidyankf/hippo/internal/adapters/system"
 	"github.com/wahidyankf/hippo/internal/application"
 	"github.com/wahidyankf/hippo/internal/domain/coordination"
 	"github.com/wahidyankf/hippo/internal/identity"
 	"github.com/wahidyankf/hippo/internal/policy"
-	"golang.org/x/sys/unix"
 )
+
+// sessionTokenBytes is the random length of a session token, printed as 32 hexadecimal characters.
+const sessionTokenBytes = 16
 
 // Session identifies an owned or inherited guarded session.
 type Session struct {
@@ -57,14 +61,14 @@ func livePID(port system.System, pid int) bool {
 }
 
 func readLeaseOwner(path string) (*leaseOwner, error) {
-	data, err := os.ReadFile(filepath.Join(path, "owner.json"))
+	data, err := os.ReadFile(filepath.Join(path, "owner.json")) //nolint:gosec // The path joins the configured coordination root with a fixed name or a validated token.
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w", err)
 	}
 
 	var owner leaseOwner
 	if err = json.Unmarshal(data, &owner); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w", err)
 	}
 
 	return &owner, nil
@@ -78,9 +82,9 @@ var writeLeaseOwnerFile = os.WriteFile //nolint:gochecknoglobals // One fault ho
 func writeLeaseOwner(path string, owner leaseOwner) error {
 	// CompatibilityOwnerRecord.Encode never fails (see its proof), so the error
 	// below is discarded rather than exempted.
-	data, _ := owner.Encode()
+	data, _ := owner.Encode() //nolint:errcheck // Encode never fails: every field it marshals is an int, a string or an infallible text marshaler.
 
-	return writeLeaseOwnerFile(filepath.Join(path, "owner.json"), data, 0o600)
+	return writeLeaseOwnerFile(filepath.Join(path, "owner.json"), data, system.OwnerReadWrite)
 }
 
 func token(port system.System) (string, error) {
@@ -88,7 +92,7 @@ func token(port system.System) (string, error) {
 }
 
 func tokenFromReader(source system.TokenSource) (string, error) {
-	bytes := make([]byte, 16)
+	bytes := make([]byte, sessionTokenBytes)
 	if _, err := source.Read(bytes); err != nil {
 		return "", err
 	}
@@ -108,17 +112,17 @@ func sessionRecordPath(root, sessionToken string) (string, bool) {
 func readSessionRecord(root, sessionToken string) (*leaseOwner, error) {
 	path, valid := sessionRecordPath(root, sessionToken)
 	if !valid {
-		return nil, errors.New("invalid resource session token")
+		return nil, errInvalidResourceSessionToken
 	}
 
-	data, err := os.ReadFile(path)
+	data, err := os.ReadFile(path) //nolint:gosec // The path joins the configured coordination root with a fixed name or a validated token.
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w", err)
 	}
 
 	var owner leaseOwner
 	if err = json.Unmarshal(data, &owner); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w", err)
 	}
 
 	return &owner, nil
@@ -127,18 +131,18 @@ func readSessionRecord(root, sessionToken string) (*leaseOwner, error) {
 func writeSessionRecord(root string, owner leaseOwner) (string, error) {
 	path, valid := sessionRecordPath(root, owner.Token)
 	if !valid {
-		return "", errors.New("invalid resource session token")
+		return "", errInvalidResourceSessionToken
 	}
 
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return "", err
+	if err := os.MkdirAll(filepath.Dir(path), system.OwnerAll); err != nil {
+		return "", fmt.Errorf("%w", err)
 	}
 
 	// CompatibilityOwnerRecord.Encode never fails (see its proof), so the error
 	// below is discarded rather than exempted.
-	data, _ := owner.Encode()
-	if err := os.WriteFile(path, data, 0o600); err != nil {
-		return "", err
+	data, _ := owner.Encode() //nolint:errcheck // Encode never fails: every field it marshals is an int, a string or an infallible text marshaler.
+	if err := os.WriteFile(path, data, system.OwnerReadWrite); err != nil {
+		return "", fmt.Errorf("%w", err)
 	}
 
 	return path, nil
@@ -156,10 +160,10 @@ func validSessionRecord(owner *leaseOwner, recordToken string) bool {
 
 func compatibilityOwnerAlive(port system.System, root string, owner *leaseOwner) (bool, error) {
 	if owner == nil {
-		return false, errors.New("compatibility owner is missing")
+		return false, errCompatibilityOwnerIsMissing
 	}
 	if (owner.IdentityDevice == 0) != (owner.IdentityInode == 0) {
-		return false, errors.New("compatibility owner identity metadata is invalid")
+		return false, errCompatibilityOwnerIdentityMetadataIs
 	}
 	if owner.IdentityDevice == 0 {
 		return livePID(port, owner.PID), nil
@@ -169,7 +173,7 @@ func compatibilityOwnerAlive(port system.System, root string, owner *leaseOwner)
 }
 
 func compatibilityStateError(reason string) error {
-	return fmt.Errorf("shared coordination state is unverifiable: %s; inspect the private HIPPO state", reason)
+	return fmt.Errorf("%w: %s; inspect the private HIPPO state", errSharedCoordinationStateIsUnverifiable, reason)
 }
 
 // pruneSessionRecords removes only structurally valid records whose owning process is gone.
@@ -194,23 +198,33 @@ func pruneSessionRecords(port system.System, root string) error {
 		if aliveError != nil {
 			return compatibilityStateError("exclusive compatibility session identity is unverifiable")
 		}
-		if !alive { //nolint:nestif // Stale session cleanup must retain heavy/session/identity ordering in one pass.
-			heavyPath := filepath.Join(root, "heavy.lock")
-			heavyOwner, heavyError := readLeaseOwner(heavyPath)
-			if heavyError == nil && heavyOwner.Token == owner.Token {
-				if err = os.RemoveAll(heavyPath); err != nil {
-					return compatibilityStateError("stale compatibility heavy ownership cannot be removed")
-				}
-			} else if heavyError != nil && !errors.Is(heavyError, os.ErrNotExist) {
-				return compatibilityStateError("exclusive compatibility heavy ownership is unverifiable")
-			}
-			if err = os.Remove(filepath.Join(directory, entry.Name())); err != nil && !errors.Is(err, os.ErrNotExist) {
-				return compatibilityStateError("a stale compatibility session record cannot be removed")
-			}
-			if err = removeReservationIdentity(root, owner.Token); err != nil {
-				return compatibilityStateError("a stale compatibility session identity cannot be removed")
+		if !alive {
+			if err = removeStaleSession(root, filepath.Join(directory, entry.Name()), owner); err != nil {
+				return err
 			}
 		}
+	}
+
+	return nil
+}
+
+// removeStaleSession removes a dead owner's heavy ownership, then its session record, then its identity, in that
+// order.
+func removeStaleSession(root, recordPath string, owner *leaseOwner) error {
+	heavyPath := filepath.Join(root, "heavy.lock")
+	heavyOwner, heavyError := readLeaseOwner(heavyPath)
+	if heavyError == nil && heavyOwner.Token == owner.Token {
+		if err := os.RemoveAll(heavyPath); err != nil {
+			return compatibilityStateError("stale compatibility heavy ownership cannot be removed")
+		}
+	} else if heavyError != nil && !errors.Is(heavyError, os.ErrNotExist) {
+		return compatibilityStateError("exclusive compatibility heavy ownership is unverifiable")
+	}
+	if err := os.Remove(recordPath); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return compatibilityStateError("a stale compatibility session record cannot be removed")
+	}
+	if err := removeReservationIdentity(root, owner.Token); err != nil {
+		return compatibilityStateError("a stale compatibility session identity cannot be removed")
 	}
 
 	return nil
@@ -269,7 +283,7 @@ func removeExclusiveMarkerIfIdle(port system.System, root string) error {
 	}
 
 	if err = os.Remove(coordinationMarkerPath(root)); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
+		return fmt.Errorf("%w", err)
 	}
 
 	return nil
@@ -285,14 +299,22 @@ func inheritedSession(port system.System, root, candidate string) bool {
 		return false
 	}
 
-	if owner, err := readSessionRecord(root, candidate); err == nil &&
-		owner.SchemaVersion == 1 && owner.Token == candidate {
-		alive, aliveError := compatibilityOwnerAlive(port, root, owner)
-		if aliveError == nil && alive {
-			return true
-		}
-	}
+	return liveInheritedRecord(port, root, candidate) || liveInheritedHeavy(port, root, candidate)
+}
 
+// liveInheritedRecord reports whether candidate names a schema 1 session record whose owner is alive.
+func liveInheritedRecord(port system.System, root, candidate string) bool {
+	owner, err := readSessionRecord(root, candidate)
+	if err != nil || owner.SchemaVersion != 1 || owner.Token != candidate {
+		return false
+	}
+	alive, aliveError := compatibilityOwnerAlive(port, root, owner)
+
+	return aliveError == nil && alive
+}
+
+// liveInheritedHeavy reports whether candidate owns the schema 1 heavy lock and its owner is alive.
+func liveInheritedHeavy(port system.System, root, candidate string) bool {
 	owner, err := readLeaseOwner(filepath.Join(root, "heavy.lock"))
 
 	if err != nil || owner.SchemaVersion != 1 || owner.Token != candidate {
@@ -359,18 +381,18 @@ func acquireHeavySessionLocked(
 	lockPath := filepath.Join(root, "heavy.lock")
 
 	for range 2 {
-		if err := os.Mkdir(lockPath, 0o700); err == nil {
+		if err := os.Mkdir(lockPath, system.OwnerAll); err == nil {
 			session, registerError := registerSession(port, root, lockPath, class, label, advisories)
 			if registerError != nil {
-				_ = os.RemoveAll(lockPath)
-				_ = removeExclusiveMarkerIfIdle(port, root)
+				_ = os.RemoveAll(lockPath)                  //nolint:errcheck // Cleanup on a failure path: the error returned beside it already decides the outcome.
+				_ = removeExclusiveMarkerIfIdle(port, root) //nolint:errcheck // Cleanup on a failure path: the error returned beside it already decides the outcome.
 			}
 
 			return session, false, registerError
 		} else if !errors.Is(err, os.ErrExist) {
-			_ = removeExclusiveMarkerIfIdle(port, root)
+			_ = removeExclusiveMarkerIfIdle(port, root) //nolint:errcheck // Cleanup on a failure path: the error returned beside it already decides the outcome.
 
-			return nil, false, err
+			return nil, false, fmt.Errorf("%w", err)
 		}
 
 		held, heldError := heavyLeaseHeld(port, lockPath)
@@ -381,7 +403,7 @@ func acquireHeavySessionLocked(
 			return nil, true, nil
 		}
 		if err := os.RemoveAll(lockPath); err != nil {
-			return nil, false, err
+			return nil, false, fmt.Errorf("%w", err)
 		}
 	}
 
@@ -401,7 +423,7 @@ func acquireSessionLocked(root, inheritedToken string, class policy.TaskClass, l
 			return nil, false, heldError
 		}
 	} else if !errors.Is(err, os.ErrNotExist) {
-		return nil, false, err
+		return nil, false, fmt.Errorf("%w", err)
 	}
 	if err := ensureExclusiveCoordination(root); err != nil {
 		return nil, false, err
@@ -422,7 +444,7 @@ func acquireSessionLocked(root, inheritedToken string, class policy.TaskClass, l
 
 	session, err := registerSession(state.system, root, "", class, label, state.displayAdvisories())
 	if err != nil {
-		_ = removeExclusiveMarkerIfIdle(state.system, root)
+		_ = removeExclusiveMarkerIfIdle(state.system, root) //nolint:errcheck // Cleanup on a failure path: the error returned beside it already decides the outcome.
 	}
 
 	return session, false, err
@@ -447,7 +469,7 @@ func registerSession(
 	// opened successfully and Fstat reports kernel-assigned non-negative
 	// numbers, so none of those is possible here; the error is discarded, not
 	// exempted.
-	identityDevice, identityInode, _ := reservationIdentityMetadata(identity)
+	identityDevice, identityInode, _ := reservationIdentityMetadata(identity) //nolint:errcheck // The identity was just opened and Fstat reports non-negative numbers, so this cannot fail.
 	owner := NewExclusiveSessionRecord(os.Getpid(), value, class, identityDevice, identityInode)
 	var recordPath string
 	registrationError := application.RegisterDisplay(
@@ -464,8 +486,8 @@ func registerSession(
 		}), advisories,
 	)
 	if registrationError != nil {
-		_ = identity.Close()
-		_ = removeReservationIdentity(root, value)
+		_ = identity.Close()                       //nolint:errcheck // Cleanup on a failure path: the error returned beside it already decides the outcome.
+		_ = removeReservationIdentity(root, value) //nolint:errcheck // Cleanup on a failure path: the error returned beside it already decides the outcome.
 
 		return nil, registrationError
 	}
@@ -512,25 +534,43 @@ func ReleaseSessionContext(ctx context.Context, root string, session *Session) (
 }
 
 func releaseSessionOwnershipLocked(port system.System, root string, session *Session) error {
-	var err error
-
-	if session.RecordPath != "" {
-		expectedRecord, valid := sessionRecordPath(root, session.Token)
-		if !valid || session.RecordPath != expectedRecord {
-			return errors.New("refusing to release an invalid resource session")
-		}
-		if err = os.Remove(session.RecordPath); err != nil && !os.IsNotExist(err) {
-			return err
-		}
+	if err := removeOwnSessionRecord(root, session); err != nil {
+		return err
 	}
 
 	if session.Path == "" {
 		return errors.Join(releaseReservationIdentity(root, session), removeExclusiveMarkerIfIdle(port, root))
 	}
 
+	if err := removeOwnHeavyLock(root, session); err != nil {
+		return err
+	}
+
+	return errors.Join(releaseReservationIdentity(root, session), removeExclusiveMarkerIfIdle(port, root))
+}
+
+// removeOwnSessionRecord removes the session's own record, refusing a record path that is not the session's.
+func removeOwnSessionRecord(root string, session *Session) error {
+	if session.RecordPath == "" {
+		return nil
+	}
+	expectedRecord, valid := sessionRecordPath(root, session.Token)
+	if !valid || session.RecordPath != expectedRecord {
+		return errRefusingToReleaseAnInvalid
+	}
+	if err := os.Remove(session.RecordPath); err != nil && !os.IsNotExist(err) {
+		return fmt.Errorf("%w", err)
+	}
+
+	return nil
+}
+
+// removeOwnHeavyLock removes the heavy lock, refusing a path that is not the heavy lock or a lock this process
+// and session do not own.
+func removeOwnHeavyLock(root string, session *Session) error {
 	expected := filepath.Join(root, "heavy.lock")
 	if session.Path != expected {
-		return errors.New("refusing to release an invalid resource session")
+		return errRefusingToReleaseAnInvalid
 	}
 
 	owner, err := readLeaseOwner(expected)
@@ -538,24 +578,24 @@ func releaseSessionOwnershipLocked(port system.System, root string, session *Ses
 		return err
 	}
 	if owner.PID != os.Getpid() || owner.Token != session.Token {
-		return errors.New("refusing to release a resource session owned by another process")
+		return errRefusingToReleaseAResource
 	}
 
 	if err = os.RemoveAll(expected); err != nil {
-		return err
+		return fmt.Errorf("%w", err)
 	}
 
-	return errors.Join(releaseReservationIdentity(root, session), removeExclusiveMarkerIfIdle(port, root))
+	return nil
 }
 
 func openPortLeaseIdentity(port system.System, path string) (*os.File, error) {
 	identityPath := filepath.Join(path, "identity.lock")
-	identity, err := os.OpenFile(identityPath, os.O_CREATE|os.O_RDWR, 0o600)
+	identity, err := os.OpenFile(identityPath, os.O_CREATE|os.O_RDWR, system.OwnerReadWrite) //nolint:gosec // The path joins the configured coordination root with a fixed name or a validated token.
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w", err)
 	}
 	if err = port.Files.Flock(identity, unix.LOCK_EX|unix.LOCK_NB); err != nil {
-		_ = identity.Close()
+		_ = identity.Close() //nolint:errcheck // Cleanup on a failure path: the error returned beside it already decides the outcome.
 
 		return nil, err
 	}
@@ -563,37 +603,44 @@ func openPortLeaseIdentity(port system.System, path string) (*os.File, error) {
 	return identity, nil
 }
 
+// identityMatchesOwner reports whether the open identity file is the one the owner record names by device and
+// inode.
+func identityMatchesOwner(identity *os.File, owner *leaseOwner) bool {
+	var identityInfo unix.Stat_t
+	// Fstat fails only on an invalid descriptor or address. The descriptor was
+	// just opened successfully and the buffer is kernel-provided, so
+	// neither failure is possible here; the error is discarded, not exempted.
+	_ = unix.Fstat(int(identity.Fd()), &identityInfo) //nolint:errcheck // Fstat on a descriptor just opened, with a kernel-provided buffer, cannot fail.
+	device, deviceError := filesystemIdentifier(identityInfo.Dev)
+	inode, inodeError := filesystemIdentifier(identityInfo.Ino)
+
+	return deviceError == nil && inodeError == nil && owner.IdentityDevice != 0 && owner.IdentityInode != 0 &&
+		owner.IdentityDevice == device && owner.IdentityInode == inode
+}
+
 func portLeaseIdentityLive(port system.System, path string, owner *leaseOwner) (bool, error) {
 	if owner.Token == "" {
 		return livePID(port, owner.PID), nil
 	}
 	if !sessionTokenPattern.MatchString(owner.Token) {
-		return true, errors.New("port lease identity is unverifiable")
+		return true, errPortLeaseIdentityIsUnverifiable
 	}
-	identity, err := os.OpenFile(filepath.Join(path, "identity.lock"), os.O_RDWR, 0o600)
+	identity, err := os.OpenFile(filepath.Join(path, "identity.lock"), os.O_RDWR, system.OwnerReadWrite) //nolint:gosec // The path joins the configured coordination root with a fixed name or a validated token.
 	if errors.Is(err, os.ErrNotExist) {
-		return true, errors.New("port lease identity is unverifiable")
+		return true, errPortLeaseIdentityIsUnverifiable
 	}
 	if err != nil {
-		return true, errors.New("port lease identity is unverifiable")
+		return true, errPortLeaseIdentityIsUnverifiable
 	}
-	defer func() { _ = identity.Close() }()
-	var identityInfo unix.Stat_t
-	// Fstat fails only on an invalid descriptor or address. The descriptor was
-	// just opened successfully above and the buffer is kernel-provided, so
-	// neither failure is possible here; the error is discarded, not exempted.
-	_ = unix.Fstat(int(identity.Fd()), &identityInfo)
-	device, deviceError := filesystemIdentifier(identityInfo.Dev)
-	inode, inodeError := filesystemIdentifier(identityInfo.Ino)
-	if deviceError != nil || inodeError != nil || owner.IdentityDevice == 0 || owner.IdentityInode == 0 ||
-		owner.IdentityDevice != device || owner.IdentityInode != inode {
-		return true, errors.New("port lease identity is unverifiable")
+	defer func() { _ = identity.Close() }() //nolint:errcheck // The file only carries a lock; closing or unlocking it loses no data, and the lock ends with the descriptor.
+	if !identityMatchesOwner(identity, owner) {
+		return true, errPortLeaseIdentityIsUnverifiable
 	}
 	if err = port.Files.Flock(identity, unix.LOCK_EX|unix.LOCK_NB); errors.Is(err, unix.EWOULDBLOCK) {
 		return true, nil
 	}
 	if err != nil {
-		return true, errors.New("port lease identity is unverifiable")
+		return true, errPortLeaseIdentityIsUnverifiable
 	}
 	unlockError := port.Files.Flock(identity, unix.LOCK_UN)
 
@@ -611,61 +658,75 @@ func attemptPortLease(
 	port system.System, root string, leasePort int, ownerName string,
 ) (*PortLease, bool, error) {
 	path := filepath.Join(root, fmt.Sprintf("%d.lock", leasePort))
-	if err := os.Mkdir(path, 0o700); err == nil {
-		value, tokenError := token(port)
-		if tokenError != nil {
-			_ = os.RemoveAll(path)
-
-			return nil, false, tokenError
-		}
-		identity, identityError := openPortLeaseIdentity(port, path)
-		if identityError != nil {
-			_ = os.RemoveAll(path)
-
-			return nil, false, identityError
-		}
-		var identityInfo unix.Stat_t
-		// Fstat fails only on an invalid descriptor or address. The descriptor
-		// was just opened successfully above and the buffer is
-		// kernel-provided, so neither failure is possible here; the error is
-		// discarded, not exempted.
-		_ = unix.Fstat(int(identity.Fd()), &identityInfo)
-		// Fstat above reports kernel-assigned device and inode numbers, which are
-		// non-negative on every supported platform. Their Sprint forms are digit
-		// strings, which ParseUint accepts, so both errors below are discarded,
-		// not exempted.
-		device, _ := filesystemIdentifier(identityInfo.Dev)
-		inode, _ := filesystemIdentifier(identityInfo.Ino)
-		owner := leaseOwner{
-			SchemaVersion:  1,
-			PID:            os.Getpid(),
-			Token:          value,
-			Port:           leasePort,
-			Owner:          ownerName,
-			IdentityDevice: device,
-			IdentityInode:  inode,
-		}
-		if writeError := writeLeaseOwner(path, owner); writeError != nil {
-			_ = port.Files.Flock(identity, unix.LOCK_UN)
-			_ = identity.Close()
-			_ = os.RemoveAll(path)
-			return nil, false, writeError
-		}
-
-		return &PortLease{
-			Path: path, Port: leasePort, Owner: ownerName, Token: value, identityLock: identity,
-		}, false, nil
-	} else if !errors.Is(err, os.ErrExist) {
-		return nil, false, err
+	err := os.Mkdir(path, system.OwnerAll)
+	if err == nil {
+		return createPortLease(port, path, leasePort, ownerName)
+	}
+	if !errors.Is(err, os.ErrExist) {
+		return nil, false, fmt.Errorf("%w", err)
 	}
 
+	return reconcilePortLease(port, path, leasePort)
+}
+
+// createPortLease takes a port lease whose directory this call just created: it locks a new identity and writes
+// the owner record, removing the directory again on any failure.
+func createPortLease(port system.System, path string, leasePort int, ownerName string) (*PortLease, bool, error) {
+	value, tokenError := token(port)
+	if tokenError != nil {
+		_ = os.RemoveAll(path) //nolint:errcheck // Cleanup on a failure path: the error returned beside it already decides the outcome.
+
+		return nil, false, tokenError
+	}
+	identity, identityError := openPortLeaseIdentity(port, path)
+	if identityError != nil {
+		_ = os.RemoveAll(path) //nolint:errcheck // Cleanup on a failure path: the error returned beside it already decides the outcome.
+
+		return nil, false, identityError
+	}
+	var identityInfo unix.Stat_t
+	// Fstat fails only on an invalid descriptor or address. The descriptor
+	// was just opened successfully above and the buffer is
+	// kernel-provided, so neither failure is possible here; the error is
+	// discarded, not exempted.
+	_ = unix.Fstat(int(identity.Fd()), &identityInfo) //nolint:errcheck // Fstat on a descriptor just opened, with a kernel-provided buffer, cannot fail.
+	// Fstat above reports kernel-assigned device and inode numbers, which are
+	// non-negative on every supported platform. Their Sprint forms are digit
+	// strings, which ParseUint accepts, so both errors below are discarded,
+	// not exempted.
+	device, _ := filesystemIdentifier(identityInfo.Dev) //nolint:errcheck // Fstat reports non-negative kernel numbers, whose digit strings ParseUint always accepts.
+	inode, _ := filesystemIdentifier(identityInfo.Ino)  //nolint:errcheck // Fstat reports non-negative kernel numbers, whose digit strings ParseUint always accepts.
+	owner := leaseOwner{
+		SchemaVersion:  1,
+		PID:            os.Getpid(),
+		Token:          value,
+		Port:           leasePort,
+		Owner:          ownerName,
+		IdentityDevice: device,
+		IdentityInode:  inode,
+	}
+	if writeError := writeLeaseOwner(path, owner); writeError != nil {
+		_ = port.Files.Flock(identity, unix.LOCK_UN) //nolint:errcheck // Cleanup on a failure path: the error returned beside it already decides the outcome.
+		_ = identity.Close()                         //nolint:errcheck // Cleanup on a failure path: the error returned beside it already decides the outcome.
+		_ = os.RemoveAll(path)                       //nolint:errcheck // Cleanup on a failure path: the error returned beside it already decides the outcome.
+		return nil, false, writeError
+	}
+
+	return &PortLease{
+		Path: path, Port: leasePort, Owner: ownerName, Token: value, identityLock: identity,
+	}, false, nil
+}
+
+// reconcilePortLease inspects a port lease that already exists: a live owner defers this run, and a dead one's
+// lease is removed so the caller may retry.
+func reconcilePortLease(port system.System, path string, leasePort int) (*PortLease, bool, error) {
 	marker, markerError := readLeaseOwner(path)
 	if markerError != nil || marker.SchemaVersion != 1 || marker.Port != leasePort {
-		return nil, false, fmt.Errorf("port %d is already leased", leasePort)
+		return nil, false, fmt.Errorf("port %d %w", leasePort, errIsAlreadyLeased)
 	}
 	live, identityError := portLeaseIdentityLive(port, path, marker)
 	if identityError != nil {
-		return nil, false, fmt.Errorf("port %d is already leased", leasePort)
+		return nil, false, fmt.Errorf("port %d %w", leasePort, errIsAlreadyLeased)
 	}
 	if live {
 		// A live peer owning this port is retryable lease pressure, which the
@@ -675,7 +736,7 @@ func attemptPortLease(
 		return nil, false, fmt.Errorf("%w: port %d is already leased", errCoordinationDeferred, leasePort)
 	}
 	if err := os.RemoveAll(path); err != nil {
-		return nil, false, err
+		return nil, false, fmt.Errorf("%w", err)
 	}
 	return nil, true, nil
 }
@@ -688,7 +749,7 @@ func ReleasePortLease(root string, lease *PortLease) error {
 
 	expected := filepath.Join(root, fmt.Sprintf("%d.lock", lease.Port))
 	if lease.Path != expected {
-		return errors.New("refusing to release an invalid port lease")
+		return errRefusingToReleaseAnInvalid2
 	}
 
 	owner, err := readLeaseOwner(expected)
@@ -696,7 +757,7 @@ func ReleasePortLease(root string, lease *PortLease) error {
 		return err
 	}
 	if owner.PID != os.Getpid() || owner.Port != lease.Port || owner.Owner != lease.Owner || owner.Token != lease.Token {
-		return errors.New("refusing to release a port lease owned by another process")
+		return errRefusingToReleaseAPort
 	}
 	var releaseError error
 	if lease.identityLock != nil {
@@ -714,5 +775,5 @@ func abandonPortLeaseIdentity(lease *PortLease) error {
 	err := lease.identityLock.Close()
 	lease.identityLock = nil
 
-	return err
+	return errors.Join(err)
 }

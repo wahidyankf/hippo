@@ -85,6 +85,12 @@ func (driver *Driver) abandonOwner(withLivePayload bool) error {
 	if err = os.Remove(preserved); err != nil {
 		return err
 	}
+	return abandonOwnerStep1(root, driver, withLivePayload, owner, ledger, lockPath)
+}
+
+// abandonOwnerStep1 is one step of abandonOwner.
+func abandonOwnerStep1(root string, driver *Driver, withLivePayload bool, owner map[string]any, ledger ledgerDocument, lockPath string) error {
+	var err error
 
 	// Releasing the final session removes the coordination marker, so re-advertise
 	// reservation mode afterwards. Without it status stops at the mode check and
@@ -97,7 +103,7 @@ func (driver *Driver) abandonOwner(withLivePayload bool) error {
 		return err
 	}
 
-	payload := exec.Command(shellPath, "-c", "while :; do sleep 0.05; done")
+	payload := exec.CommandContext(context.Background(), shellPath, "-c", "while :; do sleep 0.05; done")
 	payload.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	if err = payload.Start(); err != nil {
 		return err
@@ -112,8 +118,8 @@ func (driver *Driver) abandonOwner(withLivePayload bool) error {
 	driver.abandonedPayload = payload
 
 	if !withLivePayload {
-		_ = syscall.Kill(-group, syscall.SIGKILL)
-		_, _ = payload.Process.Wait()
+		_ = syscall.Kill(-group, syscall.SIGKILL) //nolint:errcheck // The process may already have exited; this only makes sure it is gone.
+		_, _ = payload.Process.Wait()             //nolint:errcheck // Reaping a child that was killed or failed reports that as an error, which this test expects.
 		driver.abandonedPayload = nil
 		if err = awaitProcessGroupExit(group, 5*time.Second); err != nil {
 			return err
@@ -151,7 +157,7 @@ func (driver *Driver) holdIdentityLock(path string) error {
 	}
 
 	if err = syscall.Flock(int(held.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		_ = held.Close()
+		_ = held.Close() //nolint:errcheck // Cleanup on a failure path: the error returned below already decides the result.
 
 		return err
 	}
@@ -164,7 +170,7 @@ func (driver *Driver) holdIdentityLock(path string) error {
 // exitedProcessID returns the identifier of a process that has already been
 // reaped, which is what the ledger holds once a guard is killed outright.
 func exitedProcessID() (int, error) {
-	finished := exec.Command(shellPath, "-c", shellExitZero)
+	finished := exec.CommandContext(context.Background(), shellPath, "-c", shellExitZero)
 	if err := finished.Run(); err != nil {
 		return 0, err
 	}
@@ -198,7 +204,7 @@ func (driver *Driver) liveGuardOwner() error {
 	// reconcile the owner away. The driver keeps it until cleanup releases it.
 	driver.admissionSession = session
 
-	payload := exec.Command(shellPath, "-c", "while :; do sleep 0.05; done")
+	payload := exec.CommandContext(context.Background(), shellPath, "-c", "while :; do sleep 0.05; done")
 	payload.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	if err = payload.Start(); err != nil {
 		return err
@@ -369,7 +375,7 @@ func (driver *Driver) requireNoAbandonedGroupNamed() error {
 
 func (driver *Driver) stopAbandonedPayload() {
 	if driver.abandonedIdentityLock != nil {
-		_ = driver.abandonedIdentityLock.Close()
+		_ = driver.abandonedIdentityLock.Close() //nolint:errcheck // The test is done with this descriptor; closing it cannot change what was already checked.
 		driver.abandonedIdentityLock = nil
 	}
 
@@ -377,7 +383,7 @@ func (driver *Driver) stopAbandonedPayload() {
 		return
 	}
 
-	_ = syscall.Kill(-driver.abandonedGroup, syscall.SIGKILL)
-	_, _ = driver.abandonedPayload.Process.Wait()
+	_ = syscall.Kill(-driver.abandonedGroup, syscall.SIGKILL) //nolint:errcheck // The process may already have exited; this only makes sure it is gone.
+	_, _ = driver.abandonedPayload.Process.Wait()             //nolint:errcheck // Reaping a child that was killed or failed reports that as an error, which this test expects.
 	driver.abandonedPayload = nil
 }

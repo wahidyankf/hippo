@@ -11,6 +11,8 @@ import (
 
 // These tests verify recorded script orchestration and literal gate inspectors.
 // A recording Go stand-in never builds or executes a candidate.
+//
+//nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 func TestBDDGatePublicEntriesRegisteredOnceWithSameCandidate(t *testing.T) {
 	calls, code := recordBDDGate(t, "tests/e2e/run.sh", "")
 	if code != 0 {
@@ -28,21 +30,36 @@ func TestBDDGatePublicEntriesRegisteredOnceWithSameCandidate(t *testing.T) {
 		if oldBinary == "" {
 			oldBinary, oldReceipt = call.oldBinary, call.oldReceipt
 		}
-		if call.oldBinary == "" || call.oldBinary != oldBinary || call.oldReceipt == "" || call.oldReceipt != oldReceipt || call.oldSHA != "recorded-old-digest" {
-			t.Errorf("public entry lost recorded immutable old prerequisite: %+v", call)
-		}
-		if call.binary != candidate || call.suite != "e2e" || bddGateFlag(call, "-count") != "1" || len(bddGateFlagValues(call, "-skip")) != 0 {
-			t.Errorf("public entry lost candidate/mode/exact execution: %+v", call)
-		}
-		if call.adapter != "" {
-			t.Errorf("direct public entry carries an explicit adapter: %+v", call)
-		}
+		bddGatePublicEntriesRegisteredOnceWithSameCandidateChecks2(t, call, oldBinary, oldReceipt)
+		bddGatePublicEntriesRegisteredOnceWithSameCandidateChecks(t, call, candidate)
 	}
 	if !slices.Equal(actual, wanted) {
 		t.Fatalf("required serial entries = %v, want %v", actual, wanted)
 	}
 }
 
+// bddGatePublicEntriesRegisteredOnceWithSameCandidateChecks is the checks TestBDDGatePublicEntriesRegisteredOnceWithSameCandidate makes.
+func bddGatePublicEntriesRegisteredOnceWithSameCandidateChecks(t *testing.T, call bddGateCall, candidate string) {
+	t.Helper()
+
+	if call.binary != candidate || call.suite != "e2e" || bddGateFlag(call, "-count") != "1" || len(bddGateFlagValues(call, "-skip")) != 0 {
+		t.Errorf("public entry lost candidate/mode/exact execution: %+v", call)
+	}
+	if call.adapter != "" {
+		t.Errorf("direct public entry carries an explicit adapter: %+v", call)
+	}
+}
+
+// bddGatePublicEntriesRegisteredOnceWithSameCandidateChecks2 is the checks TestBDDGatePublicEntriesRegisteredOnceWithSameCandidate makes.
+func bddGatePublicEntriesRegisteredOnceWithSameCandidateChecks2(t *testing.T, call bddGateCall, oldBinary, oldReceipt string) {
+	t.Helper()
+
+	if call.oldBinary == "" || call.oldBinary != oldBinary || call.oldReceipt == "" || call.oldReceipt != oldReceipt || call.oldSHA != "recorded-old-digest" {
+		t.Errorf("public entry lost recorded immutable old prerequisite: %+v", call)
+	}
+}
+
+//nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 func TestBDDGatePublicInspectorRejectsEachMissingOrNonexecutingEntry(t *testing.T) {
 	legacy := "HIPPO_BDD_SUITE=e2e HIPPO_BIN=\"$temporary_dir/hippo\" \"$go_binary\" test -count=1 -run '^TestE2EBehaviours$' ./tests/bdd\n"
 	preparation := "public_old_release_prepare \"$tool_dir\" \"$temporary_dir\"\n"
@@ -68,11 +85,14 @@ func TestBDDGatePublicInspectorRejectsEachMissingOrNonexecutingEntry(t *testing.
 		_, selector, _ := strings.Cut(line, "-run '^")
 		name, _, _ := strings.Cut(selector, "$'")
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
 			requireInvalidPublicEntryMutations(t, compiled, line, name, check)
 		})
 	}
 }
 
+//nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 func TestBDDGatePublicOrdinarySelectorsRetainUnitAndPureControls(t *testing.T) {
 	for _, script := range []string{"scripts/test-quick.sh"} {
 		calls, code := recordBDDGate(t, script, "")
@@ -97,7 +117,9 @@ func TestBDDGatePublicOrdinarySelectorsRetainUnitAndPureControls(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 func TestBDDGatePublicEntryFailureStopsAndCleansCandidate(t *testing.T) {
+	//nolint:paralleltest // Each case writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 	for _, name := range []string{"TestE2EBehaviours"} {
 		t.Run(name, func(t *testing.T) {
 			calls, code := recordBDDGate(t, "tests/e2e/run.sh", "test:^"+name+"$")
@@ -112,6 +134,7 @@ func TestBDDGatePublicEntryFailureStopsAndCleansCandidate(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 func TestBDDGateOldPreparationFailureStopsE2EGate(t *testing.T) {
 	calls, code := recordBDDGateInputs(t, "tests/e2e/run.sh", "", []string{"HIPPO_GATE_OLD_FAIL=73"})
 	if code != 73 {

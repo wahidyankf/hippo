@@ -83,8 +83,12 @@ func runEntryContractRequest() application.RunRequest {
 }
 
 func TestRunEntryContractPreparesExactlyOneWorkload(t *testing.T) {
+	t.Parallel()
+
 	for _, mode := range []string{"exclusive-unlabeled", "exclusive-identity-present", "exclusive-tags", "schema2-explicit", "schema2-tier", "schema3-tier"} {
 		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
+
 			fixture := newRunEntryContractFixture()
 			request := runEntryContractRequest()
 			request.WorkingDir = "work"
@@ -124,17 +128,36 @@ func setupRunEntryContractSuccess(fixture *runEntryContractFixture, request *app
 
 func assertRunEntryContractSuccess(t *testing.T, fixture *runEntryContractFixture, request application.RunRequest, mode string, code int, err error) {
 	t.Helper()
-	if code != 0 || err != nil || fixture.starts != 1 || fixture.finalizations != 1 || fixture.config.Command != "payload" || !reflect.DeepEqual(fixture.config.Arguments, []string{"arg"}) || fixture.config.WorkingDirectory != "/absolute/work" || fixture.config.PortLeaseRoot != "ports" || fixture.config.ConfigHash != "hash" || fixture.environment["ROOT"] != "last" || len(fixture.environment) != 2 {
+	if assertRunEntryContractSuccessMismatch1(fixture, code, err) || assertRunEntryContractSuccessMismatch2(fixture) {
 		t.Fatalf("result=%d %v config=%+v trace=%v env=%v", code, err, fixture.config, fixture.trace, fixture.environment)
 	}
-	assertRunTraceOrder(t, fixture.trace, "absolute", "root", "load", "identity-present", "collect", "validate", "normalize", "begin-admission", "start", "finalize", "release")
-	if mode == "exclusive-unlabeled" {
-		if fixture.config.ReservationMetadata.Source != "unlabeled" || fixture.identityCalls != 0 {
-			t.Fatalf("unlabeled identity=%+v", fixture.config.ReservationMetadata)
-		}
-	} else if fixture.identityCalls != 1 {
-		t.Fatalf("identity calls=%d", fixture.identityCalls)
-	}
+	assertRunEntryContractSuccessStep1(t, fixture, mode)
+	assertRunEntryContractSuccessChecks(t, request, fixture, mode)
+}
+
+// assertRunEntryContractSuccessMismatch1 reports whether one part of a assertRunEntryContractSuccess check fails.
+func assertRunEntryContractSuccessMismatch1(fixture *runEntryContractFixture, code int, err error) bool {
+	return code != 0 ||
+		err != nil ||
+		fixture.starts != 1 ||
+		fixture.finalizations != 1 ||
+		fixture.config.Command != "payload" ||
+		!reflect.DeepEqual(fixture.config.Arguments, []string{"arg"})
+}
+
+// assertRunEntryContractSuccessMismatch2 reports whether one part of a assertRunEntryContractSuccess check fails.
+func assertRunEntryContractSuccessMismatch2(fixture *runEntryContractFixture) bool {
+	return fixture.config.WorkingDirectory != "/absolute/work" ||
+		fixture.config.PortLeaseRoot != "ports" ||
+		fixture.config.ConfigHash != "hash" ||
+		fixture.environment["ROOT"] != "last" ||
+		len(fixture.environment) != 2
+}
+
+// assertRunEntryContractSuccessChecks is the checks assertRunEntryContractSuccess makes.
+func assertRunEntryContractSuccessChecks(t *testing.T, request application.RunRequest, fixture *runEntryContractFixture, mode string) {
+	t.Helper()
+
 	if request.WaitForAdmission > 0 && fixture.config.Policy.LeaseWait != request.WaitForAdmission {
 		t.Fatalf("wait=%s want=%s", fixture.config.Policy.LeaseWait, request.WaitForAdmission)
 	}
@@ -143,9 +166,27 @@ func assertRunEntryContractSuccess(t *testing.T, fixture *runEntryContractFixtur
 	}
 }
 
+// assertRunEntryContractSuccessStep1 is one step of assertRunEntryContractSuccess.
+func assertRunEntryContractSuccessStep1(t *testing.T, fixture *runEntryContractFixture, mode string) {
+	t.Helper()
+
+	assertRunTraceOrder(t, fixture.trace, "absolute", "root", "load", "identity-present", "collect", "validate", "normalize", "begin-admission", "start", "finalize", "release")
+	if mode == "exclusive-unlabeled" {
+		if fixture.config.ReservationMetadata.Source != "unlabeled" || fixture.identityCalls != 0 {
+			t.Fatalf("unlabeled identity=%+v", fixture.config.ReservationMetadata)
+		}
+	} else if fixture.identityCalls != 1 {
+		t.Fatalf("identity calls=%d", fixture.identityCalls)
+	}
+}
+
 func TestRunEntryContractRefusesBeforeLaunch(t *testing.T) {
+	t.Parallel()
+
 	for _, stage := range []string{"absolute", "root", "load", "schema1-wait", "schema3-wait", "tier-wait", "identity-source", "identity-file", "probe", "profile", "cleanup", "replan", "promotion", "schema3-contention", "schema3-protocol", "schema3-legacy", "negative-cpu", "negative-memory", "exclusive-cpu", "exclusive-memory", "memory-overflow", "schema3-tier-required", "unknown-tier", "oversized-reservation"} {
 		t.Run(stage, func(t *testing.T) {
+			t.Parallel()
+
 			fixture := newRunEntryContractFixture()
 			request := runEntryContractRequest()
 			wantCode, wantFailure, wantReason := setupRunEntryContractRefusal(fixture, &request, stage)
@@ -153,26 +194,50 @@ func TestRunEntryContractRefusesBeforeLaunch(t *testing.T) {
 			if code != wantCode || err == nil || fixture.starts != 0 || fixture.finalizations != 0 {
 				t.Fatalf("result=%d %v trace=%v", code, err, fixture.trace)
 			}
-			if wantFailure != "" {
-				assertRunContractFailure(t, err, wantFailure)
-			}
-			if wantReason != policy.ReasonNone {
-				stop, ok := errors.AsType[*policy.Stop](err)
-				if !ok || stop.Reason != wantReason {
-					t.Fatalf("reason=%v want=%s", err, wantReason)
-				}
-			}
-			if stage == "identity-file" && (strings.Contains(err.Error(), "private/identity") || !strings.Contains(err.Error(), "safe-identity.json")) {
-				t.Fatalf("identity path disclosure=%v", err)
-			}
-			if strings.HasSuffix(stage, "wait") && fixture.identityCalls != 0 {
-				t.Fatalf("wait conflict read identity: %v", fixture.trace)
-			}
+			runEntryContractRefusesBeforeLaunchStep1(t, wantFailure, err, wantReason, stage, fixture)
 		})
 	}
 }
 
+// runEntryContractRefusesBeforeLaunchStep1 is one step of TestRunEntryContractRefusesBeforeLaunch.
+func runEntryContractRefusesBeforeLaunchStep1(t *testing.T, wantFailure status.Code, err error, wantReason policy.Reason, stage string, fixture *runEntryContractFixture) {
+	t.Helper()
+
+	if wantFailure != "" {
+		assertRunContractFailure(t, err, wantFailure)
+	}
+	if wantReason != policy.ReasonNone {
+		stop, ok := errors.AsType[*policy.Stop](err)
+		if !ok || stop.Reason != wantReason {
+			t.Fatalf("reason=%v want=%s", err, wantReason)
+		}
+	}
+	if stage == "identity-file" && (strings.Contains(err.Error(), "private/identity") || !strings.Contains(err.Error(), "safe-identity.json")) {
+		t.Fatalf("identity path disclosure=%v", err)
+	}
+	if strings.HasSuffix(stage, "wait") && fixture.identityCalls != 0 {
+		t.Fatalf("wait conflict read identity: %v", fixture.trace)
+	}
+}
+
 func setupRunEntryContractRefusal(fixture *runEntryContractFixture, request *application.RunRequest, stage string) (int, status.Code, policy.Reason) {
+	switch stage {
+	case "absolute", "root", "load", "identity-source", "identity-file":
+		return setupRunEntryContractInputRefusal(fixture, request, stage)
+	case "schema1-wait", "schema3-wait", "tier-wait":
+		setupRunEntryContractWaitRefusal(fixture, request, stage)
+		return 0, status.CodeArgsInvalid, policy.ReasonNone
+	case "promotion", "schema3-contention", "schema3-protocol", "schema3-legacy":
+		return setupRunEntryContractSchemaThreeRefusal(fixture, stage)
+	case "probe", "profile", "cleanup", "replan":
+		return setupRunEntryContractHostRefusal(fixture, request, stage)
+	default:
+		return setupRunEntryContractReservationRefusal(fixture, request, stage)
+	}
+}
+
+// setupRunEntryContractInputRefusal makes the request, the root, the configuration, or the identity unusable.
+func setupRunEntryContractInputRefusal(fixture *runEntryContractFixture, request *application.RunRequest, stage string) (int, status.Code, policy.Reason) {
 	switch stage {
 	case "absolute":
 		request.WorkingDir = "work"
@@ -184,20 +249,49 @@ func setupRunEntryContractRefusal(fixture *runEntryContractFixture, request *app
 	case "load":
 		fixture.loadError = errRunContract
 		return 0, status.CodeConfigUnreadable, policy.ReasonNone
-	case "schema1-wait":
-		request.WaitForAdmission = time.Second
+	case "identity-source":
+		fixture.identityError = identity.ErrSourceRequired
+		return 0, status.CodeArgsInvalid, policy.ReasonNone
+	default: // identity-file
+		fixture.identityError = errRunContract
+		return 0, status.CodeIdentityInvalid, policy.ReasonNone
+	}
+}
+
+// setupRunEntryContractWaitRefusal asks for an admission wait the configured schema does not allow.
+func setupRunEntryContractWaitRefusal(fixture *runEntryContractFixture, request *application.RunRequest, stage string) {
+	request.WaitForAdmission = time.Second
+	switch stage {
 	case "schema3-wait":
 		fixture.configuration.Coordination.SchemaVersion = 3
-		request.WaitForAdmission = time.Second
 	case "tier-wait":
 		fixture.configuration.Coordination.SchemaVersion = 2
 		request.ResourceTier = "standard"
-		request.WaitForAdmission = time.Second
-	case "identity-source":
-		fixture.identityError = identity.ErrSourceRequired
-	case "identity-file":
-		fixture.identityError = errRunContract
-		return 0, status.CodeIdentityInvalid, policy.ReasonNone
+	}
+}
+
+// setupRunEntryContractSchemaThreeRefusal makes schema-three coordination refuse the run before launch.
+func setupRunEntryContractSchemaThreeRefusal(fixture *runEntryContractFixture, stage string) (int, status.Code, policy.Reason) {
+	fixture.configuration.Coordination.SchemaVersion = 3
+	switch stage {
+	case "promotion":
+		fixture.historyError = errRunContract
+		return 1, "", policy.ReasonNone
+	case "schema3-contention":
+		fixture.entrySnapshotError = coordination.ErrCoordinationDeferred
+		return 1, "", policy.ReasonNone
+	case "schema3-protocol":
+		fixture.entrySnapshotError = coordination.ErrCoordinationProtocolMismatch
+		return 0, "", policy.ReasonProtocolMismatch
+	default: // schema3-legacy
+		fixture.legacy = 1
+		return 0, "", policy.ReasonProtocolMismatch
+	}
+}
+
+// setupRunEntryContractHostRefusal makes the host probe or the profile resolution refuse the run.
+func setupRunEntryContractHostRefusal(fixture *runEntryContractFixture, request *application.RunRequest, stage string) (int, status.Code, policy.Reason) {
+	switch stage {
 	case "probe":
 		fixture.collectErrorAt = 1
 		fixture.collectError = errRunContract
@@ -208,32 +302,13 @@ func setupRunEntryContractRefusal(fixture *runEntryContractFixture, request *app
 	case "cleanup":
 		fixture.collectHook = func(_ int, _ context.Context, reading *policy.Reading) { reading.Sample.DiskFreeBytes = new(int64(1)) }
 		return 0, "", policy.ReasonStorageBlocked
-	case "replan":
+	default: // replan
 		request.Class = policy.TaskTransactional
 		fixture.collectHook = func(_ int, _ context.Context, reading *policy.Reading) {
 			reading.Sample.AvailableMemoryBytes = new(int64(1))
 		}
 		return 0, "", policy.ReasonReplanRequired
-	case "promotion":
-		fixture.configuration.Coordination.SchemaVersion = 3
-		fixture.historyError = errRunContract
-		return 1, "", policy.ReasonNone
-	case "schema3-contention":
-		fixture.configuration.Coordination.SchemaVersion = 3
-		fixture.entrySnapshotError = coordination.ErrCoordinationDeferred
-		return 1, "", policy.ReasonNone
-	case "schema3-protocol":
-		fixture.configuration.Coordination.SchemaVersion = 3
-		fixture.entrySnapshotError = coordination.ErrCoordinationProtocolMismatch
-		return 0, "", policy.ReasonProtocolMismatch
-	case "schema3-legacy":
-		fixture.configuration.Coordination.SchemaVersion = 3
-		fixture.legacy = 1
-		return 0, "", policy.ReasonProtocolMismatch
-	default:
-		return setupRunEntryContractReservationRefusal(fixture, request, stage)
 	}
-	return 0, status.CodeArgsInvalid, policy.ReasonNone
 }
 
 func setupRunEntryContractReservationRefusal(fixture *runEntryContractFixture, request *application.RunRequest, stage string) (int, status.Code, policy.Reason) {

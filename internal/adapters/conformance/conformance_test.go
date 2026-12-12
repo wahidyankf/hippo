@@ -5,7 +5,7 @@ import (
 	"context"
 	"errors"
 	"os"
-	"os/exec"
+	"os/exec" //nolint:depguard // The conformance runner signals and reaps whole process groups, which only real processes show.
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -17,6 +17,8 @@ import (
 )
 
 func TestExecuteDoesNotStartWithPreCancelledContext(t *testing.T) {
+	t.Parallel()
+
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	var starts atomic.Int32
@@ -38,6 +40,8 @@ func TestExecuteDoesNotStartWithPreCancelledContext(t *testing.T) {
 }
 
 func TestCleanCapacitySkipRequiresNeverStartedDiagnostic(t *testing.T) {
+	t.Parallel()
+
 	exit := &commandError{category: "exited", exitCode: 124}
 	if cleanCapacitySkip(exit, nil, true) {
 		t.Fatal("bare exit 124 was accepted as a capacity skip")
@@ -57,6 +61,8 @@ func TestCleanCapacitySkipRequiresNeverStartedDiagnostic(t *testing.T) {
 }
 
 func TestCleanCapacitySkipMatchesWhatHippoEmits(t *testing.T) {
+	t.Parallel()
+
 	// The exact stderr a v0.8 guard writes for a capacity deferral: its own
 	// progress line, then the closed reason the exit-status contract names.
 	// Pinned as literal bytes so the skip cannot drift from the binary again.
@@ -76,6 +82,8 @@ func TestCleanCapacitySkipMatchesWhatHippoEmits(t *testing.T) {
 }
 
 func TestNewNeverStartedReceiptRequiresANewValidReceipt(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	receipts := filepath.Join(root, "receipts")
 	if err := os.Mkdir(receipts, 0o700); err != nil {
@@ -84,6 +92,13 @@ func TestNewNeverStartedReceiptRequiresANewValidReceipt(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(receipts, "old.json"), []byte(`{"schemaVersion":1,"state":"never-started"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	newNeverStartedReceiptRequiresANewValidReceiptStep1(t, root, receipts)
+}
+
+// newNeverStartedReceiptRequiresANewValidReceiptStep1 is one step of TestNewNeverStartedReceiptRequiresANewValidReceipt.
+func newNeverStartedReceiptRequiresANewValidReceiptStep1(t *testing.T, root, receipts string) {
+	t.Helper()
+
 	before, err := receiptSnapshot(system.Production, root)
 	if err != nil {
 		t.Fatal(err)
@@ -106,6 +121,8 @@ func TestNewNeverStartedReceiptRequiresANewValidReceipt(t *testing.T) {
 }
 
 func TestExecuteBoundsPostKillReapFailure(t *testing.T) {
+	t.Parallel()
+
 	ctx, cancel := context.WithCancel(context.Background())
 	waitRelease := make(chan struct{})
 	runtime := commandRuntime{
@@ -136,13 +153,15 @@ func TestExecuteBoundsPostKillReapFailure(t *testing.T) {
 	// the constant rather than a hand-picked millisecond budget.
 	case <-time.After(commandStopGrace + commandReapGrace + time.Second):
 		close(waitRelease)
-		<-done
+		<-done //nolint:errcheck // This waits for the goroutine to finish; the value it reports is not what this test asserts.
 		t.Fatal("post-KILL reap observation was unbounded")
 	}
 	close(waitRelease)
 }
 
 func TestExecuteReportsForceStopSignalFailure(t *testing.T) {
+	t.Parallel()
+
 	ctx, cancel := context.WithCancel(context.Background())
 	waitRelease := make(chan struct{})
 	signalCount := 0
@@ -175,6 +194,8 @@ func TestExecuteReportsForceStopSignalFailure(t *testing.T) {
 }
 
 func TestExecuteObservesLiveGroupAfterKillFailureAndLeaderReap(t *testing.T) {
+	t.Parallel()
+
 	ctx, cancel := context.WithCancel(context.Background())
 	waitRelease := make(chan struct{})
 	signalCount := 0
@@ -212,6 +233,8 @@ func TestExecuteObservesLiveGroupAfterKillFailureAndLeaderReap(t *testing.T) {
 }
 
 func TestExecuteReturnsAfterTermReap(t *testing.T) {
+	t.Parallel()
+
 	ctx, cancel := context.WithCancel(context.Background())
 	waitRelease := make(chan struct{})
 	signalCount := 0
@@ -239,12 +262,13 @@ func TestExecuteReturnsAfterTermReap(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test installs or sends process-wide signals that a parallel test would receive.
 func TestSignalProcessGroupAcceptsAnExitedButUnreapedGroup(t *testing.T) {
 	// Darwin answers EPERM for every signal aimed at a process group whose
 	// members have exited but have not been reaped yet, because no member is
 	// left that the caller may signal. Retiring a group that is already gone is
 	// not a failure of the conformance run that owned it.
-	command := exec.Command("/bin/sh", "-c", "sleep 60")
+	command := exec.CommandContext(t.Context(), "/bin/sh", "-c", "sleep 60")
 	command.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	if err := command.Start(); err != nil {
 		t.Fatal(err)
@@ -265,7 +289,7 @@ func TestSignalProcessGroupAcceptsAnExitedButUnreapedGroup(t *testing.T) {
 	}
 
 	signalError := signalProcessGroup(system.Production, command.Process, syscall.SIGTERM)
-	_ = command.Wait()
+	_ = command.Wait() //nolint:errcheck // Reaping a child that was killed or failed reports that as an error, which this test expects.
 
 	if signalError != nil {
 		t.Fatalf("signalling an exited but unreaped group reported %v", signalError)
@@ -273,6 +297,8 @@ func TestSignalProcessGroupAcceptsAnExitedButUnreapedGroup(t *testing.T) {
 }
 
 func TestCommandGroupRetirementToleratesDelayedReaping(t *testing.T) {
+	t.Parallel()
+
 	// After SIGKILL the only remaining delay is the operating system reaping the
 	// group, which a loaded host stretches well past the grace a cooperating
 	// child is given. Retirement must wait for that reaping instead of calling a
@@ -291,6 +317,8 @@ func TestCommandGroupRetirementToleratesDelayedReaping(t *testing.T) {
 }
 
 func TestDeferralFixtureReleaseErrorsRemainPrivate(t *testing.T) {
+	t.Parallel()
+
 	sentinel := "private-deferral-root-sentinel"
 	fixture := &deferralFixture{host: system.Production, root: filepath.Join(t.TempDir(), sentinel)}
 	err := fixture.Release()

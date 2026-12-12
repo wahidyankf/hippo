@@ -125,7 +125,7 @@ func (driver *Driver) requireDeadlineReceiptV082() error {
 func (driver *Driver) signalHeldLockWaiterV082() error {
 	arguments := driver.heldLockRunArguments("1m")
 	if driver.mode == contract.E2E {
-		return driver.signalCompiledAfter(exec.Command(driver.binary, arguments...), syscall.SIGINT, heldLockSignalDelay)
+		return driver.signalCompiledAfter(exec.CommandContext(context.Background(), driver.binary, arguments...), syscall.SIGINT, heldLockSignalDelay)
 	}
 	ctx, interrupt := context.WithCancelCause(context.Background())
 	defer interrupt(nil)
@@ -161,7 +161,7 @@ func (driver *Driver) signalCompiledAfter(command *exec.Cmd, signal syscall.Sign
 	select {
 	case waitError = <-exited:
 	case <-time.After(interruptionTimeLimit):
-		_ = command.Process.Kill()
+		_ = command.Process.Kill() //nolint:errcheck // The process may already have exited; this only makes sure it is gone.
 
 		return errors.New("the signalled run did not exit")
 	}

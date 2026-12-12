@@ -62,6 +62,8 @@ func fixtureLine(path string, line int, rule, identifier string) string {
 }
 
 func TestDomainLiteralFlagsProfileComparison(t *testing.T) {
+	t.Parallel()
+
 	const path = "internal/fixture/profile.go"
 	source := `package fixture
 
@@ -81,6 +83,8 @@ func balanced(resolution Resolution) bool {
 }
 
 func TestDomainLiteralFlagsCaseOverProfile(t *testing.T) {
+	t.Parallel()
+
 	const path = "internal/fixture/rank.go"
 	source := `package fixture
 
@@ -103,6 +107,8 @@ func rank(profile string) int {
 }
 
 func TestDomainLiteralFlagsRawDomainFields(t *testing.T) {
+	t.Parallel()
+
 	const path = "internal/fixture/summary.go"
 	source := `package fixture
 
@@ -129,6 +135,8 @@ type Mode string
 }
 
 func TestDomainLiteralFlagsRawDomainParameters(t *testing.T) {
+	t.Parallel()
+
 	const path = "internal/fixture/admit.go"
 	source := `package fixture
 
@@ -149,6 +157,8 @@ var literal = func(AdmissionPath int, admitted bool) bool { return admitted }
 }
 
 func TestDomainLiteralFlagsDefinedTypeComparedWithLiteral(t *testing.T) {
+	t.Parallel()
+
 	const path = "internal/fixture/mode.go"
 	source := `package fixture
 
@@ -186,6 +196,8 @@ func chosen(m Mode) int {
 }
 
 func TestDomainLiteralIgnoresTestFilesOtherTreesAndUnlistedNames(t *testing.T) {
+	t.Parallel()
+
 	files := map[string]string{
 		"internal/fixture/unlisted.go": `package fixture
 
@@ -218,6 +230,8 @@ type Summary struct{ Outcome string }
 }
 
 func TestDomainLiteralAllowsZeroAndEmptyComparisons(t *testing.T) {
+	t.Parallel()
+
 	const path = "internal/fixture/presence.go"
 	source := `package fixture
 
@@ -237,6 +251,8 @@ func empty(profile text) bool {
 }
 
 func TestDomainLiteralRefusesPackagesThatDoNotTypeCheck(t *testing.T) {
+	t.Parallel()
+
 	_, err := analyzeDomainPackage(fixtureModule, domainPackage{
 		importPath: fixturePackage,
 		sources:    map[string]string{"internal/fixture/broken.go": "package fixture\n\nvar broken = missing\n"},
@@ -247,6 +263,8 @@ func TestDomainLiteralRefusesPackagesThatDoNotTypeCheck(t *testing.T) {
 }
 
 func TestDomainLiteralStepReportsEveryFindingAndNothingElse(t *testing.T) {
+	t.Parallel()
+
 	driver := &Driver{}
 	if err := driver.requireNoDomainLiteralFinding(); err != nil {
 		t.Fatalf("no finding was refused: %v", err)
@@ -273,6 +291,8 @@ func TestDomainLiteralStepReportsEveryFindingAndNothingElse(t *testing.T) {
 }
 
 func TestDomainLiteralLoadsAModuleThroughExportData(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	files := map[string]string{
 		"go.mod": "module example.test/loader\n\ngo 1.26.1\n",
@@ -312,6 +332,8 @@ func Check(profile string) bool {
 }
 
 func TestDomainLiteralFailsWhereNoModuleLoads(t *testing.T) {
+	t.Parallel()
+
 	if _, err := analyzeDomainLiterals(t.TempDir()); err == nil {
 		t.Fatal("a directory without a module was analysed")
 	}
@@ -320,6 +342,8 @@ func TestDomainLiteralFailsWhereNoModuleLoads(t *testing.T) {
 // TestProductionCodeComparesNoDomainValueWithLiteral covers the removed scenario "Production code compares no domain
 // value with a literal". The analysis reads every production package under cmd and internal, and reports nothing.
 func TestProductionCodeComparesNoDomainValueWithLiteral(t *testing.T) {
+	t.Parallel()
+
 	driver := &Driver{}
 	if err := driver.runDomainLiteralAnalysis(); err != nil {
 		t.Fatal(err)

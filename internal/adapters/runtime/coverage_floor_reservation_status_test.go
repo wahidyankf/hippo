@@ -9,6 +9,7 @@ import (
 	"github.com/wahidyankf/hippo/internal/adapters/system"
 )
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestFloorReservationStatusReportsLockFailure(t *testing.T) {
 	root := t.TempDir()
 	floorWriteMarker(t, root, "reservation")
@@ -20,6 +21,7 @@ func TestFloorReservationStatusReportsLockFailure(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestFloorReservationStatusReportsLedgerFailure(t *testing.T) {
 	root := t.TempDir()
 	floorWriteMarker(t, root, "reservation")
@@ -31,6 +33,7 @@ func TestFloorReservationStatusReportsLedgerFailure(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestFloorReservationStatusReportsWaitingOverflow(t *testing.T) {
 	root := t.TempDir()
 	floorWriteMarker(t, root, "reservation")
@@ -50,8 +53,8 @@ func TestFloorReservationStatusReportsWaitingOverflow(t *testing.T) {
 			t.Fatal(err)
 		}
 		releases = append(releases, func() {
-			_ = identity.Close()
-			_ = removeReservationIdentity(root, token)
+			_ = identity.Close()                       //nolint:errcheck // Closing at teardown only releases the descriptor; the test has already checked what it needed.
+			_ = removeReservationIdentity(root, token) //nolint:errcheck // Teardown after the assertions; the code under test may already have released it.
 		})
 		device, inode, err := reservationIdentityMetadata(identity)
 		if err != nil {

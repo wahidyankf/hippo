@@ -7,12 +7,16 @@ import (
 )
 
 func TestFloorReleasePortLeaseNilIsNil(t *testing.T) {
+	t.Parallel()
+
 	if err := ReleasePortLease(t.TempDir(), nil); err != nil {
 		t.Fatalf("ReleasePortLease(nil) = %v, want nil", err)
 	}
 }
 
 func TestFloorReleasePortLeaseRefusesForeignPath(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	lease := &PortLease{Path: filepath.Join(root, "other.lock"), Port: 999}
 	if err := ReleasePortLease(root, lease); err == nil {
@@ -21,6 +25,8 @@ func TestFloorReleasePortLeaseRefusesForeignPath(t *testing.T) {
 }
 
 func TestFloorReleasePortLeaseRefusesMissingOwner(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	path := filepath.Join(root, "999.lock")
 	if err := os.Mkdir(path, 0o750); err != nil {

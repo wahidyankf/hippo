@@ -3,6 +3,7 @@ package runtime
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -13,8 +14,8 @@ import (
 
 	"github.com/wahidyankf/hippo/internal/application"
 
-	"github.com/wahidyankf/hippo/internal/adapters/evidence"
 	"github.com/wahidyankf/hippo/internal/adapters/system"
+	evidencedomain "github.com/wahidyankf/hippo/internal/domain/evidence"
 	"github.com/wahidyankf/hippo/internal/policy"
 	"github.com/wahidyankf/hippo/internal/status"
 )
@@ -39,7 +40,7 @@ type RunConfig struct {
 	ReservationPlan                       ReservationPlan
 	ReservationMetadata                   ReservationMetadata
 	EmergencyAvailableMemoryBytes         int64
-	EvidenceLimits                        evidence.Limits
+	EvidenceLimits                        evidencedomain.Limits
 	ConfigHash                            string
 	Now                                   func() time.Time
 	// ObserveChildStatus, when set, is called with the status a started
@@ -132,11 +133,11 @@ func waitStatusCode(err error) int {
 	}
 
 	if exitError, ok := errors.AsType[*exec.ExitError](err); ok {
-		if status, ok := exitError.Sys().(syscall.WaitStatus); ok {
-			if status.Signaled() {
-				return 128 + int(status.Signal())
+		if waitStatus, ok := exitError.Sys().(syscall.WaitStatus); ok {
+			if waitStatus.Signaled() {
+				return status.SignalStatusBase + int(waitStatus.Signal())
 			}
-			return status.ExitStatus()
+			return waitStatus.ExitStatus()
 		}
 	}
 
@@ -145,7 +146,7 @@ func waitStatusCode(err error) int {
 
 func signalGroup(port system.System, processGroup int, signal syscall.Signal) error {
 	if processGroup <= 0 {
-		return errors.New("child process group is unavailable")
+		return errChildProcessGroupIsUnavailable
 	}
 
 	groupError := port.Processes.Kill(-processGroup, signal)
@@ -211,21 +212,24 @@ func waitForContext(
 ) error {
 	if pause != nil {
 		pause(duration)
+		if err := ctx.Err(); err != nil {
+			return fmt.Errorf("%w", err)
+		}
 
-		return ctx.Err()
+		return nil
 	}
 
 	// A caller that cancels before waiting observes the cancellation even when
 	// the clock has already elapsed: the race below would answer either way.
 	select {
 	case <-ctx.Done():
-		return ctx.Err()
+		return fmt.Errorf("%w", ctx.Err())
 	default:
 	}
 
 	select {
 	case <-ctx.Done():
-		return ctx.Err()
+		return fmt.Errorf("%w", ctx.Err())
 	case <-clock.After(duration):
 		return nil
 	}
@@ -278,7 +282,7 @@ func stopConfiguredLifetime(
 // started with its published reason, so the caller fixes the root rather than
 // reading a supervision failure. Any other failure keeps its own shape.
 func refusedEvidenceWrite(action string, err error) error {
-	if err == nil || !evidence.WriteRefused(err) {
+	if err == nil || !system.WriteRefused(err) {
 		return err
 	}
 
@@ -304,7 +308,8 @@ func (writer serialWriter) Write(data []byte) (int, error) {
 	writer.lock.Lock()
 	defer writer.lock.Unlock()
 
-	return writer.writer.Write(data)
+	written, err := writer.writer.Write(data)
+	return written, errors.Join(err)
 }
 
 // serializeWriters puts every output that is not a file behind one lock. A

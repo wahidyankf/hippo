@@ -19,6 +19,8 @@ import (
 )
 
 func TestMacOSMetricParsers(t *testing.T) {
+	t.Parallel()
+
 	if value := host.ParseAvailableEstimate("System-wide memory free percentage: 65%", 32*policy.GiB); value == nil ||
 		*value != 20*policy.GiB+policy.GiB*8/10 {
 		t.Fatalf("unexpected estimate %v", value)
@@ -32,19 +34,14 @@ func TestMacOSMetricParsers(t *testing.T) {
 	if host.ParseAvailableEstimate("System-wide memory free percentage: 999999999999999999999999999999999999%", 32*policy.GiB) != nil {
 		t.Fatal("overflowing memory percentage accepted")
 	}
+	macOSMetricParsersStep2(t)
+	macOSMetricParsersStep1(t)
+}
 
-	vmStats := host.ParseVMStat("Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages stored in compressor: 10.\nPages occupied by compressor: 5.\nSwapins: 3.\nSwapouts: 4.\n")
-	if vmStats == nil ||
-		vmStats.PageSizeBytes != 16_384 ||
-		vmStats.CompressorStoredPages != 10 ||
-		vmStats.CompressorOccupiedPages != 5 ||
-		vmStats.SwapIns != 3 ||
-		vmStats.SwapOuts != 4 {
-		t.Fatalf("unexpected vm stat %+v", vmStats)
-	}
-	if host.ParseVMStat("missing") != nil || host.ParseVMStat("page size of bad bytes") != nil || host.ParseVMStat("page size of 999999999999999999999999 bytes") != nil {
-		t.Fatal("malformed VM stat accepted")
-	}
+// macOSMetricParsersStep1 is one step of TestMacOSMetricParsers.
+func macOSMetricParsersStep1(t *testing.T) {
+	t.Helper()
+
 	if host.ParseVMStat("page size of 4096 bytes\nSwapouts: 1.\n") != nil {
 		t.Fatal("VM stat with missing counters accepted")
 	}
@@ -63,7 +60,27 @@ func TestMacOSMetricParsers(t *testing.T) {
 	}
 }
 
+// macOSMetricParsersStep2 is one step of TestMacOSMetricParsers.
+func macOSMetricParsersStep2(t *testing.T) {
+	t.Helper()
+
+	vmStats := host.ParseVMStat("Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages stored in compressor: 10.\nPages occupied by compressor: 5.\nSwapins: 3.\nSwapouts: 4.\n")
+	if vmStats == nil ||
+		vmStats.PageSizeBytes != 16_384 ||
+		vmStats.CompressorStoredPages != 10 ||
+		vmStats.CompressorOccupiedPages != 5 ||
+		vmStats.SwapIns != 3 ||
+		vmStats.SwapOuts != 4 {
+		t.Fatalf("unexpected vm stat %+v", vmStats)
+	}
+	if host.ParseVMStat("missing") != nil || host.ParseVMStat("page size of bad bytes") != nil || host.ParseVMStat("page size of 999999999999999999999999 bytes") != nil {
+		t.Fatal("malformed VM stat accepted")
+	}
+}
+
 func TestCPUParsersAndEvidenceRoot(t *testing.T) {
+	t.Parallel()
+
 	if value := host.CPUUtilization(policy.CPUState{10, 0, 10, 70, 10}, policy.CPUState{20, 0, 20, 140, 20}); value == nil || *value != 30 {
 		t.Fatalf("unexpected CPU %v", value)
 	}
@@ -73,6 +90,12 @@ func TestCPUParsersAndEvidenceRoot(t *testing.T) {
 			t.Fatal("invalid CPU counters accepted")
 		}
 	}
+	cpuParsersAndEvidenceRootChecks(t)
+}
+
+// cpuParsersAndEvidenceRootChecks is the checks TestCPUParsersAndEvidenceRoot makes.
+func cpuParsersAndEvidenceRootChecks(t *testing.T) {
+	t.Helper()
 
 	if value := host.ParseProcessCPU("120.0 60.0 0.0", 12); value == nil || *value != 15 {
 		t.Fatalf("unexpected process CPU %v", value)
@@ -96,6 +119,8 @@ func refusedHostProbe(path string) error {
 }
 
 func TestUnreadableHostEvidenceNamesItsReason(t *testing.T) {
+	t.Parallel()
+
 	// A host hippo cannot read leaves it nothing to admit against. That is its
 	// own published reason, not a supervision failure, and a caller's stop that
 	// cut a probe short is not an unreadable host.
@@ -134,6 +159,8 @@ func TestUnreadableHostEvidenceNamesItsReason(t *testing.T) {
 }
 
 func TestRootedFileReaderReadsKernelPathsBeneathItsRoot(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(root, "proc"), 0o700); err != nil {
 		t.Fatal(err)
@@ -155,6 +182,8 @@ func TestRootedFileReaderReadsKernelPathsBeneathItsRoot(t *testing.T) {
 }
 
 func TestCgroupAvailableMemoryExcludesInactiveFileCache(t *testing.T) {
+	t.Parallel()
+
 	// The kernel reclaims the inactive file list first, so it is not usage:
 	// the cgroup's working set is memory.current less inactive_file, the
 	// figure the kubelet's node-pressure eviction uses.

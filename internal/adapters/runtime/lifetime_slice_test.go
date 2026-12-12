@@ -28,6 +28,8 @@ func lifetimeSliceConfig() RunConfig {
 }
 
 func TestTokenReadsTheDouble(t *testing.T) {
+	t.Parallel()
+
 	_, port := lifetimeSliceSystem([]byte("0123456789abcdef"))
 	got, err := token(port)
 	if err != nil {
@@ -42,6 +44,8 @@ func TestTokenReadsTheDouble(t *testing.T) {
 }
 
 func TestTokenReportsDoubleFailure(t *testing.T) {
+	t.Parallel()
+
 	_, port := lifetimeSliceSystem(nil)
 	if _, err := token(port); err == nil {
 		t.Fatal("token without double bytes = nil, want error")
@@ -59,6 +63,8 @@ func launcherSliceArguments() []string {
 }
 
 func TestLifetimeLauncherAuthorized(t *testing.T) {
+	t.Parallel()
+
 	capability := "0123456789abcdef0123456789abcdef"
 	pipes := func(uintptr) bool { return true }
 	if !lifetimeLauncherAuthorized(launcherSliceArguments(), launcherSliceEnvironment(capability), pipes) {
@@ -92,6 +98,7 @@ func TestLifetimeLauncherAuthorized(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestStartSupervisedLifetimeReachesTheRunnerDouble(t *testing.T) {
 	host, port := lifetimeSliceSystem([]byte("0123456789abcdef"))
 	_, err := startSupervisedLifetimeWithLauncher(
@@ -106,6 +113,7 @@ func TestStartSupervisedLifetimeReachesTheRunnerDouble(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestStartSupervisedLifetimeReportsPipeFailure(t *testing.T) {
 	host, port := lifetimeSliceSystem([]byte("0123456789abcdef"))
 	host.Files.PipeErr = errors.New("systemtest: no pipes")
@@ -118,6 +126,7 @@ func TestStartSupervisedLifetimeReportsPipeFailure(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestStartSupervisedLifetimeReportsTokenFailure(t *testing.T) {
 	host, port := lifetimeSliceSystem(nil)
 	_, err := startSupervisedLifetimeWithLauncher(
@@ -132,6 +141,7 @@ func TestStartSupervisedLifetimeReportsTokenFailure(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestStartSupervisedLifetimeHonoursCancellation(t *testing.T) {
 	host, port := lifetimeSliceSystem([]byte("0123456789abcdef"))
 	cancelled, cancel := context.WithCancel(context.Background())
@@ -148,6 +158,7 @@ func TestStartSupervisedLifetimeHonoursCancellation(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestAwaitLifetimeHandshakeDecodesTheReport(t *testing.T) {
 	handshake, err := awaitLifetimeHandshake(
 		context.Background(), strings.NewReader(`{"processGroup":4242}`), time.Second,
@@ -157,10 +168,11 @@ func TestAwaitLifetimeHandshakeDecodesTheReport(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestAwaitLifetimeHandshakeHonoursCancellation(t *testing.T) {
 	reader, writer := io.Pipe()
-	defer func() { _ = writer.Close() }()
-	defer func() { _ = reader.Close() }()
+	defer func() { _ = writer.Close() }() //nolint:errcheck // Closing at teardown only releases the descriptor; the test has already checked what it needed.
+	defer func() { _ = reader.Close() }() //nolint:errcheck // Closing at teardown only releases the descriptor; the test has already checked what it needed.
 	cancelled, cancel := context.WithCancel(context.Background())
 	cancel()
 	before := time.Now()
@@ -171,6 +183,7 @@ func TestAwaitLifetimeHandshakeHonoursCancellation(t *testing.T) {
 	t.Logf("cancelled handshake waited %s", time.Since(before))
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestStartSupervisedLifetimeResolvesTheLauncherThroughTheDouble(t *testing.T) {
 	host, port := lifetimeSliceSystem(nil)
 	if _, err := startSupervisedLifetime(

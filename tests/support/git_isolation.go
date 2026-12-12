@@ -10,7 +10,7 @@ import (
 // redirectingGitVariables are the environment variables that move a Git command
 // off the directory it was given. A gate script must clear all of them, because
 // clearing some would leave the same failure reachable by a different name.
-var redirectingGitVariables = []string{
+var redirectingGitVariables = []string{ //nolint:gochecknoglobals // A fixed table that the steps only read.
 	"GIT_DIR",
 	"GIT_WORK_TREE",
 	"GIT_INDEX_FILE",
@@ -23,7 +23,7 @@ var redirectingGitVariables = []string{
 
 // gateScriptNames are the entry points a Git hook or CI job invokes directly.
 // Anything they call inherits the environment they leave behind.
-var gateScriptNames = []string{
+var gateScriptNames = []string{ //nolint:gochecknoglobals // A fixed table that the steps only read.
 	filepath.Join("scripts", "test-quick.sh"),
 	filepath.Join("scripts", "build-release.sh"),
 }

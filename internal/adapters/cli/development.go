@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 
 	coordination "github.com/wahidyankf/hippo/internal/domain/coordination"
@@ -29,13 +30,11 @@ func (application Application) version(options versionOptions) (int, error) {
 		}
 
 		_, err = fmt.Fprintln(application.Stdout, string(encoded))
-
-		return 0, err
+		return 0, errors.Join(err)
 	}
 
 	_, err := fmt.Fprintf(application.Stdout, "%s (%s)\n", application.Version, application.Commit)
-
-	return 0, err
+	return 0, errors.Join(err)
 }
 
 // runClass reads the --class flag of run: the class it names, or ephemeral for

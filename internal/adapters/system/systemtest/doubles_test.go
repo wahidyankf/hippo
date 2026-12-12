@@ -6,17 +6,18 @@ import (
 	"io"
 	"io/fs"
 	"os"
-	"os/exec"
+	"os/exec" //nolint:depguard // The doubles must report the same exec errors and command values as the real runner.
 	"slices"
 	"strings"
 	"syscall"
 	"testing"
 	"time"
 
+	"github.com/wahidyankf/hippo/internal/adapters/system"
 	"github.com/wahidyankf/hippo/internal/adapters/system/systemtest"
 )
 
-var start = time.Date(2026, 11, 22, 8, 0, 0, 0, time.UTC)
+var start = time.Date(2026, 11, 22, 8, 0, 0, 0, time.UTC) //nolint:gochecknoglobals // A fixed instant the fixtures share; nothing writes it.
 
 // NewHost builds the double host the tests share.
 func NewHost(start time.Time) *systemtest.Host {
@@ -24,6 +25,8 @@ func NewHost(start time.Time) *systemtest.Host {
 }
 
 func TestHostPortBindsEveryDouble(t *testing.T) {
+	t.Parallel()
+
 	port := NewHost(start).Port()
 	if port.Files.ReadFile == nil || port.Files.Rename == nil || port.Clock.After == nil ||
 		port.Signals.Notify == nil || port.Processes.Kill == nil || port.Runner.LookPath == nil ||
@@ -33,6 +36,8 @@ func TestHostPortBindsEveryDouble(t *testing.T) {
 }
 
 func TestClockMovesOnlyWhenSlept(t *testing.T) {
+	t.Parallel()
+
 	host := NewHost(start)
 	port := host.Port()
 	if !port.Clock.Now().Equal(start) {
@@ -48,6 +53,8 @@ func TestClockMovesOnlyWhenSlept(t *testing.T) {
 }
 
 func TestEnvironmentRecordsStreamsAndExit(t *testing.T) {
+	t.Parallel()
+
 	host := NewHost(start)
 	host.Environment.Values["HOME"] = "/home/fixture"
 	host.Environment.Values["A"] = "1"
@@ -67,6 +74,13 @@ func TestEnvironmentRecordsStreamsAndExit(t *testing.T) {
 	if home, err := port.Environment.UserHomeDir(); err != nil || home != "/home/fixture" {
 		t.Fatalf("home %q %v", home, err)
 	}
+	environmentRecordsStreamsAndExitStep1(t, host, port)
+}
+
+// environmentRecordsStreamsAndExitStep1 is one step of TestEnvironmentRecordsStreamsAndExit.
+func environmentRecordsStreamsAndExitStep1(t *testing.T, host *systemtest.Host, port system.System) {
+	t.Helper()
+
 	host.Environment.Home = ""
 	if _, err := host.Port().Environment.UserHomeDir(); err == nil {
 		t.Fatal("empty home directory accepted")
@@ -85,16 +99,25 @@ func TestEnvironmentRecordsStreamsAndExit(t *testing.T) {
 		t.Fatal(err)
 	}
 	port.Environment.Exit(3)
-	if host.Environment.Output.String() != "out" || host.Environment.Errors.String() != "err" ||
-		host.Environment.Exits[0] != 3 {
-		t.Fatal("streams or exit not recorded")
-	}
+	environmentRecordsStreamsAndExitChecks(t, host)
 	if _, err := port.Environment.Stdin.Read(make([]byte, 1)); err == nil {
 		t.Fatal("empty input returned data")
 	}
 }
 
+// environmentRecordsStreamsAndExitChecks is the checks TestEnvironmentRecordsStreamsAndExit makes.
+func environmentRecordsStreamsAndExitChecks(t *testing.T, host *systemtest.Host) {
+	t.Helper()
+
+	if host.Environment.Output.String() != "out" || host.Environment.Errors.String() != "err" ||
+		host.Environment.Exits[0] != 3 {
+		t.Fatal("streams or exit not recorded")
+	}
+}
+
 func TestSignalsDeliverToRegisteredChannelsOnly(t *testing.T) {
+	t.Parallel()
+
 	host := NewHost(start)
 	port := host.Port()
 	first, second := make(chan os.Signal, 1), make(chan os.Signal, 1)
@@ -113,6 +136,8 @@ func TestSignalsDeliverToRegisteredChannelsOnly(t *testing.T) {
 }
 
 func TestFilesReadWriteAndStat(t *testing.T) {
+	t.Parallel()
+
 	host := NewHost(start)
 	port := host.Port()
 	if _, err := port.Files.ReadFile("missing"); !errors.Is(err, fs.ErrNotExist) {
@@ -125,15 +150,14 @@ func TestFilesReadWriteAndStat(t *testing.T) {
 	if err != nil || string(data) != "hello" {
 		t.Fatalf("read %q %v", data, err)
 	}
-	data[0] = 'j'
-	if again, _ := port.Files.ReadFile("dir/a.txt"); string(again) != "hello" {
-		t.Fatal("read returned the stored slice")
-	}
-	info, err := port.Files.Stat("dir/a.txt")
-	if err != nil || info.Size() != 5 || info.Mode() != 0o600 || info.IsDir() || info.Name() != "a.txt" ||
-		!info.ModTime().Equal(start) || info.Sys() != nil {
-		t.Fatalf("stat %+v %v", info, err)
-	}
+	filesReadWriteAndStatStep1(t, data, port)
+	filesReadWriteAndStatChecks(t, port, host)
+}
+
+// filesReadWriteAndStatChecks is the checks TestFilesReadWriteAndStat makes.
+func filesReadWriteAndStatChecks(t *testing.T, port system.System, host *systemtest.Host) {
+	t.Helper()
+
 	if _, err := port.Files.Lstat("missing"); !errors.Is(err, fs.ErrNotExist) {
 		t.Fatalf("missing lstat: %v", err)
 	}
@@ -145,7 +169,24 @@ func TestFilesReadWriteAndStat(t *testing.T) {
 	}
 }
 
+// filesReadWriteAndStatStep1 is one step of TestFilesReadWriteAndStat.
+func filesReadWriteAndStatStep1(t *testing.T, data []byte, port system.System) {
+	t.Helper()
+
+	data[0] = 'j'
+	if again, _ := port.Files.ReadFile("dir/a.txt"); string(again) != "hello" { //nolint:errcheck // An unreadable file reads as empty, which the comparison rejects.
+		t.Fatal("read returned the stored slice")
+	}
+	info, err := port.Files.Stat("dir/a.txt")
+	if err != nil || info.Size() != 5 || info.Mode() != 0o600 || info.IsDir() || info.Name() != "a.txt" ||
+		!info.ModTime().Equal(start) || info.Sys() != nil {
+		t.Fatalf("stat %+v %v", info, err)
+	}
+}
+
 func TestFilesDirectoriesAndNames(t *testing.T) {
+	t.Parallel()
+
 	host := NewHost(start)
 	port := host.Port()
 	if err := port.Files.Mkdir("work", 0o755); err != nil {
@@ -154,6 +195,13 @@ func TestFilesDirectoriesAndNames(t *testing.T) {
 	if err := port.Files.Mkdir("work", 0o755); !errors.Is(err, fs.ErrExist) {
 		t.Fatalf("second mkdir: %v", err)
 	}
+	filesDirectoriesAndNamesStep1(t, port, host)
+}
+
+// filesDirectoriesAndNamesStep1 is one step of TestFilesDirectoriesAndNames.
+func filesDirectoriesAndNamesStep1(t *testing.T, port system.System, host *systemtest.Host) {
+	t.Helper()
+
 	if err := port.Files.MkdirAll("work/nested", 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -167,17 +215,9 @@ func TestFilesDirectoriesAndNames(t *testing.T) {
 	if err != nil || len(entries) != 3 {
 		t.Fatalf("read dir %v %d", err, len(entries))
 	}
-	if entries[0].Name() != "a.txt" || entries[1].Name() != "b.txt" || entries[2].Name() != "nested" {
-		t.Fatalf("entries out of order: %s %s %s", entries[0].Name(), entries[1].Name(), entries[2].Name())
-	}
-	if !entries[2].IsDir() || entries[2].Type() != fs.ModeDir || entries[0].Type() != 0 {
-		t.Fatal("entry type wrong")
-	}
-	if info, err := entries[0].Info(); err != nil || info.Name() != "a.txt" {
-		t.Fatalf("entry info %v", err)
-	}
-	if _, err := port.Files.ReadDir("missing"); !errors.Is(err, fs.ErrNotExist) {
-		t.Fatalf("missing read dir: %v", err)
+	filesDirectoriesAndNamesChecks(t, entries)
+	if _, readDirError := port.Files.ReadDir("missing"); !errors.Is(readDirError, fs.ErrNotExist) {
+		t.Fatalf("missing read dir: %v", readDirError)
 	}
 	temp, err := port.Files.MkdirTemp("work", "run-")
 	if err != nil || temp != "work/run-1" || !host.Files.Dirs[temp] {
@@ -185,7 +225,24 @@ func TestFilesDirectoriesAndNames(t *testing.T) {
 	}
 }
 
+// filesDirectoriesAndNamesChecks is the checks TestFilesDirectoriesAndNames makes.
+func filesDirectoriesAndNamesChecks(t *testing.T, entries []fs.DirEntry) {
+	t.Helper()
+
+	if entries[0].Name() != "a.txt" || entries[1].Name() != "b.txt" || entries[2].Name() != "nested" {
+		t.Fatalf("entries out of order: %s %s %s", entries[0].Name(), entries[1].Name(), entries[2].Name())
+	}
+	if !entries[2].IsDir() || entries[2].Type() != fs.ModeDir || entries[0].Type() != 0 {
+		t.Fatal("entry type wrong")
+	}
+	if info, infoError := entries[0].Info(); infoError != nil || info.Name() != "a.txt" {
+		t.Fatalf("entry info %v", infoError)
+	}
+}
+
 func TestFilesRenameRemoveAndRemoveAll(t *testing.T) {
+	t.Parallel()
+
 	host := NewHost(start)
 	port := host.Port()
 	if err := port.Files.MkdirAll("work/nested", 0o755); err != nil {
@@ -209,12 +266,21 @@ func TestFilesRenameRemoveAndRemoveAll(t *testing.T) {
 	if err := port.Files.RemoveAll("work"); err != nil {
 		t.Fatal(err)
 	}
+	filesRenameRemoveAndRemoveAllChecks(t, host)
+}
+
+// filesRenameRemoveAndRemoveAllChecks is the checks TestFilesRenameRemoveAndRemoveAll makes.
+func filesRenameRemoveAndRemoveAllChecks(t *testing.T, host *systemtest.Host) {
+	t.Helper()
+
 	if len(host.Files.Contents) != 0 || len(host.Files.Dirs) != 0 {
 		t.Fatalf("remove all left %d files and %d directories", len(host.Files.Contents), len(host.Files.Dirs))
 	}
 }
 
 func TestFilesRejectLinksAndReadlink(t *testing.T) {
+	t.Parallel()
+
 	port := NewHost(start).Port()
 	if _, err := port.Files.Readlink("link"); !errors.Is(err, fs.ErrInvalid) {
 		t.Fatalf("readlink: %v", err)
@@ -225,6 +291,8 @@ func TestFilesRejectLinksAndReadlink(t *testing.T) {
 }
 
 func TestFilesLinkCopiesAnEntryAndRefusesATakenName(t *testing.T) {
+	t.Parallel()
+
 	host := NewHost(start)
 	port := host.Port()
 	if err := port.Files.WriteFile("a", []byte("x"), 0o600); err != nil {
@@ -242,6 +310,8 @@ func TestFilesLinkCopiesAnEntryAndRefusesATakenName(t *testing.T) {
 }
 
 func TestFilesOpenFollowsTheFlagsAndHandlesAddressTheirOwnOffset(t *testing.T) {
+	t.Parallel()
+
 	host := NewHost(start)
 	port := host.Port()
 	if _, err := port.Files.OpenFile("a", os.O_RDONLY, 0); !errors.Is(err, fs.ErrNotExist) {
@@ -264,18 +334,22 @@ func TestFilesOpenFollowsTheFlagsAndHandlesAddressTheirOwnOffset(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	data, err := io.ReadAll(reader)
-	if err != nil || string(data) != "abcd" || host.Files.Modes["a"] != 0o640 || file.Name() != "a" {
-		t.Fatalf("read %q with %v, mode %o", data, err, host.Files.Modes["a"])
+	filesOpenFollowsTheFlagsAndHandlesAddressTheirOwnOffsetStep2(t, reader, host, file)
+	filesOpenFollowsTheFlagsAndHandlesAddressTheirOwnOffsetStep1(t, reader, port, host)
+}
+
+// filesOpenFollowsTheFlagsAndHandlesAddressTheirOwnOffsetStep1 is one step of TestFilesOpenFollowsTheFlagsAndHandlesAddressTheirOwnOffset.
+func filesOpenFollowsTheFlagsAndHandlesAddressTheirOwnOffsetStep1(t *testing.T, reader system.File, port system.System, host *systemtest.Host) {
+	t.Helper()
+
+	if info, statError := reader.Stat(); statError != nil || info.Size() != 4 {
+		t.Fatalf("handle stat %+v with %v", info, statError)
 	}
-	if info, err := reader.Stat(); err != nil || info.Size() != 4 {
-		t.Fatalf("handle stat %+v with %v", info, err)
+	if _, openFileError := port.Files.OpenFile("a", os.O_RDWR|os.O_TRUNC, 0); openFileError != nil || len(host.Files.Contents["a"]) != 0 {
+		t.Fatalf("truncate: %v", openFileError)
 	}
-	if _, err := port.Files.OpenFile("a", os.O_RDWR|os.O_TRUNC, 0); err != nil || len(host.Files.Contents["a"]) != 0 {
-		t.Fatalf("truncate: %v", err)
-	}
-	if _, err := port.Files.CreateTemp("missing-dir", ".tmp-*.x"); err != nil {
-		t.Fatalf("temporary: %v", err)
+	if _, createTempError := port.Files.CreateTemp("missing-dir", ".tmp-*.x"); createTempError != nil {
+		t.Fatalf("temporary: %v", createTempError)
 	}
 	temp, err := port.Files.CreateTemp("dir", ".history-*.tmp")
 	if err != nil {
@@ -286,7 +360,19 @@ func TestFilesOpenFollowsTheFlagsAndHandlesAddressTheirOwnOffset(t *testing.T) {
 	}
 }
 
+// filesOpenFollowsTheFlagsAndHandlesAddressTheirOwnOffsetStep2 is one step of TestFilesOpenFollowsTheFlagsAndHandlesAddressTheirOwnOffset.
+func filesOpenFollowsTheFlagsAndHandlesAddressTheirOwnOffsetStep2(t *testing.T, reader system.File, host *systemtest.Host, file system.File) {
+	t.Helper()
+
+	data, err := io.ReadAll(reader)
+	if err != nil || string(data) != "abcd" || host.Files.Modes["a"] != 0o640 || file.Name() != "a" {
+		t.Fatalf("read %q with %v, mode %o", data, err, host.Files.Modes["a"])
+	}
+}
+
 func TestDirectoriesResolveNamesInsideTheirOwnTree(t *testing.T) {
+	t.Parallel()
+
 	host := NewHost(start)
 	host.Files.Dirs["/root"] = true
 	host.Files.Dirs["/root/sub"] = true
@@ -307,6 +393,14 @@ func TestDirectoriesResolveNamesInsideTheirOwnTree(t *testing.T) {
 	if err = root.Rename("new", "renamed"); err != nil || !host.Files.Dirs["/root/renamed"] {
 		t.Fatalf("rename: %v", err)
 	}
+	directoriesResolveNamesInsideTheirOwnTreeStep1(t, root, host)
+}
+
+// directoriesResolveNamesInsideTheirOwnTreeStep1 is one step of TestDirectoriesResolveNamesInsideTheirOwnTree.
+func directoriesResolveNamesInsideTheirOwnTreeStep1(t *testing.T, root system.Directory, host *systemtest.Host) {
+	t.Helper()
+
+	var err error
 	if err = root.Remove("renamed"); err != nil {
 		t.Fatalf("remove: %v", err)
 	}
@@ -329,6 +423,8 @@ func TestDirectoriesResolveNamesInsideTheirOwnTree(t *testing.T) {
 }
 
 func TestChtimesSetsTheModificationTime(t *testing.T) {
+	t.Parallel()
+
 	host := NewHost(start)
 	port := host.Port()
 	if err := port.Files.Chtimes("missing", start, start); !errors.Is(err, fs.ErrNotExist) {
@@ -354,6 +450,8 @@ type otherIdentity struct{ fs.FileInfo }
 func (otherIdentity) Sys() any { return "other" }
 
 func TestFilesResolvePathsAndIdentity(t *testing.T) {
+	t.Parallel()
+
 	host := NewHost(start)
 	host.Files.Dirs["/hippo"] = true
 	host.Files.Contents["/hippo/link"] = []byte("/hippo")
@@ -388,6 +486,8 @@ func TestFilesResolvePathsAndIdentity(t *testing.T) {
 }
 
 func TestProcessesAnswerLivenessAndRecordSignals(t *testing.T) {
+	t.Parallel()
+
 	host := NewHost(start)
 	host.Processes.Pid = 42
 	host.Processes.Alive[42] = true
@@ -414,6 +514,8 @@ func TestProcessesAnswerLivenessAndRecordSignals(t *testing.T) {
 }
 
 func TestRunnerResolvesExecutables(t *testing.T) {
+	t.Parallel()
+
 	host := NewHost(start)
 	host.Runner.Executables["git"] = "/usr/bin/git"
 	host.Runner.Self = "/opt/hippo"
@@ -430,6 +532,8 @@ func TestRunnerResolvesExecutables(t *testing.T) {
 }
 
 func TestRunnerAnswersCapturesAndRecordsEveryCall(t *testing.T) {
+	t.Parallel()
+
 	host := NewHost(start)
 	host.Runner.Stdout["ps"] = []byte("1024\n")
 	host.Runner.Failures["lsof"] = errors.New("lsof failed")
@@ -453,6 +557,8 @@ func TestRunnerAnswersCapturesAndRecordsEveryCall(t *testing.T) {
 }
 
 func TestRunnerRefusesToStartOrWaitForProcesses(t *testing.T) {
+	t.Parallel()
+
 	port := NewHost(start).Port()
 	command := &exec.Cmd{Path: "true"}
 	if err := port.Runner.Start(command); err == nil {
@@ -464,6 +570,8 @@ func TestRunnerRefusesToStartOrWaitForProcesses(t *testing.T) {
 }
 
 func TestRandomAndDiskDoubles(t *testing.T) {
+	t.Parallel()
+
 	host := NewHost(start)
 	port := host.Port()
 	if _, err := port.Random.Read(make([]byte, 2)); err == nil {
@@ -480,6 +588,7 @@ func TestRandomAndDiskDoubles(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test moves the controlling terminal's foreground group, which every test shares.
 func TestTerminalAnswersTheConfiguredForegroundGroup(t *testing.T) {
 	host := NewHost(start)
 	port := host.Port()
@@ -487,7 +596,7 @@ func TestTerminalAnswersTheConfiguredForegroundGroup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = probe.Close() }()
+	defer func() { _ = probe.Close() }() //nolint:errcheck // Closing at teardown only releases the descriptor; the test has already checked what it needed.
 	if _, err := port.Terminal.ForegroundGroup(probe); err == nil {
 		t.Fatal("foreground of an unconfigured file = nil, want an error")
 	}
@@ -512,13 +621,15 @@ func TestTerminalAnswersTheConfiguredForegroundGroup(t *testing.T) {
 }
 
 func TestFilesCreateTempWithoutAStarAppendsTheCounter(t *testing.T) {
+	t.Parallel()
+
 	host := NewHost(start)
 	port := host.Port()
 	first, err := port.Files.CreateTemp("work", "run-")
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = first.Close() }()
+	t.Cleanup(func() { _ = first.Close() }) //nolint:errcheck // Closing at teardown only releases the descriptor; the test has already checked what it needed.
 	if first.Name() != "work/run-1" {
 		t.Fatalf("starless temp = %q, want work/run-1", first.Name())
 	}
@@ -526,13 +637,15 @@ func TestFilesCreateTempWithoutAStarAppendsTheCounter(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = second.Close() }()
+	t.Cleanup(func() { _ = second.Close() }) //nolint:errcheck // Closing at teardown only releases the descriptor; the test has already checked what it needed.
 	if second.Name() != "work/run-2" {
 		t.Fatalf("star temp = %q, want work/run-2", second.Name())
 	}
 }
 
 func TestFilesRenameCarriesTheModificationTime(t *testing.T) {
+	t.Parallel()
+
 	host := NewHost(start)
 	port := host.Port()
 	host.Files.Contents["work/a.txt"] = []byte("x")

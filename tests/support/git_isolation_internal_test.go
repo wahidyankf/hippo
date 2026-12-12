@@ -23,6 +23,8 @@ func removeTemporaryPaths(t *testing.T, driver *Driver) {
 // a hook names". A fixture committed while a hook names another repository lands in its own checkout, and the named
 // repository keeps its head.
 func TestFixtureGitWorkIgnoresRepositoryNamedByHook(t *testing.T) {
+	t.Parallel()
+
 	driver := &Driver{}
 	removeTemporaryPaths(t, driver)
 
@@ -47,6 +49,8 @@ func TestFixtureGitWorkIgnoresRepositoryNamedByHook(t *testing.T) {
 // environment". Every gate script the hooks and CI invoke unsets every redirecting Git variable, and a script that
 // names them without unsetting them is refused.
 func TestGateScriptsClearRedirectingGitEnvironment(t *testing.T) {
+	t.Parallel()
+
 	driver := &Driver{}
 	if err := driver.inspectGateScriptIsolation(); err != nil {
 		t.Fatal(err)

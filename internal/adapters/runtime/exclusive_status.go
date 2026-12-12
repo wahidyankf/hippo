@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/wahidyankf/hippo/internal/domain/coordination"
+
 	"github.com/wahidyankf/hippo/internal/adapters/system"
 	"github.com/wahidyankf/hippo/internal/policy"
 )
@@ -16,7 +18,7 @@ import (
 // ExclusiveStatus reads live schema-one compatibility ownership without
 // pruning ownership, while retiring only proven-stale advisory display data.
 func ExclusiveStatus(ctx context.Context, root string) (ReservationTotals, error) {
-	totals := ReservationTotals{SchemaVersion: 5, Mode: coordinationModeExclusive}
+	totals := ReservationTotals{SchemaVersion: coordination.ReservationTotalsSchemaVersion, Mode: coordinationModeExclusive}
 	present, err := exclusiveMarkerPresent(root)
 	if err != nil || !present {
 		return totals, err
@@ -27,7 +29,12 @@ func ExclusiveStatus(ctx context.Context, root string) (ReservationTotals, error
 	}
 	defer releaseCoordinationLock(system.Production, lock) //nolint:errcheck // Read-only status already has its result.
 
-	present, err = exclusiveMarkerPresent(root)
+	return exclusiveTotalsLocked(root, totals)
+}
+
+// exclusiveTotalsLocked counts live compatibility owners while the coordination lock is held.
+func exclusiveTotalsLocked(root string, totals ReservationTotals) (ReservationTotals, error) {
+	present, err := exclusiveMarkerPresent(root)
 	if err != nil || !present {
 		return totals, err
 	}
@@ -42,6 +49,13 @@ func ExclusiveStatus(ctx context.Context, root string) (ReservationTotals, error
 		seen[owner.Token] = owner
 		appendExclusiveOwner(&totals, owner.Token, owner)
 	}
+
+	return appendLiveHeavyOwner(root, totals, seen)
+}
+
+// appendLiveHeavyOwner adds a live heavy owner that no session already counted, refusing one whose session
+// record disagrees with it.
+func appendLiveHeavyOwner(root string, totals ReservationTotals, seen map[string]leaseOwner) (ReservationTotals, error) {
 	heavy, live, err := liveExclusiveHeavyOwner(system.Production, root)
 	if err != nil {
 		return ReservationTotals{}, err
@@ -71,7 +85,7 @@ func exclusiveMarkerPresent(root string) (bool, error) {
 		return present, err
 	}
 	if marker.Mode != coordinationModeExclusive {
-		return false, errors.New("coordination mode changed while reading exclusive status")
+		return false, errCoordinationModeChangedWhileReading
 	}
 
 	return true, nil

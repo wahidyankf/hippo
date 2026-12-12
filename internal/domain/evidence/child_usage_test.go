@@ -19,6 +19,8 @@ func completeWithChildUsage(t *testing.T, cpu, wall time.Duration, measured bool
 }
 
 func TestRunAccumulatorRoundsChildUsageToMilliseconds(t *testing.T) {
+	t.Parallel()
+
 	summary := completeWithChildUsage(t, 1234*time.Millisecond+600*time.Microsecond, 2*time.Second+400*time.Microsecond, true)
 	if summary.ChildCPUSeconds == nil || *summary.ChildCPUSeconds != 1.235 {
 		t.Fatalf("child CPU = %v, want 1.235 seconds rounded to milliseconds", summary.ChildCPUSeconds)
@@ -29,6 +31,8 @@ func TestRunAccumulatorRoundsChildUsageToMilliseconds(t *testing.T) {
 }
 
 func TestRunAccumulatorOmitsUnmeasuredChildUsage(t *testing.T) {
+	t.Parallel()
+
 	summary := completeWithChildUsage(t, time.Second, 2*time.Second, false)
 	if summary.ChildCPUSeconds != nil || summary.ChildWallSeconds != nil {
 		t.Fatalf("unmeasured usage was recorded: cpu=%v wall=%v", summary.ChildCPUSeconds, summary.ChildWallSeconds)
@@ -45,6 +49,8 @@ func TestRunAccumulatorOmitsUnmeasuredChildUsage(t *testing.T) {
 }
 
 func TestRunAccumulatorKeepsMeasuredZeroDistinctFromUnmeasured(t *testing.T) {
+	t.Parallel()
+
 	summary := completeWithChildUsage(t, 0, 0, true)
 	if summary.ChildCPUSeconds == nil || *summary.ChildCPUSeconds != 0 || summary.ChildWallSeconds == nil {
 		t.Fatalf("measured zero usage was lost: cpu=%v wall=%v", summary.ChildCPUSeconds, summary.ChildWallSeconds)
@@ -59,6 +65,8 @@ func TestRunAccumulatorKeepsMeasuredZeroDistinctFromUnmeasured(t *testing.T) {
 }
 
 func TestRunAccumulatorChildUsageIsNotSharedAcrossCompletions(t *testing.T) {
+	t.Parallel()
+
 	accumulator := evidence.NewRunAccumulator("run")
 	accumulator.SetChildUsage(time.Second, time.Second, true)
 	first := accumulator.Complete(policy.TaskEphemeral, evidence.OutcomePassed, 0)

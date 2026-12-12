@@ -10,12 +10,16 @@ import (
 )
 
 func TestFloorRegisterSessionReportsLeaseOwnerWriteFailure(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	marker, err := os.CreateTemp(root, "lock-*")
 	if err != nil {
 		t.Fatal(err)
 	}
-	_ = marker.Close()
+	if err := marker.Close(); err != nil {
+		t.Fatalf("marker.Close: %v", err)
+	}
 	if _, err := registerSession(
 		system.Production, root, marker.Name(), policy.TaskEphemeral, identity.DisplayLabel{}, nil,
 	); err == nil {

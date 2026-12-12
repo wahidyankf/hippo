@@ -3,13 +3,15 @@ package runtime
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"time"
+
+	"golang.org/x/sys/unix"
 
 	"github.com/wahidyankf/hippo/internal/adapters/system"
 	"github.com/wahidyankf/hippo/internal/application"
 	"github.com/wahidyankf/hippo/internal/domain/coordination"
-	"golang.org/x/sys/unix"
 )
 
 type admissionState struct {
@@ -37,11 +39,11 @@ func (engine *Engine) rememberSession(session *Session) *application.Lease {
 // BeginAdmission prepares one identity; each Attempt preserves one serialized transaction.
 func (engine *Engine) BeginAdmission(ctx context.Context, config application.RunConfig) (application.Admission, error) {
 	if err := ctx.Err(); err != nil {
-		return application.Admission{}, err
+		return application.Admission{}, fmt.Errorf("%w", err)
 	}
 	wait := config.Policy.LeaseWait
 	if wait < 0 {
-		return application.Admission{}, errors.New(map[bool]string{true: "reservation wait must be nonnegative", false: "lease wait must be nonnegative"}[config.ReservationPolicy.Enabled])
+		return application.Admission{}, map[bool]error{true: errReservationWaitMustBeNonnegative, false: errLeaseWaitMustBeNonnegative}[config.ReservationPolicy.Enabled]
 	}
 	if config.Now == nil {
 		config.Now = time.Now
@@ -54,18 +56,26 @@ func (engine *Engine) BeginAdmission(ctx context.Context, config application.Run
 		state.cleanupWait = config.AdmissionCleanupWait
 	}
 	if !config.ReservationPolicy.Enabled {
-		if err := os.MkdirAll(config.EvidenceRoot, 0o700); err != nil {
-			return application.Admission{}, err
+		if err := os.MkdirAll(config.EvidenceRoot, system.OwnerAll); err != nil {
+			return application.Admission{}, fmt.Errorf("%w", err)
 		}
 		return application.Admission{Attempt: state.attemptExclusive, Receipt: state.receipt, Close: state.close}, nil
 	}
+
+	return state.beginReservation(ctx, wait)
+}
+
+// beginReservation prepares a reservation admission: the request's bounds, its evidence root, and either the
+// session it inherited or a new identity whose bounded wait starts now.
+func (state *admissionState) beginReservation(ctx context.Context, wait time.Duration) (application.Admission, error) {
+	config := state.config
 	minimum, maximum, err := coordination.PlanBounds(config.ReservationPlan)
 	if err != nil {
 		return application.Admission{}, err
 	}
 	state.minimum, state.maximum = minimum, maximum
-	if err = os.MkdirAll(config.EvidenceRoot, 0o700); err != nil {
-		return application.Admission{}, err
+	if err = os.MkdirAll(config.EvidenceRoot, system.OwnerAll); err != nil {
+		return application.Admission{}, fmt.Errorf("%w", err)
 	}
 	inheritedToken := environmentValue(config.Environment, "HIPPO_SESSION")
 	if inheritedToken != "" {
@@ -74,7 +84,7 @@ func (engine *Engine) BeginAdmission(ctx context.Context, config application.Run
 			return application.Admission{}, inheritError
 		}
 		if session != nil {
-			return application.Admission{Admitted: engine.rememberSession(session), Close: func() {}}, nil
+			return application.Admission{Admitted: state.engine.rememberSession(session), Close: func() {}}, nil
 		}
 	}
 	state.value, err = token(state.system)
@@ -129,123 +139,179 @@ func (state *admissionState) attemptExclusive(ctx context.Context, remaining tim
 
 func (state *admissionState) attemptReservation(ctx context.Context, remaining time.Duration, current time.Time) (application.AdmissionResult, error) {
 	defer state.reportDisplayAdvisories()
-	config := state.config
-	root := config.EvidenceRoot
-	value := state.value
-	identity, queued := state.identity, state.queued
-	defer func() { state.identity, state.queued = identity, queued }()
-	minimum, maximum := state.minimum, state.maximum
-	started, deadline := state.started, state.deadline
-	now := func() time.Time { return current }
-	plan := config.ReservationPlan
-	class, profile, configHash := config.TaskClass, config.Resolution.ResolvedProfile, config.ConfigHash
-	maxActiveOwners := coordination.NormalizedOwnerLimit(config.ReservationPolicy.MaxActiveOwners)
-	options := ReservationAdmissionOptions{Metadata: config.ReservationMetadata}
-	var err error
+	attempt := &reservationAttempt{state: state, current: current, identity: state.identity, queued: state.queued}
+	defer func() { state.identity, state.queued = attempt.identity, attempt.queued }()
+	if err := attempt.lockLedger(ctx, remaining); err != nil {
+		return application.AdmissionResult{}, err
+	}
+
+	return attempt.admitOrWait()
+}
+
+// reservationAttempt is one serialized admission attempt: it holds the coordination lock and the ledger read
+// under it. The identity and queue place it ends with become the admission's own when it returns.
+type reservationAttempt struct {
+	state    *admissionState
+	current  time.Time
+	lock     *os.File
+	ledger   reservationLedger
+	identity *os.File
+	queued   bool
+}
+
+// releaseAfter releases the coordination lock on a failure path and returns the failure.
+func (attempt *reservationAttempt) releaseAfter(err error) error {
+	_ = releaseCoordinationLock(attempt.state.system, attempt.lock) //nolint:errcheck // Cleanup on a failure path: the error returned beside it already decides the outcome.
+
+	return err
+}
+
+// lockLedger takes the coordination lock, then reads and reconciles the ledger and opens the attempt's identity
+// under it.
+func (attempt *reservationAttempt) lockLedger(ctx context.Context, remaining time.Duration) error {
+	state := attempt.state
+	root := state.config.EvidenceRoot
 	coordinationLock, lockError := acquireCoordinationLock(state.system, ctx, root, remaining)
 	if lockError != nil {
-		return application.AdmissionResult{}, neverStartedAtCoordinationLock(
-			state.system, root, value, options.Metadata, class, now(), lockError,
+		return neverStartedAtCoordinationLock(
+			state.system, root, state.value, state.config.ReservationMetadata, state.config.TaskClass, attempt.current, lockError,
 		)
 	}
+	attempt.lock = coordinationLock
 	if lockError = ensureReservationCoordination(state.system, root); lockError != nil {
-		_ = releaseCoordinationLock(state.system, coordinationLock)
-
-		return application.AdmissionResult{}, lockError
+		return attempt.releaseAfter(lockError)
 	}
 	ledger, readError := readReservationLedger(state.system, root)
 	if readError != nil {
-		_ = releaseCoordinationLock(state.system, coordinationLock)
-
-		return application.AdmissionResult{}, readError
+		return attempt.releaseAfter(readError)
 	}
 	if reconcileError := reconcileReservationLedger(state.system, root, &ledger); reconcileError != nil {
-		_ = releaseCoordinationLock(state.system, coordinationLock)
-
-		return application.AdmissionResult{}, reconcileError
+		return attempt.releaseAfter(reconcileError)
 	}
-	housekeepDisplayLocked(state.system, root, current)
-	if identity == nil {
-		identity, lockError = openReservationIdentity(state.system, root, value)
+	attempt.ledger = ledger
+	housekeepDisplayLocked(state.system, root, attempt.current)
+	if attempt.identity == nil {
+		attempt.identity, lockError = openReservationIdentity(state.system, root, state.value)
 		if lockError != nil {
-			_ = releaseCoordinationLock(state.system, coordinationLock)
-
-			return application.AdmissionResult{}, lockError
+			return attempt.releaseAfter(lockError)
 		}
 	}
-	// reservationIdentityMetadata fails only on a missing identity, an invalid
-	// descriptor, or a non-digit device number. The identity above was just
-	// opened successfully and Fstat reports kernel-assigned non-negative
-	// numbers, so none of those is possible here; the error is discarded, not
-	// exempted.
-	identityDevice, identityInode, _ := reservationIdentityMetadata(identity)
-	if !coordination.UpdateCapacity(&ledger, plan.Capacity) {
-		_ = releaseCoordinationLock(state.system, coordinationLock)
 
-		return application.AdmissionResult{}, ErrReservationDeferred
+	return nil
+}
+
+// admitOrWait admits the request at the head of the queue when the pool fits it, else records its queue place, and
+// releases the coordination lock.
+func (attempt *reservationAttempt) admitOrWait() (application.AdmissionResult, error) {
+	state := attempt.state
+	if !coordination.UpdateCapacity(&attempt.ledger, state.config.ReservationPlan.Capacity) {
+		return application.AdmissionResult{}, attempt.releaseAfter(ErrReservationDeferred)
 	}
-	if !coordination.FitsLedgerCapacity(ledger, minimum) {
+	if !coordination.FitsLedgerCapacity(attempt.ledger, state.minimum) {
 		// Live owners keep the shared pool at its smaller size, so this request waits
 		// without a queue place. The bounded wait still ends in a never-started receipt
 		// and a capacity deferral, and the ledger is never written with an unfitting waiter.
-		_ = releaseCoordinationLock(state.system, coordinationLock)
+		_ = releaseCoordinationLock(state.system, attempt.lock) //nolint:errcheck // Cleanup on a failure path: the error returned beside it already decides the outcome.
 
-		return application.AdmissionResult{Waiting: true, Status: coordination.ReservationWaitStatus{RunID: value, Remaining: max(deadline.Sub(current), 0)}}, nil
+		return application.AdmissionResult{Waiting: true, Status: coordination.ReservationWaitStatus{RunID: state.value, Remaining: max(state.deadline.Sub(attempt.current), 0)}}, nil
 	}
-	if !queued {
-		if options.Metadata.Source != "" {
-			if lockError = writeReservationMetadata(
-				state.system, root, value, options.Metadata, minimum, maximum, started, deadline,
-			); lockError != nil {
-				_ = releaseCoordinationLock(state.system, coordinationLock)
+	if err := attempt.writeWaiterMetadata(); err != nil {
+		return application.AdmissionResult{}, err
+	}
+	allocation, admitted, err := attempt.registerAndAdmit()
+	if err != nil {
+		return application.AdmissionResult{}, err
+	}
+	if admitted {
+		return attempt.admittedResult(allocation), nil
+	}
 
-				return application.AdmissionResult{}, lockError
-			}
-		}
+	return attempt.waitingResult(), nil
+}
+
+// writeWaiterMetadata records a new waiter's metadata before it first joins the queue.
+func (attempt *reservationAttempt) writeWaiterMetadata() error {
+	state := attempt.state
+	metadata := state.config.ReservationMetadata
+	if attempt.queued || metadata.Source == "" {
+		return nil
 	}
+	if err := writeReservationMetadata(
+		state.system, state.config.EvidenceRoot, state.value, metadata, state.minimum, state.maximum, state.started, state.deadline,
+	); err != nil {
+		return attempt.releaseAfter(err)
+	}
+
+	return nil
+}
+
+// registerAndAdmit registers the waiter's display, queues it if it is not queued yet, admits the queue head when
+// it fits, and writes the ledger, then releases the coordination lock.
+func (attempt *reservationAttempt) registerAndAdmit() (coordination.ReservationVector, bool, error) {
+	state := attempt.state
+	config := state.config
+	root := config.EvidenceRoot
+	value, minimum, maximum := state.value, state.minimum, state.maximum
+	maxActiveOwners := coordination.NormalizedOwnerLimit(config.ReservationPolicy.MaxActiveOwners)
+	// reservationIdentityMetadata fails only on a missing identity, an invalid
+	// descriptor, or a non-digit device number. The identity was opened
+	// successfully and Fstat reports kernel-assigned non-negative
+	// numbers, so none of those is possible here; the error is discarded, not
+	// exempted.
+	identityDevice, identityInode, _ := reservationIdentityMetadata(attempt.identity) //nolint:errcheck // The identity was just opened and Fstat reports non-negative numbers, so this cannot fail.
 	var allocation coordination.ReservationVector
 	admitted := false
 	writeError := application.RegisterDisplay(
-		application.DisplayRegistration{RunID: value, Label: config.Label, Kind: application.DisplayWaiterRegistration, Ownership: application.DisplayOwnershipOwned, Registered: queued},
+		application.DisplayRegistration{RunID: value, Label: config.Label, Kind: application.DisplayWaiterRegistration, Ownership: application.DisplayOwnershipOwned, Registered: attempt.queued},
 		displayRegistrationEffects(root, func() error {
-			if !queued {
-				if enqueueError := coordination.Enqueue(&ledger, coordination.Waiter{Token: value, PID: os.Getpid(), Class: class, Profile: profile, Requested: minimum, ConfigHash: configHash, MaxOwners: maxActiveOwners, IdentityDevice: identityDevice, IdentityInode: identityInode}); enqueueError != nil {
+			if !attempt.queued {
+				if enqueueError := coordination.Enqueue(&attempt.ledger, coordination.Waiter{Token: value, PID: os.Getpid(), Class: config.TaskClass, Profile: config.Resolution.ResolvedProfile, Requested: minimum, ConfigHash: config.ConfigHash, MaxOwners: maxActiveOwners, IdentityDevice: identityDevice, IdentityInode: identityInode}); enqueueError != nil {
 					return enqueueError
 				}
-				queued = true
+				attempt.queued = true
 			}
 			// The ledger was validated at read and only shrinks before this head
 			// admission (reconciliation removes, Enqueue adds waiters, never
 			// owners), so the owner sum stays within capacity and cannot
 			// overflow; the error is discarded, not exempted.
-			allocation, admitted, _ = coordination.AdmitHead(&ledger, value, minimum, maximum, maxActiveOwners)
-			return writeReservationLedger(root, ledger)
+			allocation, admitted, _ = coordination.AdmitHead(&attempt.ledger, value, minimum, maximum, maxActiveOwners) //nolint:errcheck // The validated ledger keeps the owner sum within capacity, so the checked addition cannot overflow.
+			return writeReservationLedger(root, attempt.ledger)
 		}), state.displayAdvisories(),
 	)
-	releaseError := releaseCoordinationLock(state.system, coordinationLock)
-	if err = errors.Join(writeError, releaseError); err != nil {
-		return application.AdmissionResult{}, err
-	}
-	if admitted {
-		queued = false
-		session := &Session{
-			Token: value, Allocation: allocation, Requested: minimum,
-			WaitDuration: now().Sub(started), identityLock: identity,
-			advisories: state.advisories,
-		}
-		identity = nil
-
-		return application.AdmissionResult{Lease: state.engine.rememberSession(session)}, nil
+	releaseError := releaseCoordinationLock(state.system, attempt.lock)
+	if err := errors.Join(writeError, releaseError); err != nil {
+		return coordination.ReservationVector{}, false, err
 	}
 
+	return allocation, admitted, nil
+}
+
+// admittedResult hands the admitted session to the engine; the identity now belongs to the session.
+func (attempt *reservationAttempt) admittedResult(allocation coordination.ReservationVector) application.AdmissionResult {
+	state := attempt.state
+	attempt.queued = false
+	session := &Session{
+		Token: state.value, Allocation: allocation, Requested: state.minimum,
+		WaitDuration: attempt.current.Sub(state.started), identityLock: attempt.identity,
+		advisories: state.advisories,
+	}
+	attempt.identity = nil
+
+	return application.AdmissionResult{Lease: state.engine.rememberSession(session)}
+}
+
+// waitingResult reports the waiter's place in the queue and the time left in its bounded wait.
+func (attempt *reservationAttempt) waitingResult() application.AdmissionResult {
+	state := attempt.state
 	position := 0
-	for index, waiter := range ledger.Waiters {
-		if waiter.Token == value {
+	for index, waiter := range attempt.ledger.Waiters {
+		if waiter.Token == state.value {
 			position = index + 1
 			break
 		}
 	}
-	return application.AdmissionResult{Waiting: true, Status: coordination.ReservationWaitStatus{RunID: value, Position: position, Remaining: max(deadline.Sub(current), 0)}}, nil
+
+	return application.AdmissionResult{Waiting: true, Status: coordination.ReservationWaitStatus{RunID: state.value, Position: position, Remaining: max(state.deadline.Sub(attempt.current), 0)}}
 }
 
 func (state *admissionState) receipt(reason string, now time.Time) error {
@@ -279,9 +345,9 @@ func (state *admissionState) close() {
 				state.system, state.config.EvidenceRoot, state.value, state.cleanupWait, state.advisories,
 			)
 		}
-		_ = state.system.Files.Flock(state.identity, unix.LOCK_UN)
-		_ = state.identity.Close()
-		_ = removeReservationIdentity(state.config.EvidenceRoot, state.value)
+		_ = state.system.Files.Flock(state.identity, unix.LOCK_UN)            //nolint:errcheck // Releasing the identity is best effort: the lock ends with the descriptor and leftovers are reconciled later.
+		_ = state.identity.Close()                                            //nolint:errcheck // Releasing the identity is best effort: the lock ends with the descriptor and leftovers are reconciled later.
+		_ = removeReservationIdentity(state.config.EvidenceRoot, state.value) //nolint:errcheck // Releasing the identity is best effort: the lock ends with the descriptor and leftovers are reconciled later.
 		state.identity = nil
 	}
 }

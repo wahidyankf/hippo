@@ -22,13 +22,15 @@ type hostReadResult struct {
 // A real acknowledged writer remains held until after cancellation and reader
 // retirement. Releasing it during failure cleanup cannot earn cancellation proof.
 func TestContextReaderHeldWriterCancellation(t *testing.T) {
+	t.Parallel()
+
 	root := hostReaderFixture(t)
 	path := filepath.Join(root, "held-fifo")
 	if err := syscall.Mkfifo(path, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
-	defer cancel()
+	t.Cleanup(cancel)
 	finished := make(chan hostReadResult, 1)
 	read := host.RootedContextFileReader(root)
 	go func() {
@@ -37,7 +39,7 @@ func TestContextReaderHeldWriterCancellation(t *testing.T) {
 	}()
 	writer := -1
 	joined := false
-	defer func() {
+	t.Cleanup(func() {
 		cancel()
 		if writer >= 0 {
 			if err := syscall.Close(writer); err != nil {
@@ -45,13 +47,9 @@ func TestContextReaderHeldWriterCancellation(t *testing.T) {
 			}
 		}
 		if !joined {
-			select {
-			case <-finished:
-			case <-time.After(time.Second):
-				t.Error("reader did not join after negative-control cleanup")
-			}
+			contextReaderHeldWriterCancellationStep1(t, finished)
 		}
-	}()
+	})
 	writer = openHostFIFOWriter(t, path)
 	cancel()
 	select {
@@ -65,6 +63,17 @@ func TestContextReaderHeldWriterCancellation(t *testing.T) {
 		}
 	case <-time.After(250 * time.Millisecond):
 		t.Error("cancellation did not retire the reader before writer release")
+	}
+}
+
+// contextReaderHeldWriterCancellationStep1 is one step of TestContextReaderHeldWriterCancellation.
+func contextReaderHeldWriterCancellationStep1(t *testing.T, finished chan hostReadResult) {
+	t.Helper()
+
+	select {
+	case <-finished:
+	case <-time.After(time.Second):
+		t.Error("reader did not join after negative-control cleanup")
 	}
 }
 
@@ -105,6 +114,8 @@ func hostReaderFixture(t *testing.T) string {
 }
 
 func TestContextReaderRegularFilesAndRootMapping(t *testing.T) {
+	t.Parallel()
+
 	root := hostReaderFixture(t)
 	if err := os.Mkdir(filepath.Join(root, "proc"), 0o700); err != nil {
 		t.Fatal(err)
@@ -126,6 +137,7 @@ func TestContextReaderRegularFilesAndRootMapping(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test inspects the process's open descriptors, which parallel tests change.
 func TestContextReaderNoWriterCancellation(t *testing.T) {
 	root := hostReaderFixture(t)
 	path := filepath.Join(root, "no-writer")
@@ -166,8 +178,12 @@ func TestContextReaderNoWriterCancellation(t *testing.T) {
 }
 
 func TestContextReaderFIFOTrueEOFAndBytes(t *testing.T) {
+	t.Parallel()
+
 	for _, content := range []string{"", "FIFO bytes"} {
 		t.Run(map[bool]string{true: "empty writer EOF", false: "content and EOF"}[content == ""], func(t *testing.T) {
+			t.Parallel()
+
 			exerciseContextFIFOCompletion(t, content)
 		})
 	}
@@ -198,16 +214,7 @@ func exerciseContextFIFOCompletion(t *testing.T, content string) {
 			}
 		}
 	}()
-	writer := openHostFIFOWriter(t, path)
-	if content != "" {
-		n, err := syscall.Write(writer, []byte(content))
-		if err != nil || n != len(content) {
-			t.Errorf("write content: n=%d/%d err=%v", n, len(content), err)
-		}
-	}
-	if err := syscall.Close(writer); err != nil {
-		t.Error(err)
-	}
+	exerciseContextFIFOCompletionStep1(t, path, content)
 	select {
 	case result := <-finished:
 		joined = true
@@ -219,21 +226,39 @@ func exerciseContextFIFOCompletion(t *testing.T, content string) {
 	}
 }
 
+// exerciseContextFIFOCompletionStep1 is one step of exerciseContextFIFOCompletion.
+func exerciseContextFIFOCompletionStep1(t *testing.T, path, content string) {
+	t.Helper()
+
+	writer := openHostFIFOWriter(t, path)
+	if content != "" {
+		n, err := syscall.Write(writer, []byte(content))
+		if err != nil || n != len(content) {
+			t.Errorf("write content: n=%d/%d err=%v", n, len(content), err)
+		}
+	}
+	if err := syscall.Close(writer); err != nil {
+		t.Error(err)
+	}
+}
+
 func TestContextReaderPartialFIFOCancellation(t *testing.T) {
+	t.Parallel()
+
 	root := hostReaderFixture(t)
 	path := filepath.Join(root, "partial-fifo")
 	if err := syscall.Mkfifo(path, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
-	defer cancel()
+	t.Cleanup(cancel)
 	finished := make(chan hostReadResult, 1)
 	go func() {
 		data, err := host.RootedContextFileReader(root)(ctx, "/partial-fifo")
 		finished <- hostReadResult{data, err}
 	}()
 	joined := false
-	defer func() {
+	t.Cleanup(func() {
 		cancel()
 		if !joined {
 			select {
@@ -242,17 +267,9 @@ func TestContextReaderPartialFIFOCancellation(t *testing.T) {
 				t.Error("partial reader survived cleanup")
 			}
 		}
-	}()
+	})
 	writer := openHostFIFOWriter(t, path)
-	defer func() {
-		if err := syscall.Close(writer); err != nil {
-			t.Errorf("close partial writer: %v", err)
-		}
-	}()
-	if n, err := syscall.Write(writer, []byte("partial")); err != nil || n != 7 {
-		t.Errorf("write partial bytes: %d/%v", n, err)
-	}
-	cancel()
+	contextReaderPartialFIFOCancellationStep1(t, writer, cancel)
 	select {
 	case result := <-finished:
 		joined = true
@@ -267,21 +284,45 @@ func TestContextReaderPartialFIFOCancellation(t *testing.T) {
 	}
 }
 
+// contextReaderPartialFIFOCancellationStep1 is one step of TestContextReaderPartialFIFOCancellation.
+func contextReaderPartialFIFOCancellationStep1(t *testing.T, writer int, cancel context.CancelFunc) {
+	t.Helper()
+
+	t.Cleanup(func() {
+		if err := syscall.Close(writer); err != nil {
+			t.Errorf("close partial writer: %v", err)
+		}
+	})
+	if n, err := syscall.Write(writer, []byte("partial")); err != nil || n != 7 {
+		t.Errorf("write partial bytes: %d/%v", n, err)
+	}
+	cancel()
+}
+
 func TestContextReaderCancellationConcurrentWithTrueEOF(t *testing.T) {
+	t.Parallel()
+
 	root := hostReaderFixture(t)
 	path := filepath.Join(root, "race-fifo")
 	if err := syscall.Mkfifo(path, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
-	defer cancel()
+	t.Cleanup(cancel)
 	finished := make(chan hostReadResult, 1)
 	go func() {
 		data, err := host.RootedContextFileReader(root)(ctx, "/race-fifo")
 		finished <- hostReadResult{data, err}
 	}()
 	joined := false
-	defer func() {
+	contextReaderCancellationConcurrentWithTrueEOFStep1(t, cancel, joined, finished, path)
+}
+
+// contextReaderCancellationConcurrentWithTrueEOFStep1 is one step of TestContextReaderCancellationConcurrentWithTrueEOF.
+func contextReaderCancellationConcurrentWithTrueEOFStep1(t *testing.T, cancel context.CancelFunc, joined bool, finished chan hostReadResult, path string) {
+	t.Helper()
+
+	t.Cleanup(func() {
 		cancel()
 		if !joined {
 			select {
@@ -290,7 +331,7 @@ func TestContextReaderCancellationConcurrentWithTrueEOF(t *testing.T) {
 				t.Error("EOF-race reader survived cleanup")
 			}
 		}
-	}()
+	})
 	writer := openHostFIFOWriter(t, path)
 	ready := make(chan struct{})
 	writerDone := make(chan error, 1)

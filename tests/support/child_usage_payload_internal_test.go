@@ -1,7 +1,7 @@
 package support
 
 import (
-	"os/exec"
+	"os/exec" //nolint:depguard // The helper's real process tree is what this test checks.
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -23,7 +23,7 @@ type processRow struct {
 // processRows lists every process in the table.
 func processRows(t *testing.T) []processRow {
 	t.Helper()
-	output, err := exec.Command("/bin/ps", "-A", "-o", "pid=", "-o", "ppid=", "-o", "pgid=", "-o", "comm=").Output()
+	output, err := exec.CommandContext(t.Context(), "/bin/ps", "-A", "-o", "pid=", "-o", "ppid=", "-o", "pgid=", "-o", "comm=").Output()
 	if err != nil {
 		t.Fatalf("list processes: %v", err)
 	}
@@ -52,16 +52,18 @@ func processRows(t *testing.T) []processRow {
 // would reap it and its CPU would travel into the shell's own usage. That
 // happens when a group signal reaches the helper before the shell, which a
 // loaded host makes common. So the helper must never be the shell's child.
+//
+//nolint:paralleltest // The test installs or sends process-wide signals that a parallel test would receive.
 func TestUnreapedRoundHelperIsNotTheShellsChild(t *testing.T) {
-	shell := exec.Command(shellPath, "-c", unreapedRound)
+	shell := exec.CommandContext(t.Context(), shellPath, "-c", unreapedRound)
 	shell.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	if err := shell.Start(); err != nil {
 		t.Fatal(err)
 	}
 	group := shell.Process.Pid
 	t.Cleanup(func() {
-		_ = syscall.Kill(-group, syscall.SIGKILL)
-		_ = shell.Wait()
+		_ = syscall.Kill(-group, syscall.SIGKILL) //nolint:errcheck // The process may already have exited; this only makes sure it is gone.
+		_ = shell.Wait()                          //nolint:errcheck // Reaping a child that was killed or failed reports that as an error, which this test expects.
 	})
 
 	deadline := time.Now().Add(helperPollLimit)

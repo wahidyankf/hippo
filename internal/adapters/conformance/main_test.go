@@ -8,7 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"os/exec"
+	"os/exec" //nolint:depguard // The conformance runner signals and reaps whole process groups, which only real processes show.
 	"path/filepath"
 	"strings"
 	"syscall"
@@ -32,7 +32,7 @@ func blockedGateManifest(t *testing.T) (string, string) {
 		t.Fatal(err)
 	}
 	binary := filepath.Join(root, "hippo-fixture")
-	if err = os.WriteFile(filepath.Clean(binary), data, 0o700); err != nil { //nolint:gosec // The fixture writes inside its own temporary directory.
+	if err = os.WriteFile(filepath.Clean(binary), data, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	digest := sha256.Sum256(data)
@@ -73,7 +73,7 @@ func initializeFixtureCheckout(t *testing.T, path string) {
 		{"init", "-q", "-b", "main"},
 		{"-c", "user.name=HIPPO fixture", "-c", "user.email=fixture@example.invalid", "commit", "--allow-empty", "-q", "-m", "fixture"},
 	} {
-		command := exec.Command("git", append([]string{"-C", path}, arguments...)...)
+		command := exec.CommandContext(t.Context(), "git", append([]string{"-C", path}, arguments...)...)
 		// A hook's GIT_DIR would redirect this at the repository under test.
 		command.Env = removeEnvironment(os.Environ(), "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR")
 		if output, err := command.CombinedOutput(); err != nil {
@@ -115,9 +115,11 @@ func runUntilGateStarts(t *testing.T, cause error) (int, string) {
 	return 0, ""
 }
 
+//nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 func TestMainEndsASignalledRunWithTheSignalStatus(t *testing.T) {
 	// A conformance run a signal stopped reached no verdict. Exit 1 would
 	// read as "the consumers do not conform", which the run never found out.
+	//nolint:paralleltest // Each case writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 	for _, signal := range []syscall.Signal{syscall.SIGINT, syscall.SIGTERM} {
 		t.Run(signal.String(), func(t *testing.T) {
 			code, stderr := runUntilGateStarts(t, status.Interruption{Signal: int(signal), Name: signal.String()})
@@ -132,6 +134,7 @@ func TestMainEndsASignalledRunWithTheSignalStatus(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 func TestMainReportsACancelledRunWithoutASignalAsAFailure(t *testing.T) {
 	// Only a signal changes the status. A run cancelled for any other reason
 	// did not conform, as before.

@@ -15,10 +15,19 @@ import (
 // outcome added on one side only is one a consumer either cannot look up or
 // cannot receive.
 func TestPublishedOutcomesMatchTheOutcomeList(t *testing.T) {
+	t.Parallel()
+
 	document, err := os.ReadFile(filepath.Join("..", "..", "docs", "reference", "json-schemas.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
+	publishedOutcomesMatchTheOutcomeListStep1(t, document)
+}
+
+// publishedOutcomesMatchTheOutcomeListStep1 is one step of TestPublishedOutcomesMatchTheOutcomeList.
+func publishedOutcomesMatchTheOutcomeListStep1(t *testing.T, document []byte) {
+	t.Helper()
+
 	section := regexp.MustCompile("(?s)`outcome` is one of these values, and no other:\n(.*?)\n\n").FindSubmatch(document)
 	if section == nil {
 		t.Fatal("json-schemas.md no longer lists the values `outcome` can take")

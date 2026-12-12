@@ -13,6 +13,8 @@ import (
 const redRunSummary = redRoot + "/run.summary.json"
 
 func TestNewRunWriterReportsAWriterFailure(t *testing.T) {
+	t.Parallel()
+
 	port := redHost().Port()
 	port.Files.MkdirAll = func(string, fs.FileMode) error { return errRed }
 	if _, err := newRunWriter(port, redRoot, "run", redChunkLimits(2)); !errors.Is(err, errRed) {
@@ -21,6 +23,8 @@ func TestNewRunWriterReportsAWriterFailure(t *testing.T) {
 }
 
 func TestRunWriterAppendRejectsAClosedWriter(t *testing.T) {
+	t.Parallel()
+
 	var nilWriter *RunWriter
 	if err := nilWriter.Append(policy.Sample{}); err == nil {
 		t.Fatal("a nil run writer appended a sample")
@@ -31,6 +35,8 @@ func TestRunWriterAppendRejectsAClosedWriter(t *testing.T) {
 }
 
 func TestRunWriterAppendReportsASampleBeyondTheChunk(t *testing.T) {
+	t.Parallel()
+
 	writer, err := newRunWriter(redHost().Port(), redRoot, "run", Limits{ChunkBytes: 16, Chunks: 1})
 	if err != nil {
 		t.Fatal(err)
@@ -41,6 +47,8 @@ func TestRunWriterAppendReportsASampleBeyondTheChunk(t *testing.T) {
 }
 
 func TestRunWriterFinalizeRejectsAClosedWriter(t *testing.T) {
+	t.Parallel()
+
 	var nilWriter *RunWriter
 	if _, err := nilWriter.Finalize(policy.TaskEphemeral, OutcomePassed, 0); err == nil {
 		t.Fatal("a nil run writer finalized")
@@ -51,6 +59,8 @@ func TestRunWriterFinalizeRejectsAClosedWriter(t *testing.T) {
 }
 
 func TestRunWriterFinalizeReportsAFailedStreamClose(t *testing.T) {
+	t.Parallel()
+
 	writer, err := newRunWriter(redHost().Port(), redRoot, "run", redChunkLimits(2))
 	if err != nil {
 		t.Fatal(err)
@@ -62,6 +72,8 @@ func TestRunWriterFinalizeReportsAFailedStreamClose(t *testing.T) {
 }
 
 func TestRunWriterFinalizeReportsASummaryCreationFailure(t *testing.T) {
+	t.Parallel()
+
 	writer, err := newRunWriter(redHost().Port(), redRoot, "run", redChunkLimits(2))
 	if err != nil {
 		t.Fatal(err)
@@ -73,6 +85,8 @@ func TestRunWriterFinalizeReportsASummaryCreationFailure(t *testing.T) {
 }
 
 func TestRunWriterFinalizeReportsAChmodFailureAndRemovesItsTemporary(t *testing.T) {
+	t.Parallel()
+
 	host := redHost()
 	writer, err := newRunWriter(host.Port(), redRoot, "run", redChunkLimits(2))
 	if err != nil {
@@ -93,6 +107,8 @@ func TestRunWriterFinalizeReportsAChmodFailureAndRemovesItsTemporary(t *testing.
 }
 
 func TestRunWriterFinalizeReportsASyncFailure(t *testing.T) {
+	t.Parallel()
+
 	writer, err := newRunWriter(redHost().Port(), redRoot, "run", redChunkLimits(2))
 	if err != nil {
 		t.Fatal(err)
@@ -104,6 +120,8 @@ func TestRunWriterFinalizeReportsASyncFailure(t *testing.T) {
 }
 
 func TestRunWriterFinalizeReportsALinkFailure(t *testing.T) {
+	t.Parallel()
+
 	writer, err := newRunWriter(redHost().Port(), redRoot, "run", redChunkLimits(2))
 	if err != nil {
 		t.Fatal(err)
@@ -115,6 +133,8 @@ func TestRunWriterFinalizeReportsALinkFailure(t *testing.T) {
 }
 
 func TestRunWriterFinalizePublishesTheSummaryOnce(t *testing.T) {
+	t.Parallel()
+
 	host := redHost()
 	writer, err := newRunWriter(host.Port(), redRoot, "run", redChunkLimits(2))
 	if err != nil {
@@ -129,6 +149,8 @@ func TestRunWriterFinalizePublishesTheSummaryOnce(t *testing.T) {
 }
 
 func TestRunWriterFinalizeRefusesAnUndecidedOutcome(t *testing.T) {
+	t.Parallel()
+
 	writer, err := newRunWriter(redHost().Port(), redRoot, "run", redChunkLimits(2))
 	if err != nil {
 		t.Fatal(err)

@@ -69,6 +69,8 @@ func complianceOnlySelection(selector string) bool {
 }
 
 func TestFeatureCompliance(t *testing.T) {
+	t.Parallel()
+
 	name := os.Getenv("HIPPO_BDD_ADAPTER")
 	if name == "" {
 		name = contract.Unit
@@ -78,13 +80,15 @@ func TestFeatureCompliance(t *testing.T) {
 		t.Fatal(err)
 	}
 	driver := support.NewDriver(adapter)
-	defer driver.Close()
+	t.Cleanup(driver.Close)
 	if err := contract.VerifyAt(adapter, driver.Bindings(), behavioursCorpus); err != nil {
 		t.Fatal(err)
 	}
 }
 
 func TestBDDExecutingSuiteSelection(t *testing.T) {
+	t.Parallel()
+
 	for _, test := range []struct{ value, want string }{{"", contract.Unit}, {contract.Unit, contract.Unit}, {contract.Integration, contract.Integration}, {contract.E2E, contract.E2E}} {
 		t.Run("accept-"+test.value, func(t *testing.T) {
 			adapter, err := executingBDDSuite(test.value)
@@ -95,6 +99,8 @@ func TestBDDExecutingSuiteSelection(t *testing.T) {
 	}
 	for _, value := range []string{"unknown", "Unit", " unit", "integration ", "@e2e"} {
 		t.Run("refuse-"+value, func(t *testing.T) {
+			t.Parallel()
+
 			if adapter, err := executingBDDSuite(value); err == nil {
 				t.Fatalf("invalid suite %q selected %+v", value, adapter)
 			}
@@ -103,6 +109,8 @@ func TestBDDExecutingSuiteSelection(t *testing.T) {
 }
 
 func TestBDDEntrySelectorsRefuseSilentSkip(t *testing.T) {
+	t.Parallel()
+
 	for _, test := range []struct {
 		selector, expected string
 		want               bool
@@ -125,6 +133,8 @@ func TestBDDEntrySelectorsRefuseSilentSkip(t *testing.T) {
 		want     bool
 	}{{"^TestFeatureCompliance$", true}, {"", false}, {"Test", false}, {"^TestE2EBehaviours$", false}} {
 		t.Run("static/"+test.selector, func(t *testing.T) {
+			t.Parallel()
+
 			if got := complianceOnlySelection(test.selector); got != test.want {
 				t.Fatalf("static-only selection=%t want=%t", got, test.want)
 			}

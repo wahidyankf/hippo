@@ -7,6 +7,8 @@ import (
 )
 
 func TestDefaultCollectorRootRequiresTestBuildAndAbsolutePath(t *testing.T) {
+	t.Parallel()
+
 	for _, row := range []struct {
 		name, version, root string
 		enabled             bool
@@ -18,6 +20,8 @@ func TestDefaultCollectorRootRequiresTestBuildAndAbsolutePath(t *testing.T) {
 		{"absolute test root", "v0.0.0-test", "/fixture", true},
 	} {
 		t.Run(row.name, func(t *testing.T) {
+			t.Parallel()
+
 			collector := defaultCollector(row.version, []string{"HIPPO_TEST_LINUX_EVIDENCE_ROOT=" + row.root})
 			if collector.ReadFile != nil || (collector.ReadFileContext != nil) != row.enabled {
 				t.Fatalf("root gating: legacy=%t context=%t", collector.ReadFile != nil, collector.ReadFileContext != nil)

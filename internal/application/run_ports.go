@@ -117,6 +117,9 @@ type RunCoordination interface {
 	SheddingSelection(root string, lease *Lease) (bool, coordination.ShedCause, error)
 	SelectVictim(root string, cause coordination.ShedCause, emergency bool) (coordination.ReservationOwner, bool, error)
 	VictimPresent(ctx context.Context, root string, victim coordination.ReservationOwner) (bool, error)
+	// Receipt records a never-started or safety outcome. The coordination store writes it, because the same receipts
+	// are published under the coordination lock when admission stops there.
+	Receipt(root, runID, state, reason string, metadata coordination.ReservationMetadata, class policy.TaskClass, now time.Time) error
 }
 
 // WorkloadRuntime owns executable checks, launcher identity, terminal transfer and group retirement.
@@ -167,7 +170,6 @@ type RunSink struct {
 type RunEvidence interface {
 	Cleanup(root string, now time.Time) error
 	Open(config RunConfig) (RunSink, error)
-	Receipt(root, runID, state, reason string, metadata coordination.ReservationMetadata, class policy.TaskClass, now time.Time) error
 	WriteRefused(err error) bool
 }
 

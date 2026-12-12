@@ -11,7 +11,7 @@ import (
 )
 
 func Main(ctx context.Context, arguments []string, stdout, stderr io.Writer) int {
-	return cli.ConformanceMain(ctx, arguments, stdout, stderr, application.ConformanceService{Environment: Environment{Host: system.Production}, Now: time.Now})
+	return cli.ConformanceMain(ctx, arguments, stdout, stderr, application.ConformanceService{Environment: Environment{Host: system.Production}, Now: time.Now, Wait: Hold(system.Production.Clock)})
 }
 
 func cleanCapacitySkip(err error, output []byte, verified bool) bool {

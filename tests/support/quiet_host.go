@@ -35,7 +35,7 @@ const (
 // the evidence root, as an idle host with ample memory, idle swap, and no
 // memory pressure. /proc/stat is served by serveIdleCPU instead, because an
 // idle CPU is a delta between two reads.
-var quietLinuxEvidence = map[string]string{
+var quietLinuxEvidence = map[string]string{ //nolint:gochecknoglobals // A fixed table that the steps only read.
 	"proc/meminfo": fmt.Sprintf("MemTotal: %d kB\nMemAvailable: %d kB\nSwapTotal: 1048576 kB\nSwapFree: 1048576 kB\n",
 		quietLinuxTotalBytes/1024, quietLinuxAvailableBytes/1024),
 	"proc/self/cgroup":     "0::/\n",
@@ -48,7 +48,7 @@ var quietLinuxEvidence = map[string]string{
 // them by name through PATH, so a caller that places these first on PATH
 // decides the host evidence a compiled run samples. Any query the collector
 // does not make passes through to the real tool.
-var quietHostProbes = map[string]string{
+var quietHostProbes = map[string]string{ //nolint:gochecknoglobals // A fixed table that the steps only read.
 	"ps": `if [ "$*" = "-A -o %cpu=" ]; then echo 0.0; exit 0; fi
 exec /bin/ps "$@"`,
 	darwinMemoryPressureTool: `if [ "$*" = "-Q" ]; then echo "System-wide memory free percentage: 80%"; exit 0; fi
@@ -181,13 +181,13 @@ func serveIdleCPU(path string) (func(), error) {
 			}
 			select {
 			case <-stopping:
-				_ = writer.Close()
+				_ = writer.Close() //nolint:errcheck // The fake closes its own pipe ends; a close failure does not change what the test observes.
 
 				return
 			default:
 			}
-			_, _ = fmt.Fprintf(writer, "cpu  0 0 0 %d 0 0 0 0 0 0\n", idle)
-			_ = writer.Close()
+			_, _ = fmt.Fprintf(writer, "cpu  0 0 0 %d 0 0 0 0 0 0\n", idle) //nolint:errcheck // The fake serves one idle sample per open; a reader that went away just ends this round.
+			_ = writer.Close()                                              //nolint:errcheck // The fake closes its own pipe ends; a close failure does not change what the test observes.
 		}
 	}()
 
@@ -199,7 +199,7 @@ func serveIdleCPU(path string) (func(), error) {
 		release, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 		<-finished
 		if err == nil {
-			_ = release.Close()
+			_ = release.Close() //nolint:errcheck // The test is done with this descriptor; closing it cannot change what was already checked.
 		}
 	}, nil
 }

@@ -43,6 +43,8 @@ func checkRejectedLedgers(t *testing.T, cases []invalidLedgerCase) {
 	t.Helper()
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			ledger := validCoordinationLedger()
 			test.change(&ledger)
 			before := copyCoordinationLedger(ledger)
@@ -57,6 +59,8 @@ func checkRejectedLedgers(t *testing.T, cases []invalidLedgerCase) {
 }
 
 func TestLedgerValidationRejectsInvalidProtocolAndCapacity(t *testing.T) {
+	t.Parallel()
+
 	checkRejectedLedgers(t, []invalidLedgerCase{
 		{"unset schema", func(ledger *coordination.Ledger) { ledger.SchemaVersion = 0 }, "schema must be positive"},
 		{"negative CPU capacity", func(ledger *coordination.Ledger) { ledger.Capacity.CPU = -1 }, "capacity must be nonnegative"},
@@ -77,6 +81,8 @@ func TestLedgerValidationRejectsInvalidProtocolAndCapacity(t *testing.T) {
 }
 
 func TestLedgerValidationRejectsMalformedOwners(t *testing.T) {
+	t.Parallel()
+
 	checkRejectedLedgers(t, []invalidLedgerCase{
 		{"owner PID", func(ledger *coordination.Ledger) { ledger.Owners[0].PID = 0 }, "owner PID"},
 		{"owner profile", func(ledger *coordination.Ledger) { ledger.Owners[0].Profile = "" }, "owner profile"},
@@ -94,6 +100,8 @@ func TestLedgerValidationRejectsMalformedOwners(t *testing.T) {
 }
 
 func TestLedgerValidationRejectsMalformedWaiters(t *testing.T) {
+	t.Parallel()
+
 	checkRejectedLedgers(t, []invalidLedgerCase{
 		{"waiter PID", func(ledger *coordination.Ledger) { ledger.Waiters[0].PID = 0 }, "waiter PID"},
 		{"waiter profile", func(ledger *coordination.Ledger) { ledger.Waiters[0].Profile = "" }, "waiter profile"},

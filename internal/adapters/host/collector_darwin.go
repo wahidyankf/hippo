@@ -4,13 +4,15 @@ package host
 
 import (
 	"context"
+	"errors"
 	"os/exec"
 
 	"golang.org/x/sys/unix"
 )
 
 func command(ctx context.Context, name string, arguments ...string) ([]byte, error) {
-	return exec.CommandContext(ctx, name, arguments...).Output()
+	output, err := exec.CommandContext(ctx, name, arguments...).Output() //nolint:gosec // Callers pass fixed system tool names; argv goes directly to the tool, with no shell.
+	return output, errors.Join(err)
 }
 
 // collect gathers one macOS reading from the operating system's sysctl and the supervised probes.

@@ -60,6 +60,8 @@ func swapAssessmentPolicy() policy.Policy {
 }
 
 func TestSwapAllowanceIsTheSmallerOfRoundedMemoryAndSwap(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name   string
 		sample func() policy.Sample
@@ -109,6 +111,8 @@ func TestSwapAllowanceIsTheSmallerOfRoundedMemoryAndSwap(t *testing.T) {
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
 			if got := policy.SwapAllowanceFor(testCase.sample()); got != testCase.want {
 				t.Fatalf("allowance = %d, want %d", got, testCase.want)
 			}
@@ -117,6 +121,8 @@ func TestSwapAllowanceIsTheSmallerOfRoundedMemoryAndSwap(t *testing.T) {
 }
 
 func TestSwapCountingIsAbsentUnlessTurnedOn(t *testing.T) {
+	t.Parallel()
+
 	sample := swapHost(4*policy.GiB, policy.GiB, 8*policy.GiB, policy.GiB)
 	if off := policy.WithSwapAllowance(sample, false); off.SwapAllowanceBytes != nil {
 		t.Fatalf("counting off carried allowance %d", *off.SwapAllowanceBytes)
@@ -135,6 +141,8 @@ func TestSwapCountingIsAbsentUnlessTurnedOn(t *testing.T) {
 }
 
 func TestSwapHeadroomIsTheAllowanceLessSwapInUse(t *testing.T) {
+	t.Parallel()
+
 	counted := func(used int64) policy.Sample {
 		return policy.WithSwapAllowance(swapHost(4*policy.GiB, policy.GiB, 8*policy.GiB, used), true)
 	}
@@ -158,6 +166,8 @@ func TestSwapHeadroomIsTheAllowanceLessSwapInUse(t *testing.T) {
 }
 
 func TestCountedAvailableMemoryAddsHeadroomAndSaturates(t *testing.T) {
+	t.Parallel()
+
 	counted := policy.WithSwapAllowance(swapHost(4*policy.GiB, 3*policy.GiB, 8*policy.GiB, policy.GiB), true)
 	if got := policy.CountedAvailableMemory(counted); got == nil || *got != 6*policy.GiB {
 		t.Fatalf("counted available = %v, want 6 GiB", got)
@@ -189,13 +199,11 @@ type swapAssessmentCase struct {
 
 // swapAssessmentCases is the pressure matrix the assessment test walks.
 func swapAssessmentCases() []swapAssessmentCase {
-	psi := func(some, full float64) func(policy.Sample) policy.Sample {
-		return func(sample policy.Sample) policy.Sample {
-			sample.MemoryPSISomeAvg10 = new(some)
-			sample.MemoryPSIFullAvg10 = new(full)
-			return sample
-		}
-	}
+	return slices.Concat(swapAssessmentAllowanceCases(), swapAssessmentPSICases())
+}
+
+// swapAssessmentAllowanceCases are the cases where the swap allowance alone decides the state.
+func swapAssessmentAllowanceCases() []swapAssessmentCase {
 	return []swapAssessmentCase{
 		{
 			name: "within the allowance the counted memory keeps the host normal",
@@ -234,6 +242,24 @@ func swapAssessmentCases() []swapAssessmentCase {
 			counting: true, state: policy.StateNormal, reason: "normal",
 			advisories: []string{"swap-over-allowance"},
 		},
+	}
+}
+
+// swapAssessmentPSICases are the cases where PSI or the swap-out rate takes part.
+func swapAssessmentPSICases() []swapAssessmentCase {
+	return slices.Concat(swapAssessmentPSIBandCases(), swapAssessmentRateCases())
+}
+
+// swapAssessmentPSIBandCases are the cases where a PSI band decides the state.
+func swapAssessmentPSIBandCases() []swapAssessmentCase {
+	psi := func(some, full float64) func(policy.Sample) policy.Sample {
+		return func(sample policy.Sample) policy.Sample {
+			sample.MemoryPSISomeAvg10 = new(some)
+			sample.MemoryPSIFullAvg10 = new(full)
+			return sample
+		}
+	}
+	return []swapAssessmentCase{
 		{
 			name: "PSI warning band is ignored within the allowance",
 			sample: func() []policy.Sample {
@@ -270,6 +296,19 @@ func swapAssessmentCases() []swapAssessmentCase {
 			},
 			counting: true, state: policy.StateCritical, reason: "memory-psi",
 		},
+	}
+}
+
+// swapAssessmentRateCases are the cases where the swap-out rate rules apply or are left unassessed.
+func swapAssessmentRateCases() []swapAssessmentCase {
+	psi := func(some, full float64) func(policy.Sample) policy.Sample {
+		return func(sample policy.Sample) policy.Sample {
+			sample.MemoryPSISomeAvg10 = new(some)
+			sample.MemoryPSIFullAvg10 = new(full)
+			return sample
+		}
+	}
+	return []swapAssessmentCase{
 		{
 			name: "readable PSI leaves swap-out growth unassessed while counting",
 			sample: func() []policy.Sample {
@@ -302,8 +341,12 @@ func swapAssessmentCases() []swapAssessmentCase {
 // TestSwapCountingAssessmentFollowsTheAllowance walks the pressure matrix: each
 // row fixes the swap in use, the pressure readings, and whether counting is on.
 func TestSwapCountingAssessmentFollowsTheAllowance(t *testing.T) {
+	t.Parallel()
+
 	for _, testCase := range swapAssessmentCases() {
 		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
 			samples := testCase.sample()
 			for index := range samples {
 				samples[index] = policy.WithSwapAllowance(samples[index], testCase.counting)
@@ -322,6 +365,8 @@ func TestSwapCountingAssessmentFollowsTheAllowance(t *testing.T) {
 // TestSwapCountingFieldsAreAdditive proves a counting-off assessment and sample
 // serialize exactly as before, and a counting-on one adds the swap fields.
 func TestSwapCountingFieldsAreAdditive(t *testing.T) {
+	t.Parallel()
+
 	off := swapHost(4*policy.GiB, 3*policy.GiB, 8*policy.GiB, policy.GiB)
 	offAssessment := policy.ResourceAssessment([]policy.Sample{off}, swapAssessmentPolicy())
 	offJSON := marshalFields(t, offAssessment)

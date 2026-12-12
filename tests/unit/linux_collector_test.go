@@ -13,6 +13,7 @@ import (
 )
 
 func TestLinuxCollectorUsesCgroupCapacityAndAllowsNoSwap(t *testing.T) {
+	t.Parallel()
 	files := map[string]string{
 		"/proc/meminfo":                                  "MemTotal: 16777216 kB\nMemAvailable: 8388608 kB\nSwapTotal: 0 kB\nSwapFree: 0 kB\n",
 		"/proc/stat":                                     "cpu 10 0 10 80 0\n",
@@ -45,12 +46,7 @@ func TestLinuxCollectorUsesCgroupCapacityAndAllowsNoSwap(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if reading.Sample.Platform != "linux" ||
-		reading.Sample.EffectiveMemoryLimitBytes != 4*policy.GiB ||
-		reading.Sample.AvailableMemoryBytes == nil ||
-		*reading.Sample.AvailableMemoryBytes != 3*policy.GiB ||
-		reading.Sample.AvailableParallelism != 2 ||
-		reading.Sample.SwapState != "unavailable" {
+	if linuxCollectorUsesCgroupCapacityAndAllowsNoSwapMismatch1(reading) || linuxCollectorUsesCgroupCapacityAndAllowsNoSwapMismatch2(reading) {
 		t.Fatalf("unexpected Linux sample %+v", reading.Sample)
 	}
 
@@ -62,7 +58,22 @@ func TestLinuxCollectorUsesCgroupCapacityAndAllowsNoSwap(t *testing.T) {
 	}
 }
 
+// linuxCollectorUsesCgroupCapacityAndAllowsNoSwapMismatch1 reports whether one part of a TestLinuxCollectorUsesCgroupCapacityAndAllowsNoSwap check fails.
+func linuxCollectorUsesCgroupCapacityAndAllowsNoSwapMismatch1(reading host.Reading) bool {
+	return reading.Sample.Platform != "linux" ||
+		reading.Sample.EffectiveMemoryLimitBytes != 4*policy.GiB ||
+		reading.Sample.AvailableMemoryBytes == nil
+}
+
+// linuxCollectorUsesCgroupCapacityAndAllowsNoSwapMismatch2 reports whether one part of a TestLinuxCollectorUsesCgroupCapacityAndAllowsNoSwap check fails.
+func linuxCollectorUsesCgroupCapacityAndAllowsNoSwapMismatch2(reading host.Reading) bool {
+	return *reading.Sample.AvailableMemoryBytes != 3*policy.GiB ||
+		reading.Sample.AvailableParallelism != 2 ||
+		reading.Sample.SwapState != "unavailable"
+}
+
 func TestLinuxCollectorExcludesInactiveFileCacheFromCgroupUsage(t *testing.T) {
+	t.Parallel()
 	// The page-cache defect's container reproduction: a 6 GiB cgroup filled by
 	// a file read back, on a host with far more memory available.
 	files := map[string]string{

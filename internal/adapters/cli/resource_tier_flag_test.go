@@ -9,6 +9,8 @@ import (
 )
 
 func TestRunFlagAcceptsEveryKnownResourceTierAndRefusesTypos(t *testing.T) {
+	t.Parallel()
+
 	for _, tier := range []string{"", "light", "standard", "heavy", "very-heavy"} {
 		if err := runArgumentMistake(runOptions{resourceTier: tier}); err != nil {
 			t.Fatalf("--resource-tier %q refused before configuration: %v", tier, err)

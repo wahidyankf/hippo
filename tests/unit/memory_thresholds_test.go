@@ -1,6 +1,7 @@
 package unit_test
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -41,26 +42,22 @@ func thresholdPolicy() policy.Policy {
 // percent is warning, below the critical percent is critical, floors lift the
 // percent, and an absent percent keeps the legacy bound.
 func TestMemoryThresholdsReplaceLegacyBounds(t *testing.T) {
-	withWarning := func(percent, floorMiB float64) policy.Policy {
-		assessment := thresholdPolicy()
-		assessment.WarningMemoryPercent = percent
-		assessment.WarningMemoryFloorBytes = int64(floorMiB * float64(policy.MiB))
+	t.Parallel()
+	memoryThresholdsReplaceLegacyBoundsStep1(t, slices.Concat(memoryWarningThresholdCases(), memoryCriticalThresholdCases()))
+}
 
-		return assessment
-	}
-	withCritical := func(percent float64) policy.Policy {
-		assessment := thresholdPolicy()
-		assessment.CriticalMemoryPercent = percent
+// memoryThresholdCase is one row of the percent matrix.
+type memoryThresholdCase struct {
+	name   string
+	policy func() policy.Policy
+	sample func() policy.Sample
+	state  policy.State
+	reason string
+}
 
-		return assessment
-	}
-	cases := []struct {
-		name   string
-		policy func() policy.Policy
-		sample func() policy.Sample
-		state  policy.State
-		reason string
-	}{
+// memoryWarningThresholdCases are the rows for the warning percent, its floor, and the legacy bound.
+func memoryWarningThresholdCases() []memoryThresholdCase {
+	return []memoryThresholdCase{
 		{
 			name:   "legacy without a percent stays normal above the fixed warning",
 			policy: thresholdPolicy,
@@ -108,33 +105,63 @@ func TestMemoryThresholdsReplaceLegacyBounds(t *testing.T) {
 			},
 			state: policy.StateWarning, reason: "memory-warning",
 		},
+	}
+}
+
+// memoryCriticalThresholdCases are the rows for the critical percent.
+func memoryCriticalThresholdCases() []memoryThresholdCase {
+	// Every row holds the critical percent at five.
+	critical := func() policy.Policy {
+		assessment := thresholdPolicy()
+		assessment.CriticalMemoryPercent = 5
+
+		return assessment
+	}
+	return []memoryThresholdCase{
 		{
 			name:   "critical percent replaces the fixed critical floor",
-			policy: func() policy.Policy { return withCritical(5) },
+			policy: critical,
 			sample: func() policy.Sample { return thresholdHost(16*policy.GiB, policy.GiB) },
 			state:  policy.StateWarning, reason: "memory-warning",
 		},
 		{
 			name:   "critical percent fires below the percent of the limit",
-			policy: func() policy.Policy { return withCritical(5) },
+			policy: critical,
 			sample: func() policy.Sample { return thresholdHost(16*policy.GiB, policy.GiB/2) },
 			state:  policy.StateCritical, reason: "memory-critical",
 		},
 		{
 			name:   "critical percent rounds up to whole bytes",
-			policy: func() policy.Policy { return withCritical(5) },
+			policy: critical,
 			sample: func() policy.Sample { return thresholdHost(16*policy.GiB, 858993459) },
 			state:  policy.StateCritical, reason: "memory-critical",
 		},
 		{
 			name:   "critical percent stays normal at its ceiling",
-			policy: func() policy.Policy { return withCritical(5) },
+			policy: critical,
 			sample: func() policy.Sample { return thresholdHost(16*policy.GiB, 858993460) },
 			state:  policy.StateWarning, reason: "memory-warning",
 		},
 	}
+}
+
+// withWarning is the threshold policy with a warning percent and floor.
+func withWarning(percent, floorMiB float64) policy.Policy {
+	assessment := thresholdPolicy()
+	assessment.WarningMemoryPercent = percent
+	assessment.WarningMemoryFloorBytes = int64(floorMiB * float64(policy.MiB))
+
+	return assessment
+}
+
+// memoryThresholdsReplaceLegacyBoundsStep1 is one step of TestMemoryThresholdsReplaceLegacyBounds.
+func memoryThresholdsReplaceLegacyBoundsStep1(t *testing.T, cases []memoryThresholdCase) {
+	t.Helper()
+
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
 			if got := policy.MemoryState(testCase.sample(), testCase.policy()); got != testCase.state {
 				t.Fatalf("state = %q, want %q", got, testCase.state)
 			}
@@ -151,6 +178,8 @@ func TestMemoryThresholdsReplaceLegacyBounds(t *testing.T) {
 // with the legacy floor, fails under the percent, and passes again once the
 // floor drops below the percent.
 func TestWarningAdmissionReadsTheProportionalWarning(t *testing.T) {
+	t.Parallel()
+
 	baseline := warningAdmissionSamples()
 	if !policy.WarningAdmissionReady(baseline, policy.DefaultPolicy()) {
 		t.Fatal("stable Darwin warning was refused without knobs")
@@ -181,6 +210,8 @@ func TestWarningAdmissionReadsTheProportionalWarning(t *testing.T) {
 // without knobs resolves the policy it always did, and a coordination with
 // knobs carries them onto the resolved policy.
 func TestApplyCoordinationThresholdsIsIdentityWhenAbsent(t *testing.T) {
+	t.Parallel()
+
 	base := thresholdPolicy()
 	if got := policy.ApplyCoordinationThresholds(base, policy.MemoryPolicy{}, 0, 0); got != base {
 		t.Fatal("absent knobs changed the resolved policy")
@@ -225,25 +256,11 @@ type swapGateCase struct {
 
 // swapGateCases is the pressure matrix the swap-gate test walks.
 func swapGateCases() []swapGateCase {
-	pressure := func(level int) func(policy.Sample) policy.Sample {
-		return func(sample policy.Sample) policy.Sample {
-			sample.MemoryPressureLevel = new(level)
-			return sample
-		}
-	}
-	compressorFailed := func(sample policy.Sample) policy.Sample {
-		sample.Platform = "darwin"
-		sample.Capabilities = []string{"compressor"}
-		sample.CompressorAvailable = new(false)
-		return sample
-	}
-	psi := func(some, full float64) func(policy.Sample) policy.Sample {
-		return func(sample policy.Sample) policy.Sample {
-			sample.MemoryPSISomeAvg10 = new(some)
-			sample.MemoryPSIFullAvg10 = new(full)
-			return sample
-		}
-	}
+	return slices.Concat(swapGateRateCases(), swapGatePressureCases())
+}
+
+// swapGateRateCases are the cases where the swap-out rate rules are waived or kept.
+func swapGateRateCases() []swapGateCase {
 	return []swapGateCase{
 		{
 			name: "swap-out pressure within the multiple is waived",
@@ -271,6 +288,14 @@ func swapGateCases() []swapGateCase {
 			sample:   func() []policy.Sample { return swapOutGrowth(swapUnreadableHost()) },
 			multiple: 2, state: policy.StateWarning, reason: "swap-warning",
 		},
+	}
+}
+
+// swapGatePressureCases are the cases where other pressure stays decisive within the multiple, and the
+// edges that keep the legacy rules.
+func swapGatePressureCases() []swapGateCase {
+	pressure, compressorFailed, psi := swapGateCasesStep1()
+	return []swapGateCase{
 		{
 			name: "critical PSI stays critical within the multiple",
 			sample: func() []policy.Sample {
@@ -322,30 +347,66 @@ func swapGateCases() []swapGateCase {
 	}
 }
 
+// swapGateCasesStep1 is one step of swapGateCases.
+func swapGateCasesStep1() (func(level int) func(policy.Sample) policy.Sample, func(sample policy.Sample) policy.Sample, func(some, full float64) func(policy.Sample) policy.Sample) {
+	pressure := func(level int) func(policy.Sample) policy.Sample {
+		return func(sample policy.Sample) policy.Sample {
+			sample.MemoryPressureLevel = new(level)
+			return sample
+		}
+	}
+	compressorFailed := func(sample policy.Sample) policy.Sample {
+		sample.Platform = "darwin"
+		sample.Capabilities = []string{"compressor"}
+		sample.CompressorAvailable = new(false)
+		return sample
+	}
+	psi := func(some, full float64) func(policy.Sample) policy.Sample {
+		return func(sample policy.Sample) policy.Sample {
+			sample.MemoryPSISomeAvg10 = new(some)
+			sample.MemoryPSIFullAvg10 = new(full)
+			return sample
+		}
+	}
+
+	return pressure, compressorFailed, psi
+}
+
 // TestSwapGateWaivesOnlyTheByteBasedSwapReasons walks the swap-gate matrix:
 // the gate excuses swap-out pressure within its multiple, holds above it, and
 // never touches PSI, pressure levels, compressor failure, or advisories.
 func TestSwapGateWaivesOnlyTheByteBasedSwapReasons(t *testing.T) {
+	t.Parallel()
+
 	for _, testCase := range swapGateCases() {
-		t.Run(testCase.name, func(t *testing.T) {
-			samples := testCase.sample()
-			for index := range samples {
-				samples[index] = policy.WithSwapAllowance(samples[index], testCase.counting)
-			}
-			assessment := policy.ResourceAssessment(samples, swapGatePolicy(testCase.multiple))
-			if assessment.State != testCase.state || assessment.Reason != testCase.reason {
-				t.Fatalf("state %q reason %q, want %q %q", assessment.State, assessment.Reason, testCase.state, testCase.reason)
-			}
-			if len(testCase.advisories) > 0 && len(assessment.Advisories) == 0 {
-				t.Fatalf("advisories %v, want %v", assessment.Advisories, testCase.advisories)
-			}
-			legacy := policy.ResourceAssessment(samples, swapAssessmentPolicy())
-			if testCase.multiple > 0 && testCase.name == "swap-out pressure within the multiple is waived" &&
-				(legacy.State != policy.StateWarning || legacy.Reason != "swap-warning") {
-				t.Fatalf("legacy state %q reason %q, want the waiver to change something", legacy.State, legacy.Reason)
-			}
-		})
+		swapGateWaivesOnlyTheByteBasedSwapReasonsStep1(t, testCase)
 	}
+}
+
+// swapGateWaivesOnlyTheByteBasedSwapReasonsStep1 is one step of TestSwapGateWaivesOnlyTheByteBasedSwapReasons.
+func swapGateWaivesOnlyTheByteBasedSwapReasonsStep1(t *testing.T, testCase swapGateCase) {
+	t.Helper()
+
+	t.Run(testCase.name, func(t *testing.T) {
+		t.Parallel()
+
+		samples := testCase.sample()
+		for index := range samples {
+			samples[index] = policy.WithSwapAllowance(samples[index], testCase.counting)
+		}
+		assessment := policy.ResourceAssessment(samples, swapGatePolicy(testCase.multiple))
+		if assessment.State != testCase.state || assessment.Reason != testCase.reason {
+			t.Fatalf("state %q reason %q, want %q %q", assessment.State, assessment.Reason, testCase.state, testCase.reason)
+		}
+		if len(testCase.advisories) > 0 && len(assessment.Advisories) == 0 {
+			t.Fatalf("advisories %v, want %v", assessment.Advisories, testCase.advisories)
+		}
+		legacy := policy.ResourceAssessment(samples, swapAssessmentPolicy())
+		if testCase.multiple > 0 && testCase.name == "swap-out pressure within the multiple is waived" &&
+			(legacy.State != policy.StateWarning || legacy.Reason != "swap-warning") {
+			t.Fatalf("legacy state %q reason %q, want the waiver to change something", legacy.State, legacy.Reason)
+		}
+	})
 }
 
 // swapUnreadableHost is a counted host whose swap in use cannot be read.
@@ -384,6 +445,8 @@ func swapWarningPolicy(warningMiB int64) policy.Policy {
 // of coordination.swapUsedWarningMiB: one MiB above the value warns, exactly the
 // value is normal, and an absent key or unreadable swap never warns.
 func TestSwapWarningFiresStrictlyAboveTheDeclaredMiB(t *testing.T) {
+	t.Parallel()
+
 	unreadable := func() policy.Sample {
 		sample := swapWarningHost(0)
 		sample.SwapUsedBytes = nil
@@ -420,6 +483,8 @@ func TestSwapWarningFiresStrictlyAboveTheDeclaredMiB(t *testing.T) {
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
 			assessment := policy.ResourceAssessment(
 				[]policy.Sample{testCase.sample()}, swapWarningPolicy(testCase.warning),
 			)
@@ -435,6 +500,8 @@ func TestSwapWarningFiresStrictlyAboveTheDeclaredMiB(t *testing.T) {
 // candidate list at warning severity: a critical memory state keeps its own
 // reason when swap in use is also above the declared value.
 func TestSwapWarningNeverDowngradesACriticalState(t *testing.T) {
+	t.Parallel()
+
 	lowMemory := swapWarningHost(12289 * policy.MiB)
 	lowMemory.AvailableMemoryBytes = new(256 * policy.MiB)
 
@@ -452,6 +519,8 @@ func TestSwapWarningNeverDowngradesACriticalState(t *testing.T) {
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
 			assessment := policy.ResourceAssessment(
 				[]policy.Sample{testCase.sample}, swapWarningPolicy(12288),
 			)
@@ -467,6 +536,8 @@ func TestSwapWarningNeverDowngradesACriticalState(t *testing.T) {
 // v0.14.0 swap warning level reaches the resolved policy, and that the resolved
 // policy assesses the swap warning it carries.
 func TestApplyCoordinationThresholdsCarriesTheSwapWarning(t *testing.T) {
+	t.Parallel()
+
 	applied := policy.ApplyCoordinationThresholds(swapAssessmentPolicy(), policy.MemoryPolicy{}, 0, 12288)
 	if applied.SwapUsedWarningMiB != 12288 {
 		t.Fatalf("knobs were not carried: swap warning %d", applied.SwapUsedWarningMiB)

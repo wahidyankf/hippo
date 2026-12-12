@@ -10,7 +10,20 @@ import (
 	"github.com/wahidyankf/hippo/internal/adapters/host"
 )
 
+// optionalEvidenceFixture serves the two files a Linux reading needs and reports every optional file absent.
+func optionalEvidenceFixture(path string) ([]byte, error) {
+	switch path {
+	case "/proc/meminfo":
+		return []byte("MemTotal: 16777216 kB\nMemAvailable: 8388608 kB\nSwapTotal: 0 kB\nSwapFree: 0 kB\n"), nil
+	case "/proc/stat":
+		return []byte("cpu 10 0 10 80 0\n"), nil
+	default:
+		return nil, errors.New("optional evidence absent")
+	}
+}
+
 func TestLinuxOptionalCancellationStopsFurtherAcquisition(t *testing.T) {
+	t.Parallel()
 	for _, stopAt := range []string{
 		"/proc/self/cgroup", "/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory.high",
 		"/sys/fs/cgroup/memory.current", "/sys/fs/cgroup/memory.stat", "/sys/fs/cgroup/cpu.max",
@@ -18,6 +31,7 @@ func TestLinuxOptionalCancellationStopsFurtherAcquisition(t *testing.T) {
 		"/sys/fs/cgroup/memory.swap.max", "/sys/fs/cgroup/memory.swap.current", "/proc/vmstat",
 	} {
 		t.Run(stopAt, func(t *testing.T) {
+			t.Parallel()
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
 			stopped, callsAfter := false, 0
@@ -33,14 +47,7 @@ func TestLinuxOptionalCancellationStopsFurtherAcquisition(t *testing.T) {
 					cancel()
 					return []byte("discard"), nil
 				}
-				switch path {
-				case "/proc/meminfo":
-					return []byte("MemTotal: 16777216 kB\nMemAvailable: 8388608 kB\nSwapTotal: 0 kB\nSwapFree: 0 kB\n"), nil
-				case "/proc/stat":
-					return []byte("cpu 10 0 10 80 0\n"), nil
-				default:
-					return nil, errors.New("optional evidence absent")
-				}
+				return optionalEvidenceFixture(path)
 			}}
 			reading, err := collector.Collect(ctx, nil, "/")
 			if !stopped || callsAfter != 0 || !errors.Is(err, context.Canceled) || reading.Sample.Platform != "" {

@@ -59,32 +59,59 @@ func Outcomes() []Outcome {
 // refuses OutcomeUnset and OutcomeUnknown, which no run records, and any value
 // that is no member at all.
 func (outcome Outcome) MarshalText() ([]byte, error) {
-	switch outcome {
-	case OutcomePassed:
-		return []byte("passed"), nil
-	case OutcomeTaskFailed:
-		return []byte("task-failed"), nil
-	case OutcomeSupervisionFailed:
-		return []byte("supervision-failed"), nil
-	case OutcomePressureShed:
-		return []byte("pressure-shed"), nil
-	case OutcomeStorageShed:
-		return []byte("storage-shed"), nil
-	case OutcomeEmergencySafetyStop:
-		return []byte("emergency-safety-stop"), nil
-	case OutcomeCapacityDeferred:
-		return []byte("capacity-deferred"), nil
-	case OutcomeStorageBlocked:
-		return []byte("storage-blocked"), nil
-	case OutcomeAdmissionCancelled:
-		return []byte("admission-cancelled"), nil
-	case OutcomeAdmissionFailed:
-		return []byte("admission-failed"), nil
-	case OutcomeUnset, OutcomeUnknown:
-		// Neither is a word a run records; the refusal below says so.
+	word := outcome.lifetimeWord()
+	if word == "" {
+		word = outcome.admissionWord()
+	}
+	if word == "" {
+		return nil, fmt.Errorf("outcome %d %w", uint8(outcome), errIsNotOneARun)
 	}
 
-	return nil, fmt.Errorf("outcome %d is not one a run records", uint8(outcome))
+	return []byte(word), nil
+}
+
+// lifetimeWord is the wire word of an outcome that ends a started child, and "" for any other value. The switch
+// names every member, so a member added later must be placed here or in admissionWord.
+func (outcome Outcome) lifetimeWord() string {
+	switch outcome {
+	case OutcomePassed:
+		return "passed"
+	case OutcomeTaskFailed:
+		return "task-failed"
+	case OutcomeSupervisionFailed:
+		return "supervision-failed"
+	case OutcomePressureShed:
+		return "pressure-shed"
+	case OutcomeStorageShed:
+		return "storage-shed"
+	case OutcomeEmergencySafetyStop:
+		return "emergency-safety-stop"
+	case OutcomeUnset, OutcomeUnknown, OutcomeCapacityDeferred, OutcomeStorageBlocked, OutcomeAdmissionCancelled,
+		OutcomeAdmissionFailed:
+		// Unset and Unknown are words no run records; the rest end admission and are in admissionWord.
+	}
+
+	return ""
+}
+
+// admissionWord is the wire word of an outcome that ends a run before its child starts, and "" for any other
+// value. The switch names every member, so a member added later must be placed here or in lifetimeWord.
+func (outcome Outcome) admissionWord() string {
+	switch outcome {
+	case OutcomeCapacityDeferred:
+		return "capacity-deferred"
+	case OutcomeStorageBlocked:
+		return "storage-blocked"
+	case OutcomeAdmissionCancelled:
+		return "admission-cancelled"
+	case OutcomeAdmissionFailed:
+		return "admission-failed"
+	case OutcomeUnset, OutcomeUnknown, OutcomePassed, OutcomeTaskFailed, OutcomeSupervisionFailed,
+		OutcomePressureShed, OutcomeStorageShed, OutcomeEmergencySafetyStop:
+		// Unset and Unknown are words no run records; the rest end a child and are in lifetimeWord.
+	}
+
+	return ""
 }
 
 // String is the wire string of a recordable outcome, and Outcome(n) for any
@@ -108,7 +135,7 @@ func ParseOutcome(text string) (Outcome, error) {
 		}
 	}
 
-	return OutcomeUnset, fmt.Errorf("unknown outcome %q", text)
+	return OutcomeUnset, fmt.Errorf("%w %q", errUnknownOutcome, text)
 }
 
 // UnmarshalText decodes strictly: text that ParseOutcome refuses is refused. It
@@ -211,7 +238,7 @@ func (budget BudgetOutcome) MarshalText() ([]byte, error) {
 		// Neither is a word a run records; the refusal below says so.
 	}
 
-	return nil, fmt.Errorf("budget outcome %d is not one a run records", uint8(budget))
+	return nil, fmt.Errorf("budget outcome %d %w", uint8(budget), errIsNotOneARun)
 }
 
 // String is the wire string of a recordable budget outcome, and
@@ -232,7 +259,7 @@ func parseBudgetOutcome(text string) (BudgetOutcome, error) {
 		return BudgetOutcomeAdmitted, nil
 	}
 
-	return BudgetOutcomeUnset, fmt.Errorf("unknown budget outcome %q", text)
+	return BudgetOutcomeUnset, fmt.Errorf("%w %q", errUnknownBudgetOutcome, text)
 }
 
 // UnmarshalText decodes strictly: any text but the one a run writes is refused.

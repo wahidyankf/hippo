@@ -2,13 +2,11 @@ package main
 
 import (
 	"bufio"
-	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path"
 	"sort"
-	"strconv"
 	"strings"
 )
 
@@ -27,20 +25,25 @@ func reportPackages(profilePath, list string, minimum float64) int {
 		}
 	}
 	if len(selected) == 0 {
-		_, _ = fmt.Fprintln(os.Stderr, "coverage: no packages selected")
+		_, _ = fmt.Fprintln(os.Stderr, "coverage: no packages selected") //nolint:errcheck // A diagnostic on stdio has nowhere to report its own write failure.
 		return 1
 	}
 
 	input, err := os.Open(profilePath)
 	if err != nil {
-		_, _ = fmt.Fprintln(os.Stderr, "coverage:", err)
+		_, _ = fmt.Fprintln(os.Stderr, "coverage:", err) //nolint:errcheck // A diagnostic on stdio has nowhere to report its own write failure.
 		return 1
 	}
-	defer func() { _ = input.Close() }()
+	return reportPackagesStep1(input, selected, minimum)
+}
+
+// reportPackagesStep1 is one step of reportPackages.
+func reportPackagesStep1(input *os.File, selected map[string]bool, minimum float64) int {
+	defer func() { _ = input.Close() }() //nolint:errcheck // Closing at teardown only releases the descriptor; the test has already checked what it needed.
 
 	counts, err := countPackages(input, selected)
 	if err != nil {
-		_, _ = fmt.Fprintln(os.Stderr, "coverage:", err)
+		_, _ = fmt.Fprintln(os.Stderr, "coverage:", err) //nolint:errcheck // A diagnostic on stdio has nowhere to report its own write failure.
 		return 1
 	}
 
@@ -57,24 +60,24 @@ func reportPackages(profilePath, list string, minimum float64) int {
 		total.covered += count.covered
 		total.total += count.total
 		if count.total == 0 {
-			_, _ = fmt.Fprintf(os.Stdout, "package %s: no executable statements\n", name)
+			_, _ = fmt.Fprintf(os.Stdout, "package %s: no executable statements\n", name) //nolint:errcheck // A diagnostic on stdio has nowhere to report its own write failure.
 			continue
 		}
 		percentage := count.percentage()
-		_, _ = fmt.Fprintf(os.Stdout, "package %s: %.4f%% (%d/%d statements)\n", name, percentage, count.covered, count.total)
+		_, _ = fmt.Fprintf(os.Stdout, "package %s: %.4f%% (%d/%d statements)\n", name, percentage, count.covered, count.total) //nolint:errcheck // A diagnostic on stdio has nowhere to report its own write failure.
 		if percentage < minimum {
 			below = append(below, name)
 		}
 	}
 	if total.total == 0 {
-		_, _ = fmt.Fprintln(os.Stderr, "coverage: the selected packages hold no statements")
+		_, _ = fmt.Fprintln(os.Stderr, "coverage: the selected packages hold no statements") //nolint:errcheck // A diagnostic on stdio has nowhere to report its own write failure.
 		return 1
 	}
 
 	aggregate := total.percentage()
-	_, _ = fmt.Fprintf(os.Stdout, "selected production line coverage: %.4f%% (%d/%d statements)\n", aggregate, total.covered, total.total)
+	_, _ = fmt.Fprintf(os.Stdout, "selected production line coverage: %.4f%% (%d/%d statements)\n", aggregate, total.covered, total.total) //nolint:errcheck // A diagnostic on stdio has nowhere to report its own write failure.
 	if len(below) > 0 {
-		_, _ = fmt.Fprintf(os.Stderr, "packages below %g%%: %s\n", minimum, strings.Join(below, ", "))
+		_, _ = fmt.Fprintf(os.Stderr, "packages below %g%%: %s\n", minimum, strings.Join(below, ", ")) //nolint:errcheck // A diagnostic on stdio has nowhere to report its own write failure.
 	}
 	if aggregate < minimum || len(below) > 0 {
 		return 1
@@ -91,34 +94,24 @@ func countPackages(input io.Reader, selected map[string]bool) (map[string]statem
 	blocks := map[string]coverageBlock{}
 	scanner := bufio.NewScanner(input)
 	for scanner.Scan() {
-		fields := strings.Fields(scanner.Text())
-		if len(fields) != 3 || fields[0] == "mode:" {
-			continue
-		}
-		location := fields[0]
-		colon := strings.LastIndex(location, ":")
-		if colon < 0 {
+		fields, location, colon, ok := coverageLocation(scanner.Text())
+		if !ok {
 			continue
 		}
 		owner := path.Dir(location[:colon])
 		if !selected[owner] {
 			continue
 		}
-		statements, err := strconv.Atoi(fields[1])
-		if err != nil {
+		if err := addCoverageBlock(blocks, location, fields); err != nil {
 			return nil, err
 		}
-		count, err := strconv.Atoi(fields[2])
-		if err != nil {
-			return nil, err
-		}
-		block, exists := blocks[location]
-		if exists && block.statements != statements {
-			return nil, errors.New("inconsistent coverage block statement count for " + location)
-		}
-		blocks[location] = coverageBlock{statements: statements, covered: block.covered || count > 0}
 		owners[location] = owner
 	}
+	return countPackagesStep1(scanner, blocks, owners)
+}
+
+// countPackagesStep1 is one step of countPackages.
+func countPackagesStep1(scanner *bufio.Scanner, blocks map[string]coverageBlock, owners map[string]string) (map[string]statementCoverage, error) {
 	if err := scanner.Err(); err != nil {
 		return nil, err
 	}

@@ -39,10 +39,34 @@ type Value struct {
 	Tags          map[string]string `json:"tags,omitempty"`
 }
 
+// consumeUniqueObject consumes the members of an object whose opening brace was read, refusing a duplicate key.
+func consumeUniqueObject(decoder *json.Decoder) error {
+	seen := map[string]bool{}
+	for decoder.More() {
+		keyToken, keyError := decoder.Token()
+		if keyError != nil {
+			return fmt.Errorf("%w", keyError)
+		}
+		key, ok := keyToken.(string)
+		if !ok {
+			return errIdentityObjectKeyIsNot
+		}
+		if seen[key] {
+			return fmt.Errorf("%w %q", errDuplicateIdentityField, key)
+		}
+		seen[key] = true
+		if err := consumeUniqueJSON(decoder); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
 func consumeUniqueJSON(decoder *json.Decoder) error {
 	token, err := decoder.Token()
 	if err != nil {
-		return err
+		return fmt.Errorf("%w", err)
 	}
 
 	delimiter, compound := token.(json.Delim)
@@ -52,23 +76,8 @@ func consumeUniqueJSON(decoder *json.Decoder) error {
 
 	switch delimiter {
 	case '{':
-		seen := map[string]bool{}
-		for decoder.More() {
-			keyToken, keyError := decoder.Token()
-			if keyError != nil {
-				return keyError
-			}
-			key, ok := keyToken.(string)
-			if !ok {
-				return errors.New("identity object key is not a string")
-			}
-			if seen[key] {
-				return fmt.Errorf("duplicate identity field %q", key)
-			}
-			seen[key] = true
-			if err = consumeUniqueJSON(decoder); err != nil {
-				return err
-			}
+		if err = consumeUniqueObject(decoder); err != nil {
+			return err
 		}
 	case '[':
 		for decoder.More() {
@@ -79,8 +88,7 @@ func consumeUniqueJSON(decoder *json.Decoder) error {
 	}
 
 	_, err = decoder.Token()
-
-	return err
+	return errors.Join(err)
 }
 
 // Decode validates strict identity document syntax.
@@ -90,14 +98,14 @@ func Decode(data []byte) (Value, error) {
 		return Value{}, err
 	}
 	if _, err := unique.Token(); !errors.Is(err, io.EOF) {
-		return Value{}, errors.New("identity must contain one JSON value")
+		return Value{}, errIdentityMustContainOneJSON
 	}
 
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.DisallowUnknownFields()
 	var value Value
 	if err := decoder.Decode(&value); err != nil {
-		return Value{}, err
+		return Value{}, fmt.Errorf("%w", err)
 	}
 
 	return value, nil
@@ -106,13 +114,13 @@ func Decode(data []byte) (Value, error) {
 func parseTag(raw string) (string, string, error) {
 	key, value, found := strings.Cut(raw, "=")
 	if !found || key == "" || value == "" {
-		return "", "", errors.New("tag must use key=value")
+		return "", "", errTagMustUseKeyValue
 	}
 	if !keyPattern.MatchString(key) {
-		return "", "", fmt.Errorf("tag key %q is invalid", key)
+		return "", "", fmt.Errorf("tag key %q %w", key, errIsInvalid)
 	}
 	if !valuePattern.MatchString(value) || strings.Contains(value, "..") {
-		return "", "", fmt.Errorf("tag value for %q is invalid or path-like", key)
+		return "", "", fmt.Errorf("tag value for %q %w", key, errIsInvalidOrPathLike)
 	}
 
 	return key, value, nil
@@ -129,47 +137,56 @@ func ParseTags(raw []string) (map[string]string, error) {
 		tags[key] = value
 	}
 	if len(tags) > MaximumTags {
-		return nil, fmt.Errorf("identity permits at most %d tags", MaximumTags)
+		return nil, fmt.Errorf("%w %d tags", errIdentityPermitsAtMost, MaximumTags)
 	}
 
 	return tags, nil
 }
 
+// validateTags refuses too many tags, an invalid key, and a value that is invalid or path-like.
+func validateTags(tags map[string]string) error {
+	if len(tags) > MaximumTags {
+		return fmt.Errorf("%w %d tags", errIdentityPermitsAtMost, MaximumTags)
+	}
+	for key, tagValue := range tags {
+		if !keyPattern.MatchString(key) {
+			return fmt.Errorf("tag key %q %w", key, errIsInvalid)
+		}
+		if !valuePattern.MatchString(tagValue) || strings.Contains(tagValue, "..") {
+			return fmt.Errorf("tag value for %q %w", key, errIsInvalidOrPathLike)
+		}
+	}
+
+	return nil
+}
+
 // Validate rejects labels that could reveal paths or grow shared records without bound.
 func Validate(value Value) error {
 	if value.SchemaVersion != SchemaVersion {
-		return fmt.Errorf("unsupported identity schema %d", value.SchemaVersion)
+		return fmt.Errorf("%w %d", errUnsupportedIdentitySchema, value.SchemaVersion)
 	}
 	if value.Source == "" {
 		return ErrSourceRequired
 	}
 	if !sourcePattern.MatchString(value.Source) || strings.Contains(value.Source, "..") {
-		return fmt.Errorf("identity source %q is invalid or path-like", value.Source)
+		return fmt.Errorf("identity source %q %w", value.Source, errIsInvalidOrPathLike)
 	}
-	if len(value.Tags) > MaximumTags {
-		return fmt.Errorf("identity permits at most %d tags", MaximumTags)
-	}
-	for key, tagValue := range value.Tags {
-		if !keyPattern.MatchString(key) {
-			return fmt.Errorf("tag key %q is invalid", key)
-		}
-		if !valuePattern.MatchString(tagValue) || strings.Contains(tagValue, "..") {
-			return fmt.Errorf("tag value for %q is invalid or path-like", key)
-		}
+	if err := validateTags(value.Tags); err != nil {
+		return err
 	}
 	encoded, err := json.Marshal(value)
 	if err == nil && len(encoded) > MaximumJSONBytes {
-		return fmt.Errorf("identity exceeds %d encoded bytes", MaximumJSONBytes)
+		return fmt.Errorf("%w %d encoded bytes", errIdentityExceeds, MaximumJSONBytes)
 	}
 
-	return err
+	return errors.Join(err)
 }
 
 // ValidateOverrides checks invocation overrides without reading any file, so
 // a caller can reject its own mistyped flags before it does any work.
 func ValidateOverrides(sourceOverride string, tagOverrides []string) error {
 	if sourceOverride != "" && (!sourcePattern.MatchString(sourceOverride) || strings.Contains(sourceOverride, "..")) {
-		return fmt.Errorf("identity source %q is invalid or path-like", sourceOverride)
+		return fmt.Errorf("identity source %q %w", sourceOverride, errIsInvalidOrPathLike)
 	}
 	_, err := ParseTags(tagOverrides)
 

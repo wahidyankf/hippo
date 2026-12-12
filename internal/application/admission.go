@@ -10,6 +10,9 @@ import (
 	"github.com/wahidyankf/hippo/internal/domain/evidence"
 )
 
+// reservationPollInterval is how often a reservation admission samples while it waits.
+const reservationPollInterval = 10 * time.Millisecond
+
 // Acquisition distinguishes ownership from a completed bounded deferral.
 type Acquisition struct {
 	Lease    *Lease
@@ -29,14 +32,24 @@ func (services RunServices) Acquire(ctx context.Context, config RunConfig) (Acqu
 	if admission.Admitted != nil {
 		return Acquisition{Lease: admission.Admitted}, nil
 	}
-	now := services.Clock.Now
-	interval := time.Second
-	pause := (func(time.Duration))(nil)
+
+	return services.awaitAdmission(ctx, config, admission)
+}
+
+// admissionPacing is the clock, poll interval, and pause an admission wait uses: the run's own under a
+// reservation, else the service clock polled each second.
+func (services RunServices) admissionPacing(config RunConfig) (func() time.Time, time.Duration, func(time.Duration)) {
 	if config.ReservationPolicy.Enabled {
-		now = config.Now
-		interval = 10 * time.Millisecond
-		pause = config.Sleep
+		return config.Now, reservationPollInterval, config.Sleep
 	}
+
+	return services.Clock.Now, time.Second, nil
+}
+
+// awaitAdmission retries an admission that is waiting until it is admitted, its lease wait runs out, or the caller
+// cancels.
+func (services RunServices) awaitAdmission(ctx context.Context, config RunConfig, admission Admission) (Acquisition, error) {
+	now, interval, pause := services.admissionPacing(config)
 	deadline := now().Add(config.Policy.LeaseWait)
 	var lastHeartbeat time.Time
 	for {
@@ -79,7 +92,7 @@ func admissionHeartbeat(config RunConfig, status coordination.ReservationWaitSta
 	case config.AdmissionHeartbeat != nil:
 		config.AdmissionHeartbeat(status)
 	case config.Stderr != nil:
-		_, _ = fmt.Fprintf(config.Stderr, "HIPPO queued run=%s position=%d remaining=%s.\n", status.RunID, status.Position, status.Remaining.Round(time.Second))
+		_, _ = fmt.Fprintf(config.Stderr, "HIPPO queued run=%s position=%d remaining=%s.\n", status.RunID, status.Position, status.Remaining.Round(time.Second)) //nolint:errcheck // A diagnostic on stderr has nowhere to report its own write failure.
 	default:
 		return last
 	}

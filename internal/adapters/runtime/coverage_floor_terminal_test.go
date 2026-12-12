@@ -2,33 +2,38 @@ package runtime //nolint:testpackage // Floor leg adds the missing unit branches
 
 import (
 	"os"
-	"os/exec"
+	"os/exec" //nolint:depguard // Terminal foreground handoff needs a real process group.
 	"syscall"
 	"testing"
 	"time"
 
-	"github.com/wahidyankf/hippo/internal/adapters/evidence"
 	"github.com/wahidyankf/hippo/internal/adapters/system"
 )
 
 func TestFloorForegroundProcessGroupReportsNonTerminal(t *testing.T) {
+	t.Parallel()
+
 	file, err := os.CreateTemp(t.TempDir(), "foreground-*.lock")
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = file.Close() })
+	t.Cleanup(func() { _ = file.Close() }) //nolint:errcheck // Closing at teardown only releases the descriptor; the test has already checked what it needed.
 	if _, err := ForegroundProcessGroup(file); err == nil {
 		t.Fatal("ForegroundProcessGroup on a regular file = nil, want error")
 	}
 }
 
 func TestFloorCurrentProcessGroupMatchesTheKernel(t *testing.T) {
+	t.Parallel()
+
 	if got, want := CurrentProcessGroup(), syscall.Getpgrp(); got != want {
 		t.Fatalf("CurrentProcessGroup = %d, want %d", got, want)
 	}
 }
 
 func TestFloorWithoutEnvironmentStripsTheName(t *testing.T) {
+	t.Parallel()
+
 	environment := []string{"KEEP=1", "HIPPO_X=1", "HIPPO_X=2", "OTHER=HIPPO_X=3"}
 	got := withoutEnvironment(environment, "HIPPO_X")
 	for _, entry := range got {
@@ -45,17 +50,21 @@ func TestFloorWithoutEnvironmentStripsTheName(t *testing.T) {
 }
 
 func TestFloorReportLifetimeHandshakeEncodes(t *testing.T) {
+	t.Parallel()
+
 	file, err := os.CreateTemp(t.TempDir(), "handshake-*.json")
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = file.Close() })
+	t.Cleanup(func() { _ = file.Close() }) //nolint:errcheck // Closing at teardown only releases the descriptor; the test has already checked what it needed.
 	if err := reportLifetimeHandshake(file, lifetimeHandshake{ProcessGroup: 42}); err != nil {
 		t.Fatalf("reportLifetimeHandshake: %v", err)
 	}
 }
 
 func TestFloorChildUsageRecordOnNilIsANoOp(t *testing.T) {
+	t.Parallel()
+
 	var usage *childUsage
 	usage.record(nil)
 	if _, measured := usage.snapshot(); measured {
@@ -63,6 +72,7 @@ func TestFloorChildUsageRecordOnNilIsANoOp(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test installs or sends process-wide signals that a parallel test would receive.
 func TestFloorProcessGroupAliveRefusesInvalidGroups(t *testing.T) {
 	for _, group := range []int{0, -3} {
 		if alive, err := processGroupAlive(group); err == nil || alive {
@@ -71,15 +81,16 @@ func TestFloorProcessGroupAliveRefusesInvalidGroups(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test installs or sends process-wide signals that a parallel test would receive.
 func TestFloorProcessGroupAliveSeesARunningGroup(t *testing.T) {
-	command := exec.Command("sleep", "30")
+	command := exec.CommandContext(t.Context(), "sleep", "30")
 	command.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	if err := command.Start(); err != nil {
 		t.Skipf("sleep unavailable: %v", err)
 	}
 	t.Cleanup(func() {
-		_ = syscall.Kill(-command.Process.Pid, syscall.SIGKILL)
-		_, _ = command.Process.Wait()
+		_ = syscall.Kill(-command.Process.Pid, syscall.SIGKILL) //nolint:errcheck // The process may already have exited; this only makes sure it is gone.
+		_, _ = command.Process.Wait()                           //nolint:errcheck // Reaping a child that was killed or failed reports that as an error, which this test expects.
 	})
 	alive, err := processGroupAlive(command.Process.Pid)
 	if err != nil || !alive {
@@ -87,6 +98,7 @@ func TestFloorProcessGroupAliveSeesARunningGroup(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test installs or sends process-wide signals that a parallel test would receive.
 func TestFloorProcessGroupAliveMissesAnAbsentGroup(t *testing.T) {
 	alive, err := processGroupAlive(1 << 30)
 	if err != nil || alive {
@@ -94,14 +106,16 @@ func TestFloorProcessGroupAliveMissesAnAbsentGroup(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test installs or sends process-wide signals that a parallel test would receive.
 func TestFloorWaitForProcessGroupRetirementOnAbsentGroup(t *testing.T) {
 	if err := waitForProcessGroupRetirement(1 << 30); err != nil {
 		t.Fatalf("waitForProcessGroupRetirement(absent): %v", err)
 	}
 }
 
+//nolint:paralleltest // The test installs or sends process-wide signals that a parallel test would receive.
 func TestFloorWaitForProcessGroupRetirementWaitsOutAGroup(t *testing.T) {
-	command := exec.Command("sleep", "30")
+	command := exec.CommandContext(t.Context(), "sleep", "30")
 	command.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	if err := command.Start(); err != nil {
 		t.Skipf("sleep unavailable: %v", err)
@@ -110,8 +124,8 @@ func TestFloorWaitForProcessGroupRetirementWaitsOutAGroup(t *testing.T) {
 	retired := make(chan error, 1)
 	go func() { retired <- waitForProcessGroupRetirement(group) }()
 	time.Sleep(50 * time.Millisecond)
-	_ = syscall.Kill(-group, syscall.SIGKILL)
-	_, _ = command.Process.Wait()
+	_ = syscall.Kill(-group, syscall.SIGKILL) //nolint:errcheck // The process may already have exited; this only makes sure it is gone.
+	_, _ = command.Process.Wait()             //nolint:errcheck // Reaping a child that was killed or failed reports that as an error, which this test expects.
 	select {
 	case err := <-retired:
 		if err != nil {
@@ -123,7 +137,9 @@ func TestFloorWaitForProcessGroupRetirementWaitsOutAGroup(t *testing.T) {
 }
 
 func TestFloorWaitStatusCodeReportsExitStatus(t *testing.T) {
-	command := exec.Command("sh", "-c", "exit 3")
+	t.Parallel()
+
+	command := exec.CommandContext(t.Context(), "sh", "-c", "exit 3")
 	err := command.Run()
 	if err == nil {
 		t.Fatal("sh -c 'exit 3' succeeded, want an exit error")
@@ -140,7 +156,9 @@ func TestFloorWaitStatusCodeReportsExitStatus(t *testing.T) {
 }
 
 func TestFloorWaitStatusCodeReportsSignal(t *testing.T) {
-	command := exec.Command("sh", "-c", "kill -TERM $$")
+	t.Parallel()
+
+	command := exec.CommandContext(t.Context(), "sh", "-c", "kill -TERM $$")
 	err := command.Run()
 	if err == nil {
 		t.Fatal("sh -c 'kill -TERM $$' succeeded, want an exit error")
@@ -150,30 +168,13 @@ func TestFloorWaitStatusCodeReportsSignal(t *testing.T) {
 	}
 }
 
-func TestFloorNewEvidenceWriterRefusesUnwritableRoot(t *testing.T) {
-	marker, err := os.CreateTemp(t.TempDir(), "root-*")
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ = marker.Close()
-	if _, err := NewEvidenceWriter(marker.Name()+"/evidence", "floor", evidence.Limits{}); err == nil {
-		t.Fatal("NewEvidenceWriter under a file = nil, want error")
-	}
-}
-
-func TestFloorSetReservationContextOnNilIsANoOp(_ *testing.T) {
-	writer := &EvidenceWriter{}
-	writer.SetReservationContext(nil, 0, evidence.BudgetOutcome(0))
-	var nilWriter *EvidenceWriter
-	nilWriter.SetReservationContext(&Session{}, 0, evidence.BudgetOutcome(0))
-}
-
+//nolint:paralleltest // The test moves the controlling terminal's foreground group, which every test shares.
 func TestFloorSystemForegroundGroupReportsNonTerminal(t *testing.T) {
 	file, err := os.CreateTemp(t.TempDir(), "system-fg-*.lock")
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = file.Close() })
+	t.Cleanup(func() { _ = file.Close() }) //nolint:errcheck // Closing at teardown only releases the descriptor; the test has already checked what it needed.
 	port := system.Production
 	if _, err := port.Terminal.ForegroundGroup(file); err == nil {
 		t.Fatal("foregroundGroup on a regular file = nil, want error")

@@ -35,7 +35,7 @@ func identityPath(host system.System, environment map[string]string, workingDire
 		return path
 	}
 	if workingDirectory == "" {
-		workingDirectory, _ = host.Environment.Getwd()
+		workingDirectory, _ = host.Environment.Getwd() //nolint:errcheck // An unreadable working directory leaves the path empty, and absolutePath below calls Getwd again and returns its error.
 	}
 	current, err := absolutePath(host, workingDirectory)
 	if err == nil {

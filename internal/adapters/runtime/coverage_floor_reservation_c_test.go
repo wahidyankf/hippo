@@ -26,8 +26,8 @@ func floorStatusRoot(t *testing.T, tokens ...string) (string, []func()) {
 			t.Fatal(err)
 		}
 		releases = append(releases, func() {
-			_ = identity.Close()
-			_ = removeReservationIdentity(root, token)
+			_ = identity.Close()                       //nolint:errcheck // Closing at teardown only releases the descriptor; the test has already checked what it needed.
+			_ = removeReservationIdentity(root, token) //nolint:errcheck // Teardown after the assertions; the code under test may already have released it.
 		})
 		device, inode, err := reservationIdentityMetadata(identity)
 		if err != nil {
@@ -46,6 +46,7 @@ func floorStatusRoot(t *testing.T, tokens ...string) (string, []func()) {
 	return root, releases
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestFloorExclusiveStatusWithoutMarker(t *testing.T) {
 	totals, err := ExclusiveStatus(context.Background(), t.TempDir())
 	if err != nil {
@@ -56,6 +57,7 @@ func TestFloorExclusiveStatusWithoutMarker(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestFloorExclusiveStatusRefusesReservationMode(t *testing.T) {
 	root := t.TempDir()
 	floorWriteMarker(t, root, "reservation")
@@ -64,6 +66,7 @@ func TestFloorExclusiveStatusRefusesReservationMode(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestFloorExclusiveStatusReportsLockFailure(t *testing.T) {
 	root := t.TempDir()
 	floorWriteMarker(t, root, "exclusive")
@@ -74,6 +77,7 @@ func TestFloorExclusiveStatusReportsLockFailure(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestFloorExclusiveStatusReportsChangedMarker(t *testing.T) {
 	root := t.TempDir()
 	floorWriteMarker(t, root, "exclusive")
@@ -81,7 +85,7 @@ func TestFloorExclusiveStatusReportsChangedMarker(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = lock.Close() }()
+	defer func() { _ = lock.Close() }() //nolint:errcheck // Closing at teardown only releases the descriptor; the test has already checked what it needed.
 	if err := system.Production.Files.Flock(lock, syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
 		t.Fatal(err)
 	}
@@ -92,7 +96,9 @@ func TestFloorExclusiveStatusReportsChangedMarker(t *testing.T) {
 	}()
 	time.Sleep(100 * time.Millisecond)
 	writeFloorMarker(t, root, "[[[")
-	_ = system.Production.Files.Flock(lock, syscall.LOCK_UN)
+	if err := system.Production.Files.Flock(lock, syscall.LOCK_UN); err != nil {
+		t.Fatalf("Files.Flock: %v", err)
+	}
 	select {
 	case err := <-done:
 		if err == nil {
@@ -103,6 +109,7 @@ func TestFloorExclusiveStatusReportsChangedMarker(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestFloorExclusiveStatusReportsHeavySessionDisagreement(t *testing.T) {
 	root := t.TempDir()
 	floorWriteMarker(t, root, "exclusive")
@@ -121,6 +128,7 @@ func TestFloorExclusiveStatusReportsHeavySessionDisagreement(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestFloorExclusiveStatusNamesLegacyHeavy(t *testing.T) {
 	root := t.TempDir()
 	floorWriteMarker(t, root, "exclusive")
@@ -141,6 +149,7 @@ func TestFloorExclusiveStatusNamesLegacyHeavy(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestFloorExclusiveStatusRefusesUnreadableInventory(t *testing.T) {
 	root := t.TempDir()
 	floorWriteMarker(t, root, "exclusive")
@@ -152,6 +161,7 @@ func TestFloorExclusiveStatusRefusesUnreadableInventory(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestFloorExclusiveStatusSessionMatrix(t *testing.T) {
 	seed := func(t *testing.T, name, content string) string {
 		t.Helper()
@@ -165,18 +175,21 @@ func TestFloorExclusiveStatusSessionMatrix(t *testing.T) {
 		}
 		return root
 	}
+	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	t.Run("missing schema", func(t *testing.T) {
 		root := seed(t, floorToken+".json", `{"pid":1,"token":"`+floorToken+`","class":"ephemeral"}`)
 		if _, err := ExclusiveStatus(context.Background(), root); err == nil {
 			t.Fatal("ExclusiveStatus with a schemaless record = nil, want error")
 		}
 	})
+	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	t.Run("invalid record", func(t *testing.T) {
 		root := seed(t, floorToken+".json", `{"schemaVersion":1,"pid":1,"token":"`+floorDead+`","class":"ephemeral"}`)
 		if _, err := ExclusiveStatus(context.Background(), root); err == nil {
 			t.Fatal("ExclusiveStatus with a mismatched record = nil, want error")
 		}
 	})
+	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	t.Run("unverifiable identity", func(t *testing.T) {
 		root := seed(t, floorToken+".json", `{"schemaVersion":1,"pid":1,"token":"`+floorToken+`","class":"ephemeral","identityDevice":5}`)
 		if _, err := ExclusiveStatus(context.Background(), root); err == nil {
@@ -185,6 +198,7 @@ func TestFloorExclusiveStatusSessionMatrix(t *testing.T) {
 	})
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestFloorExclusiveStatusHeavyMatrix(t *testing.T) {
 	seed := func(t *testing.T) (string, string) {
 		t.Helper()
@@ -196,6 +210,7 @@ func TestFloorExclusiveStatusHeavyMatrix(t *testing.T) {
 		}
 		return root, heavyPath
 	}
+	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	t.Run("uninspectable lock", func(t *testing.T) {
 		root, _ := seed(t)
 		if err := os.RemoveAll(filepath.Join(root, "heavy.lock")); err != nil {
@@ -208,6 +223,14 @@ func TestFloorExclusiveStatusHeavyMatrix(t *testing.T) {
 			t.Fatal("ExclusiveStatus with a looping heavy lock = nil, want error")
 		}
 	})
+	floorExclusiveStatusHeavyMatrixStep1(t, seed)
+}
+
+// floorExclusiveStatusHeavyMatrixStep1 is one step of TestFloorExclusiveStatusHeavyMatrix.
+func floorExclusiveStatusHeavyMatrixStep1(t *testing.T, seed func(t *testing.T) (string, string)) {
+	t.Helper()
+
+	// The cases run in turn: each case replaces package-level state that a parallel test would observe.
 	t.Run("undecodable owner", func(t *testing.T) {
 		root, heavyPath := seed(t)
 		if err := os.WriteFile(filepath.Join(heavyPath, "owner.json"), []byte("[[["), 0o600); err != nil {
@@ -217,6 +240,7 @@ func TestFloorExclusiveStatusHeavyMatrix(t *testing.T) {
 			t.Fatal("ExclusiveStatus with garbage heavy owner = nil, want error")
 		}
 	})
+	// The cases run in turn: each case replaces package-level state that a parallel test would observe.
 	t.Run("future schema", func(t *testing.T) {
 		root, heavyPath := seed(t)
 		owner := floorLiveOwner(os.Getpid(), floorToken)
@@ -228,6 +252,7 @@ func TestFloorExclusiveStatusHeavyMatrix(t *testing.T) {
 			t.Fatal("ExclusiveStatus with schema 2 heavy owner = nil, want error")
 		}
 	})
+	// The cases run in turn: each case replaces package-level state that a parallel test would observe.
 	t.Run("unverifiable identity", func(t *testing.T) {
 		root, heavyPath := seed(t)
 		owner := floorLiveOwner(os.Getpid(), floorToken)
@@ -241,6 +266,7 @@ func TestFloorExclusiveStatusHeavyMatrix(t *testing.T) {
 	})
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestFloorReservationStatusReportsPruneFailure(t *testing.T) {
 	root, releases := floorStatusRoot(t, floorToken)
 	defer func() {
@@ -259,6 +285,7 @@ func TestFloorReservationStatusReportsPruneFailure(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestFloorReservationStatusReportsOwnerEntryFailure(t *testing.T) {
 	root, releases := floorStatusRoot(t, floorToken)
 	defer func() {
@@ -277,6 +304,7 @@ func TestFloorReservationStatusReportsOwnerEntryFailure(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestFloorReservationStatusReportsWaiterEntryFailure(t *testing.T) {
 	root := t.TempDir()
 	floorWriteMarker(t, root, "reservation")
@@ -285,8 +313,8 @@ func TestFloorReservationStatusReportsWaiterEntryFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() {
-		_ = identity.Close()
-		_ = removeReservationIdentity(root, floorDead)
+		_ = identity.Close()                           //nolint:errcheck // Closing at teardown only releases the descriptor; the test has already checked what it needed.
+		_ = removeReservationIdentity(root, floorDead) //nolint:errcheck // Teardown after the assertions; the code under test may already have released it.
 	}()
 	device, inode, err := reservationIdentityMetadata(identity)
 	if err != nil {
@@ -312,12 +340,15 @@ func TestFloorReservationStatusReportsWaiterEntryFailure(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestFloorReservationOwnerPeakMatrix(t *testing.T) {
+	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	t.Run("nil session is zero", func(t *testing.T) {
 		if peak, err := ReservationOwnerPeak(context.Background(), t.TempDir(), nil); peak != 0 || err != nil {
 			t.Fatalf("ReservationOwnerPeak(nil) = %d, %v, want 0, nil", peak, err)
 		}
 	})
+	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	t.Run("unreadable ledger", func(t *testing.T) {
 		root := t.TempDir()
 		if err := os.Mkdir(reservationLedgerPath(root), 0o750); err != nil {
@@ -327,6 +358,7 @@ func TestFloorReservationOwnerPeakMatrix(t *testing.T) {
 			t.Fatal("ReservationOwnerPeak with a directory ledger = nil, want error")
 		}
 	})
+	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	t.Run("unverifiable ledger", func(t *testing.T) {
 		root := t.TempDir()
 		floorWriteLedger(t, root, floorEmptyLedger())
@@ -348,6 +380,7 @@ func TestFloorReservationOwnerPeakMatrix(t *testing.T) {
 			t.Fatal("ReservationOwnerPeak with a directory lock = nil, want error")
 		}
 	})
+	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	t.Run("disappeared owner", func(t *testing.T) {
 		root := t.TempDir()
 		floorWriteLedger(t, root, floorEmptyLedger())
@@ -357,7 +390,9 @@ func TestFloorReservationOwnerPeakMatrix(t *testing.T) {
 	})
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestFloorReservationVictimPresentMatrix(t *testing.T) {
+	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	t.Run("unreadable ledger", func(t *testing.T) {
 		root := t.TempDir()
 		if err := os.Mkdir(reservationLedgerPath(root), 0o750); err != nil {
@@ -369,6 +404,50 @@ func TestFloorReservationVictimPresentMatrix(t *testing.T) {
 			t.Fatal("reservationVictimPresent with a directory ledger = nil, want error")
 		}
 	})
+	floorReservationVictimPresentMatrixStep2(t)
+	floorReservationVictimPresentMatrixStep1(t)
+}
+
+// floorReservationVictimPresentMatrixStep1 is one step of TestFloorReservationVictimPresentMatrix.
+func floorReservationVictimPresentMatrixStep1(t *testing.T) {
+	t.Helper()
+
+	// The cases run in turn: each case replaces package-level state that a parallel test would observe.
+	t.Run("changed victim", func(t *testing.T) {
+		root := t.TempDir()
+		identity, err := openReservationIdentity(system.Production, root, floorToken)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() {
+			_ = identity.Close()                            //nolint:errcheck // Closing at teardown only releases the descriptor; the test has already checked what it needed.
+			_ = removeReservationIdentity(root, floorToken) //nolint:errcheck // Teardown after the assertions; the code under test may already have released it.
+		}()
+		device, inode, err := reservationIdentityMetadata(identity)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ledger := floorEmptyLedger()
+		ledger.Owners = []ReservationOwner{{
+			Token: floorToken, PID: os.Getpid(), Class: "ephemeral", Profile: "floor",
+			Requested: ReservationVector{CPU: 1, MemoryBytes: 268435456},
+			Allocated: ReservationVector{CPU: 1, MemoryBytes: 268435456},
+			Sequence:  1, MaxOwners: 1,
+			IdentityDevice: device, IdentityInode: inode,
+		}}
+		floorWriteLedger(t, root, ledger)
+		victim := ReservationOwner{Token: floorToken, ProcessGroup: 999}
+		if _, err := reservationVictimPresent(system.Production, context.Background(), root, victim); err == nil {
+			t.Fatal("reservationVictimPresent with a changed victim = nil, want error")
+		}
+	})
+}
+
+// floorReservationVictimPresentMatrixStep2 is one step of TestFloorReservationVictimPresentMatrix.
+func floorReservationVictimPresentMatrixStep2(t *testing.T) {
+	t.Helper()
+
+	// The cases run in turn: each case replaces package-level state that a parallel test would observe.
 	t.Run("unverifiable ledger", func(t *testing.T) {
 		root := t.TempDir()
 		floorWriteLedger(t, root, floorEmptyLedger())
@@ -391,6 +470,7 @@ func TestFloorReservationVictimPresentMatrix(t *testing.T) {
 			t.Fatal("reservationVictimPresent with a directory lock = nil, want error")
 		}
 	})
+	// The cases run in turn: each case replaces package-level state that a parallel test would observe.
 	t.Run("absent victim", func(t *testing.T) {
 		root := t.TempDir()
 		identity, err := openReservationIdentity(system.Production, root, floorDead)
@@ -398,8 +478,8 @@ func TestFloorReservationVictimPresentMatrix(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer func() {
-			_ = identity.Close()
-			_ = removeReservationIdentity(root, floorDead)
+			_ = identity.Close()                           //nolint:errcheck // Closing at teardown only releases the descriptor; the test has already checked what it needed.
+			_ = removeReservationIdentity(root, floorDead) //nolint:errcheck // Teardown after the assertions; the code under test may already have released it.
 		}()
 		device, inode, err := reservationIdentityMetadata(identity)
 		if err != nil {
@@ -420,43 +500,18 @@ func TestFloorReservationVictimPresentMatrix(t *testing.T) {
 			t.Fatalf("reservationVictimPresent for another token = %v, %v, want false, nil", present, err)
 		}
 	})
-	t.Run("changed victim", func(t *testing.T) {
-		root := t.TempDir()
-		identity, err := openReservationIdentity(system.Production, root, floorToken)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer func() {
-			_ = identity.Close()
-			_ = removeReservationIdentity(root, floorToken)
-		}()
-		device, inode, err := reservationIdentityMetadata(identity)
-		if err != nil {
-			t.Fatal(err)
-		}
-		ledger := floorEmptyLedger()
-		ledger.Owners = []ReservationOwner{{
-			Token: floorToken, PID: os.Getpid(), Class: "ephemeral", Profile: "floor",
-			Requested: ReservationVector{CPU: 1, MemoryBytes: 268435456},
-			Allocated: ReservationVector{CPU: 1, MemoryBytes: 268435456},
-			Sequence:  1, MaxOwners: 1,
-			IdentityDevice: device, IdentityInode: inode,
-		}}
-		floorWriteLedger(t, root, ledger)
-		victim := ReservationOwner{Token: floorToken, ProcessGroup: 999}
-		if _, err := reservationVictimPresent(system.Production, context.Background(), root, victim); err == nil {
-			t.Fatal("reservationVictimPresent with a changed victim = nil, want error")
-		}
-	})
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestFloorReservationSheddingSelectionMatrix(t *testing.T) {
+	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	t.Run("nil session selects nothing", func(t *testing.T) {
 		selected, cause, err := ReservationSheddingSelection(t.TempDir(), nil)
 		if err != nil || selected || cause != ShedCauseNone {
 			t.Fatalf("ReservationSheddingSelection(nil) = %v, %v, %v", selected, cause, err)
 		}
 	})
+	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	t.Run("unreadable ledger", func(t *testing.T) {
 		root := t.TempDir()
 		if err := os.Mkdir(reservationLedgerPath(root), 0o750); err != nil {
@@ -466,6 +521,7 @@ func TestFloorReservationSheddingSelectionMatrix(t *testing.T) {
 			t.Fatal("ReservationSheddingSelection with a directory ledger = nil, want error")
 		}
 	})
+	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	t.Run("unverifiable ledger", func(t *testing.T) {
 		root := t.TempDir()
 		floorWriteLedger(t, root, floorEmptyLedger())
@@ -487,6 +543,7 @@ func TestFloorReservationSheddingSelectionMatrix(t *testing.T) {
 			t.Fatal("ReservationSheddingSelection with a directory lock = nil, want error")
 		}
 	})
+	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	t.Run("disappeared owner", func(t *testing.T) {
 		root := t.TempDir()
 		floorWriteLedger(t, root, floorEmptyLedger())
@@ -496,17 +553,22 @@ func TestFloorReservationSheddingSelectionMatrix(t *testing.T) {
 	})
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestFloorSelectPressureVictimMatrix(t *testing.T) {
+	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	t.Run("unopenable lock", func(t *testing.T) {
 		marker, err := os.CreateTemp(t.TempDir(), "root-*")
 		if err != nil {
 			t.Fatal(err)
 		}
-		_ = marker.Close()
+		if err := marker.Close(); err != nil {
+			t.Fatalf("marker.Close: %v", err)
+		}
 		if _, _, err := selectPressureVictim(system.Production, marker.Name(), ShedCausePressure, false); err == nil {
 			t.Fatal("selectPressureVictim under a file = nil, want error")
 		}
 	})
+	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	t.Run("unreadable ledger", func(t *testing.T) {
 		root := t.TempDir()
 		if err := os.Mkdir(reservationLedgerPath(root), 0o750); err != nil {
@@ -516,6 +578,7 @@ func TestFloorSelectPressureVictimMatrix(t *testing.T) {
 			t.Fatal("selectPressureVictim with a directory ledger = nil, want error")
 		}
 	})
+	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	t.Run("unverifiable ledger", func(t *testing.T) {
 		root := t.TempDir()
 		floorWriteLedger(t, root, floorEmptyLedger())

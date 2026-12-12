@@ -13,6 +13,8 @@ import (
 )
 
 func TestSequenceCollectorRunsBeforeFailureHook(t *testing.T) {
+	t.Parallel()
+
 	var events []string
 	collector := &sequenceCollector{
 		failureFrom: 1,
@@ -40,6 +42,8 @@ func TestSequenceCollectorRunsBeforeFailureHook(t *testing.T) {
 }
 
 func TestSequenceCollectorReturnsReadinessErrorWithinBound(t *testing.T) {
+	t.Parallel()
+
 	missing := filepath.Join(t.TempDir(), "child.pid")
 	collector := &sequenceCollector{
 		failureFrom:   1,
@@ -62,12 +66,12 @@ func TestPublicRootFromSymlinkTemporaryParent(t *testing.T) {
 		t.Fatal(err)
 	}
 	target := filepath.Join(parent, "private-temp")
-	if err := os.Mkdir(target, 0o700); err != nil {
-		t.Fatal(err)
+	if mkdirError := os.Mkdir(target, 0o700); mkdirError != nil {
+		t.Fatal(mkdirError)
 	}
 	alias := filepath.Join(parent, "temporary-alias")
-	if err := os.Symlink(target, alias); err != nil {
-		t.Fatal(err)
+	if symlinkError := os.Symlink(target, alias); symlinkError != nil {
+		t.Fatal(symlinkError)
 	}
 	t.Setenv("TMPDIR", alias)
 	driver := &Driver{mode: contract.E2E}
@@ -76,6 +80,13 @@ func TestPublicRootFromSymlinkTemporaryParent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	publicRootFromSymlinkTemporaryParentStep1(t, directory, root, target, driver)
+}
+
+// publicRootFromSymlinkTemporaryParentStep1 is one step of TestPublicRootFromSymlinkTemporaryParent.
+func publicRootFromSymlinkTemporaryParentStep1(t *testing.T, directory, root, target string, driver *Driver) {
+	t.Helper()
+
 	for _, path := range []string{directory, root} {
 		if err := publicOwnedDirectory(path); err != nil {
 			t.Fatalf("constructed public root fails its actual ownership boundary: %v", err)

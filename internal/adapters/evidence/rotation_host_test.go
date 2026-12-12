@@ -36,6 +36,8 @@ func redNewWriter(t *testing.T, host *systemtest.Host, chunks int) *Writer {
 }
 
 func TestWithWriterLockReportsAnOpenFailure(t *testing.T) {
+	t.Parallel()
+
 	port := redHost().Port()
 	port.Files.OpenFile = func(string, int, fs.FileMode) (system.File, error) { return nil, errRed }
 	ran := false
@@ -45,6 +47,8 @@ func TestWithWriterLockReportsAnOpenFailure(t *testing.T) {
 }
 
 func TestWithWriterLockReportsAFlockFailure(t *testing.T) {
+	t.Parallel()
+
 	port := redHost().Port()
 	port.Files.Flock = func(system.File, int) error { return errRed }
 	ran := false
@@ -54,6 +58,8 @@ func TestWithWriterLockReportsAFlockFailure(t *testing.T) {
 }
 
 func TestWithWriterLockRunsTheOperationAndReturnsItsError(t *testing.T) {
+	t.Parallel()
+
 	host := redHost()
 	ran := false
 	if err := withWriterLock(host.Port(), redRoot, func() error { ran = true; return errRed }); !errors.Is(err, errRed) || !ran {
@@ -62,6 +68,8 @@ func TestWithWriterLockRunsTheOperationAndReturnsItsError(t *testing.T) {
 }
 
 func TestNormalizeLimitsRejectsNonPositiveBounds(t *testing.T) {
+	t.Parallel()
+
 	for _, limits := range []Limits{{ChunkBytes: -1, Chunks: 1}, {ChunkBytes: 1, Chunks: -1}} {
 		if _, err := normalizeLimits(limits); err == nil {
 			t.Fatalf("limits %+v were accepted", limits)
@@ -74,6 +82,8 @@ func TestNormalizeLimitsRejectsNonPositiveBounds(t *testing.T) {
 }
 
 func TestNewWriterRefusesInvalidLimitsBeforeCreatingAChunk(t *testing.T) {
+	t.Parallel()
+
 	host := redHost()
 	if _, err := newWriter(host.Port(), redChunk, Limits{ChunkBytes: -1, Chunks: 1}); err == nil {
 		t.Fatal("invalid limits opened a writer")
@@ -84,6 +94,8 @@ func TestNewWriterRefusesInvalidLimitsBeforeCreatingAChunk(t *testing.T) {
 }
 
 func TestNewWriterReportsADirectoryFailure(t *testing.T) {
+	t.Parallel()
+
 	port := redHost().Port()
 	port.Files.MkdirAll = func(string, fs.FileMode) error { return errRed }
 	if _, err := newWriter(port, redChunk, redChunkLimits(2)); !errors.Is(err, errRed) {
@@ -92,6 +104,8 @@ func TestNewWriterReportsADirectoryFailure(t *testing.T) {
 }
 
 func TestNewWriterReportsALockListingFailure(t *testing.T) {
+	t.Parallel()
+
 	host := redHost()
 	port := host.Port()
 	redReadDirFails(&port, redRoot, errRed)
@@ -101,6 +115,8 @@ func TestNewWriterReportsALockListingFailure(t *testing.T) {
 }
 
 func TestNewWriterReportsAnUnreadableLiveMarker(t *testing.T) {
+	t.Parallel()
+
 	host := redHost()
 	other := redRoot + "/other.active.json"
 	host.Files.Contents[other] = []byte(`{"schemaVersion":1,"pid":1}`)
@@ -112,6 +128,8 @@ func TestNewWriterReportsAnUnreadableLiveMarker(t *testing.T) {
 }
 
 func TestNewWriterRefusesTheTwentyFirstLiveSession(t *testing.T) {
+	t.Parallel()
+
 	host := redHost()
 	host.Processes.Alive[7] = true
 	for index := range maximumLiveWriters {
@@ -123,6 +141,8 @@ func TestNewWriterRefusesTheTwentyFirstLiveSession(t *testing.T) {
 }
 
 func TestNewWriterReportsAnExclusiveCreateFailure(t *testing.T) {
+	t.Parallel()
+
 	port := redHost().Port()
 	open := port.Files.OpenFile
 	port.Files.OpenFile = func(name string, flag int, perm fs.FileMode) (system.File, error) {
@@ -138,6 +158,8 @@ func TestNewWriterReportsAnExclusiveCreateFailure(t *testing.T) {
 }
 
 func TestNewWriterRemovesItsChunkWhenTheMarkerCannotBeWritten(t *testing.T) {
+	t.Parallel()
+
 	host := redHost()
 	port := host.Port()
 	write := port.Files.WriteFile
@@ -157,6 +179,8 @@ func TestNewWriterRemovesItsChunkWhenTheMarkerCannotBeWritten(t *testing.T) {
 }
 
 func TestNewWriterRecordsTheHostProcessInItsMarker(t *testing.T) {
+	t.Parallel()
+
 	host := redHost()
 	host.Processes.Pid = 4321
 	redNewWriter(t, host, 2)
@@ -166,6 +190,8 @@ func TestNewWriterRecordsTheHostProcessInItsMarker(t *testing.T) {
 }
 
 func TestAbandonClosesTheChunkAndRemovesItsMarker(t *testing.T) {
+	t.Parallel()
+
 	host := redHost()
 	writer := redNewWriter(t, host, 2)
 	writer.abandon()
@@ -178,6 +204,8 @@ func TestAbandonClosesTheChunkAndRemovesItsMarker(t *testing.T) {
 }
 
 func TestAppendJSONRotatesAcrossTheChunkBoundary(t *testing.T) {
+	t.Parallel()
+
 	host := redHost()
 	writer := redNewWriter(t, host, 2)
 	if err := writer.AppendJSON("aaaa"); err != nil {
@@ -192,6 +220,8 @@ func TestAppendJSONRotatesAcrossTheChunkBoundary(t *testing.T) {
 }
 
 func TestAppendJSONRejectsAClosedWriter(t *testing.T) {
+	t.Parallel()
+
 	var nilWriter *Writer
 	if err := nilWriter.AppendJSON("a"); err == nil {
 		t.Fatal("a nil writer accepted a sample")
@@ -202,6 +232,8 @@ func TestAppendJSONRejectsAClosedWriter(t *testing.T) {
 }
 
 func TestAppendJSONRejectsAValueThatCannotBeEncoded(t *testing.T) {
+	t.Parallel()
+
 	writer := redNewWriter(t, redHost(), 2)
 	if err := writer.AppendJSON(make(chan int)); err == nil {
 		t.Fatal("an unencodable value was appended")
@@ -209,6 +241,8 @@ func TestAppendJSONRejectsAValueThatCannotBeEncoded(t *testing.T) {
 }
 
 func TestAppendJSONRejectsASampleBeyondTheChunk(t *testing.T) {
+	t.Parallel()
+
 	writer := redNewWriter(t, redHost(), 2)
 	if err := writer.AppendJSON(strings.Repeat("c", 40)); err == nil {
 		t.Fatal("a sample larger than the chunk was appended")
@@ -216,6 +250,8 @@ func TestAppendJSONRejectsASampleBeyondTheChunk(t *testing.T) {
 }
 
 func TestAppendJSONAbandonsTheWriterWhenRotationFails(t *testing.T) {
+	t.Parallel()
+
 	writer := redNewWriter(t, redHost(), 2)
 	writer.host.Files.OpenFile = func(string, int, fs.FileMode) (system.File, error) { return nil, errRed }
 	if err := writer.AppendJSON("aaaa"); err != nil {
@@ -230,6 +266,8 @@ func TestAppendJSONAbandonsTheWriterWhenRotationFails(t *testing.T) {
 }
 
 func TestRotateReportsAFailedCloseOfTheCurrentChunk(t *testing.T) {
+	t.Parallel()
+
 	writer := redNewWriter(t, redHost(), 2)
 	writer.file = &redFile{File: writer.file, faults: redFileFaults{closeErr: errRed}}
 	if err := writer.AppendJSON("aaaa"); err != nil {
@@ -241,6 +279,8 @@ func TestRotateReportsAFailedCloseOfTheCurrentChunk(t *testing.T) {
 }
 
 func TestRotateReportsAFailedRemovalOfTheOldestChunk(t *testing.T) {
+	t.Parallel()
+
 	host := redHost()
 	writer := redNewWriter(t, host, 2)
 	writer.host.Files.Remove = func(name string) error {
@@ -259,6 +299,8 @@ func TestRotateReportsAFailedRemovalOfTheOldestChunk(t *testing.T) {
 }
 
 func TestRotateReportsAFailedRenameBetweenGenerations(t *testing.T) {
+	t.Parallel()
+
 	host := redHost()
 	writer := redNewWriter(t, host, 3)
 	writer.host.Files.Rename = func(oldpath, _ string) error {
@@ -277,6 +319,8 @@ func TestRotateReportsAFailedRenameBetweenGenerations(t *testing.T) {
 }
 
 func TestRotateReportsAFailedRenameOfTheCurrentChunk(t *testing.T) {
+	t.Parallel()
+
 	host := redHost()
 	writer := redNewWriter(t, host, 2)
 	writer.host.Files.Rename = func(oldpath, _ string) error {
@@ -295,6 +339,8 @@ func TestRotateReportsAFailedRenameOfTheCurrentChunk(t *testing.T) {
 }
 
 func TestRotateReplacesTheOnlyChunkWhenOneIsKept(t *testing.T) {
+	t.Parallel()
+
 	host := redHost()
 	writer := redNewWriter(t, host, 1)
 	writer.host.Files.Remove = func(name string) error {
@@ -313,6 +359,8 @@ func TestRotateReplacesTheOnlyChunkWhenOneIsKept(t *testing.T) {
 }
 
 func TestRotateReportsAFailedOpenOfTheNewChunk(t *testing.T) {
+	t.Parallel()
+
 	host := redHost()
 	writer := redNewWriter(t, host, 2)
 	open := writer.host.Files.OpenFile
@@ -332,6 +380,8 @@ func TestRotateReportsAFailedOpenOfTheNewChunk(t *testing.T) {
 }
 
 func TestCloseRejectsAClosedWriter(t *testing.T) {
+	t.Parallel()
+
 	var nilWriter *Writer
 	if err := nilWriter.Close(); err == nil {
 		t.Fatal("a nil writer closed without error")
@@ -342,6 +392,8 @@ func TestCloseRejectsAClosedWriter(t *testing.T) {
 }
 
 func TestCloseTolerateAMarkerThatIsAlreadyGone(t *testing.T) {
+	t.Parallel()
+
 	host := redHost()
 	writer := redNewWriter(t, host, 2)
 	delete(host.Files.Contents, redChunkMarker)

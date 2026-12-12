@@ -13,6 +13,8 @@ import (
 // available memory warns where the legacy bound stays normal, and the resolved
 // policy carries both knobs.
 func TestObservationAppliesCoordinationThresholds(t *testing.T) {
+	t.Parallel()
+
 	fixture := newObservationFixture()
 	fixture.memory = policy.MemoryPolicy{WarningPercent: 50, WarningFloorBytes: 25 * policy.GiB}
 	fixture.swapMultiple = 2
@@ -33,6 +35,8 @@ func TestObservationAppliesCoordinationThresholds(t *testing.T) {
 // TestObservationKeepsLegacyThresholdsWithoutKnobs proves a coordination
 // without knobs observes the legacy bounds on the same sample.
 func TestObservationKeepsLegacyThresholdsWithoutKnobs(t *testing.T) {
+	t.Parallel()
+
 	fixture := newObservationFixture()
 	view, code, err := observationServices(fixture).Observe(context.Background(), application.StatusRequest{DiskPath: "disk", Source: "hippo"})
 	if err != nil || code != 0 {
@@ -65,6 +69,8 @@ func swapWarningSample(used int64) policy.Sample {
 // applies coordination.swapUsedWarningMiB: swap in use one MiB above the declared
 // value warns with memory-swap, and the resolved policy carries the level.
 func TestObservationAppliesSwapWarningFromCoordination(t *testing.T) {
+	t.Parallel()
+
 	fixture := newObservationFixture()
 	fixture.sample = swapWarningSample(12289 * policy.MiB)
 	fixture.swapWarningMiB = 12288
@@ -83,6 +89,8 @@ func TestObservationAppliesSwapWarningFromCoordination(t *testing.T) {
 // TestObservationKeepsSwapStateNormalWithoutWarningKey proves deep swap in use
 // is not a state on the status path when coordination.swapUsedWarningMiB is absent.
 func TestObservationKeepsSwapStateNormalWithoutWarningKey(t *testing.T) {
+	t.Parallel()
+
 	fixture := newObservationFixture()
 	fixture.sample = swapWarningSample(18000 * policy.MiB)
 	view, code, err := observationServices(fixture).Observe(context.Background(), application.StatusRequest{DiskPath: "disk", Source: "hippo"})

@@ -19,6 +19,8 @@ type historyFilterCase struct {
 }
 
 func TestHistoryRequestPreparesTypedWildcardsAndEveryClosedSetMember(t *testing.T) {
+	t.Parallel()
+
 	classes, outcomes := policy.TaskClasses(), evidence.Outcomes()
 	cases := make([]historyFilterCase, 0, 1+len(classes)+len(outcomes))
 	cases = append(cases, historyFilterCase{name: "no class or outcome filter", outcome: evidence.OutcomeUnset})
@@ -28,8 +30,17 @@ func TestHistoryRequestPreparesTypedWildcardsAndEveryClosedSetMember(t *testing.
 	for _, outcome := range outcomes {
 		cases = append(cases, historyFilterCase{name: "outcome " + outcome.String(), outcome: outcome})
 	}
+	historyRequestPreparesTypedWildcardsAndEveryClosedSetMemberStep1(t, cases)
+}
+
+// historyRequestPreparesTypedWildcardsAndEveryClosedSetMemberStep1 is one step of TestHistoryRequestPreparesTypedWildcardsAndEveryClosedSetMember.
+func historyRequestPreparesTypedWildcardsAndEveryClosedSetMemberStep1(t *testing.T, cases []historyFilterCase) {
+	t.Helper()
+
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			fixture := newObservationFixture()
 			history := &observationContractHistory{}
 			services := observationServices(fixture)
@@ -50,6 +61,8 @@ func TestHistoryRequestPreparesTypedWildcardsAndEveryClosedSetMember(t *testing.
 }
 
 func TestHistoryRequestValidationPrecedenceLeavesEffectsUntouched(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name    string
 		request application.HistoryFlags
@@ -62,6 +75,8 @@ func TestHistoryRequestValidationPrecedenceLeavesEffectsUntouched(t *testing.T) 
 	}
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			fixture := newObservationFixture()
 			_, code, err := observationServices(fixture).History(test.request)
 			failure, classified := errors.AsType[status.Failure](err)
@@ -73,6 +88,8 @@ func TestHistoryRequestValidationPrecedenceLeavesEffectsUntouched(t *testing.T) 
 }
 
 func TestHistoryFilterAcceptsEveryKnownTierWhateverTheConfigurationDeclares(t *testing.T) {
+	t.Parallel()
+
 	for _, tier := range coordination.KnownResourceTiers() {
 		fixture := newObservationFixture()
 		history := &observationContractHistory{}

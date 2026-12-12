@@ -27,6 +27,8 @@ func withVeryHeavy(declaration string) string {
 }
 
 func TestSchemaThreeAcceptsDeclaredVeryHeavyTierWithItsOwnBounds(t *testing.T) {
+	t.Parallel()
+
 	loaded, err := resourceconfig.Load(writeConfig(t, withVeryHeavy(veryHeavyDeclaration)), true)
 	if err != nil {
 		t.Fatalf("declared very-heavy tier refused: %v", err)
@@ -41,6 +43,8 @@ func TestSchemaThreeAcceptsDeclaredVeryHeavyTierWithItsOwnBounds(t *testing.T) {
 }
 
 func TestSchemaThreeRefusesMalformedDeclaredVeryHeavyTiers(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name        string
 		declaration string
@@ -74,6 +78,8 @@ func TestSchemaThreeRefusesMalformedDeclaredVeryHeavyTiers(t *testing.T) {
 	}
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			_, err := resourceconfig.Load(writeConfig(t, withVeryHeavy(test.declaration)), true)
 			if err == nil || !strings.Contains(err.Error(), test.message) {
 				t.Fatalf("Load error = %v, want %q", err, test.message)
@@ -83,6 +89,8 @@ func TestSchemaThreeRefusesMalformedDeclaredVeryHeavyTiers(t *testing.T) {
 }
 
 func TestSchemaThreeStillRequiresTheThreeRequiredTiersBesideAnOptionalOne(t *testing.T) {
+	t.Parallel()
+
 	document := `{"schemaVersion":3,"coordination":{"maxCpu":8,"maxMemoryMiB":16384,"baseActiveOwners":2,"maxActiveOwners":3,"promotion":{"completedRuns":1,"minimumSources":1,"minimumAvailableMemoryMiB":10240,"maximumCpuP95Percent":75},"emergencyAvailableMemoryMiB":6144,"tiers":{` +
 		`"heavy":{"minimumCpu":4,"maximumCpu":8,"minimumMemoryMiB":8192,"maximumMemoryMiB":16384,"queueDeadline":"4h"},` + veryHeavyDeclaration + `}}}`
 	_, err := resourceconfig.Load(writeConfig(t, document), true)
@@ -92,6 +100,8 @@ func TestSchemaThreeStillRequiresTheThreeRequiredTiersBesideAnOptionalOne(t *tes
 }
 
 func TestThreeTierSchemaThreeConfigsLoadAndHashAsBefore(t *testing.T) {
+	t.Parallel()
+
 	document := veryHeavyPool + `}}}`
 	path := writeConfig(t, document)
 	loaded, err := resourceconfig.Load(path, true)

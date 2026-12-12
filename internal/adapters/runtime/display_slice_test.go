@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"golang.org/x/sys/unix" //nolint:depguard // Slice doubles must observe the same flock errors and flags as production.
+	"golang.org/x/sys/unix"
 
 	"github.com/wahidyankf/hippo/internal/adapters/system"
 	"github.com/wahidyankf/hippo/internal/adapters/system/systemtest"
@@ -43,6 +43,8 @@ func displaySliceOwner(token string) string {
 }
 
 func TestDisplayRegularPathReportsAnUnclassifiedError(t *testing.T) {
+	t.Parallel()
+
 	_, port := displaySliceSystem()
 	port.Files.Lstat = func(string) (os.FileInfo, error) { return nil, errDisplaySlice }
 	if _, err := displayRegularPath(port, displaySliceRoot+"/run-display/x.json"); err == nil {
@@ -51,6 +53,8 @@ func TestDisplayRegularPathReportsAnUnclassifiedError(t *testing.T) {
 }
 
 func TestDisplayDirectoryEntriesReportsAnUnclassifiedError(t *testing.T) {
+	t.Parallel()
+
 	_, port := displaySliceSystem()
 	port.Files.Lstat = func(string) (os.FileInfo, error) { return nil, errDisplaySlice }
 	if _, err := displayDirectoryEntries(port, displaySliceRoot+"/sessions"); err == nil {
@@ -59,6 +63,8 @@ func TestDisplayDirectoryEntriesReportsAnUnclassifiedError(t *testing.T) {
 }
 
 func TestReadDisplayCensusRecordReportsAReadError(t *testing.T) {
+	t.Parallel()
+
 	host, port := displaySliceSystem()
 	path := displaySliceRoot + "/reservations.json"
 	host.Files.Contents[path] = []byte("{}\n")
@@ -70,6 +76,8 @@ func TestReadDisplayCensusRecordReportsAReadError(t *testing.T) {
 }
 
 func TestDisplayReservationCensusRefusesAnInvalidLedger(t *testing.T) {
+	t.Parallel()
+
 	host, port := displaySliceSystem()
 	host.Files.Contents[displaySliceRoot+"/reservations.json"] = []byte("{\"schemaVersion\":99}\n")
 	var live []application.DisplayLiveness
@@ -79,6 +87,8 @@ func TestDisplayReservationCensusRefusesAnInvalidLedger(t *testing.T) {
 }
 
 func TestDisplayExclusiveCensusReportsAnInventoryError(t *testing.T) {
+	t.Parallel()
+
 	host, port := displaySliceSystem()
 	host.Files.Dirs[displaySliceRoot+"/sessions"] = true
 	port.Files.ReadDir = func(string) ([]os.DirEntry, error) { return nil, errDisplaySlice }
@@ -89,6 +99,8 @@ func TestDisplayExclusiveCensusReportsAnInventoryError(t *testing.T) {
 }
 
 func TestDisplayExclusiveCensusRefusesAnInvalidSessionEntry(t *testing.T) {
+	t.Parallel()
+
 	host, port := displaySliceSystem()
 	host.Files.Dirs[displaySliceRoot+"/sessions"] = true
 	host.Files.Contents[displaySliceRoot+"/sessions/not-a-token.json"] = []byte("{}\n")
@@ -99,6 +111,8 @@ func TestDisplayExclusiveCensusRefusesAnInvalidSessionEntry(t *testing.T) {
 }
 
 func TestDisplayExclusiveCensusRefusesAnUnverifiableSessionRecord(t *testing.T) {
+	t.Parallel()
+
 	host, port := displaySliceSystem()
 	host.Files.Dirs[displaySliceRoot+"/sessions"] = true
 	host.Files.Contents[displaySliceRoot+"/sessions/"+displaySliceToken+".json"] = []byte("{}\n")
@@ -109,6 +123,8 @@ func TestDisplayExclusiveCensusRefusesAnUnverifiableSessionRecord(t *testing.T) 
 }
 
 func TestDisplayExclusiveCensusReportsAnUnverifiableOwner(t *testing.T) {
+	t.Parallel()
+
 	host, port := displaySliceSystem()
 	host.Files.Dirs[displaySliceRoot+"/sessions"] = true
 	host.Files.Contents[displaySliceRoot+"/sessions/"+displaySliceToken+".json"] = []byte(
@@ -121,6 +137,8 @@ func TestDisplayExclusiveCensusReportsAnUnverifiableOwner(t *testing.T) {
 }
 
 func TestDisplayExclusiveCensusReportsAHeavyInventoryError(t *testing.T) {
+	t.Parallel()
+
 	host, port := displaySliceSystem()
 	host.Files.Dirs[displaySliceRoot+"/heavy.lock"] = true
 	port.Files.ReadDir = func(string) ([]os.DirEntry, error) { return nil, errDisplaySlice }
@@ -131,6 +149,8 @@ func TestDisplayExclusiveCensusReportsAHeavyInventoryError(t *testing.T) {
 }
 
 func TestDisplayExclusiveCensusRefusesANonOwnerHeavyEntry(t *testing.T) {
+	t.Parallel()
+
 	host, port := displaySliceSystem()
 	host.Files.Dirs[displaySliceRoot+"/heavy.lock"] = true
 	host.Files.Contents[displaySliceRoot+"/heavy.lock/other.json"] = []byte("{}\n")
@@ -141,6 +161,8 @@ func TestDisplayExclusiveCensusRefusesANonOwnerHeavyEntry(t *testing.T) {
 }
 
 func TestDisplayExclusiveCensusReportsAHeavyRecordError(t *testing.T) {
+	t.Parallel()
+
 	host, port := displaySliceSystem()
 	host.Files.Dirs[displaySliceRoot+"/sessions"] = true
 	host.Files.Dirs[displaySliceRoot+"/heavy.lock"] = true
@@ -153,6 +175,8 @@ func TestDisplayExclusiveCensusReportsAHeavyRecordError(t *testing.T) {
 }
 
 func TestDisplayExclusiveCensusRefusesHeavyOwnershipWithoutARecord(t *testing.T) {
+	t.Parallel()
+
 	host, port := displaySliceSystem()
 	host.Files.Dirs[displaySliceRoot+"/heavy.lock"] = true
 	var live []application.DisplayLiveness
@@ -162,6 +186,8 @@ func TestDisplayExclusiveCensusRefusesHeavyOwnershipWithoutARecord(t *testing.T)
 }
 
 func TestDisplayExclusiveCensusReportsAnUnverifiableHeavyOwner(t *testing.T) {
+	t.Parallel()
+
 	host, port := displaySliceSystem()
 	host.Files.Dirs[displaySliceRoot+"/heavy.lock"] = true
 	host.Files.Contents[displaySliceRoot+"/heavy.lock/owner.json"] = []byte(
@@ -174,6 +200,8 @@ func TestDisplayExclusiveCensusReportsAnUnverifiableHeavyOwner(t *testing.T) {
 }
 
 func TestDisplayIdentityCensusReportsAnInventoryError(t *testing.T) {
+	t.Parallel()
+
 	host, port := displaySliceSystem()
 	identities := displaySliceRoot + "/reservation-identities"
 	host.Files.Dirs[identities] = true
@@ -185,6 +213,8 @@ func TestDisplayIdentityCensusReportsAnInventoryError(t *testing.T) {
 }
 
 func TestDisplayIdentityCensusRefusesAnInvalidEntry(t *testing.T) {
+	t.Parallel()
+
 	host, port := displaySliceSystem()
 	identities := displaySliceRoot + "/reservation-identities"
 	host.Files.Dirs[identities] = true
@@ -196,6 +226,8 @@ func TestDisplayIdentityCensusRefusesAnInvalidEntry(t *testing.T) {
 }
 
 func TestDisplayIdentityCensusRefusesAnUnknownExtension(t *testing.T) {
+	t.Parallel()
+
 	host, port := displaySliceSystem()
 	identities := displaySliceRoot + "/reservation-identities"
 	host.Files.Dirs[identities] = true
@@ -207,6 +239,8 @@ func TestDisplayIdentityCensusRefusesAnUnknownExtension(t *testing.T) {
 }
 
 func TestDisplayCensusReportsAMarkerError(t *testing.T) {
+	t.Parallel()
+
 	_, port := displaySliceSystem()
 	port.Files.Lstat = func(string) (os.FileInfo, error) { return nil, errDisplaySlice }
 	if _, err := displayCensus(port, displaySliceRoot); err == nil {
@@ -221,6 +255,8 @@ func displaySliceRealRoot(t *testing.T) string {
 }
 
 func TestDisplayCensusRefusesAnUnreadableMarker(t *testing.T) {
+	t.Parallel()
+
 	root := displaySliceRealRoot(t)
 	if err := os.WriteFile(filepath.Join(root, "coordination-mode.json"), []byte("{oops"), 0o600); err != nil {
 		t.Fatal(err)
@@ -231,6 +267,8 @@ func TestDisplayCensusRefusesAnUnreadableMarker(t *testing.T) {
 }
 
 func TestDisplayCensusReportsAReservationError(t *testing.T) {
+	t.Parallel()
+
 	root := displaySliceRealRoot(t)
 	ledger := displaySliceLedger(t, `{"token":"bad","pid":1,"class":"ephemeral","profile":"balanced",`+
 		`"requested":{"cpu":1,"memoryBytes":268435456},"allocated":{"cpu":1,"memoryBytes":268435456},`+
@@ -244,6 +282,8 @@ func TestDisplayCensusReportsAReservationError(t *testing.T) {
 }
 
 func TestDisplayReservationCensusReportsAnOwnerIdentityError(t *testing.T) {
+	t.Parallel()
+
 	root := displaySliceRealRoot(t)
 	owner := displaySliceOwner(displaySliceToken)
 	ledger := displaySliceLedger(t, owner, "")
@@ -270,6 +310,8 @@ func TestDisplayReservationCensusReportsAnOwnerIdentityError(t *testing.T) {
 }
 
 func TestDisplayReservationCensusReportsAWaiterIdentityError(t *testing.T) {
+	t.Parallel()
+
 	root := displaySliceRealRoot(t)
 	owner := displaySliceOwner(displaySliceToken)
 	waiter := `{"token":"` + displaySliceTokenB + `","pid":1,"class":"ephemeral","profile":"balanced",` +
@@ -298,6 +340,8 @@ func TestDisplayReservationCensusReportsAWaiterIdentityError(t *testing.T) {
 }
 
 func TestHousekeepDisplayLockedReportsACleanupError(t *testing.T) {
+	t.Parallel()
+
 	root := displaySliceRealRoot(t)
 	marker, err := os.Create(filepath.Join(root, "marker"))
 	if err != nil {
@@ -314,6 +358,7 @@ func TestHousekeepDisplayLockedReportsACleanupError(t *testing.T) {
 	housekeepDisplayLocked(port, marker.Name(), time.Now())
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestRetireUnregisteredDisplayReportsALockFailure(t *testing.T) {
 	root := displaySliceRealRoot(t)
 	record := filepath.Join(root, "run-display", displaySliceToken+".json")
@@ -332,6 +377,7 @@ func TestRetireUnregisteredDisplayReportsALockFailure(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestRetireUnregisteredDisplayReportsAReleaseFailure(t *testing.T) {
 	root := displaySliceRealRoot(t)
 	record := filepath.Join(root, "run-display", displaySliceToken+".json")
@@ -357,6 +403,7 @@ func TestRetireUnregisteredDisplayReportsAReleaseFailure(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestHousekeepIdleDisplaySkipsARootWithoutALock(t *testing.T) {
 	root := displaySliceRealRoot(t)
 	if err := os.MkdirAll(filepath.Join(root, "run-display"), 0o700); err != nil {
@@ -368,6 +415,7 @@ func TestHousekeepIdleDisplaySkipsARootWithoutALock(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestHousekeepIdleDisplayReportsALockFailure(t *testing.T) {
 	root := displaySliceRealRoot(t)
 	if err := os.MkdirAll(filepath.Join(root, "run-display"), 0o700); err != nil {
@@ -385,6 +433,7 @@ func TestHousekeepIdleDisplayReportsALockFailure(t *testing.T) {
 	housekeepIdleDisplay(context.Background(), port, root)
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestHousekeepIdleDisplayReportsAReleaseFailure(t *testing.T) {
 	root := displaySliceRealRoot(t)
 	if err := os.MkdirAll(filepath.Join(root, "run-display"), 0o700); err != nil {

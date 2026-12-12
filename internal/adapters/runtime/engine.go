@@ -9,7 +9,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/wahidyankf/hippo/internal/adapters/evidence"
 	"github.com/wahidyankf/hippo/internal/adapters/system"
 	"github.com/wahidyankf/hippo/internal/application"
 	"github.com/wahidyankf/hippo/internal/domain/coordination"
@@ -225,7 +224,7 @@ func (engine *Engine) AbandonPort(port *application.PortLease) error {
 func (engine *Engine) Start(ctx context.Context, config application.RunConfig, lease *application.Lease, port *application.PortLease) (*application.Workload, error) {
 	session := engine.leases[lease.Token]
 	if session == nil {
-		return nil, errors.New("owned session is unavailable")
+		return nil, errOwnedSessionIsUnavailable
 	}
 	var portLease *PortLease
 	if port != nil {
@@ -257,7 +256,7 @@ func (engine *Engine) Start(ctx context.Context, config application.RunConfig, l
 func (engine *Engine) Stop(config application.RunConfig, workload *application.Workload) (application.ChildCompletion, error) {
 	entry := engine.workloads[workload.ID]
 	if entry == nil {
-		return application.ChildCompletion{}, errors.New("owned workload is unavailable")
+		return application.ChildCompletion{}, errOwnedWorkloadIsUnavailable
 	}
 	lifetime := *entry.lifetime
 	lifetime.exited = entry.stopExited
@@ -277,14 +276,14 @@ func (engine *Engine) Stop(config application.RunConfig, workload *application.W
 func (engine *Engine) Activate(config application.RunConfig, lease *application.Lease, workload *application.Workload) error {
 	entry := engine.workloads[workload.ID]
 	if entry == nil {
-		return errors.New("owned workload is unavailable")
+		return errOwnedWorkloadIsUnavailable
 	}
 	return ActivateReservation(config.EvidenceRoot, engine.leases[lease.Token], entry.lifetime.processGroup)
 }
 
 // Snapshot reconciles shared coordination using the existing serialized path.
 func (*Engine) Snapshot(ctx context.Context, root, mode string) (coordination.ReservationTotals, error) {
-	totals := coordination.ReservationTotals{SchemaVersion: 5, Mode: mode}
+	totals := coordination.ReservationTotals{SchemaVersion: coordination.ReservationTotalsSchemaVersion, Mode: mode}
 	if root == "" {
 		return totals, nil
 	}
@@ -327,35 +326,10 @@ func (*Engine) VictimPresent(ctx context.Context, root string, victim coordinati
 	return reservationVictimPresent(system.Production, ctx, root, victim)
 }
 
-// Cleanup applies the existing private evidence retention policy.
-func (*Engine) Cleanup(root string, now time.Time) error { return evidence.Cleanup(root, now) }
-
-// Open opens one bounded writer; the application owns its lifecycle and finalization.
-func (*Engine) Open(config application.RunConfig) (application.RunSink, error) {
-	writer, err := NewEvidenceWriter(config.EvidenceRoot, EvidenceIdentifier("development-"+string(config.TaskClass), config.Now(), os.Getpid()), config.EvidenceLimits)
-	if err != nil {
-		return application.RunSink{}, err
-	}
-	return application.RunSink{
-		RunID: writer.RunID(), SetIdentity: writer.SetIdentity, SetContext: writer.SetContext, SetChildUsage: writer.SetChildUsage,
-		SetReservationContext: func(lease *application.Lease, peak int, outcome evidence.BudgetOutcome) {
-			writer.SetReservationContext(&Session{Requested: lease.Requested, Allocation: lease.Allocation, WaitDuration: lease.WaitDuration}, peak, outcome)
-		},
-		ObserveReservationOwners: writer.ObserveReservationOwners, Append: writer.Append,
-		Finalize: func(class policy.TaskClass, outcome evidence.Outcome, health int) error {
-			_, err := writer.Finalize(class, outcome, health)
-			return err
-		},
-	}, nil
-}
-
 // Receipt records a never-started or safety outcome without exposing persistence.
 func (*Engine) Receipt(root, runID, state, reason string, metadata coordination.ReservationMetadata, class policy.TaskClass, now time.Time) error {
 	return writeSafetyReceipt(system.Production, root, runID, state, reason, metadata, class, now)
 }
-
-// WriteRefused identifies refused filesystem evidence writes at the adapter boundary.
-func (*Engine) WriteRefused(err error) bool { return evidence.WriteRefused(err) }
 
 // RunClock supplies time and the existing deterministic pause seam. System
 // names the delegated host; a nil System keeps the production host, so the
@@ -390,8 +364,8 @@ func (engine *Engine) BeginPort(config application.RunConfig) (application.PortA
 	if err := ValidatePortLeaseRequest(config.LeasePort, config.LeaseOwner, config.LeaseMinimum, config.LeaseMaximum); err != nil {
 		return application.PortAdmission{}, err
 	}
-	if err := os.MkdirAll(config.PortLeaseRoot, 0o700); err != nil {
-		return application.PortAdmission{}, err
+	if err := os.MkdirAll(config.PortLeaseRoot, system.OwnerAll); err != nil {
+		return application.PortAdmission{}, fmt.Errorf("%w", err)
 	}
 	return application.PortAdmission{Attempt: func() (application.PortResult, error) {
 		lease, retry, err := attemptPortLease(system.Production, config.PortLeaseRoot, config.LeasePort, config.LeaseOwner)
