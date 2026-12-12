@@ -325,7 +325,7 @@ func probe(t *testing.T, binary, assertionID string) (outcome, bool) {
 	t.Helper()
 
 	for _, area := range []func(*testing.T, string, string) (outcome, bool){
-		probeExit, probeStreams, probeArgs, probeOutput, probeVocabulary, probeOther,
+		probeExit, probeExitOthers, probeStreams, probeArgs, probeOutput, probeVocabulary, probeOther,
 	} {
 		if result, bound := area(t, binary, assertionID); bound {
 			return result, true
@@ -340,63 +340,35 @@ func probeExit(t *testing.T, binary, assertionID string) (outcome, bool) {
 
 	switch assertionID {
 	case "cli.exit.affirmative-is-zero":
-		result := invoke(t, binary, "status")
-		if result.status == 0 {
-			return pass(), true
-		}
-		return fail("expected exit 0, observed %d", result.status), true
+		return probeExitAffirmativeIsZero(t, binary), true
 
 	case "cli.exit.usage-mistake-is-two":
-		result := invoke(t, binary, "--no-such-flag")
-		switch {
-		case result.status != 2:
-			return fail("expected exit 2, observed %d", result.status), true
-		case result.stdout != "":
-			return fail("expected empty stdout, observed %d bytes", len(result.stdout)), true
-		}
-		return pass(), true
+		return probeExitUsageMistakeIsTwo(t, binary), true
 
 	case "cli.exit.child-status-passes-through":
-		result := invoke(t, binary, "run", "--class", "ephemeral", "--resource-tier", "light",
-			"--disk-path", ".", "--", "/bin/sh", "-c", "exit 7")
-		switch {
-		case shedByLimit(result):
-			return unmeasured("the host shed this run against a limit, so no child ever chose a status"), true
-		case result.status == 7:
-			return pass(), true
-		}
-		return fail("expected the child's own status 7, observed %d", result.status), true
+		return probeExitChildStatusPassesThrough(t, binary), true
 
 	case "cli.exit.child-not-found-is-one-two-seven":
-		result := invoke(t, binary, "run", "--class", "ephemeral", "--resource-tier", "light",
-			"--disk-path", ".", "--", "/no/such/program")
-		switch {
-		case shedByLimit(result):
-			return unmeasured("the host shed this run against a limit before the child was looked for"), true
-		case result.status == 127:
-			return pass(), true
-		}
-		return fail("expected exit 127 for an absent child, observed %d", result.status), true
+		return probeExitChildNotFoundIsOneTwoSeven(t, binary), true
 
 	case "cli.exit.vocabulary-is-closed":
-		outside := probeExitStep1(t, binary)
-		if len(outside) == 0 {
-			return pass(), true
-		}
-		return fail("%s", strings.Join(outside, "; ")), true
+		return probeExitVocabularyIsClosed(t, binary), true
+	}
 
+	return outcome{}, false
+}
+
+// probeExitOthers binds the rest of the exit assertions; one switch over all of them
+// outgrows the complexity ceiling.
+func probeExitOthers(t *testing.T, binary, assertionID string) (outcome, bool) {
+	t.Helper()
+
+	switch assertionID {
 	case "cli.exit.internal-crash-is-two", "cli.exit.crash-trace-behind-a-switch":
 		return unmeasured("no fault-injection point exists at the process boundary"), true
 
 	case "cli.exit.closed-pipe-is-one-four-one":
-		result := invokeWithClosedReader(t, binary, "--help")
-		switch {
-		case result.status != 141:
-			return fail("expected exit 141 on a closed pipe, observed %d", result.status), true
-		case result.stderr != "":
-			return fail("expected a silent stderr, observed %q", firstLine(result.stderr)), true
-		}
-		return pass(), true
+		return probeExitClosedPipeIsOneFourOne(t, binary), true
 
 	case "cli.exit.interrupt-is-one-three-zero":
 		return probeInterrupt(t, binary), true
@@ -412,6 +384,86 @@ func probeExit(t *testing.T, binary, assertionID string) (outcome, bool) {
 	}
 
 	return outcome{}, false
+}
+
+// probeExitAffirmativeIsZero measures cli.exit.affirmative-is-zero.
+func probeExitAffirmativeIsZero(t *testing.T, binary string) outcome {
+	t.Helper()
+
+	result := invoke(t, binary, "status")
+	if result.status == 0 {
+		return pass()
+	}
+	return fail("expected exit 0, observed %d", result.status)
+}
+
+// probeExitUsageMistakeIsTwo measures cli.exit.usage-mistake-is-two.
+func probeExitUsageMistakeIsTwo(t *testing.T, binary string) outcome {
+	t.Helper()
+
+	result := invoke(t, binary, "--no-such-flag")
+	switch {
+	case result.status != 2:
+		return fail("expected exit 2, observed %d", result.status)
+	case result.stdout != "":
+		return fail("expected empty stdout, observed %d bytes", len(result.stdout))
+	}
+	return pass()
+}
+
+// probeExitChildStatusPassesThrough measures cli.exit.child-status-passes-through.
+func probeExitChildStatusPassesThrough(t *testing.T, binary string) outcome {
+	t.Helper()
+
+	result := invoke(t, binary, "run", "--class", "ephemeral", "--resource-tier", "light",
+		"--disk-path", ".", "--", "/bin/sh", "-c", "exit 7")
+	switch {
+	case shedByLimit(result):
+		return unmeasured("the host shed this run against a limit, so no child ever chose a status")
+	case result.status == 7:
+		return pass()
+	}
+	return fail("expected the child's own status 7, observed %d", result.status)
+}
+
+// probeExitChildNotFoundIsOneTwoSeven measures cli.exit.child-not-found-is-one-two-seven.
+func probeExitChildNotFoundIsOneTwoSeven(t *testing.T, binary string) outcome {
+	t.Helper()
+
+	result := invoke(t, binary, "run", "--class", "ephemeral", "--resource-tier", "light",
+		"--disk-path", ".", "--", "/no/such/program")
+	switch {
+	case shedByLimit(result):
+		return unmeasured("the host shed this run against a limit before the child was looked for")
+	case result.status == 127:
+		return pass()
+	}
+	return fail("expected exit 127 for an absent child, observed %d", result.status)
+}
+
+// probeExitVocabularyIsClosed measures cli.exit.vocabulary-is-closed.
+func probeExitVocabularyIsClosed(t *testing.T, binary string) outcome {
+	t.Helper()
+
+	outside := probeExitStep1(t, binary)
+	if len(outside) == 0 {
+		return pass()
+	}
+	return fail("%s", strings.Join(outside, "; "))
+}
+
+// probeExitClosedPipeIsOneFourOne measures cli.exit.closed-pipe-is-one-four-one.
+func probeExitClosedPipeIsOneFourOne(t *testing.T, binary string) outcome {
+	t.Helper()
+
+	result := invokeWithClosedReader(t, binary, "--help")
+	switch {
+	case result.status != 141:
+		return fail("expected exit 141 on a closed pipe, observed %d", result.status)
+	case result.stderr != "":
+		return fail("expected a silent stderr, observed %q", firstLine(result.stderr))
+	}
+	return pass()
 }
 
 // probeExitStep1 is one step of probeExit.
@@ -455,66 +507,108 @@ func probeStreams(t *testing.T, binary, assertionID string) (outcome, bool) {
 
 	switch assertionID {
 	case "cli.streams.usage-mistake-leaves-stdout-clean":
-		result := invoke(t, binary, "--no-such-flag")
-		switch {
-		case result.stdout != "":
-			return fail(
-				"the usage text reached stdout: %d bytes beginning %q",
-				len(result.stdout), first(result.stdout, 48),
-			), true
-		case result.stderr == "":
-			return fail("expected a diagnostic on stderr, observed none"), true
-		}
-		return pass(), true
+		return probeStreamsUsageMistakeLeavesStdoutClean(t, binary), true
 
 	case "cli.streams.requested-help-on-stdout":
-		result := invoke(t, binary, "--help")
-		switch {
-		case result.status != 0:
-			return fail("expected exit 0, observed %d", result.status), true
-		case result.stdout == "":
-			return fail("expected usage text on stdout, observed none"), true
-		case result.stderr != "":
-			return fail("expected empty stderr, observed %d bytes", len(result.stderr)), true
-		}
-		return pass(), true
+		return probeStreamsRequestedHelpOnStdout(t, binary), true
 
 	case "cli.streams.requested-version-on-stdout":
-		result := invoke(t, binary, "--version")
-		switch {
-		case result.status != 0:
-			return fail("expected exit 0, observed %d", result.status), true
-		case result.stdout == "":
-			return fail("expected a version line on stdout, observed none"), true
-		}
-		return pass(), true
+		return probeStreamsRequestedVersionOnStdout(t, binary), true
 
 	case "cli.streams.payload-on-stdout":
-		result := invoke(t, binary, "status")
-		if result.status == 0 && result.stdout != "" {
-			return pass(), true
-		}
-		return fail(
-			"expected a payload on stdout at exit 0, observed exit %d and %d bytes",
-			result.status, len(result.stdout),
-		), true
+		return probeStreamsPayloadOnStdout(t, binary), true
 
 	case "cli.streams.diagnostics-on-stderr":
-		result := invoke(t, binary, "--no-such-flag")
-		if result.stderr != "" {
-			return pass(), true
-		}
-		return fail("expected the diagnostic on stderr, observed none"), true
+		return probeStreamsDiagnosticsOnStderr(t, binary), true
 
 	case "cli.streams.help-suppresses-normal-function":
-		result := invoke(t, binary, "--help", "status")
-		if result.status != 0 {
-			return fail("expected exit 0 when help is requested, observed %d", result.status), true
-		}
-		return pass(), true
+		return probeStreamsHelpSuppressesNormalFunction(t, binary), true
 	}
 
 	return outcome{}, false
+}
+
+// probeStreamsUsageMistakeLeavesStdoutClean measures cli.streams.usage-mistake-leaves-stdout-clean.
+func probeStreamsUsageMistakeLeavesStdoutClean(t *testing.T, binary string) outcome {
+	t.Helper()
+
+	result := invoke(t, binary, "--no-such-flag")
+	switch {
+	case result.stdout != "":
+		return fail(
+			"the usage text reached stdout: %d bytes beginning %q",
+			len(result.stdout), first(result.stdout, 48),
+		)
+	case result.stderr == "":
+		return fail("expected a diagnostic on stderr, observed none")
+	}
+	return pass()
+}
+
+// probeStreamsRequestedHelpOnStdout measures cli.streams.requested-help-on-stdout.
+func probeStreamsRequestedHelpOnStdout(t *testing.T, binary string) outcome {
+	t.Helper()
+
+	result := invoke(t, binary, "--help")
+	switch {
+	case result.status != 0:
+		return fail("expected exit 0, observed %d", result.status)
+	case result.stdout == "":
+		return fail("expected usage text on stdout, observed none")
+	case result.stderr != "":
+		return fail("expected empty stderr, observed %d bytes", len(result.stderr))
+	}
+	return pass()
+}
+
+// probeStreamsRequestedVersionOnStdout measures cli.streams.requested-version-on-stdout.
+func probeStreamsRequestedVersionOnStdout(t *testing.T, binary string) outcome {
+	t.Helper()
+
+	result := invoke(t, binary, "--version")
+	switch {
+	case result.status != 0:
+		return fail("expected exit 0, observed %d", result.status)
+	case result.stdout == "":
+		return fail("expected a version line on stdout, observed none")
+	}
+	return pass()
+}
+
+// probeStreamsPayloadOnStdout measures cli.streams.payload-on-stdout.
+func probeStreamsPayloadOnStdout(t *testing.T, binary string) outcome {
+	t.Helper()
+
+	result := invoke(t, binary, "status")
+	if result.status == 0 && result.stdout != "" {
+		return pass()
+	}
+	return fail(
+		"expected a payload on stdout at exit 0, observed exit %d and %d bytes",
+		result.status, len(result.stdout),
+	)
+}
+
+// probeStreamsDiagnosticsOnStderr measures cli.streams.diagnostics-on-stderr.
+func probeStreamsDiagnosticsOnStderr(t *testing.T, binary string) outcome {
+	t.Helper()
+
+	result := invoke(t, binary, "--no-such-flag")
+	if result.stderr != "" {
+		return pass()
+	}
+	return fail("expected the diagnostic on stderr, observed none")
+}
+
+// probeStreamsHelpSuppressesNormalFunction measures cli.streams.help-suppresses-normal-function.
+func probeStreamsHelpSuppressesNormalFunction(t *testing.T, binary string) outcome {
+	t.Helper()
+
+	result := invoke(t, binary, "--help", "status")
+	if result.status != 0 {
+		return fail("expected exit 0 when help is requested, observed %d", result.status)
+	}
+	return pass()
 }
 
 func probeArgs(t *testing.T, binary, assertionID string) (outcome, bool) {
@@ -522,61 +616,96 @@ func probeArgs(t *testing.T, binary, assertionID string) (outcome, bool) {
 
 	switch assertionID {
 	case "cli.args.bare-invocation-is-a-usage-mistake":
-		// Status and stream both matter. Exiting 2 while writing help to stdout
-		// would put a diagnostic where a caller reading the payload finds it.
-		result := invoke(t, binary)
-		switch {
-		case result.status != 2:
-			return fail("expected exit 2 for a bare invocation, observed %d", result.status), true
-		case result.stdout != "":
-			return fail("expected nothing on stdout, observed %d bytes", len(result.stdout)), true
-		case result.stderr == "":
-			return fail("expected a diagnostic on stderr, observed none"), true
-		}
-		return pass(), true
+		return probeArgsBareInvocationIsAUsageMistake(t, binary), true
 
 	case "cli.args.help-subcommand-when-a-tree-exists":
-		result := invoke(t, binary, "help")
-		switch {
-		case result.status != 0:
-			return fail("expected exit 0, observed %d", result.status), true
-		case result.stdout == "":
-			return fail("expected usage text on stdout, observed none"), true
-		}
-		return pass(), true
+		return probeArgsHelpSubcommandWhenATreeExists(t, binary), true
 
 	case "cli.args.short-help-on-every-subcommand":
-		result := invoke(t, binary, "status", "-h")
-		switch {
-		case result.status != 0:
-			return fail("expected exit 0, observed %d", result.status), true
-		case result.stdout == "":
-			return fail("expected subcommand usage on stdout, observed none"), true
-		}
-		return pass(), true
+		return probeArgsShortHelpOnEverySubcommand(t, binary), true
 
 	case "cli.args.double-dash-ends-options":
-		// `run -- <command>` is this executable's own end-of-options use, and
-		// the operand after it must not be read as an option.
-		result := invoke(t, binary, "run", "--class", "ephemeral", "--resource-tier", "light",
-			"--disk-path", ".", "--", "/bin/echo", "-n")
-		switch {
-		case shedByLimit(result):
-			return unmeasured("the host shed this run against a limit, so the operand was never reached"), true
-		case result.status == 0:
-			return pass(), true
-		}
-		return fail("an operand beginning with - after -- was not accepted: exit %d", result.status), true
+		return probeArgsDoubleDashEndsOptions(t, binary), true
 
 	case "cli.args.option-and-value-may-be-separate":
-		result := invoke(t, binary, "status", "--disk-path", ".")
-		if result.status == 0 {
-			return pass(), true
-		}
-		return fail("an option and its value as separate arguments were refused: exit %d", result.status), true
+		return probeArgsOptionAndValueMayBeSeparate(t, binary), true
 	}
 
 	return outcome{}, false
+}
+
+// probeArgsBareInvocationIsAUsageMistake measures cli.args.bare-invocation-is-a-usage-mistake.
+func probeArgsBareInvocationIsAUsageMistake(t *testing.T, binary string) outcome {
+	t.Helper()
+
+	// Status and stream both matter. Exiting 2 while writing help to stdout
+	// would put a diagnostic where a caller reading the payload finds it.
+	result := invoke(t, binary)
+	switch {
+	case result.status != 2:
+		return fail("expected exit 2 for a bare invocation, observed %d", result.status)
+	case result.stdout != "":
+		return fail("expected nothing on stdout, observed %d bytes", len(result.stdout))
+	case result.stderr == "":
+		return fail("expected a diagnostic on stderr, observed none")
+	}
+	return pass()
+}
+
+// probeArgsHelpSubcommandWhenATreeExists measures cli.args.help-subcommand-when-a-tree-exists.
+func probeArgsHelpSubcommandWhenATreeExists(t *testing.T, binary string) outcome {
+	t.Helper()
+
+	result := invoke(t, binary, "help")
+	switch {
+	case result.status != 0:
+		return fail("expected exit 0, observed %d", result.status)
+	case result.stdout == "":
+		return fail("expected usage text on stdout, observed none")
+	}
+	return pass()
+}
+
+// probeArgsShortHelpOnEverySubcommand measures cli.args.short-help-on-every-subcommand.
+func probeArgsShortHelpOnEverySubcommand(t *testing.T, binary string) outcome {
+	t.Helper()
+
+	result := invoke(t, binary, "status", "-h")
+	switch {
+	case result.status != 0:
+		return fail("expected exit 0, observed %d", result.status)
+	case result.stdout == "":
+		return fail("expected subcommand usage on stdout, observed none")
+	}
+	return pass()
+}
+
+// probeArgsDoubleDashEndsOptions measures cli.args.double-dash-ends-options.
+func probeArgsDoubleDashEndsOptions(t *testing.T, binary string) outcome {
+	t.Helper()
+
+	// `run -- <command>` is this executable's own end-of-options use, and
+	// the operand after it must not be read as an option.
+	result := invoke(t, binary, "run", "--class", "ephemeral", "--resource-tier", "light",
+		"--disk-path", ".", "--", "/bin/echo", "-n")
+	switch {
+	case shedByLimit(result):
+		return unmeasured("the host shed this run against a limit, so the operand was never reached")
+	case result.status == 0:
+		return pass()
+	}
+	return fail("an operand beginning with - after -- was not accepted: exit %d", result.status)
+}
+
+// probeArgsOptionAndValueMayBeSeparate measures cli.args.option-and-value-may-be-separate.
+func probeArgsOptionAndValueMayBeSeparate(t *testing.T, binary string) outcome {
+	t.Helper()
+
+	result := invoke(t, binary, "status", "--disk-path", ".")
+	if result.status == 0 {
+		return pass()
+	}
+	return fail("an option and its value as separate arguments were refused: exit %d", result.status)
 }
 
 // failureBodyOf runs an invocation that must fail with --output json and
@@ -649,41 +778,55 @@ func probeVocabulary(t *testing.T, binary, assertionID string) (outcome, bool) {
 
 	switch assertionID {
 	case "cli.output.error-codes-are-namespaced":
-		shape := regexp.MustCompile(`^[a-z0-9]+\.[a-z0-9-]+\.[a-z0-9-]+$`)
-		for _, arguments := range failurePaths() {
-			body, result, parsed := failureBodyOf(t, binary, arguments...)
-			if !parsed {
-				return fail("%v emitted no body: exit %d", arguments, result.status), true
-			}
-			code, ok := body["error"].(map[string]any)["code"].(string)
-			if !ok {
-				t.Fatalf("code has an unexpected type")
-			}
-			if !shape.MatchString(code) {
-				return fail("%q is not shaped tool.area.reason", code), true
-			}
-		}
-		return pass(), true
+		return probeOutputErrorCodesAreNamespaced(t, binary), true
 
 	case "cli.output.error-code-vocabulary-is-closed":
-		published := publishedCodes(t)
-		for _, arguments := range failurePaths() {
-			body, _, parsed := failureBodyOf(t, binary, arguments...)
-			if !parsed {
-				return fail("%v emitted no body", arguments), true
-			}
-			code, ok := body["error"].(map[string]any)["code"].(string)
-			if !ok {
-				t.Fatalf("code has an unexpected type")
-			}
-			if !published[code] {
-				return fail("%q is returned but not published", code), true
-			}
-		}
-		return pass(), true
+		return probeOutputErrorCodeVocabularyIsClosed(t, binary), true
 	}
 
 	return outcome{}, false
+}
+
+// probeOutputErrorCodesAreNamespaced measures cli.output.error-codes-are-namespaced.
+func probeOutputErrorCodesAreNamespaced(t *testing.T, binary string) outcome {
+	t.Helper()
+
+	shape := regexp.MustCompile(`^[a-z0-9]+\.[a-z0-9-]+\.[a-z0-9-]+$`)
+	for _, arguments := range failurePaths() {
+		body, result, parsed := failureBodyOf(t, binary, arguments...)
+		if !parsed {
+			return fail("%v emitted no body: exit %d", arguments, result.status)
+		}
+		code, ok := body["error"].(map[string]any)["code"].(string)
+		if !ok {
+			t.Fatalf("code has an unexpected type")
+		}
+		if !shape.MatchString(code) {
+			return fail("%q is not shaped tool.area.reason", code)
+		}
+	}
+	return pass()
+}
+
+// probeOutputErrorCodeVocabularyIsClosed measures cli.output.error-code-vocabulary-is-closed.
+func probeOutputErrorCodeVocabularyIsClosed(t *testing.T, binary string) outcome {
+	t.Helper()
+
+	published := publishedCodes(t)
+	for _, arguments := range failurePaths() {
+		body, _, parsed := failureBodyOf(t, binary, arguments...)
+		if !parsed {
+			return fail("%v emitted no body", arguments)
+		}
+		code, ok := body["error"].(map[string]any)["code"].(string)
+		if !ok {
+			t.Fatalf("code has an unexpected type")
+		}
+		if !published[code] {
+			return fail("%q is returned but not published", code)
+		}
+	}
+	return pass()
 }
 
 func probeOutput(t *testing.T, binary, assertionID string) (outcome, bool) {
@@ -691,57 +834,85 @@ func probeOutput(t *testing.T, binary, assertionID string) (outcome, bool) {
 
 	switch assertionID {
 	case "cli.exit.every-status-is-published":
-		missing := probeOutputStep1(t, binary)
-		if len(missing) > 0 {
-			return fail("--help does not document the status(es) %s", strings.Join(missing, ", ")), true
-		}
-		return pass(), true
+		return probeExitEveryStatusIsPublished(t, binary), true
 
 	case "cli.exit.negative-result-is-one":
-		// `history` filtered to a source no run can have used: the question was
-		// asked and answered, and the answer is that there is nothing.
-		result := invoke(t, binary, "history", "--source", "no-such-source-anywhere")
-		if result.status == 1 {
-			return pass(), true
-		}
-		return fail("expected exit 1 for an empty result, observed %d", result.status), true
+		return probeExitNegativeResultIsOne(t, binary), true
 
 	case "cli.output.error-body-required-fields":
-		body, result, parsed := failureBodyOf(t, binary, "--output", "json", "--no-such-flag")
-		if !parsed {
-			return fail("no machine-readable body on stderr: %q", first(result.stderr, 80)), true
-		}
-		for _, field := range []string{"schemaVersion", "error"} {
-			if _, present := body[field]; !present {
-				return fail("the body omits the required field %q", field), true
-			}
-		}
-		failureFields, ok := body["error"].(map[string]any)
-		if !ok {
-			return fail("error is not an object"), true
-		}
-		for _, field := range []string{"code", "message"} {
-			if value, present := failureFields[field]; !present || value == "" {
-				return fail("the body omits the required field error.%s", field), true
-			}
-		}
-		return pass(), true
+		return probeOutputErrorBodyRequiredFields(t, binary), true
 
 	case "cli.output.machine-readable-is-escape-free":
-		result := invoke(t, binary, "--output", "json", "--color", "always", "--no-such-flag")
-		index := strings.Index(result.stderr, "\n{")
-		switch {
-		case result.stdout != "":
-			return fail("a failed invocation wrote %d bytes to stdout", len(result.stdout)), true
-		case index < 0:
-			return fail("no machine-readable body was written"), true
-		case strings.Contains(result.stderr[index:], "\x1b"):
-			return fail("the body carries escape bytes although it is read by a parser"), true
-		}
-		return pass(), true
+		return probeOutputMachineReadableIsEscapeFree(t, binary), true
 	}
 
 	return outcome{}, false
+}
+
+// probeExitEveryStatusIsPublished measures cli.exit.every-status-is-published.
+func probeExitEveryStatusIsPublished(t *testing.T, binary string) outcome {
+	t.Helper()
+
+	missing := probeOutputStep1(t, binary)
+	if len(missing) > 0 {
+		return fail("--help does not document the status(es) %s", strings.Join(missing, ", "))
+	}
+	return pass()
+}
+
+// probeExitNegativeResultIsOne measures cli.exit.negative-result-is-one.
+func probeExitNegativeResultIsOne(t *testing.T, binary string) outcome {
+	t.Helper()
+
+	// `history` filtered to a source no run can have used: the question was
+	// asked and answered, and the answer is that there is nothing.
+	result := invoke(t, binary, "history", "--source", "no-such-source-anywhere")
+	if result.status == 1 {
+		return pass()
+	}
+	return fail("expected exit 1 for an empty result, observed %d", result.status)
+}
+
+// probeOutputErrorBodyRequiredFields measures cli.output.error-body-required-fields.
+func probeOutputErrorBodyRequiredFields(t *testing.T, binary string) outcome {
+	t.Helper()
+
+	body, result, parsed := failureBodyOf(t, binary, "--output", "json", "--no-such-flag")
+	if !parsed {
+		return fail("no machine-readable body on stderr: %q", first(result.stderr, 80))
+	}
+	for _, field := range []string{"schemaVersion", "error"} {
+		if _, present := body[field]; !present {
+			return fail("the body omits the required field %q", field)
+		}
+	}
+	failureFields, ok := body["error"].(map[string]any)
+	if !ok {
+		return fail("error is not an object")
+	}
+	for _, field := range []string{"code", "message"} {
+		if value, present := failureFields[field]; !present || value == "" {
+			return fail("the body omits the required field error.%s", field)
+		}
+	}
+	return pass()
+}
+
+// probeOutputMachineReadableIsEscapeFree measures cli.output.machine-readable-is-escape-free.
+func probeOutputMachineReadableIsEscapeFree(t *testing.T, binary string) outcome {
+	t.Helper()
+
+	result := invoke(t, binary, "--output", "json", "--color", "always", "--no-such-flag")
+	index := strings.Index(result.stderr, "\n{")
+	switch {
+	case result.stdout != "":
+		return fail("a failed invocation wrote %d bytes to stdout", len(result.stdout))
+	case index < 0:
+		return fail("no machine-readable body was written")
+	case strings.Contains(result.stderr[index:], "\x1b"):
+		return fail("the body carries escape bytes although it is read by a parser")
+	}
+	return pass()
 }
 
 // probeOutputStep1 is one step of probeOutput.
@@ -764,47 +935,82 @@ func probeOther(t *testing.T, binary, assertionID string) (outcome, bool) {
 
 	switch assertionID {
 	case "cli.output.mode-is-explicit":
-		// stdout is a pipe here and no machine-readable flag was given.
-		result := invoke(t, binary, "status")
-		if strings.HasPrefix(strings.TrimSpace(result.stdout), "{") {
-			return fail("machine-readable output was emitted without an explicit flag"), true
-		}
-		return pass(), true
+		return probeOutputModeIsExplicit(t, binary), true
 
 	case "cli.diagnostics.carry-no-secret":
-		secret := "s3cr3t-token-do-not-print"
-		result := invokeWithEnvironment(t, binary,
-			[]string{"HIPPO_TEST_CREDENTIAL=" + secret, "AWS_SECRET_ACCESS_KEY=" + secret},
-			"--output", "json", "--no-such-flag")
-		if strings.Contains(result.stderr, secret) || strings.Contains(result.stdout, secret) {
-			return fail("a credential in the environment reached the diagnostics"), true
-		}
-		return pass(), true
+		return probeDiagnosticsCarryNoSecret(t, binary), true
 
 	case "cli.diagnostics.name-the-tool-first":
-		result := invoke(t, binary, "--no-such-flag")
-		if strings.HasPrefix(result.stderr, "hippo:") ||
-			strings.HasPrefix(result.stderr, "Error:") {
-			return pass(), true
-		}
-		return fail("the diagnostic does not begin with the tool name: %q", first(result.stderr, 40)), true
+		return probeDiagnosticsNameTheToolFirst(t, binary), true
 
 	case "cli.stdin.not-read-unless-selected":
-		result := invoke(t, binary, "status")
-		if result.status == 0 {
-			return pass(), true
-		}
-		return fail("a run selecting no standard input did not complete: exit %d", result.status), true
+		return probeStdinNotReadUnlessSelected(t, binary), true
 
 	case "cli.terminal.no-escapes-in-a-pipe":
-		result := invoke(t, binary, "status")
-		if strings.ContainsRune(result.stdout, '\x1b') {
-			return fail("escape bytes reached a piped stdout"), true
-		}
-		return pass(), true
+		return probeTerminalNoEscapesInAPipe(t, binary), true
 	}
 
 	return outcome{}, false
+}
+
+// probeOutputModeIsExplicit measures cli.output.mode-is-explicit.
+func probeOutputModeIsExplicit(t *testing.T, binary string) outcome {
+	t.Helper()
+
+	// stdout is a pipe here and no machine-readable flag was given.
+	result := invoke(t, binary, "status")
+	if strings.HasPrefix(strings.TrimSpace(result.stdout), "{") {
+		return fail("machine-readable output was emitted without an explicit flag")
+	}
+	return pass()
+}
+
+// probeDiagnosticsCarryNoSecret measures cli.diagnostics.carry-no-secret.
+func probeDiagnosticsCarryNoSecret(t *testing.T, binary string) outcome {
+	t.Helper()
+
+	secret := "s3cr3t-token-do-not-print"
+	result := invokeWithEnvironment(t, binary,
+		[]string{"HIPPO_TEST_CREDENTIAL=" + secret, "AWS_SECRET_ACCESS_KEY=" + secret},
+		"--output", "json", "--no-such-flag")
+	if strings.Contains(result.stderr, secret) || strings.Contains(result.stdout, secret) {
+		return fail("a credential in the environment reached the diagnostics")
+	}
+	return pass()
+}
+
+// probeDiagnosticsNameTheToolFirst measures cli.diagnostics.name-the-tool-first.
+func probeDiagnosticsNameTheToolFirst(t *testing.T, binary string) outcome {
+	t.Helper()
+
+	result := invoke(t, binary, "--no-such-flag")
+	if strings.HasPrefix(result.stderr, "hippo:") ||
+		strings.HasPrefix(result.stderr, "Error:") {
+		return pass()
+	}
+	return fail("the diagnostic does not begin with the tool name: %q", first(result.stderr, 40))
+}
+
+// probeStdinNotReadUnlessSelected measures cli.stdin.not-read-unless-selected.
+func probeStdinNotReadUnlessSelected(t *testing.T, binary string) outcome {
+	t.Helper()
+
+	result := invoke(t, binary, "status")
+	if result.status == 0 {
+		return pass()
+	}
+	return fail("a run selecting no standard input did not complete: exit %d", result.status)
+}
+
+// probeTerminalNoEscapesInAPipe measures cli.terminal.no-escapes-in-a-pipe.
+func probeTerminalNoEscapesInAPipe(t *testing.T, binary string) outcome {
+	t.Helper()
+
+	result := invoke(t, binary, "status")
+	if strings.ContainsRune(result.stdout, '\x1b') {
+		return fail("escape bytes reached a piped stdout")
+	}
+	return pass()
 }
 
 func first(text string, count int) string {
