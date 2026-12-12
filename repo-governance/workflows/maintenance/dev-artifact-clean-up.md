@@ -5,6 +5,13 @@
 A task, plan, or investigation has finished, and it produced artifacts that were useful during the work and are not part
 of its result.
 
+A delivery landing on the default branch also starts this workflow, immediately and in the same session: whoever merged
+the pull request into `origin/main`, pushed to `origin/main`, or committed to local `main` runs it for exactly the
+artifacts that delivery created — the task worktree and branch, the regenerable build output and build cache it
+produced, and its `local-tmp/` scratch — before starting other work. Leaving the delivery's worktree in place while the
+next unit starts, or waiting until a session ends, violates this rule. This trigger is enforced by instruction alone,
+with no deterministic check: only the delivering actor can prove which artifacts the delivery created.
+
 ## Sequence
 
 1. **Enumerate what the task created.** Scratch directories, generated reports, temporary scripts, downloaded fixtures,
