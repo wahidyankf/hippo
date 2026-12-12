@@ -422,6 +422,14 @@ func TestRuntimeDisplayUnknownRegistryBlocksOrphanPruning(t *testing.T) {
 	}
 }
 
+// mkdirDisplayRegistryEntry creates one private directory of the coordination root.
+func mkdirDisplayRegistryEntry(t *testing.T, root, name string) {
+	t.Helper()
+	if err := os.Mkdir(filepath.Join(root, name), 0o700); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func setupUnknownDisplayRegistry(t *testing.T, root, state string) {
 	t.Helper()
 	path, data := "reservations.json", `{"schemaVersion":999}`
@@ -430,25 +438,19 @@ func setupUnknownDisplayRegistry(t *testing.T, root, state string) {
 	case "corrupt-ledger":
 		data = "{"
 	case "unsupported-session", "malformed-session", "session-link":
-		if err := os.Mkdir(filepath.Join(root, "sessions"), 0o700); err != nil {
-			t.Fatal(err)
-		}
+		mkdirDisplayRegistryEntry(t, root, "sessions")
 		path = filepath.Join("sessions", strings.Repeat("a", 32)+".json")
 		if state == "malformed-session" {
 			data = "{"
 		}
 	case "identity-link":
-		if err := os.Mkdir(filepath.Join(root, "reservation-identities"), 0o700); err != nil {
-			t.Fatal(err)
-		}
+		mkdirDisplayRegistryEntry(t, root, "reservation-identities")
 		path = filepath.Join("reservation-identities", displayContractToken+".lock")
 	case "unsupported-marker":
 		path = "coordination-mode.json"
 		data = `{"schemaVersion":999,"mode":"future"}`
 	case "unknown-heavy":
-		if err := os.Mkdir(filepath.Join(root, "heavy.lock"), 0o700); err != nil {
-			t.Fatal(err)
-		}
+		mkdirDisplayRegistryEntry(t, root, "heavy.lock")
 		path = filepath.Join("heavy.lock", "unknown")
 	}
 	setupUnknownDisplayRegistryChecks(t, state, root, path, data)

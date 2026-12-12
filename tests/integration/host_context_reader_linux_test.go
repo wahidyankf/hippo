@@ -20,6 +20,32 @@ func contextReaderBaseline(_ *testing.T) map[int]bool { return nil }
 
 // Fstat compares metadata of our unique FIFO only. It does not open or read
 // any process descriptor's contents, and acknowledgement precedes cancellation.
+// findHostReaderDescriptor looks through this process's open descriptors for the one that refers to the FIFO.
+func findHostReaderDescriptor(t *testing.T, identity syscall.Stat_t) (hostReaderIdentity, bool) {
+	t.Helper()
+	directory, err := os.Open("/dev/fd")
+	if err != nil {
+		t.Fatal(err)
+	}
+	entries, readError := directory.Readdirnames(-1)
+	closeError := directory.Close()
+	if readError != nil || closeError != nil {
+		t.Fatalf("enumerate descriptor names: %v, close: %v", readError, closeError)
+	}
+	for _, entry := range entries {
+		descriptor, err := strconv.Atoi(entry)
+		if err != nil {
+			continue
+		}
+		var current syscall.Stat_t
+		if err := syscall.Fstat(descriptor, &current); err == nil && current.Dev == identity.Dev && current.Ino == identity.Ino {
+			assertHostReaderFlags(t, descriptor)
+			return hostReaderIdentity{descriptor: descriptor, metadata: current}, true
+		}
+	}
+	return hostReaderIdentity{}, false
+}
+
 func waitHostReaderAcquisition(t *testing.T, path string, finished chan hostReadResult, _ map[int]bool) hostReaderIdentity {
 	t.Helper()
 	var identity syscall.Stat_t
@@ -31,25 +57,8 @@ func waitHostReaderAcquisition(t *testing.T, path string, finished chan hostRead
 	ticker := time.NewTicker(time.Millisecond)
 	defer ticker.Stop()
 	for {
-		directory, err := os.Open("/dev/fd")
-		if err != nil {
-			t.Fatal(err)
-		}
-		entries, readError := directory.Readdirnames(-1)
-		closeError := directory.Close()
-		if readError != nil || closeError != nil {
-			t.Fatalf("enumerate descriptor names: %v, close: %v", readError, closeError)
-		}
-		for _, entry := range entries {
-			descriptor, err := strconv.Atoi(entry)
-			if err != nil {
-				continue
-			}
-			var current syscall.Stat_t
-			if err := syscall.Fstat(descriptor, &current); err == nil && current.Dev == identity.Dev && current.Ino == identity.Ino {
-				assertHostReaderFlags(t, descriptor)
-				return hostReaderIdentity{descriptor: descriptor, metadata: current}
-			}
+		if acquired, found := findHostReaderDescriptor(t, identity); found {
+			return acquired
 		}
 		select {
 		case result := <-finished:

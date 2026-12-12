@@ -329,24 +329,7 @@ func TestCompiledConformanceSignalCleansDescendantsAndReconciles(t *testing.T) {
 	if err := command.Start(); err != nil {
 		t.Fatal(err)
 	}
-	deadline := time.Now().Add(3 * time.Second)
-	childPID := 0
-	for {
-		data, err := os.ReadFile(childPIDPath)
-		if err == nil {
-			if _, err := fmt.Sscan(string(data), &childPID); err != nil {
-				t.Fatalf("fmt.Sscan: %v", err)
-			}
-		}
-		if childPID > 0 {
-			break
-		}
-		if time.Now().After(deadline) {
-			_ = command.Process.Kill() //nolint:errcheck // The process may already have exited; this only makes sure it is gone.
-			t.Fatal("compiled descendant did not start")
-		}
-		time.Sleep(time.Millisecond)
-	}
+	childPID := awaitCompiledDescendantPID(t, command, childPIDPath)
 	if err := command.Process.Signal(syscall.SIGTERM); err != nil {
 		t.Fatal(err)
 	}
@@ -361,11 +344,40 @@ func TestCompiledConformanceSignalCleansDescendantsAndReconciles(t *testing.T) {
 		_ = command.Process.Kill() //nolint:errcheck // The process may already have exited; this only makes sure it is gone.
 		t.Fatal("compiled cancellation was not bounded")
 	}
-	deadline = time.Now().Add(30 * time.Second)
+	awaitCompiledDescendantGone(t, childPID)
+}
+
+// awaitCompiledDescendantPID waits up to three seconds for the gate's descendant to record its process ID.
+func awaitCompiledDescendantPID(t *testing.T, command *exec.Cmd, childPIDPath string) int {
+	t.Helper()
+	deadline := time.Now().Add(3 * time.Second)
+	childPID := 0
+	for {
+		data, err := os.ReadFile(childPIDPath)
+		if err == nil {
+			if _, err := fmt.Sscan(string(data), &childPID); err != nil {
+				t.Fatalf("fmt.Sscan: %v", err)
+			}
+		}
+		if childPID > 0 {
+			return childPID
+		}
+		if time.Now().After(deadline) {
+			_ = command.Process.Kill() //nolint:errcheck // The process may already have exited; this only makes sure it is gone.
+			t.Fatal("compiled descendant did not start")
+		}
+		time.Sleep(time.Millisecond)
+	}
+}
+
+// awaitCompiledDescendantGone waits up to thirty seconds for the cancelled gate's descendant to exit.
+func awaitCompiledDescendantGone(t *testing.T, childPID int) {
+	t.Helper()
+	deadline := time.Now().Add(30 * time.Second)
 	for {
 		err := syscall.Kill(childPID, 0)
 		if errors.Is(err, syscall.ESRCH) {
-			break
+			return
 		}
 		if time.Now().After(deadline) {
 			_ = syscall.Kill(childPID, syscall.SIGKILL) //nolint:errcheck // The process may already have exited; this only makes sure it is gone.
