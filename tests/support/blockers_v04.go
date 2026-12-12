@@ -75,6 +75,12 @@ func requireV04UnknownIdentityError(root string) error {
 	if err = os.Remove(identityPath); err != nil {
 		return err
 	}
+	return requireV04UnknownIdentityErrorStep1(identityPath, root, session, ledgerPath, before)
+}
+
+// requireV04UnknownIdentityErrorStep1 is one step of requireV04UnknownIdentityError.
+func requireV04UnknownIdentityErrorStep1(identityPath, root string, session *guard.Session, ledgerPath string, before []byte) error {
+	var err error
 	if err = os.Symlink(filepath.Base(identityPath), identityPath); err != nil {
 		return err
 	}
@@ -151,6 +157,11 @@ func requireV04UnreadableSessionInventory(root string) error {
 	if err := os.MkdirAll(root, 0o700); err != nil {
 		return err
 	}
+	return requireV04UnreadableSessionInventoryStep2(inventoryPath, before, root)
+}
+
+// requireV04UnreadableSessionInventoryStep2 is one step of requireV04UnreadableSessionInventory.
+func requireV04UnreadableSessionInventoryStep2(inventoryPath string, before []byte, root string) error {
 	if err := os.WriteFile(inventoryPath, before, 0o600); err != nil {
 		return err
 	}
@@ -169,6 +180,11 @@ func requireV04UnreadableSessionInventory(root string) error {
 		//nolint:errorlint // The diagnostic intentionally reports several independent fixture outcomes.
 		return fmt.Errorf("unreadable compatibility inventory did not fail closed: session=%v marker=%v admission=%v read=%v", session != nil, markerPresent, admissionError, readError)
 	}
+	return requireV04UnreadableSessionInventoryStep1(admissionError, root, inventoryPath, before)
+}
+
+// requireV04UnreadableSessionInventoryStep1 is one step of requireV04UnreadableSessionInventory.
+func requireV04UnreadableSessionInventoryStep1(admissionError error, root, inventoryPath string, before []byte) error {
 	if strings.Contains(admissionError.Error(), root) || strings.Contains(admissionError.Error(), inventoryPath) || !strings.Contains(admissionError.Error(), "inspect") {
 		return errors.New("compatibility inventory error lacks private recovery guidance")
 	}
@@ -186,6 +202,11 @@ func requireV04FailedStaleHeavyCleanup(root string) error {
 	if err := os.WriteFile(ownerPath, before, 0o600); err != nil {
 		return err
 	}
+	return requireV04FailedStaleHeavyCleanupStep2(heavyPath, root, ownerPath, before)
+}
+
+// requireV04FailedStaleHeavyCleanupStep2 is one step of requireV04FailedStaleHeavyCleanup.
+func requireV04FailedStaleHeavyCleanupStep2(heavyPath, root, ownerPath string, before []byte) error {
 	if err := os.Chmod(heavyPath, 0o500); err != nil {
 		return err
 	}
@@ -208,6 +229,12 @@ func requireV04FailedStaleHeavyCleanup(root string) error {
 		//nolint:errorlint // The diagnostic intentionally reports several independent fixture outcomes.
 		return fmt.Errorf("failed stale-heavy cleanup did not fail closed: session=%v marker=%v admission=%v read=%v", session != nil, markerPresent, admissionError, readError)
 	}
+	return requireV04FailedStaleHeavyCleanupStep1(admissionError, root, heavyPath, ownerPath, before)
+}
+
+// requireV04FailedStaleHeavyCleanupStep1 is one step of requireV04FailedStaleHeavyCleanup.
+func requireV04FailedStaleHeavyCleanupStep1(admissionError error, root, heavyPath, ownerPath string, before []byte) error {
+	var markerError error
 	if strings.Contains(admissionError.Error(), root) || strings.Contains(admissionError.Error(), heavyPath) {
 		return errors.New("stale-heavy cleanup error exposed a private path")
 	}
@@ -273,6 +300,12 @@ func requireV04SequenceExhaustion(root string) error {
 		//nolint:errorlint // The diagnostic intentionally reports several independent fixture outcomes.
 		return fmt.Errorf("live maximum sequence mutated: candidate=%v admission=%v read=%v", candidate != nil, admissionError, readError)
 	}
+	return requireV04SequenceExhaustionStep1(root)
+}
+
+// requireV04SequenceExhaustionStep1 is one step of requireV04SequenceExhaustion.
+func requireV04SequenceExhaustionStep1(root string) error {
+	var err error
 
 	staleRoot := filepath.Join(root, "stale")
 	if err = os.MkdirAll(staleRoot, 0o700); err != nil {
@@ -321,6 +354,11 @@ func requireV04WaiterAggregateOverflow(root string) error {
 	if err != nil {
 		return err
 	}
+	return requireV04WaiterAggregateOverflowStep1(root, owner, maximum)
+}
+
+// requireV04WaiterAggregateOverflowStep1 is one step of requireV04WaiterAggregateOverflow.
+func requireV04WaiterAggregateOverflowStep1(root string, owner *guard.Session, maximum guard.ReservationVector) error {
 	defer func() { _ = guard.ReleaseReservation(root, owner) }() //nolint:errcheck // Teardown after the assertions; the code under test may already have released it.
 	plan := guard.ReservationPlan{Capacity: maximum, Requested: maximum, Allocated: maximum}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -384,7 +422,11 @@ func (driver *Driver) requireCheckedMiBConversionV04(root string) error {
 			return fmt.Errorf("overflowing config MiB was not rejected before multiplication: %w", loadError)
 		}
 	}
+	return requireCheckedMiBConversionV04Step1(root, maximum, driver)
+}
 
+// requireCheckedMiBConversionV04Step1 is one step of requireCheckedMiBConversionV04.
+func requireCheckedMiBConversionV04Step1(root string, maximum int64, driver *Driver) error {
 	overflowConfig := filepath.Join(root, "cli.json")
 	if err := os.WriteFile(overflowConfig, []byte(`{"schemaVersion":2}`), 0o600); err != nil {
 		return err
@@ -437,6 +479,11 @@ func requireV04CustomProfileReservation(root string) error {
 	if configured.Coordination.OwnerShares["local-constrained"] != 2 {
 		return fmt.Errorf("custom constrained share=%d want=2", configured.Coordination.OwnerShares["local-constrained"])
 	}
+	return requireV04CustomProfileReservationStep1(configured, root)
+}
+
+// requireV04CustomProfileReservationStep1 is one step of requireV04CustomProfileReservation.
+func requireV04CustomProfileReservationStep1(configured config.Result, root string) error {
 	sample := healthySample(time.Now())
 	sample.AvailableParallelism = 9
 	sample.PhysicalMemoryBytes = 8 * policy.GiB
@@ -561,6 +608,11 @@ func requireV04BoundedRemoteObservation(root string) error {
 	if err != nil || !selected {
 		return fmt.Errorf("select bounded-observation victim: selected=%v error=%w", selected, err)
 	}
+	return requireV04BoundedRemoteObservationStep1(root, victim)
+}
+
+// requireV04BoundedRemoteObservationStep1 is one step of requireV04BoundedRemoteObservation.
+func requireV04BoundedRemoteObservationStep1(root string, victim guard.ReservationOwner) error {
 	lock, err := holdCoordinationMutation(root)
 	if err != nil {
 		return err
@@ -765,6 +817,11 @@ func requireV04CancelledWaiterCleanup(root string) error {
 		}
 		result <- acquireError
 	}()
+	return requireV04CancelledWaiterCleanupStep1(root, cancel, result)
+}
+
+// requireV04CancelledWaiterCleanupStep1 is one step of requireV04CancelledWaiterCleanup.
+func requireV04CancelledWaiterCleanupStep1(root string, cancel context.CancelFunc, result chan error) error {
 	ledgerPath := filepath.Join(root, "reservations.json")
 	deadline := time.Now().Add(fixtureLivenessWait)
 	for {
@@ -955,14 +1012,7 @@ func requireV04SupervisorDeathOwnership(root string) error {
 	if output, buildError := build.CombinedOutput(); buildError != nil {
 		return fmt.Errorf("build compiled guard fixture: %s: %w", output, buildError)
 	}
-	childPIDPath := filepath.Join(root, "long-child-pid")
-	sharedRoot := filepath.Join(root, "shared")
-	guardCommand := exec.CommandContext(context.Background(), binary, "-test.run=^TestCompiledGuardHelper$", "-test.count=1")
-	guardCommand.Env = append(os.Environ(),
-		"HIPPO_COMPILED_GUARD_HELPER=supervisor-death", "HIPPO_COMPILED_GUARD_ROOT="+sharedRoot,
-		"LONG_CHILD_PID="+childPIDPath,
-	)
-	guardStderrPath := filepath.Join(root, "guard-stderr")
+	childPIDPath, sharedRoot, guardCommand, guardStderrPath := requireV04SupervisorDeathOwnershipStep2(root, binary)
 	guardStderr, err := os.OpenFile(guardStderrPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
 	if err != nil {
 		return err
@@ -987,10 +1037,8 @@ func requireV04SupervisorDeathOwnership(root string) error {
 	deadline := time.Now().Add(5 * time.Second)
 	var childPID int
 	for {
-		select {
-		case waitError := <-guardExited:
-			return fmt.Errorf("compiled guard exited before child start: %w: %s", waitError, readGuardStderr())
-		default:
+		if stepError := requireV04SupervisorDeathOwnershipStep3(guardExited, readGuardStderr); stepError != nil {
+			return stepError
 		}
 		data, readError := os.ReadFile(childPIDPath)
 		if readError == nil {
@@ -1023,6 +1071,39 @@ func requireV04SupervisorDeathOwnership(root string) error {
 	if err = syscall.Kill(-childPID, syscall.SIGKILL); err != nil && !errors.Is(err, syscall.ESRCH) {
 		return err
 	}
+	return requireV04SupervisorDeathOwnershipStep1(sharedRoot)
+}
+
+// requireV04SupervisorDeathOwnershipStep2 is one step of requireV04SupervisorDeathOwnership.
+func requireV04SupervisorDeathOwnershipStep2(root, binary string) (string, string, *exec.Cmd, string) {
+	childPIDPath := filepath.Join(root, "long-child-pid")
+	sharedRoot := filepath.Join(root, "shared")
+	guardCommand := exec.CommandContext(context.Background(), binary, "-test.run=^TestCompiledGuardHelper$", "-test.count=1")
+	guardCommand.Env = append(os.Environ(),
+		"HIPPO_COMPILED_GUARD_HELPER=supervisor-death", "HIPPO_COMPILED_GUARD_ROOT="+sharedRoot,
+		"LONG_CHILD_PID="+childPIDPath,
+	)
+	guardStderrPath := filepath.Join(root, "guard-stderr")
+
+	return childPIDPath, sharedRoot, guardCommand, guardStderrPath
+}
+
+// requireV04SupervisorDeathOwnershipStep3 is one step of requireV04SupervisorDeathOwnership.
+func requireV04SupervisorDeathOwnershipStep3(guardExited chan error, readGuardStderr func() string) error {
+	select {
+	case waitError := <-guardExited:
+		return fmt.Errorf("compiled guard exited before child start: %w: %s", waitError, readGuardStderr())
+	default:
+	}
+
+	return nil
+}
+
+// requireV04SupervisorDeathOwnershipStep1 is one step of requireV04SupervisorDeathOwnership.
+func requireV04SupervisorDeathOwnershipStep1(sharedRoot string) error {
+	var deadline time.Time
+	var totals guard.ReservationTotals
+	var statusError error
 	deadline = time.Now().Add(fixtureLivenessWait)
 	for {
 		totals, statusError = guard.ReservationStatus(context.Background(), sharedRoot)
@@ -1236,6 +1317,12 @@ func requireV04PortSupervisorLifetime(root string) error {
 		return fmt.Errorf("build port supervisor fixture: %s: %w", output, buildError)
 	}
 	childPIDPath := filepath.Join(root, "port-child-pid")
+	return requireV04PortSupervisorLifetimeStep2(root, binary, childPIDPath)
+}
+
+// requireV04PortSupervisorLifetimeStep2 is one step of requireV04PortSupervisorLifetime.
+func requireV04PortSupervisorLifetimeStep2(root, binary, childPIDPath string) error {
+	var err error
 	sharedRoot := filepath.Join(root, "shared")
 	leaseRoot := filepath.Join(root, "port-leases")
 	const port = 23_741
@@ -1271,7 +1358,7 @@ func requireV04PortSupervisorLifetime(root string) error {
 
 		return errors.New("supervisor death released a live child port lease")
 	}
-	if err = syscall.Kill(-childPID, syscall.SIGKILL); err != nil && !errors.Is(err, syscall.ESRCH) {
+	if err := requireV04PortSupervisorLifetimeStep1(childPID); err != nil {
 		return err
 	}
 	deadline := time.Now().Add(fixtureLivenessWait)
@@ -1285,6 +1372,16 @@ func requireV04PortSupervisorLifetime(root string) error {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
+}
+
+// requireV04PortSupervisorLifetimeStep1 is one step of requireV04PortSupervisorLifetime.
+func requireV04PortSupervisorLifetimeStep1(childPID int) error {
+	var err error
+	if err = syscall.Kill(-childPID, syscall.SIGKILL); err != nil && !errors.Is(err, syscall.ESRCH) {
+		return err
+	}
+
+	return nil
 }
 
 // awaitProcessGone waits boundedly until pid names no process, so a check
@@ -1324,21 +1421,8 @@ func waitForPIDFileV04(path string, timeout time.Duration) (int, error) {
 func requireV04BackgroundDescendantLifetime(root string) error {
 	helperSource := filepath.Join(root, "background-helper.go")
 	helperBinary := filepath.Join(root, "background-helper")
-	source := `package main
-import ("fmt"; "os"; "os/exec")
-func main() {
-	command := exec.Command("/bin/sh", "-c", "sleep 10")
-	if err := command.Start(); err != nil { panic(err) }
-	data := []byte(fmt.Sprintf("%d %d", os.Getpid(), command.Process.Pid))
-	if err := os.WriteFile(os.Getenv("DESCENDANT_PIDS"), data, 0600); err != nil { panic(err) }
-}
-`
-	if err := os.WriteFile(helperSource, []byte(source), 0o600); err != nil {
+	if err := requireV04BackgroundDescendantLifetimeStep1(helperSource, helperBinary); err != nil {
 		return err
-	}
-	build := exec.CommandContext(context.Background(), "go", "build", "-o", helperBinary, helperSource)
-	if output, err := build.CombinedOutput(); err != nil {
-		return fmt.Errorf("build background descendant fixture: %s: %w", output, err)
 	}
 	sharedRoot := filepath.Join(root, "shared")
 	leaseRoot := filepath.Join(root, "ports")
@@ -1422,9 +1506,8 @@ func main() {
 	}
 }
 
-func requireV04InheritedDescendantLifetime(root string) error {
-	helperSource := filepath.Join(root, "inherited-background-helper.go")
-	helperBinary := filepath.Join(root, "inherited-background-helper")
+// requireV04BackgroundDescendantLifetimeStep1 is one step of requireV04BackgroundDescendantLifetime.
+func requireV04BackgroundDescendantLifetimeStep1(helperSource, helperBinary string) error {
 	source := `package main
 import ("fmt"; "os"; "os/exec")
 func main() {
@@ -1439,7 +1522,17 @@ func main() {
 	}
 	build := exec.CommandContext(context.Background(), "go", "build", "-o", helperBinary, helperSource)
 	if output, err := build.CombinedOutput(); err != nil {
-		return fmt.Errorf("build inherited descendant fixture: %s: %w", output, err)
+		return fmt.Errorf("build background descendant fixture: %s: %w", output, err)
+	}
+
+	return nil
+}
+
+func requireV04InheritedDescendantLifetime(root string) error {
+	helperSource := filepath.Join(root, "inherited-background-helper.go")
+	helperBinary := filepath.Join(root, "inherited-background-helper")
+	if err := requireV04InheritedDescendantLifetimeStep1(helperSource, helperBinary); err != nil {
+		return err
 	}
 	sharedRoot := filepath.Join(root, "inherited-shared")
 	leaseRoot := filepath.Join(root, "inherited-ports")
@@ -1526,6 +1619,28 @@ func main() {
 	return nil
 }
 
+// requireV04InheritedDescendantLifetimeStep1 is one step of requireV04InheritedDescendantLifetime.
+func requireV04InheritedDescendantLifetimeStep1(helperSource, helperBinary string) error {
+	source := `package main
+import ("fmt"; "os"; "os/exec")
+func main() {
+	command := exec.Command("/bin/sh", "-c", "sleep 10")
+	if err := command.Start(); err != nil { panic(err) }
+	data := []byte(fmt.Sprintf("%d %d", os.Getpid(), command.Process.Pid))
+	if err := os.WriteFile(os.Getenv("DESCENDANT_PIDS"), data, 0600); err != nil { panic(err) }
+}
+`
+	if err := os.WriteFile(helperSource, []byte(source), 0o600); err != nil {
+		return err
+	}
+	build := exec.CommandContext(context.Background(), "go", "build", "-o", helperBinary, helperSource)
+	if output, err := build.CombinedOutput(); err != nil {
+		return fmt.Errorf("build inherited descendant fixture: %s: %w", output, err)
+	}
+
+	return nil
+}
+
 func readOnlySummaryV04(root string) (evidencedomain.RunSummary, error) {
 	entries, err := os.ReadDir(root)
 	if err != nil {
@@ -1603,6 +1718,11 @@ func requireV04ShortOverlapPeak(root string) error {
 	if run.err != nil || run.code != 0 {
 		return fmt.Errorf("short-overlap guarded run: exit=%d error=%w", run.code, run.err)
 	}
+	return requireV04ShortOverlapPeakStep1(scenarioRoot)
+}
+
+// requireV04ShortOverlapPeakStep1 is one step of requireV04ShortOverlapPeak.
+func requireV04ShortOverlapPeakStep1(scenarioRoot string) error {
 	summary, err := readOnlySummaryV04(scenarioRoot)
 	if err != nil || summary.PeakOwnerCount != 2 {
 		return fmt.Errorf("short-overlap peak=%d want=2: %w", summary.PeakOwnerCount, err)
@@ -1615,6 +1735,11 @@ func requireV04AtomicTempRetention(root string) error {
 	if err := os.MkdirAll(root, 0o700); err != nil {
 		return err
 	}
+	return requireV04AtomicTempRetentionStep1(root)
+}
+
+// requireV04AtomicTempRetentionStep1 is one step of requireV04AtomicTempRetention.
+func requireV04AtomicTempRetentionStep1(root string) error {
 	protected := map[string][]byte{
 		".coordination-mode-live.tmp": []byte("coordination write\n"),
 		".reservations-live.tmp":      []byte("reservation write\n"),
@@ -1662,6 +1787,11 @@ func requireV04OrphanedAtomicTempRetention(root string) error {
 			return err
 		}
 	}
+	return requireV04OrphanedAtomicTempRetentionStep1(root, stable)
+}
+
+// requireV04OrphanedAtomicTempRetentionStep1 is one step of requireV04OrphanedAtomicTempRetention.
+func requireV04OrphanedAtomicTempRetentionStep1(root string, stable map[string][]byte) error {
 	orphans := []string{".coordination-mode-orphan.tmp", ".reservations-orphan.tmp"}
 	old := time.Now().Add(-40 * 24 * time.Hour)
 	for _, name := range orphans {
@@ -1769,6 +1899,11 @@ func requireV04ConcurrentEvidenceCleanup(root string) error {
 			return err
 		}
 	}
+	return requireV04ConcurrentEvidenceCleanupStep1(cleanupResult, churnRoot)
+}
+
+// requireV04ConcurrentEvidenceCleanupStep1 is one step of requireV04ConcurrentEvidenceCleanup.
+func requireV04ConcurrentEvidenceCleanupStep1(cleanupResult chan error, churnRoot string) error {
 	cleanupError := <-cleanupResult
 
 	type result struct {
@@ -1866,6 +2001,12 @@ func requireV04EmptyConformanceInput(root, kind string) error {
 	if err != nil {
 		return err
 	}
+	return requireV04EmptyConformanceInputStep1(caseRoot, manifest, kind)
+}
+
+// requireV04EmptyConformanceInputStep1 is one step of requireV04EmptyConformanceInput.
+func requireV04EmptyConformanceInputStep1(caseRoot string, manifest conformance.Manifest, kind string) error {
+	var err error
 	started := filepath.Join(caseRoot, "command-started")
 	manifest.Consumers[0].Gates = []conformance.Command{{Arguments: []string{
 		shellPath, "-c", childStartedArgScript, conformanceLabel, started,
@@ -1899,67 +2040,28 @@ func requireV04EmptyConformanceInput(root, kind string) error {
 	return nil
 }
 
-func requireV04CanonicalConformanceInputs(root string) error { //nolint:gocognit // One scenario exercises three coupled canonical-input invariants.
+func requireV04CanonicalConformanceInputs(root string) error {
 	caseRoot := filepath.Join(root, "canonical")
 	manifest, binary, err := conformanceFixtureV04(caseRoot)
 	if err != nil {
 		return err
 	}
+	return requireV04CanonicalConformanceInputsStep5(caseRoot, manifest, binary, root)
+}
+
+// requireV04CanonicalConformanceInputsStep5 is one step of requireV04CanonicalConformanceInputs.
+func requireV04CanonicalConformanceInputsStep5(caseRoot string, manifest conformance.Manifest, binary, root string) error {
+	var err error
 	manifestPath := filepath.Join(caseRoot, "manifest.json")
-	alias := filepath.Join(caseRoot, "consumer-alias")
-	original := manifest.Consumers[0].Path
-	other := manifest.Consumers[1].Path
-	if err = os.Symlink(original, alias); err != nil {
-		return err
-	}
-	canonicalRoot, err := filepath.EvalSymlinks(caseRoot)
-	if err != nil {
-		return err
-	}
-	canonicalOriginal, err := filepath.EvalSymlinks(original)
-	if err != nil {
-		return err
-	}
-	manifest.HIPPOBinary = filepath.Base(binary)
-	manifest.SharedRoot = "shared"
-	for index := range manifest.Consumers {
-		manifest.Consumers[index].Path = filepath.Base(manifest.Consumers[index].Path)
-	}
-	manifest.Consumers[0].Path = filepath.Base(alias)
-	manifest.Consumers[0].Bootstrap = []conformance.Command{{Arguments: []string{
-		shellPath, "-c", `rm "$1"; ln -s "$2" "$1"`, conformanceLabel, alias, other,
-	}}}
-	for index := range manifest.Consumers {
-		expected := manifest.Consumers[index].Path
-		if index == 0 {
-			expected = canonicalOriginal
-		} else {
-			expected = filepath.Join(canonicalRoot, expected)
-		}
-		manifest.Consumers[index].Gates = []conformance.Command{{Arguments: []string{
-			shellPath, "-c",
-			`test "$(pwd -P)" = "$1" && test "$(env | grep -c '^HIPPO_BIN=')" = 1 && test "$(env | grep -c '^HIPPO_ROOT=')" = 1 && test -x "$HIPPO_BIN" && test "$HIPPO_BIN" != "$2" && test "$HIPPO_ROOT" = "$3"`,
-			conformanceLabel, expected, filepath.Join(canonicalRoot, filepath.Base(binary)), filepath.Join(canonicalRoot, "shared"),
-		}}}
-	}
-	if err = writeConformanceManifestV04(manifestPath, manifest); err != nil {
-		return err
+	if stepError := requireV04CanonicalConformanceInputsStep3(caseRoot, manifest, binary, manifestPath); stepError != nil {
+		return stepError
 	}
 	previousBinary, hadBinary := os.LookupEnv("HIPPO_BIN")
 	previousRoot, hadRoot := os.LookupEnv(hippoRootEnvironment)
 	_ = os.Setenv("HIPPO_BIN", "inherited-wrong-binary")        //nolint:errcheck // Setenv fails only on an invalid name, and this name is a constant.
 	_ = os.Setenv(hippoRootEnvironment, "inherited-wrong-root") //nolint:errcheck // Setenv fails only on an invalid name, and this name is a constant.
 	defer func() {
-		if hadBinary {
-			_ = os.Setenv("HIPPO_BIN", previousBinary) //nolint:errcheck // This restores shared state on the way out; the step result is already decided.
-		} else {
-			_ = os.Unsetenv("HIPPO_BIN") //nolint:errcheck // This restores shared state on the way out; the step result is already decided.
-		}
-		if hadRoot {
-			_ = os.Setenv(hippoRootEnvironment, previousRoot) //nolint:errcheck // This restores shared state on the way out; the step result is already decided.
-		} else {
-			_ = os.Unsetenv(hippoRootEnvironment) //nolint:errcheck // This restores shared state on the way out; the step result is already decided.
-		}
+		requireV04CanonicalConformanceInputsStep2(hadBinary, previousBinary, hadRoot, previousRoot)
 	}()
 	if err = RunConformance(context.Background(), manifestPath, &bytes.Buffer{}); err != nil {
 		return fmt.Errorf("canonical manifest inputs were not frozen/replaced: %w", err)
@@ -1982,18 +2084,92 @@ func requireV04CanonicalConformanceInputs(root string) error { //nolint:gocognit
 		if err = writeConformanceManifestV04(path, overlap); err != nil {
 			return err
 		}
-		runError := RunConformance(context.Background(), path, &bytes.Buffer{})
-		if runError == nil || !strings.Contains(runError.Error(), "overlap") {
-			return fmt.Errorf("%s shared-root relation was not rejected: %w", relation, runError)
-		}
-		for _, consumer := range overlap.Consumers {
-			if strings.Contains(runError.Error(), consumer.Path) {
-				return errors.New("shared-root overlap error exposed a checkout path")
-			}
+		if err := requireV04CanonicalConformanceInputsStep4(path, relation, overlap); err != nil {
+			return err
 		}
 	}
 
 	return nil
+}
+
+// requireV04CanonicalConformanceInputsStep3 is one step of requireV04CanonicalConformanceInputs.
+func requireV04CanonicalConformanceInputsStep3(caseRoot string, manifest conformance.Manifest, binary, manifestPath string) error {
+	var err error
+	alias := filepath.Join(caseRoot, "consumer-alias")
+	original := manifest.Consumers[0].Path
+	other := manifest.Consumers[1].Path
+	if err = os.Symlink(original, alias); err != nil {
+		return err
+	}
+	canonicalRoot, err := filepath.EvalSymlinks(caseRoot)
+	if err != nil {
+		return err
+	}
+	canonicalOriginal, err := filepath.EvalSymlinks(original)
+	if err != nil {
+		return err
+	}
+	manifest.HIPPOBinary = filepath.Base(binary)
+	manifest.SharedRoot = "shared"
+	requireV04CanonicalConformanceInputsStep1(manifest, alias, other, canonicalOriginal, canonicalRoot, binary)
+	if err = writeConformanceManifestV04(manifestPath, manifest); err != nil {
+		return err
+	}
+
+	return nil
+}
+
+// requireV04CanonicalConformanceInputsStep4 is one step of requireV04CanonicalConformanceInputs.
+func requireV04CanonicalConformanceInputsStep4(path, relation string, overlap conformance.Manifest) error {
+	runError := RunConformance(context.Background(), path, &bytes.Buffer{})
+	if runError == nil || !strings.Contains(runError.Error(), "overlap") {
+		return fmt.Errorf("%s shared-root relation was not rejected: %w", relation, runError)
+	}
+	for _, consumer := range overlap.Consumers {
+		if strings.Contains(runError.Error(), consumer.Path) {
+			return errors.New("shared-root overlap error exposed a checkout path")
+		}
+	}
+
+	return nil
+}
+
+// requireV04CanonicalConformanceInputsStep1 is one step of requireV04CanonicalConformanceInputs.
+func requireV04CanonicalConformanceInputsStep1(manifest conformance.Manifest, alias, other, canonicalOriginal, canonicalRoot, binary string) {
+	for index := range manifest.Consumers {
+		manifest.Consumers[index].Path = filepath.Base(manifest.Consumers[index].Path)
+	}
+	manifest.Consumers[0].Path = filepath.Base(alias)
+	manifest.Consumers[0].Bootstrap = []conformance.Command{{Arguments: []string{
+		shellPath, "-c", `rm "$1"; ln -s "$2" "$1"`, conformanceLabel, alias, other,
+	}}}
+	for index := range manifest.Consumers {
+		expected := manifest.Consumers[index].Path
+		if index == 0 {
+			expected = canonicalOriginal
+		} else {
+			expected = filepath.Join(canonicalRoot, expected)
+		}
+		manifest.Consumers[index].Gates = []conformance.Command{{Arguments: []string{
+			shellPath, "-c",
+			`test "$(pwd -P)" = "$1" && test "$(env | grep -c '^HIPPO_BIN=')" = 1 && test "$(env | grep -c '^HIPPO_ROOT=')" = 1 && test -x "$HIPPO_BIN" && test "$HIPPO_BIN" != "$2" && test "$HIPPO_ROOT" = "$3"`,
+			conformanceLabel, expected, filepath.Join(canonicalRoot, filepath.Base(binary)), filepath.Join(canonicalRoot, "shared"),
+		}}}
+	}
+}
+
+// requireV04CanonicalConformanceInputsStep2 is one step of requireV04CanonicalConformanceInputs.
+func requireV04CanonicalConformanceInputsStep2(hadBinary bool, previousBinary string, hadRoot bool, previousRoot string) {
+	if hadBinary {
+		_ = os.Setenv("HIPPO_BIN", previousBinary) //nolint:errcheck // This restores shared state on the way out; the step result is already decided.
+	} else {
+		_ = os.Unsetenv("HIPPO_BIN") //nolint:errcheck // This restores shared state on the way out; the step result is already decided.
+	}
+	if hadRoot {
+		_ = os.Setenv(hippoRootEnvironment, previousRoot) //nolint:errcheck // This restores shared state on the way out; the step result is already decided.
+	} else {
+		_ = os.Unsetenv(hippoRootEnvironment) //nolint:errcheck // This restores shared state on the way out; the step result is already decided.
+	}
 }
 
 func requireV04ConformanceCallerSessionIsolation(root string) error {
@@ -2038,14 +2214,13 @@ func requireV04ConformanceCallerSessionIsolation(root string) error {
 			return err
 		}
 	}
+	return requireV04ConformanceCallerSessionIsolationStep3(protocolEnvironment, present, previous, manifestPath, manifest, plan)
+}
+
+// requireV04ConformanceCallerSessionIsolationStep3 is one step of requireV04ConformanceCallerSessionIsolation.
+func requireV04ConformanceCallerSessionIsolationStep3(protocolEnvironment map[string]string, present map[string]bool, previous map[string]string, manifestPath string, manifest conformance.Manifest, plan guard.ReservationPlan) error {
 	defer func() {
-		for name := range protocolEnvironment {
-			if present[name] {
-				_ = os.Setenv(name, previous[name]) //nolint:errcheck // This restores shared state on the way out; the step result is already decided.
-			} else {
-				_ = os.Unsetenv(name) //nolint:errcheck // This restores shared state on the way out; the step result is already decided.
-			}
-		}
+		requireV04ConformanceCallerSessionIsolationStep2(protocolEnvironment, present, previous)
 	}()
 	if runError := RunConformance(context.Background(), manifestPath, &bytes.Buffer{}); runError != nil {
 		return fmt.Errorf("conformance consumer inherited caller reservation state: %w", runError)
@@ -2073,6 +2248,11 @@ func requireV04ConformanceCallerSessionIsolation(root string) error {
 			return fmt.Errorf("consumer %d nested reservation did not inherit only its outer owner: %w", index+1, inheritError)
 		}
 	}
+	return requireV04ConformanceCallerSessionIsolationStep1(manifest, plan)
+}
+
+// requireV04ConformanceCallerSessionIsolationStep1 is one step of requireV04ConformanceCallerSessionIsolation.
+func requireV04ConformanceCallerSessionIsolationStep1(manifest conformance.Manifest, plan guard.ReservationPlan) error {
 	deferred, deferError := runtimewiring.AcquireReservation(
 		context.Background(), manifest.SharedRoot, "", policy.TaskEphemeral, profileBalanced, "consumer-4", plan, 20, 50*time.Millisecond,
 	)
@@ -2084,6 +2264,17 @@ func requireV04ConformanceCallerSessionIsolation(root string) error {
 	}
 
 	return nil
+}
+
+// requireV04ConformanceCallerSessionIsolationStep2 is one step of requireV04ConformanceCallerSessionIsolation.
+func requireV04ConformanceCallerSessionIsolationStep2(protocolEnvironment map[string]string, present map[string]bool, previous map[string]string) {
+	for name := range protocolEnvironment {
+		if present[name] {
+			_ = os.Setenv(name, previous[name]) //nolint:errcheck // This restores shared state on the way out; the step result is already decided.
+		} else {
+			_ = os.Unsetenv(name) //nolint:errcheck // This restores shared state on the way out; the step result is already decided.
+		}
+	}
 }
 
 func requireV04ReplacedConformanceCheckout(root string) error {
@@ -2182,6 +2373,11 @@ func requireV04ConformanceCancellation(root string) error {
 	if err = writeConformanceManifestV04(manifestPath, manifest); err != nil {
 		return err
 	}
+	return requireV04ConformanceCancellationStep1(manifestPath, descendantPID)
+}
+
+// requireV04ConformanceCancellationStep1 is one step of requireV04ConformanceCancellation.
+func requireV04ConformanceCancellationStep1(manifestPath, descendantPID string) error {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() { done <- RunConformance(ctx, manifestPath, &bytes.Buffer{}) }()
@@ -2293,6 +2489,12 @@ func requireV04VerifiedBinaryCleanupFailure(root string) error {
 	if err != nil {
 		return err
 	}
+	return requireV04VerifiedBinaryCleanupFailureStep1(root, manifest)
+}
+
+// requireV04VerifiedBinaryCleanupFailureStep1 is one step of requireV04VerifiedBinaryCleanupFailure.
+func requireV04VerifiedBinaryCleanupFailureStep1(root string, manifest conformance.Manifest) error {
+	var err error
 	storagePath := filepath.Join(root, "verified-storage-path")
 	mutation := filepath.Join(manifest.Consumers[0].Path, "cleanup-mutation")
 	manifest.Consumers[0].Gates = []conformance.Command{{Arguments: []string{
@@ -2410,6 +2612,12 @@ func requireV04PinnedBinaryIdentity(root string) error {
 		}
 		time.Sleep(time.Millisecond)
 	}
+	return requireV04PinnedBinaryIdentityStep1(replacement, binary, continued, done, originalMarker, replacementMarker, root)
+}
+
+// requireV04PinnedBinaryIdentityStep1 is one step of requireV04PinnedBinaryIdentity.
+func requireV04PinnedBinaryIdentityStep1(replacement, binary, continued string, done chan error, originalMarker, replacementMarker, root string) error {
+	var err error
 	if err = os.Rename(replacement, binary); err != nil {
 		return err
 	}
@@ -2609,6 +2817,12 @@ func requireV04ParallelConformanceBootstrap(root string) error {
 		}
 		manifest.Consumers[index].Gates = []conformance.Command{{Arguments: []string{shellPath, "-c", `printf gate > "$1"`, conformanceLabel, gateMarker}}}
 	}
+	return requireV04ParallelConformanceBootstrapStep1(root, manifest, gateMarker)
+}
+
+// requireV04ParallelConformanceBootstrapStep1 is one step of requireV04ParallelConformanceBootstrap.
+func requireV04ParallelConformanceBootstrapStep1(root string, manifest conformance.Manifest, gateMarker string) error {
+	var err error
 	manifestPath := filepath.Join(root, "manifest.json")
 	if err = writeConformanceManifestV04(manifestPath, manifest); err != nil {
 		return err
@@ -2771,11 +2985,17 @@ func (driver *Driver) requestCompiledWaiterOverflowStatusV04() error {
 		}
 		time.Sleep(time.Millisecond)
 	}
+	return requestCompiledWaiterOverflowStatusV04Step1(root, driver, cancel, results, owner)
+}
+
+// requestCompiledWaiterOverflowStatusV04Step1 is one step of requestCompiledWaiterOverflowStatusV04.
+func requestCompiledWaiterOverflowStatusV04Step1(root string, driver *Driver, cancel context.CancelFunc, results chan error, owner *guard.Session) error {
+	var err error
 	configPath := filepath.Join(root, "status.json")
 	if err = os.WriteFile(configPath, []byte(`{"schemaVersion":2}`), 0o600); err != nil {
 		driver.v04Error = err
 
-		return nil
+		return nil //nolint:nilerr // Step drivers record the production error for the subsequent Then assertion.
 	}
 	stdout, stderr := &bytes.Buffer{}, &bytes.Buffer{}
 	if driver.mode == e2eMode {

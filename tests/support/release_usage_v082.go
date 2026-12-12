@@ -18,6 +18,11 @@ func (driver *Driver) releaseMonitorUsageMistake(mistake string) error {
 	if err != nil {
 		return err
 	}
+	return releaseMonitorUsageMistakeStep2(root, mistake, driver)
+}
+
+// releaseMonitorUsageMistakeStep2 is one step of releaseMonitorUsageMistake.
+func releaseMonitorUsageMistakeStep2(root, mistake string, driver *Driver) error {
 	inputs := map[string]string{
 		outputFlag:         filepath.Join(root, "samples.jsonl"),
 		summaryFlag:        filepath.Join(root, "summary.json"),
@@ -46,7 +51,11 @@ func (driver *Driver) releaseMonitorUsageMistake(mistake string) error {
 	default:
 		return fmt.Errorf("unknown release monitor mistake %q", mistake)
 	}
+	return releaseMonitorUsageMistakeStep1(driver, inputs, extra)
+}
 
+// releaseMonitorUsageMistakeStep1 is one step of releaseMonitorUsageMistake.
+func releaseMonitorUsageMistakeStep1(driver *Driver, inputs map[string]string, extra []string) error {
 	driver.releaseCollector = &sequenceCollector{samples: []policy.Sample{healthySample(time.Unix(0, 0))}}
 	driver.releaseArguments = []string{releaseCommandName, monitorCommandName}
 	for _, flag := range []string{outputFlag, summaryFlag, deploymentRootFlag, healthURLFlag, routedOriginFlag} {

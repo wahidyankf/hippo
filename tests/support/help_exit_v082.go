@@ -36,6 +36,11 @@ func (driver *Driver) requireHelpExitBlockMatchesReference() error {
 	if !found {
 		return errors.New("the exit-code reference has no exit-status section")
 	}
+	return requireHelpExitBlockMatchesReferenceStep1(table, driver)
+}
+
+// requireHelpExitBlockMatchesReferenceStep1 is one step of requireHelpExitBlockMatchesReference.
+func requireHelpExitBlockMatchesReferenceStep1(table string, driver *Driver) error {
 	table, _, _ = strings.Cut(table, "\n## ")
 	rows := map[string]string{}
 	for _, row := range regexp.MustCompile("(?m)^\\| `([0-9]+)` +\\| ([^|]+?) +\\|").FindAllStringSubmatch(table, -1) {

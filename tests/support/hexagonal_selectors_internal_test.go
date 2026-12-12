@@ -33,6 +33,13 @@ func TestHexagonalEveryDomainLeafIsInMeasuredCoverage(t *testing.T) {
 			threshold = line
 		}
 	}
+	hexagonalEveryDomainLeafIsInMeasuredCoverageStep1(t, coverage, threshold)
+}
+
+// hexagonalEveryDomainLeafIsInMeasuredCoverageStep1 is one step of TestHexagonalEveryDomainLeafIsInMeasuredCoverage.
+func hexagonalEveryDomainLeafIsInMeasuredCoverageStep1(t *testing.T, coverage, threshold string) {
+	t.Helper()
+
 	root, err := toolRoot()
 	if err != nil {
 		t.Fatal(err)

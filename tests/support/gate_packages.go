@@ -222,6 +222,11 @@ func gateDollarExpands(line string, index int, quote byte) bool {
 	if next == '_' || (next >= 'a' && next <= 'z') || (next >= 'A' && next <= 'Z') || (next >= '0' && next <= '9') {
 		return true
 	}
+	return gateDollarExpandsStep1(next, quote)
+}
+
+// gateDollarExpandsStep1 is one step of gateDollarExpands.
+func gateDollarExpandsStep1(next, quote byte) bool {
 	if strings.ContainsRune("{([@*#?$!-", rune(next)) {
 		return true
 	}
@@ -244,20 +249,7 @@ func gateTestCommands(script string) ([]gateTestCommand, bool) {
 		if !valid {
 			return nil, false
 		}
-		call := gateTestCommand{}
-		index := 0
-		for index < len(words) && strings.Contains(words[index], "=") && !strings.HasPrefix(words[index], "-") {
-			name, value, _ := strings.Cut(words[index], "=")
-			switch name {
-			case "HIPPO_BDD_SUITE":
-				call.suite = value
-			case "HIPPO_BDD_ADAPTER":
-				call.adapter = value
-			case "HIPPO_BIN":
-				call.binary = value
-			}
-			index++
-		}
+		call, index := gateTestCommandsStep1(words)
 		if index+1 >= len(words) || (words[index] != "go" && words[index] != "$go_binary") || words[index+1] != "test" {
 			return nil, false
 		}
@@ -265,6 +257,26 @@ func gateTestCommands(script string) ([]gateTestCommand, bool) {
 		calls = append(calls, call)
 	}
 	return calls, true
+}
+
+// gateTestCommandsStep1 is one step of gateTestCommands.
+func gateTestCommandsStep1(words []string) (gateTestCommand, int) {
+	call := gateTestCommand{}
+	index := 0
+	for index < len(words) && strings.Contains(words[index], "=") && !strings.HasPrefix(words[index], "-") {
+		name, value, _ := strings.Cut(words[index], "=")
+		switch name {
+		case "HIPPO_BDD_SUITE":
+			call.suite = value
+		case "HIPPO_BDD_ADAPTER":
+			call.adapter = value
+		case "HIPPO_BIN":
+			call.binary = value
+		}
+		index++
+	}
+
+	return call, index
 }
 
 func gateFlagValues(words []string, name string) []string {
@@ -368,18 +380,32 @@ func checkStandaloneGatePublicEntries(compiled string) error {
 				entry = required
 			}
 		}
-		if entry == "" || call.binary != "$temporary_dir/hippo" ||
-			len(gateFlagValues(call.args, "-count")) != 1 || gateFlag(call.args, "-count") != "1" ||
-			call.adapter != "" {
-			return errors.New("compiled candidate contains a nonexecuting or unowned public entry")
+		if err := checkStandaloneGatePublicEntriesStep2(entry, call, seen); err != nil {
+			return err
 		}
-		for _, argument := range call.args {
-			if strings.HasPrefix(argument, "./") && argument != "./tests/bdd" {
-				return errors.New("compiled public entry contains another package selector")
-			}
-		}
-		seen[entry]++
 	}
+	return checkStandaloneGatePublicEntriesStep1(entries, seen)
+}
+
+// checkStandaloneGatePublicEntriesStep2 is one step of checkStandaloneGatePublicEntries.
+func checkStandaloneGatePublicEntriesStep2(entry string, call gateTestCommand, seen map[string]int) error {
+	if entry == "" || call.binary != "$temporary_dir/hippo" ||
+		len(gateFlagValues(call.args, "-count")) != 1 || gateFlag(call.args, "-count") != "1" ||
+		call.adapter != "" {
+		return errors.New("compiled candidate contains a nonexecuting or unowned public entry")
+	}
+	for _, argument := range call.args {
+		if strings.HasPrefix(argument, "./") && argument != "./tests/bdd" {
+			return errors.New("compiled public entry contains another package selector")
+		}
+	}
+	seen[entry]++
+
+	return nil
+}
+
+// checkStandaloneGatePublicEntriesStep1 is one step of checkStandaloneGatePublicEntries.
+func checkStandaloneGatePublicEntriesStep1(entries []string, seen map[string]int) error {
 	for _, entry := range entries {
 		if seen[entry] != 1 {
 			return fmt.Errorf("required public entry %s executions = %d, want one", entry, seen[entry])
@@ -430,22 +456,8 @@ func packagesWithTests(root string) ([]string, error) {
 			return walkError
 		}
 		name := entry.Name()
-		if entry.IsDir() {
-			// The go tool ignores the same directories.
-			if path != root && (strings.HasPrefix(name, ".") || strings.HasPrefix(name, "_") ||
-				name == "testdata" || name == "node_modules" || name == "vendor") {
-				return filepath.SkipDir
-			}
-			// A directory holding its own go.mod, such as a task worktree, is
-			// another module: ./... stops there, so no gate pattern here can run
-			// its tests and they are not this module's to count.
-			if path != root {
-				if _, statError := os.Stat(filepath.Join(path, "go.mod")); statError == nil {
-					return filepath.SkipDir
-				}
-			}
-
-			return nil
+		if halted, result := packagesWithTestsStep1(entry, path, root, name); halted {
+			return result
 		}
 		if !strings.HasSuffix(name, "_test.go") {
 			return nil
@@ -463,6 +475,29 @@ func packagesWithTests(root string) ([]string, error) {
 	})
 
 	return packages, err
+}
+
+// packagesWithTestsStep1 is one step of packagesWithTests.
+func packagesWithTestsStep1(entry fs.DirEntry, path, root, name string) (bool, error) {
+	if entry.IsDir() {
+		// The go tool ignores the same directories.
+		if path != root && (strings.HasPrefix(name, ".") || strings.HasPrefix(name, "_") ||
+			name == "testdata" || name == "node_modules" || name == "vendor") {
+			return true, filepath.SkipDir
+		}
+		// A directory holding its own go.mod, such as a task worktree, is
+		// another module: ./... stops there, so no gate pattern here can run
+		// its tests and they are not this module's to count.
+		if path != root {
+			if _, statError := os.Stat(filepath.Join(path, "go.mod")); statError == nil {
+				return true, filepath.SkipDir
+			}
+		}
+
+		return true, nil
+	}
+
+	return false, nil
 }
 
 // patternMatches reports whether a go test pattern names a package: exactly,

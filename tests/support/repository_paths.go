@@ -64,6 +64,11 @@ func validateHIPPORepository(root string, moduleData []byte) error {
 			module = decoded
 		}
 	}
+	return validateHIPPORepositoryStep1(module, root)
+}
+
+// validateHIPPORepositoryStep1 is one step of validateHIPPORepository.
+func validateHIPPORepositoryStep1(module, root string) error {
 	if module != hippoModulePath {
 		return fmt.Errorf("nearest module %q names %q, require %q", root, module, hippoModulePath)
 	}

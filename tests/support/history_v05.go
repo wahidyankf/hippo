@@ -222,6 +222,14 @@ func requireEmergencyPressureV05(root string) error {
 	if err = guard.ReleaseReservation(root, ephemeral); err != nil {
 		return err
 	}
+	return requireEmergencyPressureV05Step1(root, service, transactional)
+}
+
+// requireEmergencyPressureV05Step1 is one step of requireEmergencyPressureV05.
+func requireEmergencyPressureV05Step1(root string, service, transactional *guard.Session) error {
+	var err error
+	var victim guard.ReservationOwner
+	var selected bool
 	victim, selected, err = guard.SelectEmergencyPressureVictim(root, guard.ShedCausePressure)
 	if err != nil || !selected || victim.Token != service.Token {
 		return fmt.Errorf("emergency service victim=%+v selected=%v error=%w", victim, selected, err)

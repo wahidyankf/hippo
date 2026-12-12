@@ -191,6 +191,11 @@ func serveProtocolVariant(connection net.Conn, request hostprobe.Request, varian
 		_, err := io.WriteString(connection, "not-json\n")
 		return err
 	}
+	return serveProtocolVariantStep1(connection, variant, decoder)
+}
+
+// serveProtocolVariantStep1 is one step of serveProtocolVariant.
+func serveProtocolVariantStep1(connection net.Conn, variant string, decoder *json.Decoder) error {
 	encoder := json.NewEncoder(connection)
 	response := hostprobe.Response{Output: "240.0\n"}
 	if variant == "refused" {
@@ -250,6 +255,13 @@ func runProtocolVariantClient(ctx context.Context, t *testing.T, connection net.
 	} else if clientError == nil {
 		t.Fatal("invalid protocol succeeded without true commit")
 	}
+	runProtocolVariantClientChecks(t, variant, clientError)
+}
+
+// runProtocolVariantClientChecks is the checks runProtocolVariantClient makes.
+func runProtocolVariantClientChecks(t *testing.T, variant string, clientError error) {
+	t.Helper()
+
 	if variant == "write-failure" && !errors.Is(clientError, io.ErrClosedPipe) {
 		t.Fatalf("output error lost: %v", clientError)
 	}

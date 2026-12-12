@@ -65,14 +65,7 @@ func (driver *Driver) executionAddBindings() []contract.StepBinding {
 		step(`^HIPPO_BIN names the running executable by absolute path$`, driver.requireBinNamesRunningExecutable),
 		step(`^a guarded run names no resource tier and a command that exits zero$`, driver.runWithoutResourceTier),
 		step(`^it exits 2 naming hippo\.args\.invalid and its payload does not start$`, func() error {
-			if err := driver.requireGuardRefusal(2, "hippo.args.invalid"); err != nil {
-				return err
-			}
-			if _, err := os.Stat(filepath.Join(driver.leaseRoot, refusedPayloadMarker)); err == nil {
-				return errors.New("the refused run's payload ran")
-			}
-
-			return nil
+			return executionAddBindingsStep1(driver)
 		}),
 		step(`^an owner waits for admission for sixty-five seconds$`, func() error {
 			return driver.runWaitingForAdmission(65 * time.Second)
@@ -85,6 +78,18 @@ func (driver *Driver) executionAddBindings() []contract.StepBinding {
 		}),
 		step(`^the port lease root is the hippo-port-leases directory inside TMPDIR$`, driver.requirePortLeaseRootInTemporaryDirectory),
 	}
+}
+
+// executionAddBindingsStep1 is one step of executionAddBindings.
+func executionAddBindingsStep1(driver *Driver) error {
+	if err := driver.requireGuardRefusal(2, "hippo.args.invalid"); err != nil {
+		return err
+	}
+	if _, err := os.Stat(filepath.Join(driver.leaseRoot, refusedPayloadMarker)); err == nil {
+		return errors.New("the refused run's payload ran")
+	}
+
+	return nil
 }
 
 // leasedServicePort is the port the lease scenarios hold. Each run names it as its

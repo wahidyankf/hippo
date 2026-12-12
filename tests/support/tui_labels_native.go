@@ -75,6 +75,12 @@ func CheckAnnotationNativeRun(ctx context.Context, adapter contract.Adapter, tes
 	if err = driver.executeAnnotationNative(ctx, state); err != nil {
 		return err
 	}
+	return checkAnnotationNativeRunStep1(state, test)
+}
+
+// checkAnnotationNativeRunStep1 is one step of CheckAnnotationNativeRun.
+func checkAnnotationNativeRunStep1(state *annotationNativeRun, test AnnotationNativeCase) error {
+	var err error
 	if err = state.requireOutcome(); err != nil {
 		return err
 	}
@@ -204,32 +210,12 @@ func (state *annotationNativeRun) applyAnnotationFault() error {
 	sidecar := filepath.Join(directory, state.token+".json")
 	switch state.operation {
 	case annotationOperationWrite:
-		info, err := os.Stat(directory)
-		if err != nil || !info.Mode().IsRegular() {
-			return errors.New("publication fault no longer has its actual regular-file blocker")
-		}
-		if err = os.Remove(directory); err != nil {
-			return err
-		}
-		if err = os.Mkdir(directory, 0o700); err != nil {
+		if err := applyAnnotationFaultStep1(directory); err != nil {
 			return err
 		}
 	case annotationOperationRemoval, annotationOperationMissing, "healthy":
-		if err := state.verifyOwnedAnnotation(sidecar); err != nil {
+		if err := applyAnnotationFaultStep2(state, sidecar, directory); err != nil {
 			return err
-		}
-		switch state.operation {
-		case annotationOperationRemoval:
-			if err := os.Rename(directory, filepath.Join(state.scratch, "retained-display")); err != nil {
-				return err
-			}
-			if err := os.WriteFile(directory, []byte("private removal blocker"), 0o600); err != nil {
-				return err
-			}
-		case annotationOperationMissing:
-			if err := os.Remove(sidecar); err != nil {
-				return err
-			}
 		}
 	case annotationOperationBoth:
 		info, err := os.Stat(directory)
@@ -239,6 +225,44 @@ func (state *annotationNativeRun) applyAnnotationFault() error {
 	default:
 		return fmt.Errorf("unknown native annotation fixture %q", state.operation)
 	}
+	return nil
+}
+
+// applyAnnotationFaultStep1 is one step of applyAnnotationFault.
+func applyAnnotationFaultStep1(directory string) error {
+	info, err := os.Stat(directory)
+	if err != nil || !info.Mode().IsRegular() {
+		return errors.New("publication fault no longer has its actual regular-file blocker")
+	}
+	if err = os.Remove(directory); err != nil {
+		return err
+	}
+	if err = os.Mkdir(directory, 0o700); err != nil {
+		return err
+	}
+
+	return nil
+}
+
+// applyAnnotationFaultStep2 is one step of applyAnnotationFault.
+func applyAnnotationFaultStep2(state *annotationNativeRun, sidecar, directory string) error {
+	if err := state.verifyOwnedAnnotation(sidecar); err != nil {
+		return err
+	}
+	switch state.operation {
+	case annotationOperationRemoval:
+		if err := os.Rename(directory, filepath.Join(state.scratch, "retained-display")); err != nil {
+			return err
+		}
+		if err := os.WriteFile(directory, []byte("private removal blocker"), 0o600); err != nil {
+			return err
+		}
+	case annotationOperationMissing:
+		if err := os.Remove(sidecar); err != nil {
+			return err
+		}
+	}
+
 	return nil
 }
 
@@ -291,6 +315,11 @@ func (state *annotationNativeRun) requireOutcome() error {
 	if !state.mutationVerified || state.exit != state.childExit || state.output.String() != "annotation-child-payload\n" || state.totals.ActiveOwners != 0 || state.totals.WaitingOwners != 0 {
 		return fmt.Errorf("native annotation fault changed launched run/release: verified=%t exit=%d want=%d stdout=%q totals=%+v", state.mutationVerified, state.exit, state.childExit, state.output.String(), state.totals)
 	}
+	return requireOutcomeStep1(state)
+}
+
+// requireOutcomeStep1 is one step of requireOutcome.
+func requireOutcomeStep1(state *annotationNativeRun) error {
 	want := state.token + ":2:none"
 	if state.reservation {
 		want = state.token + ":2:1073741824"

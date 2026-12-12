@@ -62,6 +62,11 @@ func e2eBinary(inherited string) (string, func(), error) {
 	if inherited != "" && requireTestStamp(inherited) == nil {
 		return inherited, func() {}, nil
 	}
+	return e2eBinaryStep1()
+}
+
+// e2eBinaryStep1 is one step of e2eBinary.
+func e2eBinaryStep1() (string, func(), error) {
 	repository, rootError := toolRoot()
 	if rootError != nil {
 		return "", func() {}, rootError

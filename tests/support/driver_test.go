@@ -80,6 +80,13 @@ func TestPublicRootFromSymlinkTemporaryParent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	publicRootFromSymlinkTemporaryParentStep1(t, directory, root, target, driver)
+}
+
+// publicRootFromSymlinkTemporaryParentStep1 is one step of TestPublicRootFromSymlinkTemporaryParent.
+func publicRootFromSymlinkTemporaryParentStep1(t *testing.T, directory, root, target string, driver *Driver) {
+	t.Helper()
+
 	for _, path := range []string{directory, root} {
 		if err := publicOwnedDirectory(path); err != nil {
 			t.Fatalf("constructed public root fails its actual ownership boundary: %v", err)

@@ -65,6 +65,13 @@ func TestGateCommandWordsSeparateQuotedRegexFromShellEffects(t *testing.T) {
 	if !valid || gateOrdinarySelection(words, gateCorpusEntries()) {
 		t.Fatal("double-quoted regex escapes changed into alternatives")
 	}
+	gateCommandWordsSeparateQuotedRegexFromShellEffectsStep1(t)
+}
+
+// gateCommandWordsSeparateQuotedRegexFromShellEffectsStep1 is one step of TestGateCommandWordsSeparateQuotedRegexFromShellEffects.
+func gateCommandWordsSeparateQuotedRegexFromShellEffectsStep1(t *testing.T) {
+	t.Helper()
+
 	for _, row := range []struct{ command, want string }{
 		{`go test -run ^$ ./internal/adapters/tui`, `^$`},
 		{`go test -run "^$" ./internal/adapters/tui`, `^$`},

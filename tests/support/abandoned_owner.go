@@ -85,6 +85,12 @@ func (driver *Driver) abandonOwner(withLivePayload bool) error {
 	if err = os.Remove(preserved); err != nil {
 		return err
 	}
+	return abandonOwnerStep1(root, driver, withLivePayload, owner, ledger, lockPath)
+}
+
+// abandonOwnerStep1 is one step of abandonOwner.
+func abandonOwnerStep1(root string, driver *Driver, withLivePayload bool, owner map[string]any, ledger ledgerDocument, lockPath string) error {
+	var err error
 
 	// Releasing the final session removes the coordination marker, so re-advertise
 	// reservation mode afterwards. Without it status stops at the mode check and

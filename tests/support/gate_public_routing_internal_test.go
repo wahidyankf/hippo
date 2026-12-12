@@ -30,18 +30,32 @@ func TestBDDGatePublicEntriesRegisteredOnceWithSameCandidate(t *testing.T) {
 		if oldBinary == "" {
 			oldBinary, oldReceipt = call.oldBinary, call.oldReceipt
 		}
-		if call.oldBinary == "" || call.oldBinary != oldBinary || call.oldReceipt == "" || call.oldReceipt != oldReceipt || call.oldSHA != "recorded-old-digest" {
-			t.Errorf("public entry lost recorded immutable old prerequisite: %+v", call)
-		}
-		if call.binary != candidate || call.suite != "e2e" || bddGateFlag(call, "-count") != "1" || len(bddGateFlagValues(call, "-skip")) != 0 {
-			t.Errorf("public entry lost candidate/mode/exact execution: %+v", call)
-		}
-		if call.adapter != "" {
-			t.Errorf("direct public entry carries an explicit adapter: %+v", call)
-		}
+		bddGatePublicEntriesRegisteredOnceWithSameCandidateChecks2(t, call, oldBinary, oldReceipt)
+		bddGatePublicEntriesRegisteredOnceWithSameCandidateChecks(t, call, candidate)
 	}
 	if !slices.Equal(actual, wanted) {
 		t.Fatalf("required serial entries = %v, want %v", actual, wanted)
+	}
+}
+
+// bddGatePublicEntriesRegisteredOnceWithSameCandidateChecks is the checks TestBDDGatePublicEntriesRegisteredOnceWithSameCandidate makes.
+func bddGatePublicEntriesRegisteredOnceWithSameCandidateChecks(t *testing.T, call bddGateCall, candidate string) {
+	t.Helper()
+
+	if call.binary != candidate || call.suite != "e2e" || bddGateFlag(call, "-count") != "1" || len(bddGateFlagValues(call, "-skip")) != 0 {
+		t.Errorf("public entry lost candidate/mode/exact execution: %+v", call)
+	}
+	if call.adapter != "" {
+		t.Errorf("direct public entry carries an explicit adapter: %+v", call)
+	}
+}
+
+// bddGatePublicEntriesRegisteredOnceWithSameCandidateChecks2 is the checks TestBDDGatePublicEntriesRegisteredOnceWithSameCandidate makes.
+func bddGatePublicEntriesRegisteredOnceWithSameCandidateChecks2(t *testing.T, call bddGateCall, oldBinary, oldReceipt string) {
+	t.Helper()
+
+	if call.oldBinary == "" || call.oldBinary != oldBinary || call.oldReceipt == "" || call.oldReceipt != oldReceipt || call.oldSHA != "recorded-old-digest" {
+		t.Errorf("public entry lost recorded immutable old prerequisite: %+v", call)
 	}
 }
 

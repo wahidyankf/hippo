@@ -136,23 +136,30 @@ func TestAnnotationMemoryRunMatchesHealthyAdmissionAndLifetime(t *testing.T) {
 	t.Parallel()
 
 	for _, reservation := range []bool{false, true} {
-		healthy := newAnnotationMemoryRun("healthy")
-		healthy.run(t.Context(), reservation)
-		if err := requireAnnotationMemoryOutcome(healthy, reservation); err != nil {
+		annotationMemoryRunMatchesHealthyAdmissionAndLifetimeStep1(t, reservation)
+	}
+}
+
+// annotationMemoryRunMatchesHealthyAdmissionAndLifetimeStep1 is one step of TestAnnotationMemoryRunMatchesHealthyAdmissionAndLifetime.
+func annotationMemoryRunMatchesHealthyAdmissionAndLifetimeStep1(t *testing.T, reservation bool) {
+	t.Helper()
+
+	healthy := newAnnotationMemoryRun("healthy")
+	healthy.run(t.Context(), reservation)
+	if err := requireAnnotationMemoryOutcome(healthy, reservation); err != nil {
+		t.Fatal(err)
+	}
+	for _, operation := range []string{"write", "removal"} {
+		fixture := newAnnotationMemoryRun(operation)
+		fixture.run(t.Context(), reservation)
+		if err := requireAnnotationMemoryOutcome(fixture, reservation); err != nil {
 			t.Fatal(err)
 		}
-		for _, operation := range []string{"write", "removal"} {
-			fixture := newAnnotationMemoryRun(operation)
-			fixture.run(t.Context(), reservation)
-			if err := requireAnnotationMemoryOutcome(fixture, reservation); err != nil {
-				t.Fatal(err)
-			}
-			if !reflect.DeepEqual(fixture.started.Resolution, healthy.started.Resolution) || strings.Join(fixture.started.Environment, "\n") != strings.Join(healthy.started.Environment, "\n") || fixture.lease.Allocation != healthy.lease.Allocation || fixture.outcome != healthy.outcome || fixture.exit != healthy.exit {
-				t.Fatal("annotation changed actual application allocation, child environment or lifetime outcome")
-			}
-			if err := requireAnnotationDiagnostics("", fixture.stderr.String(), operation); err != nil {
-				t.Fatal(err)
-			}
+		if !reflect.DeepEqual(fixture.started.Resolution, healthy.started.Resolution) || strings.Join(fixture.started.Environment, "\n") != strings.Join(healthy.started.Environment, "\n") || fixture.lease.Allocation != healthy.lease.Allocation || fixture.outcome != healthy.outcome || fixture.exit != healthy.exit {
+			t.Fatal("annotation changed actual application allocation, child environment or lifetime outcome")
+		}
+		if err := requireAnnotationDiagnostics("", fixture.stderr.String(), operation); err != nil {
+			t.Fatal(err)
 		}
 	}
 }

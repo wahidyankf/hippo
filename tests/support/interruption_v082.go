@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -270,20 +271,8 @@ const (
 // -- its first stdout line, or its queued notice on stderr -- then sends the
 // signal and records the status a shell would see.
 func (driver *Driver) signalCompiled(command *exec.Cmd, signal syscall.Signal, ready int) error {
-	command.Env = driver.interruptionEnvironment()
-	command.Dir = driver.interruption.root
-	stdout, stderr := &bytes.Buffer{}, &bytes.Buffer{}
-	watched, pipeError := command.StdoutPipe()
-	if ready == readsQueuedNotice {
-		command.Stdout = stdout
-		watched, pipeError = command.StderrPipe()
-	} else {
-		command.Stderr = stderr
-	}
-	if pipeError != nil {
-		return pipeError
-	}
-	if err := command.Start(); err != nil {
+	stdout, stderr, watched, pipeError := signalCompiledStep3(command, driver, ready)
+	if err := signalCompiledStep2(pipeError, command); err != nil {
 		return err
 	}
 	// The reader owns the pipe until it reaches end of file, and only then may
@@ -301,11 +290,7 @@ func (driver *Driver) signalCompiled(command *exec.Cmd, signal syscall.Signal, r
 				found = true
 				seen <- true
 			}
-			if readError != nil {
-				if !found {
-					seen <- false
-				}
-
+			if signalCompiledStep4(readError, found, seen) {
 				return
 			}
 		}
@@ -326,6 +311,20 @@ func (driver *Driver) signalCompiled(command *exec.Cmd, signal syscall.Signal, r
 
 		return fmt.Errorf("the compiled command was not ready within %s: %q", interruptionTimeLimit, captured.String())
 	}
+	if err := signalCompiledStep1(command, signal, drained, driver); err != nil {
+		return err
+	}
+	if ready == readsQueuedNotice {
+		driver.output, driver.errorOutput = stdout.String(), captured.String()
+	} else {
+		driver.output, driver.errorOutput = captured.String(), stderr.String()
+	}
+
+	return nil
+}
+
+// signalCompiledStep1 is one step of signalCompiled.
+func signalCompiledStep1(command *exec.Cmd, signal syscall.Signal, drained chan struct{}, driver *Driver) error {
 	if err := command.Process.Signal(signal); err != nil {
 		return err
 	}
@@ -340,13 +339,49 @@ func (driver *Driver) signalCompiled(command *exec.Cmd, signal syscall.Signal, r
 	} else if waitError != nil {
 		return waitError
 	}
-	if ready == readsQueuedNotice {
-		driver.output, driver.errorOutput = stdout.String(), captured.String()
-	} else {
-		driver.output, driver.errorOutput = captured.String(), stderr.String()
+
+	return nil
+}
+
+// signalCompiledStep2 is one step of signalCompiled.
+func signalCompiledStep2(pipeError error, command *exec.Cmd) error {
+	if pipeError != nil {
+		return pipeError
+	}
+	if err := command.Start(); err != nil {
+		return err
 	}
 
 	return nil
+}
+
+// signalCompiledStep3 is one step of signalCompiled.
+func signalCompiledStep3(command *exec.Cmd, driver *Driver, ready int) (*bytes.Buffer, *bytes.Buffer, io.ReadCloser, error) {
+	command.Env = driver.interruptionEnvironment()
+	command.Dir = driver.interruption.root
+	stdout, stderr := &bytes.Buffer{}, &bytes.Buffer{}
+	watched, pipeError := command.StdoutPipe()
+	if ready == readsQueuedNotice {
+		command.Stdout = stdout
+		watched, pipeError = command.StderrPipe()
+	} else {
+		command.Stderr = stderr
+	}
+
+	return stdout, stderr, watched, pipeError
+}
+
+// signalCompiledStep4 is one step of signalCompiled.
+func signalCompiledStep4(readError error, found bool, seen chan bool) bool {
+	if readError != nil {
+		if !found {
+			seen <- false
+		}
+
+		return true
+	}
+
+	return false
 }
 
 func (driver *Driver) requireObserverSignalStatusV082(command, want string) error {

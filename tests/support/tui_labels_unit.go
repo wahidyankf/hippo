@@ -83,9 +83,19 @@ func requireAnnotationMemoryOutcome(fixture *annotationMemoryRun, reservation bo
 			return fmt.Errorf("inherited annotation run changed its non-owning lifecycle: %v", fixture.trace)
 		}
 	}
+	return requireAnnotationMemoryOutcomeStep2(fixture, wantFinalized, wantOutcome, reservation)
+}
+
+// requireAnnotationMemoryOutcomeStep2 is one step of requireAnnotationMemoryOutcome.
+func requireAnnotationMemoryOutcomeStep2(fixture *annotationMemoryRun, wantFinalized int, wantOutcome evidence.Outcome, reservation bool) error {
 	if fixture.exit != 37 || fixture.err != nil || fixture.observed != 37 || fixture.starts != 1 || fixture.releases != 1 || fixture.finalized != wantFinalized || fixture.closed != 1 || fixture.outcome != wantOutcome {
 		return annotationMemoryLifecycleError(fixture)
 	}
+	return requireAnnotationMemoryOutcomeStep1(fixture, reservation)
+}
+
+// requireAnnotationMemoryOutcomeStep1 is one step of requireAnnotationMemoryOutcome.
+func requireAnnotationMemoryOutcomeStep1(fixture *annotationMemoryRun, reservation bool) error {
 	if !fixture.inherited && fixture.owned {
 		return errors.New("annotation failure retained the retired in-memory owner")
 	}

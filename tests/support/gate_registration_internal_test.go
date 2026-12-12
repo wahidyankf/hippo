@@ -70,14 +70,9 @@ func TestBDDGateE2ECandidateRegistration(t *testing.T) {
 		}
 		builds++
 		candidate = bddGateFlag(call, "-o")
-		stamp := bddGateFlag(call, "-ldflags")
-		if !slices.Contains(call.args, "-trimpath") || !strings.Contains(stamp, ".Version=v0.0.0-test") || !strings.Contains(stamp, ".Commit=0000000000000000000000000000000000000000") {
-			t.Errorf("candidate stamp changed: %v", call.args)
-		}
+		bddGateE2ECandidateRegistrationStep2(t, call)
 	}
-	if builds != 1 || candidate == "" {
-		t.Fatalf("builds=%d candidate=%q", builds, candidate)
-	}
+	bddGateE2ECandidateRegistrationChecks(t, builds, candidate)
 	ordinary := 0
 	var composed []string
 	for _, call := range calls {
@@ -93,20 +88,53 @@ func TestBDDGateE2ECandidateRegistration(t *testing.T) {
 		}
 		if slices.Contains(call.args, "./tests/bdd") {
 			composed = append(composed, bddGateFlag(call, "-run"))
-			if call.suite != "e2e" || len(bddGateFlagValues(call, "-run")) != 1 || len(bddGateFlagValues(call, "-skip")) != 0 {
-				t.Errorf("wrong public corpus selection: %+v", call)
-			}
-			if call.adapter != "" {
-				t.Errorf("direct public entry carries an explicit adapter: %+v", call)
-			}
+			bddGateE2ECandidateRegistrationChecks2(t, call)
 		}
 	}
+	bddGateE2ECandidateRegistrationStep1(t, ordinary, composed, candidate)
+}
+
+// bddGateE2ECandidateRegistrationStep1 is one step of TestBDDGateE2ECandidateRegistration.
+func bddGateE2ECandidateRegistrationStep1(t *testing.T, ordinary int, composed []string, candidate string) {
+	t.Helper()
+
 	wanted := []string{"^TestE2EBehaviours$"}
 	if ordinary != 1 || !slices.Equal(composed, wanted) {
 		t.Errorf("ordinary E2E=%d composed sequence=%v, want one ordinary and %v", ordinary, composed, wanted)
 	}
 	if _, err := os.Stat(filepath.Dir(candidate)); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("candidate directory cleanup: %v", err)
+	}
+}
+
+// bddGateE2ECandidateRegistrationChecks is the checks TestBDDGateE2ECandidateRegistration makes.
+func bddGateE2ECandidateRegistrationChecks(t *testing.T, builds int, candidate string) {
+	t.Helper()
+
+	if builds != 1 || candidate == "" {
+		t.Fatalf("builds=%d candidate=%q", builds, candidate)
+	}
+}
+
+// bddGateE2ECandidateRegistrationStep2 is one step of TestBDDGateE2ECandidateRegistration.
+func bddGateE2ECandidateRegistrationStep2(t *testing.T, call bddGateCall) {
+	t.Helper()
+
+	stamp := bddGateFlag(call, "-ldflags")
+	if !slices.Contains(call.args, "-trimpath") || !strings.Contains(stamp, ".Version=v0.0.0-test") || !strings.Contains(stamp, ".Commit=0000000000000000000000000000000000000000") {
+		t.Errorf("candidate stamp changed: %v", call.args)
+	}
+}
+
+// bddGateE2ECandidateRegistrationChecks2 is the checks TestBDDGateE2ECandidateRegistration makes.
+func bddGateE2ECandidateRegistrationChecks2(t *testing.T, call bddGateCall) {
+	t.Helper()
+
+	if call.suite != "e2e" || len(bddGateFlagValues(call, "-run")) != 1 || len(bddGateFlagValues(call, "-skip")) != 0 {
+		t.Errorf("wrong public corpus selection: %+v", call)
+	}
+	if call.adapter != "" {
+		t.Errorf("direct public entry carries an explicit adapter: %+v", call)
 	}
 }
 
@@ -181,23 +209,7 @@ func TestBDDGateInspectorsRejectNonexecutingRegistrations(t *testing.T) {
 	integration := "HIPPO_BDD_SUITE=integration go test -count=1 -run '^TestIntegrationBehaviours$' ./tests/bdd\n"
 	e2e := "HIPPO_BDD_SUITE=e2e HIPPO_BIN=\"$temporary_dir/hippo\" \"$go_binary\" test -count=1 -run '^TestE2EBehaviours$' ./tests/bdd\n"
 	state := gateFixtureScripts{quick: quick, full: "go test -count=1 ./tests/integration\n" + integration + "./tests/e2e/run.sh\n", compiled: "public_old_release_prepare \"$tool_dir\" \"$temporary_dir\"\n" + e2e}
-	t.Run("exact ordinary selection oracle", func(t *testing.T) {
-		t.Parallel()
-
-		requireBDDGateOrdinarySelectionOracle(t)
-	})
-	//nolint:paralleltest // Each case writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
-	t.Run("supported registration control", func(t *testing.T) {
-		if err := checkGateQuickOrdinary(state.quick); err != nil {
-			t.Error(err)
-		}
-		if err := checkGateFullIntegration(state.full); err != nil {
-			t.Error(err)
-		}
-		if err := checkStandaloneGatePublicEntries(normalizedBDDGateCommands(state.compiled)); err != nil {
-			t.Error(err)
-		}
-	})
+	bddGateInspectorsRejectNonexecutingRegistrationsStep1(t, state)
 	//nolint:paralleltest // Each case writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 	for _, row := range []struct{ name, target, from, to string }{
 		{"ordinary exact exclusions removed", "quick", " -skip '^(TestUnitBehaviours|TestIntegrationBehaviours|TestE2EBehaviours|TestFeatureCompliance)$'", ""},
@@ -213,38 +225,74 @@ func TestBDDGateInspectorsRejectNonexecutingRegistrations(t *testing.T) {
 		{"E2E exclusive selector missing", "compiled", " -run '^TestE2EBehaviours$'", ""},
 		{"E2E failure swallowed", "compiled", strings.TrimSuffix(e2e, "\n"), strings.TrimSuffix(e2e, "\n") + " || true"},
 	} {
-		t.Run(row.name, func(t *testing.T) {
-			mutated := state
-			var source *string
-			switch row.target {
-			case "quick":
-				source = &mutated.quick
-			case "full":
-				source = &mutated.full
-			case "compiled":
-				source = &mutated.compiled
-			}
-			if source == nil || strings.Count(*source, row.from) != 1 {
-				t.Fatal("mutation does not name exactly one registration")
-			}
-			*source = strings.Replace(*source, row.from, row.to, 1)
-			// The require functions receive normalized command text. Comment
-			// mutations are existing rejection controls, not RED.
-			*source = normalizedBDDGateCommands(*source)
-			var err error
-			switch row.target {
-			case "quick":
-				err = checkGateQuickOrdinary(*source)
-			case "full":
-				err = checkGateFullIntegration(*source)
-			case "compiled":
-				err = checkStandaloneGatePublicEntries(*source)
-			}
-			if err == nil {
-				t.Fatal("nonexecuting, wrong-boundary or overbroad registration accepted")
-			}
-		})
+		bddGateInspectorsRejectNonexecutingRegistrationsStep2(t, row, state)
 	}
+}
+
+// bddGateInspectorsRejectNonexecutingRegistrationsStep1 is one step of TestBDDGateInspectorsRejectNonexecutingRegistrations.
+func bddGateInspectorsRejectNonexecutingRegistrationsStep1(t *testing.T, state gateFixtureScripts) {
+	t.Helper()
+
+	t.Run("exact ordinary selection oracle", func(t *testing.T) {
+		t.Parallel()
+
+		requireBDDGateOrdinarySelectionOracle(t)
+	})
+	// The cases run in turn: each case writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
+	t.Run("supported registration control", func(t *testing.T) {
+		if err := checkGateQuickOrdinary(state.quick); err != nil {
+			t.Error(err)
+		}
+		if err := checkGateFullIntegration(state.full); err != nil {
+			t.Error(err)
+		}
+		if err := checkStandaloneGatePublicEntries(normalizedBDDGateCommands(state.compiled)); err != nil {
+			t.Error(err)
+		}
+	})
+}
+
+// bddGateInspectorsRejectNonexecutingRegistrationsStep2 is one step of TestBDDGateInspectorsRejectNonexecutingRegistrations.
+func bddGateInspectorsRejectNonexecutingRegistrationsStep2(t *testing.T, row struct {
+	name   string
+	target string
+	from   string
+	to     string
+}, state gateFixtureScripts,
+) {
+	t.Helper()
+
+	t.Run(row.name, func(t *testing.T) {
+		mutated := state
+		var source *string
+		switch row.target {
+		case "quick":
+			source = &mutated.quick
+		case "full":
+			source = &mutated.full
+		case "compiled":
+			source = &mutated.compiled
+		}
+		if source == nil || strings.Count(*source, row.from) != 1 {
+			t.Fatal("mutation does not name exactly one registration")
+		}
+		*source = strings.Replace(*source, row.from, row.to, 1)
+		// The require functions receive normalized command text. Comment
+		// mutations are existing rejection controls, not RED.
+		*source = normalizedBDDGateCommands(*source)
+		var err error
+		switch row.target {
+		case "quick":
+			err = checkGateQuickOrdinary(*source)
+		case "full":
+			err = checkGateFullIntegration(*source)
+		case "compiled":
+			err = checkStandaloneGatePublicEntries(*source)
+		}
+		if err == nil {
+			t.Fatal("nonexecuting, wrong-boundary or overbroad registration accepted")
+		}
+	})
 }
 
 func TestBDDGateLegacyCorpusEntriesRetired(t *testing.T) {
@@ -443,48 +491,14 @@ func recordBDDGateInputs(t *testing.T, script, fail string, inputs []string) ([]
 			t.Fatal(writeError)
 		}
 	}
-	for _, path := range testRunningScripts {
-		data, readFileError := os.ReadFile(filepath.Join(owner, path))
-		if readFileError != nil {
-			t.Fatal(readFileError)
-		}
-		write(path, data)
-	}
-	helperPreparation, err := os.ReadFile(filepath.Join(owner, "tests/support/hostprobe/prepare.sh"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	write("tests/support/hostprobe/prepare.sh", helperPreparation)
-	write("tests/e2e/old-release.sh", []byte(`#!/bin/sh
-# Recording stand-in only: no archive or identity acceptance is established.
-public_old_release_prepare() {
- [ "${HIPPO_GATE_OLD_FAIL:-}" != 73 ] || return 73
- HIPPO_PUBLIC_OLD_BIN=$2/recorded-old-hippo
- HIPPO_PUBLIC_OLD_BIN_SHA256=recorded-old-digest
- HIPPO_PUBLIC_OLD_VERSION_RECEIPT=$2/recorded-old-version
- export HIPPO_PUBLIC_OLD_BIN HIPPO_PUBLIC_OLD_BIN_SHA256 HIPPO_PUBLIC_OLD_VERSION_RECEIPT
- printf '%s\n' OLD_PREPARED >>"$HIPPO_GATE_RECORD"
+	recordBDDGateInputsStep2(t, owner, write)
+	return recordBDDGateInputsStep1(t, write, root, script, fail, inputs)
 }
-`))
-	write("tests/e2e/v085-release.sh", []byte(`#!/bin/sh
-# Recording stand-in only: actual provenance belongs to preparation controls.
-public_v085_release_prepare() {
- [ "${HIPPO_GATE_V085_FAIL:-}" != 73 ] || return 73
- HIPPO_PUBLIC_V085_BIN=$2/recorded-v085-hippo
- HIPPO_PUBLIC_V085_BIN_SHA256=recorded-v085-digest
- HIPPO_PUBLIC_V085_VERSION_RECEIPT=$2/recorded-v085-version
- export HIPPO_PUBLIC_V085_BIN HIPPO_PUBLIC_V085_BIN_SHA256 HIPPO_PUBLIC_V085_VERSION_RECEIPT
- printf '%s\n' V085_PREPARED >>"$HIPPO_GATE_RECORD"
-}
-`))
-	write("tests/e2e/v0100-release.sh", []byte(v0100ReleaseStandIn))
-	write("rhino", []byte("#!/bin/sh\nexit 0\n"))
-	for _, path := range []string{"go.mod", "go.sum", "tests/support/hostprobe/protocol.go"} {
-		write(path, []byte("recording preparation source fixture\n"))
-	}
-	for _, path := range []string{"scripts/check-worktree-layout.sh", "scripts/format-check.sh", "tests/artifacts/run.sh", ".commandcode/hooks/agent-policy-selector.test.sh", ".commandcode/hooks/git-fixture-isolation.test.sh", ".muse/hooks/run-policy-hook.test.sh"} {
-		write(path, []byte("#!/bin/sh\nset -eu\nexit 0\n"))
-	}
+
+// recordBDDGateInputsStep1 is one step of recordBDDGateInputs.
+func recordBDDGateInputsStep1(t *testing.T, write func(path string, content []byte), root, script, fail string, inputs []string) ([]bddGateCall, int) {
+	t.Helper()
+
 	write("bin/go", []byte(`#!/bin/sh
 set -eu
 {
@@ -539,6 +553,54 @@ fi
 		t.Fatal(err)
 	}
 	return parseBDDGateRecording(t, data), code
+}
+
+// recordBDDGateInputsStep2 is one step of recordBDDGateInputs.
+func recordBDDGateInputsStep2(t *testing.T, owner string, write func(path string, content []byte)) {
+	t.Helper()
+
+	for _, path := range testRunningScripts {
+		data, readFileError := os.ReadFile(filepath.Join(owner, path))
+		if readFileError != nil {
+			t.Fatal(readFileError)
+		}
+		write(path, data)
+	}
+	helperPreparation, err := os.ReadFile(filepath.Join(owner, "tests/support/hostprobe/prepare.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	write("tests/support/hostprobe/prepare.sh", helperPreparation)
+	write("tests/e2e/old-release.sh", []byte(`#!/bin/sh
+# Recording stand-in only: no archive or identity acceptance is established.
+public_old_release_prepare() {
+ [ "${HIPPO_GATE_OLD_FAIL:-}" != 73 ] || return 73
+ HIPPO_PUBLIC_OLD_BIN=$2/recorded-old-hippo
+ HIPPO_PUBLIC_OLD_BIN_SHA256=recorded-old-digest
+ HIPPO_PUBLIC_OLD_VERSION_RECEIPT=$2/recorded-old-version
+ export HIPPO_PUBLIC_OLD_BIN HIPPO_PUBLIC_OLD_BIN_SHA256 HIPPO_PUBLIC_OLD_VERSION_RECEIPT
+ printf '%s\n' OLD_PREPARED >>"$HIPPO_GATE_RECORD"
+}
+`))
+	write("tests/e2e/v085-release.sh", []byte(`#!/bin/sh
+# Recording stand-in only: actual provenance belongs to preparation controls.
+public_v085_release_prepare() {
+ [ "${HIPPO_GATE_V085_FAIL:-}" != 73 ] || return 73
+ HIPPO_PUBLIC_V085_BIN=$2/recorded-v085-hippo
+ HIPPO_PUBLIC_V085_BIN_SHA256=recorded-v085-digest
+ HIPPO_PUBLIC_V085_VERSION_RECEIPT=$2/recorded-v085-version
+ export HIPPO_PUBLIC_V085_BIN HIPPO_PUBLIC_V085_BIN_SHA256 HIPPO_PUBLIC_V085_VERSION_RECEIPT
+ printf '%s\n' V085_PREPARED >>"$HIPPO_GATE_RECORD"
+}
+`))
+	write("tests/e2e/v0100-release.sh", []byte(v0100ReleaseStandIn))
+	write("rhino", []byte("#!/bin/sh\nexit 0\n"))
+	for _, path := range []string{"go.mod", "go.sum", "tests/support/hostprobe/protocol.go"} {
+		write(path, []byte("recording preparation source fixture\n"))
+	}
+	for _, path := range []string{"scripts/check-worktree-layout.sh", "scripts/format-check.sh", "tests/artifacts/run.sh", ".commandcode/hooks/agent-policy-selector.test.sh", ".commandcode/hooks/git-fixture-isolation.test.sh", ".muse/hooks/run-policy-hook.test.sh"} {
+		write(path, []byte("#!/bin/sh\nset -eu\nexit 0\n"))
+	}
 }
 
 func requireBDDGateQuickOrdinary(t *testing.T, calls []bddGateCall) {
@@ -809,6 +871,13 @@ func TestBDDGateE2EEarlyHelperSourceFailureAcquiresNoTemporaryDirectory(t *testi
 	if mkdirError := os.Mkdir(bin, 0o700); mkdirError != nil {
 		t.Fatal(mkdirError)
 	}
+	bddGateE2EEarlyHelperSourceFailureAcquiresNoTemporaryDirectoryStep1(t, bin, root, subject)
+}
+
+// bddGateE2EEarlyHelperSourceFailureAcquiresNoTemporaryDirectoryStep1 is one step of TestBDDGateE2EEarlyHelperSourceFailureAcquiresNoTemporaryDirectory.
+func bddGateE2EEarlyHelperSourceFailureAcquiresNoTemporaryDirectoryStep1(t *testing.T, bin, root, subject string) {
+	t.Helper()
+
 	recording := `#!/bin/sh
 set -eu
 actual=$(/usr/bin/mktemp "$@")
@@ -854,14 +923,7 @@ func parseBDDGateRecording(t *testing.T, data []byte) []bddGateCall {
 			calls = append(calls, bddGateCall{})
 			continue
 		}
-		if len(calls) == 0 {
-			t.Fatalf("invalid recording: %q", line)
-		}
-		call := &calls[len(calls)-1]
-		name, value, found := strings.Cut(line, "=")
-		if !found {
-			t.Fatalf("invalid recording: %q", line)
-		}
+		call, name, value := parseBDDGateRecordingStep2(t, calls, line)
 		switch name {
 		case "suite":
 			call.suite = value
@@ -891,6 +953,29 @@ func parseBDDGateRecording(t *testing.T, data []byte) []bddGateCall {
 			t.Fatalf("unknown recording field %q", name)
 		}
 	}
+	return parseBDDGateRecordingStep1(t, calls)
+}
+
+// parseBDDGateRecordingStep2 is one step of parseBDDGateRecording.
+func parseBDDGateRecordingStep2(t *testing.T, calls []bddGateCall, line string) (*bddGateCall, string, string) {
+	t.Helper()
+
+	if len(calls) == 0 {
+		t.Fatalf("invalid recording: %q", line)
+	}
+	call := &calls[len(calls)-1]
+	name, value, found := strings.Cut(line, "=")
+	if !found {
+		t.Fatalf("invalid recording: %q", line)
+	}
+
+	return call, name, value
+}
+
+// parseBDDGateRecordingStep1 is one step of parseBDDGateRecording.
+func parseBDDGateRecordingStep1(t *testing.T, calls []bddGateCall) []bddGateCall {
+	t.Helper()
+
 	for _, call := range calls {
 		if len(call.args) < 1 {
 			t.Fatalf("incomplete invocation: %+v", call)
@@ -909,6 +994,13 @@ func checkPreparedBDDGateHelper(t *testing.T, call bddGateCall, builds *int, hel
 		*helper = bddGateFlag(call, "-o")
 		return
 	}
+	checkPreparedBDDGateHelperChecks(t, call, builds, helper, digest)
+}
+
+// checkPreparedBDDGateHelperChecks is the checks checkPreparedBDDGateHelper makes.
+func checkPreparedBDDGateHelperChecks(t *testing.T, call bddGateCall, builds *int, helper, digest *string) {
+	t.Helper()
+
 	if call.args[0] == "test" {
 		if *builds != 1 || *helper == "" || call.helper != *helper || len(call.helperSHA) != 64 {
 			t.Fatalf("dependent test ran without one pinned prepared helper: %+v", call)

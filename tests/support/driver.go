@@ -361,6 +361,11 @@ func (driver *Driver) cleanup() {
 		_ = guard.ReleaseSession(driver.evidenceRoot, driver.exclusiveStatusSession) //nolint:errcheck // Teardown in this step: its result is already decided, and the code under test may have released it.
 		driver.exclusiveStatusSession = nil
 	}
+	cleanupStep1(driver)
+}
+
+// cleanupStep1 is one step of cleanup.
+func cleanupStep1(driver *Driver) {
 	if driver.admissionSession != nil && driver.leaseRoot != "" {
 		_ = guard.ReleaseReservation(driver.leaseRoot, driver.admissionSession) //nolint:errcheck // Teardown in this step: its result is already decided, and the code under test may have released it.
 		driver.admissionSession = nil
@@ -1288,6 +1293,11 @@ func (driver *Driver) requireReservedChildFailure(value string) error {
 	if err != nil {
 		return err
 	}
+	return requireReservedChildFailureStep1(driver, code)
+}
+
+// requireReservedChildFailureStep1 is one step of requireReservedChildFailure.
+func requireReservedChildFailureStep1(driver *Driver, code int) error {
 	if driver.exitCode != code {
 		return fmt.Errorf("guard exit=%d, want child code %d", driver.exitCode, code)
 	}
@@ -1367,7 +1377,11 @@ func (driver *Driver) interruptGuard() error {
 		close(runDone)
 		<-released
 	}()
+	return interruptGuardStep1(ctx, driver, marker, ready, release, base, resourcePolicy)
+}
 
+// interruptGuardStep1 is one step of interruptGuard.
+func interruptGuardStep1(ctx context.Context, driver *Driver, marker, ready, release string, base time.Time, resourcePolicy policy.Policy) error {
 	// The child waits without forking. A forked foreground child shares the
 	// payload process group, so one group SIGTERM kills it too and the shell then
 	// runs its trap a second time to report the child that died from that signal,
@@ -2907,7 +2921,11 @@ func (driver *Driver) runCurrentBootstrap() error {
 	if err != nil {
 		return fmt.Errorf("current bootstrap failed: %w: %s", err, output)
 	}
+	return runCurrentBootstrapStep1(driver)
+}
 
+// runCurrentBootstrapStep1 is one step of runCurrentBootstrap.
+func runCurrentBootstrapStep1(driver *Driver) error {
 	platform := filepath.Join(driver.cacheRoot, runtime.GOOS+"-"+runtime.GOARCH)
 	entries, err := os.ReadDir(platform)
 	if err != nil {
@@ -3045,7 +3063,11 @@ func (driver *Driver) requirePinnedNilAway() error {
 			break
 		}
 	}
+	return requirePinnedNilAwayStep1(command, driver, repository)
+}
 
+// requirePinnedNilAwayStep1 is one step of requirePinnedNilAway.
+func requirePinnedNilAwayStep1(command string, driver *Driver, repository string) error {
 	if command == "" {
 		return errors.New("the quick gate does not invoke the pinned NilAway")
 	}
@@ -3164,7 +3186,11 @@ func (driver *Driver) inspectDocumentationGate() error {
 		strings.Contains(prePushHook, "--surface pre-push --push-updates-stdin") &&
 		containsAll(workflow, "--surface pull-request", `--base "${BASE_SHA}" --head "${HEAD_SHA}"`) &&
 		!strings.Contains(config, "\n        ci:")
+	return inspectDocumentationGateStep1(driver, config, planMaker)
+}
 
+// inspectDocumentationGateStep1 is one step of inspectDocumentationGate.
+func inspectDocumentationGateStep1(driver *Driver, config, planMaker string) error {
 	driver.pinnedValidatorsRun = true
 	for _, validator := range pinnedValidators {
 		driver.pinnedValidatorsRun = driver.pinnedValidatorsRun &&

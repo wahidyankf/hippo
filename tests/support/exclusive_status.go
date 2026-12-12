@@ -96,6 +96,11 @@ func (driver *Driver) requireExclusiveStatusOwner() error {
 		!totals.Owners[0].Legacy || totals.Owners[0].Class != policy.TaskEphemeral {
 		return fmt.Errorf("exclusive status did not expose its live legacy owner: exit=%d totals=%+v", driver.exitCode, totals)
 	}
+	return requireExclusiveStatusOwnerStep1(driver)
+}
+
+// requireExclusiveStatusOwnerStep1 is one step of requireExclusiveStatusOwner.
+func requireExclusiveStatusOwnerStep1(driver *Driver) error {
 	for path, before := range driver.exclusiveStatusState {
 		after, err := os.ReadFile(path)
 		if err != nil || !bytes.Equal(before, after) {

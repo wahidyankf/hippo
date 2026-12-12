@@ -32,13 +32,15 @@ func TestPullRequestVeryHeavyLeafRunsExactlyOnceWithCandidate(t *testing.T) {
 			continue
 		}
 		count++
-		if call.args[0] != "test" || call.binary != candidate || bddGateFlag(call, "-tags") != "mixedversion" || bddGateFlag(call, "-count") != "1" || bddGateFlag(call, "-timeout") != "120s" || bddGateFlag(call, "-p") != "2" {
-			t.Errorf("pull-request very-heavy leaf lost uncached bounded candidate routing: %+v", call)
-		}
-		if !slices.Contains(call.args, "./tests/integration") || len(bddGateFlagValues(call, "-run")) != 1 || len(bddGateFlagValues(call, "-skip")) != 0 {
-			t.Errorf("pull-request very-heavy leaf became nonexecuting or lost its sole selector: %+v", call)
-		}
+		pullRequestVeryHeavyLeafRunsExactlyOnceWithCandidateChecks(t, call, candidate)
 	}
+	pullRequestVeryHeavyLeafRunsExactlyOnceWithCandidateStep1(t, count, calls)
+}
+
+// pullRequestVeryHeavyLeafRunsExactlyOnceWithCandidateStep1 is one step of TestPullRequestVeryHeavyLeafRunsExactlyOnceWithCandidate.
+func pullRequestVeryHeavyLeafRunsExactlyOnceWithCandidateStep1(t *testing.T, count int, calls []bddGateCall) {
+	t.Helper()
+
 	if count != 1 {
 		t.Fatalf("pull-request very-heavy compatibility executions=%d, want one", count)
 	}
@@ -46,6 +48,18 @@ func TestPullRequestVeryHeavyLeafRunsExactlyOnceWithCandidate(t *testing.T) {
 		if call.args[0] == "test" && !slices.Contains(call.args, "-c") && !slices.Contains(mixedVersionLeafSelectors, bddGateFlag(call, "-run")) {
 			t.Fatalf("pull-request mixed-version script ran a broader test than its leaf: %+v", call)
 		}
+	}
+}
+
+// pullRequestVeryHeavyLeafRunsExactlyOnceWithCandidateChecks is the checks TestPullRequestVeryHeavyLeafRunsExactlyOnceWithCandidate makes.
+func pullRequestVeryHeavyLeafRunsExactlyOnceWithCandidateChecks(t *testing.T, call bddGateCall, candidate string) {
+	t.Helper()
+
+	if call.args[0] != "test" || call.binary != candidate || bddGateFlag(call, "-tags") != "mixedversion" || bddGateFlag(call, "-count") != "1" || bddGateFlag(call, "-timeout") != "120s" || bddGateFlag(call, "-p") != "2" {
+		t.Errorf("pull-request very-heavy leaf lost uncached bounded candidate routing: %+v", call)
+	}
+	if !slices.Contains(call.args, "./tests/integration") || len(bddGateFlagValues(call, "-run")) != 1 || len(bddGateFlagValues(call, "-skip")) != 0 {
+		t.Errorf("pull-request very-heavy leaf became nonexecuting or lost its sole selector: %+v", call)
 	}
 }
 

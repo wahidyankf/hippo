@@ -189,6 +189,11 @@ func requireV04AllClasses(root string) error {
 		}
 		sessions = append(sessions, session)
 	}
+	return requireV04AllClassesStep1(sessions, root)
+}
+
+// requireV04AllClassesStep1 is one step of requireV04AllClasses.
+func requireV04AllClassesStep1(sessions []*guard.Session, root string) error {
 	defer func() {
 		for _, session := range sessions {
 			_ = guard.ReleaseReservation(root, session) //nolint:errcheck // Teardown in this step: its result is already decided, and the code under test may have released it.
@@ -293,6 +298,12 @@ func requireV04FIFO(root string) error {
 		}
 		time.Sleep(time.Millisecond)
 	}
+	return requireV04FIFOStep1(root, owner, result, errorsFound)
+}
+
+// requireV04FIFOStep1 is one step of requireV04FIFO.
+func requireV04FIFOStep1(root string, owner *guard.Session, result chan *guard.Session, errorsFound chan error) error {
+	var err error
 	small, smallError := runtimewiring.AcquireReservation(
 		context.Background(), root, "", policy.TaskTransactional, profileBalanced, "",
 		v04Plan(1, 256*policy.MiB), 20, 50*time.Millisecond,
@@ -319,6 +330,11 @@ func requireV04Inheritance(root string) error {
 	if err != nil || owner == nil {
 		return fmt.Errorf("create inheritable reservation: %w", err)
 	}
+	return requireV04InheritanceStep1(root, owner, plan)
+}
+
+// requireV04InheritanceStep1 is one step of requireV04Inheritance.
+func requireV04InheritanceStep1(root string, owner *guard.Session, plan guard.ReservationPlan) error {
 	defer func() { _ = guard.ReleaseReservation(root, owner) }() //nolint:errcheck // Teardown after the assertions; the code under test may already have released it.
 	before, err := guard.ReservationStatus(context.Background(), root)
 	if err != nil {
@@ -596,6 +612,12 @@ func requireV04SummaryAndRetention(root string) error {
 	if err != nil {
 		return err
 	}
+	return requireV04SummaryAndRetentionStep1(writer, session, totals, root)
+}
+
+// requireV04SummaryAndRetentionStep1 is one step of requireV04SummaryAndRetention.
+func requireV04SummaryAndRetentionStep1(writer *evidence.RunWriter, session *guard.Session, totals guard.ReservationTotals, root string) error {
+	var err error
 	writer.SetContext(policy.Resolution{RequestedProfile: profileBalanced, ResolvedProfile: profileBalanced, Concurrency: 2}, "")
 	writer.SetReservationContext(&coordination.LeaseMetadata{Requested: session.Requested, Allocation: session.Allocation, WaitDuration: session.WaitDuration}, totals.ActiveOwners, evidence.BudgetOutcomeAdmitted)
 	if err = writer.Append(healthySample(time.Now())); err != nil {
@@ -765,6 +787,11 @@ func (driver *Driver) requireCompiledSummaryV04(root string) error {
 	if err != nil {
 		return err
 	}
+	return requireCompiledSummaryV04Step1(entries, sharedRoot)
+}
+
+// requireCompiledSummaryV04Step1 is one step of requireCompiledSummaryV04.
+func requireCompiledSummaryV04Step1(entries []os.DirEntry, sharedRoot string) error {
 	for _, entry := range entries {
 		if !strings.HasSuffix(entry.Name(), ".summary.json") {
 			continue
@@ -878,6 +905,11 @@ func (driver *Driver) requireCompiledPTYV04() error {
 		return err
 	}
 	defer func() { _ = reader.Close() }() //nolint:errcheck // Closing at teardown only releases the descriptor; the test has already checked what it needed.
+	return requireCompiledPTYV04Step1(ctx, command, reader, writer, readyPath, resultPath, root)
+}
+
+// requireCompiledPTYV04Step1 is one step of requireCompiledPTYV04.
+func requireCompiledPTYV04Step1(ctx context.Context, command *exec.Cmd, reader, writer *os.File, readyPath, resultPath, root string) error {
 	command.Stdin = reader
 	go func() {
 		// Synchronise on the child rather than on the clock. A constant cannot

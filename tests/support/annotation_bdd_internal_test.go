@@ -20,6 +20,14 @@ func TestAnnotationExclusiveSchemaRejectsDrift(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	annotationExclusiveSchemaRejectsDriftStep1(t, session, marker)
+}
+
+// annotationExclusiveSchemaRejectsDriftStep1 is one step of TestAnnotationExclusiveSchemaRejectsDrift.
+func annotationExclusiveSchemaRejectsDriftStep1(t *testing.T, session, marker []byte) {
+	t.Helper()
+
+	var err error
 	if err = requireUnitExclusiveWire(session, marker, annotationBDDToken); err != nil {
 		t.Fatalf("actual production encoding rejected: %v", err)
 	}

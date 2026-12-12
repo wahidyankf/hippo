@@ -373,7 +373,11 @@ func analyzeDomainLiterals(root string) ([]domainFinding, error) {
 	if err != nil {
 		return nil, err
 	}
+	return analyzeDomainLiteralsStep1(absolute)
+}
 
+// analyzeDomainLiteralsStep1 is one step of analyzeDomainLiterals.
+func analyzeDomainLiteralsStep1(absolute string) ([]domainFinding, error) {
 	listed, err := listDomainPackages(absolute)
 	if err != nil {
 		return nil, err
