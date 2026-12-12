@@ -62,16 +62,10 @@ func TestContextFileReaderOwnsFlagsBytesAndOneClose(t *testing.T) {
 	opens, reads, closes := 0, 0, 0
 	operations.open = func(path string, flags int) (int, error) {
 		opens++
-		if path != "/evidence" || flags != syscall.O_RDONLY|syscall.O_NONBLOCK|syscall.O_CLOEXEC {
-			t.Errorf("acquisition: %q flags=%#x", path, flags)
-		}
-		return 42, nil
+		return contextFileReaderOwnsFlagsBytesAndOneCloseStep1(t, path, flags)
 	}
 	operations.poll = func(fd, timeout int) (bool, error) {
-		if fd != 42 || timeout < 0 || timeout > 10 {
-			t.Errorf("unbounded or foreign poll: fd=%d timeout=%d", fd, timeout)
-		}
-		return true, nil
+		return contextFileReaderOwnsFlagsBytesAndOneCloseStep2(t, fd, timeout)
 	}
 	operations.read = func(fd int, buffer []byte) (int, error) {
 		reads++
@@ -96,6 +90,26 @@ func TestContextFileReaderOwnsFlagsBytesAndOneClose(t *testing.T) {
 	}
 }
 
+// contextFileReaderOwnsFlagsBytesAndOneCloseStep1 is one step of TestContextFileReaderOwnsFlagsBytesAndOneClose.
+func contextFileReaderOwnsFlagsBytesAndOneCloseStep1(t *testing.T, path string, flags int) (int, error) {
+	t.Helper()
+
+	if path != "/evidence" || flags != syscall.O_RDONLY|syscall.O_NONBLOCK|syscall.O_CLOEXEC {
+		t.Errorf("acquisition: %q flags=%#x", path, flags)
+	}
+	return 42, nil
+}
+
+// contextFileReaderOwnsFlagsBytesAndOneCloseStep2 is one step of TestContextFileReaderOwnsFlagsBytesAndOneClose.
+func contextFileReaderOwnsFlagsBytesAndOneCloseStep2(t *testing.T, fd, timeout int) (bool, error) {
+	t.Helper()
+
+	if fd != 42 || timeout < 0 || timeout > 10 {
+		t.Errorf("unbounded or foreign poll: fd=%d timeout=%d", fd, timeout)
+	}
+	return true, nil
+}
+
 func TestContextFileReaderRetryOwnership(t *testing.T) {
 	t.Parallel()
 
@@ -111,13 +125,7 @@ func TestContextFileReaderRetryOwnership(t *testing.T) {
 	}
 	operations.poll = func(int, int) (bool, error) {
 		polls++
-		if polls == 1 {
-			return false, syscall.EINTR
-		}
-		if polls == 2 {
-			return false, nil
-		}
-		return true, nil
+		return contextFileReaderRetryOwnershipStep1(polls)
 	}
 	operations.read = func(fd int, buffer []byte) (int, error) {
 		reads++
@@ -129,21 +137,37 @@ func TestContextFileReaderRetryOwnership(t *testing.T) {
 		} else if firstBuffer != &buffer[0] {
 			t.Error("retry changed read buffer identity")
 		}
-		switch reads {
-		case 1:
-			return 0, syscall.EINTR
-		case 2:
-			return 0, syscall.EAGAIN
-		case 3:
-			return copy(buffer, "retried"), nil
-		default:
-			return 0, nil
-		}
+		return contextFileReaderRetryOwnershipStep2(reads, buffer)
 	}
 	operations.close = func(int) error { closes++; return nil }
 	data, err := readFileWithOperations(t.Context(), "/evidence", operations)
 	if string(data) != "retried" || err != nil || opens != 2 || polls != 5 || reads != 4 || closes != 1 {
 		t.Fatalf("retry %q/%v, operations=%d/%d/%d/%d", data, err, opens, polls, reads, closes)
+	}
+}
+
+// contextFileReaderRetryOwnershipStep1 is one step of TestContextFileReaderRetryOwnership.
+func contextFileReaderRetryOwnershipStep1(polls int) (bool, error) {
+	if polls == 1 {
+		return false, syscall.EINTR
+	}
+	if polls == 2 {
+		return false, nil
+	}
+	return true, nil
+}
+
+// contextFileReaderRetryOwnershipStep2 is one step of TestContextFileReaderRetryOwnership.
+func contextFileReaderRetryOwnershipStep2(reads int, buffer []byte) (int, error) {
+	switch reads {
+	case 1:
+		return 0, syscall.EINTR
+	case 2:
+		return 0, syscall.EAGAIN
+	case 3:
+		return copy(buffer, "retried"), nil
+	default:
+		return 0, nil
 	}
 }
 
@@ -325,6 +349,13 @@ func TestContextFileReaderSelectionPreservesLegacyCompatibility(t *testing.T) {
 			}
 		})
 	}
+	contextFileReaderSelectionPreservesLegacyCompatibilityStep1(t)
+}
+
+// contextFileReaderSelectionPreservesLegacyCompatibilityStep1 is one step of TestContextFileReaderSelectionPreservesLegacyCompatibility.
+func contextFileReaderSelectionPreservesLegacyCompatibilityStep1(t *testing.T) {
+	t.Helper()
+
 	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)
 	collector := SystemCollector{ReadFile: func(string) ([]byte, error) { cancel(); return []byte("discard"), nil }}
@@ -434,13 +465,7 @@ func TestContextFileReaderMixedPollReadinessDrainsBeforeClose(t *testing.T) {
 				}
 				operations.read = func(_ int, buffer []byte) (int, error) {
 					reads++
-					if failure {
-						return 0, syscall.EACCES
-					}
-					if reads == 1 {
-						return copy(buffer, "drained evidence"), nil
-					}
-					return 0, nil
+					return contextFileReaderMixedPollReadinessDrainsBeforeCloseStep1(failure, reads, buffer)
 				}
 				operations.close = func(int) error { closes++; return nil }
 				data, err := readFileWithOperations(t.Context(), "/evidence", operations)
@@ -457,6 +482,17 @@ func TestContextFileReaderMixedPollReadinessDrainsBeforeClose(t *testing.T) {
 			})
 		}
 	}
+}
+
+// contextFileReaderMixedPollReadinessDrainsBeforeCloseStep1 is one step of TestContextFileReaderMixedPollReadinessDrainsBeforeClose.
+func contextFileReaderMixedPollReadinessDrainsBeforeCloseStep1(failure bool, reads int, buffer []byte) (int, error) {
+	if failure {
+		return 0, syscall.EACCES
+	}
+	if reads == 1 {
+		return copy(buffer, "drained evidence"), nil
+	}
+	return 0, nil
 }
 
 func TestContextFileReaderFatalPollMasksNeverReadAndCloseOnce(t *testing.T) {

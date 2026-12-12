@@ -92,6 +92,13 @@ func TestNewNeverStartedReceiptRequiresANewValidReceipt(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(receipts, "old.json"), []byte(`{"schemaVersion":1,"state":"never-started"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	newNeverStartedReceiptRequiresANewValidReceiptStep1(t, root, receipts)
+}
+
+// newNeverStartedReceiptRequiresANewValidReceiptStep1 is one step of TestNewNeverStartedReceiptRequiresANewValidReceipt.
+func newNeverStartedReceiptRequiresANewValidReceiptStep1(t *testing.T, root, receipts string) {
+	t.Helper()
+
 	before, err := receiptSnapshot(system.Production, root)
 	if err != nil {
 		t.Fatal(err)

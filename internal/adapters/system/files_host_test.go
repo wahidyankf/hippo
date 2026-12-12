@@ -112,6 +112,13 @@ func TestProductionDirectoryStatDescribesEveryFileKind(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	productionDirectoryStatDescribesEveryFileKindStep1(t, directory)
+}
+
+// productionDirectoryStatDescribesEveryFileKindStep1 is one step of TestProductionDirectoryStatDescribesEveryFileKind.
+func productionDirectoryStatDescribesEveryFileKindStep1(t *testing.T, directory system.Directory) {
+	t.Helper()
+
 	defer func() { _ = directory.Close() }() //nolint:errcheck // Closing at teardown only releases the descriptor; the test has already checked what it needed.
 	for name, kind := range map[string]fs.FileMode{
 		"regular":   0,

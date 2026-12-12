@@ -214,6 +214,13 @@ func TestReservationIdentityAliveThroughTheDouble(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	reservationIdentityAliveThroughTheDoubleStep1(t, port, root, value, host)
+}
+
+// reservationIdentityAliveThroughTheDoubleStep1 is one step of TestReservationIdentityAliveThroughTheDouble.
+func reservationIdentityAliveThroughTheDoubleStep1(t *testing.T, port system.System, root, value string, host *systemtest.Host) {
+	t.Helper()
+
 	identity, err := openReservationIdentity(port, root, value)
 	if err != nil || identity == nil {
 		t.Fatalf("open reservation identity = %v, %v, want a lock", identity, err)

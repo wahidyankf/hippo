@@ -16,7 +16,7 @@ func TestFloorReconcileReservationLedgerMatrix(t *testing.T) {
 	t.Parallel()
 
 	_, port := floorDoublesSystem()
-	//nolint:paralleltest // Each case shares one in-memory host double, whose records are not synchronised, with the other cases.
+	// The cases run in turn: each case shares one in-memory host double, whose records are not synchronised, with the other cases.
 	t.Run("unverifiable identity", func(t *testing.T) {
 		root := t.TempDir()
 		locked := filepath.Join(root, "reservation-identities", floorToken+".lock")
@@ -36,6 +36,13 @@ func TestFloorReconcileReservationLedgerMatrix(t *testing.T) {
 			t.Fatal("reconcileReservationLedger with a directory lock = nil, want error")
 		}
 	})
+	floorReconcileReservationLedgerMatrixStep1(t)
+}
+
+// floorReconcileReservationLedgerMatrixStep1 is one step of TestFloorReconcileReservationLedgerMatrix.
+func floorReconcileReservationLedgerMatrixStep1(t *testing.T) {
+	t.Helper()
+
 	t.Run("stale write failure", func(t *testing.T) {
 		t.Parallel()
 
@@ -298,7 +305,22 @@ func TestFloorReleaseReservationIdentityNilIsNil(t *testing.T) {
 
 //nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestFloorRetainReleaseForReconciliationMatrix(t *testing.T) {
+	floorRetainReleaseForReconciliationMatrixStep1(t)
 	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
+	t.Run("deferred cleanup wraps the deferral", func(t *testing.T) {
+		root := t.TempDir()
+		if err := os.MkdirAll(filepath.Join(root, "reservation-identities"), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		floorRetainReleaseForReconciliationMatrixStep2(t, root)
+	})
+}
+
+// floorRetainReleaseForReconciliationMatrixStep1 is one step of TestFloorRetainReleaseForReconciliationMatrix.
+func floorRetainReleaseForReconciliationMatrixStep1(t *testing.T) {
+	t.Helper()
+
+	// The cases run in turn: each case replaces package-level state that a parallel test would observe.
 	t.Run("unretainable identity", func(t *testing.T) {
 		closed, err := os.CreateTemp(t.TempDir(), "identity-*.lock")
 		if err != nil {
@@ -322,61 +344,60 @@ func TestFloorRetainReleaseForReconciliationMatrix(t *testing.T) {
 			t.Fatal("retainReleaseForReconciliation with a closed identity = nil, want error")
 		}
 	})
-	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
-	t.Run("deferred cleanup wraps the deferral", func(t *testing.T) {
-		root := t.TempDir()
-		if err := os.MkdirAll(filepath.Join(root, "reservation-identities"), 0o750); err != nil {
-			t.Fatal(err)
+}
+
+// floorRetainReleaseForReconciliationMatrixStep2 is one step of TestFloorRetainReleaseForReconciliationMatrix.
+func floorRetainReleaseForReconciliationMatrixStep2(t *testing.T, root string) {
+	t.Helper()
+
+	lockPath := filepath.Join(root, "reservation-identities", floorToken+".lock")
+	anchorPath := filepath.Join(root, "reservation-identities", floorToken+".anchor")
+	seed, err := os.OpenFile(lockPath, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if closeError := seed.Close(); closeError != nil {
+		t.Fatalf("seed.Close: %v", closeError)
+	}
+	if linkError := os.Link(lockPath, anchorPath); linkError != nil {
+		t.Fatal(linkError)
+	}
+	var info syscall.Stat_t
+	if statError := syscall.Stat(lockPath, &info); statError != nil {
+		t.Fatal(statError)
+	}
+	ledger := floorEmptyLedger()
+	ledger.NextSequence = 2
+	ledger.Owners = []ReservationOwner{{
+		Token: floorToken, PID: os.Getpid(), Class: "ephemeral", Profile: "floor",
+		Requested: ReservationVector{CPU: 1, MemoryBytes: 268435456},
+		Allocated: ReservationVector{CPU: 1, MemoryBytes: 268435456},
+		Sequence:  1, MaxOwners: 1,
+		IdentityDevice: floorIdentityDevice(t, &info), IdentityInode: info.Ino,
+	}}
+	floorWriteLedger(t, root, ledger)
+	identity, err := os.OpenFile(lockPath, os.O_RDWR, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	session := &Session{Token: floorToken, identityLock: identity}
+	err = retainReleaseForReconciliation(
+		system.Production, context.Background(), root, session, errCoordinationDeferred,
+	)
+	if !errors.Is(err, ErrCoordinationCleanupDeferred) {
+		t.Fatalf("retainReleaseForReconciliation on a deferral = %v, want deferred cleanup", err)
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		_, statErr := os.Stat(filepath.Join(root, "reservation-identities", floorToken+".lock"))
+		if os.IsNotExist(statErr) {
+			break
 		}
-		lockPath := filepath.Join(root, "reservation-identities", floorToken+".lock")
-		anchorPath := filepath.Join(root, "reservation-identities", floorToken+".anchor")
-		seed, err := os.OpenFile(lockPath, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0o600)
-		if err != nil {
-			t.Fatal(err)
+		if time.Now().After(deadline) {
+			t.Fatal("retained owner did not finish releasing")
 		}
-		if closeError := seed.Close(); closeError != nil {
-			t.Fatalf("seed.Close: %v", closeError)
-		}
-		if linkError := os.Link(lockPath, anchorPath); linkError != nil {
-			t.Fatal(linkError)
-		}
-		var info syscall.Stat_t
-		if statError := syscall.Stat(lockPath, &info); statError != nil {
-			t.Fatal(statError)
-		}
-		ledger := floorEmptyLedger()
-		ledger.NextSequence = 2
-		ledger.Owners = []ReservationOwner{{
-			Token: floorToken, PID: os.Getpid(), Class: "ephemeral", Profile: "floor",
-			Requested: ReservationVector{CPU: 1, MemoryBytes: 268435456},
-			Allocated: ReservationVector{CPU: 1, MemoryBytes: 268435456},
-			Sequence:  1, MaxOwners: 1,
-			IdentityDevice: floorIdentityDevice(t, &info), IdentityInode: info.Ino,
-		}}
-		floorWriteLedger(t, root, ledger)
-		identity, err := os.OpenFile(lockPath, os.O_RDWR, 0o600)
-		if err != nil {
-			t.Fatal(err)
-		}
-		session := &Session{Token: floorToken, identityLock: identity}
-		err = retainReleaseForReconciliation(
-			system.Production, context.Background(), root, session, errCoordinationDeferred,
-		)
-		if !errors.Is(err, ErrCoordinationCleanupDeferred) {
-			t.Fatalf("retainReleaseForReconciliation on a deferral = %v, want deferred cleanup", err)
-		}
-		deadline := time.Now().Add(10 * time.Second)
-		for {
-			_, statErr := os.Stat(filepath.Join(root, "reservation-identities", floorToken+".lock"))
-			if os.IsNotExist(statErr) {
-				break
-			}
-			if time.Now().After(deadline) {
-				t.Fatal("retained owner did not finish releasing")
-			}
-			time.Sleep(20 * time.Millisecond)
-		}
-	})
+		time.Sleep(20 * time.Millisecond)
+	}
 }
 
 //nolint:paralleltest // The test replaces package-level state that a parallel test would observe.

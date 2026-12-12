@@ -47,6 +47,13 @@ func floorLaunchChild(
 	if err != nil {
 		t.Fatal(err)
 	}
+	return floorLaunchChildStep1(t, self, executable, reportChild, capabilityChild, readReport)
+}
+
+// floorLaunchChildStep1 is one step of floorLaunchChild.
+func floorLaunchChildStep1(t *testing.T, self, executable string, reportChild, capabilityChild, readReport *os.File) (string, int) {
+	t.Helper()
+
 	devNull, err := os.OpenFile(os.DevNull, os.O_RDWR, 0)
 	if err != nil {
 		t.Fatal(err)
@@ -90,7 +97,7 @@ func floorLaunchChild(
 }
 
 //nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
-func TestFloorRunLifetimeLauncherMatrix(t *testing.T) { //nolint:gocognit // One re-exec matrix covers every launcher exit through the same pipe harness.
+func TestFloorRunLifetimeLauncherMatrix(t *testing.T) {
 	truePath, err := exec.LookPath("true")
 	if err != nil {
 		t.Skipf("true executable unavailable: %v", err)
@@ -123,8 +130,17 @@ func TestFloorRunLifetimeLauncherMatrix(t *testing.T) { //nolint:gocognit // One
 			t.Fatalf("launcher handshake = %+v, want a payload process group", handshake)
 		}
 	})
-	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
-	t.Run("capability mismatch", func(t *testing.T) {
+	floorRunLifetimeLauncherMatrixStep3(t, truePath)
+	floorRunLifetimeLauncherMatrixStep2(t)
+	floorRunLifetimeLauncherMatrixStep1(t, truePath)
+}
+
+// floorRunLifetimeLauncherMatrixStep1 is one step of TestFloorRunLifetimeLauncherMatrix.
+func floorRunLifetimeLauncherMatrixStep1(t *testing.T, truePath string) {
+	t.Helper()
+
+	// The cases run in turn: each case replaces package-level state that a parallel test would observe.
+	t.Run("report write failure", func(t *testing.T) {
 		reportReader, reportWriter, err := os.Pipe()
 		if err != nil {
 			t.Fatal(err)
@@ -133,21 +149,27 @@ func TestFloorRunLifetimeLauncherMatrix(t *testing.T) { //nolint:gocognit // One
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := capabilityWriter.WriteString("ffffffffffffffffffffffffffffffff"); err != nil {
+		if _, err := capabilityWriter.WriteString(floorLauncherCapability); err != nil {
 			t.Fatal(err)
 		}
 		if err := capabilityWriter.Close(); err != nil {
 			t.Fatalf("capabilityWriter.Close: %v", err)
 		}
-		report, code := floorLaunchChild(t, reportWriter, capabilityReader, reportReader, truePath)
-		if code != 1 {
-			t.Fatalf("launcher with a wrong capability = %d, want 1 (report %q)", code, report)
+		if err := reportWriter.Close(); err != nil {
+			t.Fatalf("reportWriter.Close: %v", err)
 		}
-		if !strings.Contains(report, "launcher capability failed") {
-			t.Fatalf("launcher report %q, want the capability failure", report)
+		report, code := floorLaunchChild(t, reportReader, capabilityReader, nil, truePath)
+		if code != 1 {
+			t.Fatalf("launcher with an unwritable report = %d, want 1 (report %q)", code, report)
 		}
 	})
-	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
+}
+
+// floorRunLifetimeLauncherMatrixStep2 is one step of TestFloorRunLifetimeLauncherMatrix.
+func floorRunLifetimeLauncherMatrixStep2(t *testing.T) {
+	t.Helper()
+
+	// The cases run in turn: each case replaces package-level state that a parallel test would observe.
 	t.Run("payload start failure", func(t *testing.T) {
 		reportReader, reportWriter, err := os.Pipe()
 		if err != nil {
@@ -170,8 +192,14 @@ func TestFloorRunLifetimeLauncherMatrix(t *testing.T) { //nolint:gocognit // One
 			t.Fatalf("launcher with a missing payload = %d, want 1 (report %q)", code, report)
 		}
 	})
-	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
-	t.Run("report write failure", func(t *testing.T) {
+}
+
+// floorRunLifetimeLauncherMatrixStep3 is one step of TestFloorRunLifetimeLauncherMatrix.
+func floorRunLifetimeLauncherMatrixStep3(t *testing.T, truePath string) {
+	t.Helper()
+
+	// The cases run in turn: each case replaces package-level state that a parallel test would observe.
+	t.Run("capability mismatch", func(t *testing.T) {
 		reportReader, reportWriter, err := os.Pipe()
 		if err != nil {
 			t.Fatal(err)
@@ -180,18 +208,18 @@ func TestFloorRunLifetimeLauncherMatrix(t *testing.T) { //nolint:gocognit // One
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := capabilityWriter.WriteString(floorLauncherCapability); err != nil {
+		if _, err := capabilityWriter.WriteString("ffffffffffffffffffffffffffffffff"); err != nil {
 			t.Fatal(err)
 		}
 		if err := capabilityWriter.Close(); err != nil {
 			t.Fatalf("capabilityWriter.Close: %v", err)
 		}
-		if err := reportWriter.Close(); err != nil {
-			t.Fatalf("reportWriter.Close: %v", err)
-		}
-		report, code := floorLaunchChild(t, reportReader, capabilityReader, nil, truePath)
+		report, code := floorLaunchChild(t, reportWriter, capabilityReader, reportReader, truePath)
 		if code != 1 {
-			t.Fatalf("launcher with an unwritable report = %d, want 1 (report %q)", code, report)
+			t.Fatalf("launcher with a wrong capability = %d, want 1 (report %q)", code, report)
+		}
+		if !strings.Contains(report, "launcher capability failed") {
+			t.Fatalf("launcher report %q, want the capability failure", report)
 		}
 	})
 }
@@ -259,7 +287,7 @@ func TestFloorRunLifetimeLauncherFilesRefusesNil(t *testing.T) {
 }
 
 //nolint:paralleltest // The test sets a process environment variable, which a parallel test may not do.
-func TestFloorRunLifetimeLauncherFilesMatrix(t *testing.T) { //nolint:gocognit // One files matrix covers every launcher exit through the same pipe harness.
+func TestFloorRunLifetimeLauncherFilesMatrix(t *testing.T) {
 	truePath, err := exec.LookPath("true")
 	if err != nil {
 		t.Skipf("true executable unavailable: %v", err)
@@ -293,54 +321,16 @@ func TestFloorRunLifetimeLauncherFilesMatrix(t *testing.T) { //nolint:gocognit /
 			t.Fatalf("launcher handshake = %+v, want a payload process group", handshake)
 		}
 	})
-	//nolint:paralleltest // Each case sets a process environment variable, which a parallel test may not do.
-	t.Run("capability mismatch", func(t *testing.T) {
-		reportReader, reportWriter, err := os.Pipe()
-		if err != nil {
-			t.Fatal(err)
-		}
-		capabilityReader, capabilityWriter, err := os.Pipe()
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := capabilityWriter.WriteString("ffffffffffffffffffffffffffffffff"); err != nil {
-			t.Fatal(err)
-		}
-		if err := capabilityWriter.Close(); err != nil {
-			t.Fatalf("capabilityWriter.Close: %v", err)
-		}
-		code := floorLauncherFiles(t, reportWriter, capabilityReader, truePath)
-		report := floorLauncherReport(t, reportReader)
-		if code != 1 {
-			t.Fatalf("launcher files with a wrong capability = %d, want 1 (report %q)", code, report)
-		}
-		if !strings.Contains(report, "launcher capability failed") {
-			t.Fatalf("launcher report %q, want the capability failure", report)
-		}
-	})
-	//nolint:paralleltest // Each case sets a process environment variable, which a parallel test may not do.
-	t.Run("payload start failure", func(t *testing.T) {
-		reportReader, reportWriter, err := os.Pipe()
-		if err != nil {
-			t.Fatal(err)
-		}
-		capabilityReader, capabilityWriter, err := os.Pipe()
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := capabilityWriter.WriteString(floorLauncherCapability); err != nil {
-			t.Fatal(err)
-		}
-		if err := capabilityWriter.Close(); err != nil {
-			t.Fatalf("capabilityWriter.Close: %v", err)
-		}
-		code := floorLauncherFiles(t, reportWriter, capabilityReader, "nonexistent-floor-binary")
-		report := floorLauncherReport(t, reportReader)
-		if code != 1 {
-			t.Fatalf("launcher files with a missing payload = %d, want 1 (report %q)", code, report)
-		}
-	})
-	//nolint:paralleltest // Each case sets a process environment variable, which a parallel test may not do.
+	floorRunLifetimeLauncherFilesMatrixStep3(t, truePath)
+	floorRunLifetimeLauncherFilesMatrixStep2(t)
+	floorRunLifetimeLauncherFilesMatrixStep1(t, truePath)
+}
+
+// floorRunLifetimeLauncherFilesMatrixStep1 is one step of TestFloorRunLifetimeLauncherFilesMatrix.
+func floorRunLifetimeLauncherFilesMatrixStep1(t *testing.T, truePath string) {
+	t.Helper()
+
+	// The cases run in turn: each case sets a process environment variable, which a parallel test may not do.
 	t.Run("report write failure", func(t *testing.T) {
 		reportReader, reportWriter, err := os.Pipe()
 		if err != nil {
@@ -363,6 +353,65 @@ func TestFloorRunLifetimeLauncherFilesMatrix(t *testing.T) { //nolint:gocognit /
 		_ = reportReader.Close() //nolint:errcheck // The launcher under test usually closes this end itself; this covers a path where it did not.
 		if code != 1 {
 			t.Fatalf("launcher files with an unwritable report = %d, want 1", code)
+		}
+	})
+}
+
+// floorRunLifetimeLauncherFilesMatrixStep2 is one step of TestFloorRunLifetimeLauncherFilesMatrix.
+func floorRunLifetimeLauncherFilesMatrixStep2(t *testing.T) {
+	t.Helper()
+
+	// The cases run in turn: each case sets a process environment variable, which a parallel test may not do.
+	t.Run("payload start failure", func(t *testing.T) {
+		reportReader, reportWriter, err := os.Pipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		capabilityReader, capabilityWriter, err := os.Pipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := capabilityWriter.WriteString(floorLauncherCapability); err != nil {
+			t.Fatal(err)
+		}
+		if err := capabilityWriter.Close(); err != nil {
+			t.Fatalf("capabilityWriter.Close: %v", err)
+		}
+		code := floorLauncherFiles(t, reportWriter, capabilityReader, "nonexistent-floor-binary")
+		report := floorLauncherReport(t, reportReader)
+		if code != 1 {
+			t.Fatalf("launcher files with a missing payload = %d, want 1 (report %q)", code, report)
+		}
+	})
+}
+
+// floorRunLifetimeLauncherFilesMatrixStep3 is one step of TestFloorRunLifetimeLauncherFilesMatrix.
+func floorRunLifetimeLauncherFilesMatrixStep3(t *testing.T, truePath string) {
+	t.Helper()
+
+	// The cases run in turn: each case sets a process environment variable, which a parallel test may not do.
+	t.Run("capability mismatch", func(t *testing.T) {
+		reportReader, reportWriter, err := os.Pipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		capabilityReader, capabilityWriter, err := os.Pipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := capabilityWriter.WriteString("ffffffffffffffffffffffffffffffff"); err != nil {
+			t.Fatal(err)
+		}
+		if err := capabilityWriter.Close(); err != nil {
+			t.Fatalf("capabilityWriter.Close: %v", err)
+		}
+		code := floorLauncherFiles(t, reportWriter, capabilityReader, truePath)
+		report := floorLauncherReport(t, reportReader)
+		if code != 1 {
+			t.Fatalf("launcher files with a wrong capability = %d, want 1 (report %q)", code, report)
+		}
+		if !strings.Contains(report, "launcher capability failed") {
+			t.Fatalf("launcher report %q, want the capability failure", report)
 		}
 	})
 }

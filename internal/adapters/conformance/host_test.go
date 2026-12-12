@@ -607,6 +607,13 @@ func TestObserveCommandGroupRetirementUsesTheHostClock(t *testing.T) {
 	if retired, err := observeCommandGroupRetirement(port, commandRuntime{}, nil, time.Second); err != nil || !retired {
 		t.Fatalf("a runtime without a liveness probe reported retired=%t error=%v", retired, err)
 	}
+	observeCommandGroupRetirementUsesTheHostClockStep1(t, port, host)
+}
+
+// observeCommandGroupRetirementUsesTheHostClockStep1 is one step of TestObserveCommandGroupRetirementUsesTheHostClock.
+func observeCommandGroupRetirementUsesTheHostClockStep1(t *testing.T, port system.System, host *systemtest.Host) {
+	t.Helper()
+
 	stubborn := commandRuntime{alive: func(*os.Process) (bool, error) { return true, nil }}
 	retired, err := observeCommandGroupRetirement(port, stubborn, nil, 12*time.Millisecond)
 	if err != nil || retired {
@@ -644,6 +651,13 @@ func TestRetireCompletedCommandGroupFollowsTheStopSequence(t *testing.T) {
 	if err := retireCompletedCommandGroup(port, commandRuntime{}, nil); err != nil {
 		t.Fatalf("a runtime without a liveness probe reported %v", err)
 	}
+	retireCompletedCommandGroupFollowsTheStopSequenceStep1(t, port, host)
+}
+
+// retireCompletedCommandGroupFollowsTheStopSequenceStep1 is one step of TestRetireCompletedCommandGroupFollowsTheStopSequence.
+func retireCompletedCommandGroupFollowsTheStopSequenceStep1(t *testing.T, port system.System, host *systemtest.Host) {
+	t.Helper()
+
 	failing := commandRuntime{alive: func(*os.Process) (bool, error) { return false, errors.New("probe failed") }}
 	if err := retireCompletedCommandGroup(port, failing, nil); err == nil {
 		t.Fatal("a failed liveness probe was not reported")
@@ -750,28 +764,10 @@ func TestNewNeverStartedReceiptValidatesNewReceipts(t *testing.T) {
 			host.Files.Dirs[redReceipts+"/new.json"] = true
 		}, fails: true},
 		{name: "receipt cannot be inspected", setup: func(host *systemtest.Host, port *system.System) {
-			host.Files.Dirs[redReceipts] = true
-			host.Files.Contents[redReceipts+"/new.json"] = neverStarted
-			lstat := port.Files.Lstat
-			port.Files.Lstat = func(name string) (fs.FileInfo, error) {
-				if name == redReceipts+"/new.json" {
-					return nil, errors.New("denied")
-				}
-
-				return lstat(name)
-			}
+			newNeverStartedReceiptValidatesNewReceiptsStep2(host, neverStarted, port)
 		}, fails: true},
 		{name: "receipt cannot be opened", setup: func(host *systemtest.Host, port *system.System) {
-			host.Files.Dirs[redReceipts] = true
-			host.Files.Contents[redReceipts+"/new.json"] = neverStarted
-			read := port.Files.ReadFile
-			port.Files.ReadFile = func(name string) ([]byte, error) {
-				if name == redReceipts+"/new.json" {
-					return nil, errors.New("denied")
-				}
-
-				return read(name)
-			}
+			newNeverStartedReceiptValidatesNewReceiptsStep3(host, neverStarted, port)
 		}, fails: true},
 		{name: "receipt too large", setup: func(host *systemtest.Host, _ *system.System) {
 			host.Files.Dirs[redReceipts] = true
@@ -794,6 +790,20 @@ func TestNewNeverStartedReceiptValidatesNewReceipts(t *testing.T) {
 			host.Files.Contents[redReceipts+"/new.json"] = neverStarted
 		}, verified: true},
 	}
+	newNeverStartedReceiptValidatesNewReceiptsStep1(t, cases)
+}
+
+// newNeverStartedReceiptValidatesNewReceiptsStep1 is one step of TestNewNeverStartedReceiptValidatesNewReceipts.
+func newNeverStartedReceiptValidatesNewReceiptsStep1(t *testing.T, cases []struct {
+	name     string
+	setup    func(host *systemtest.Host, port *system.System)
+	before   map[string]struct{}
+	verified bool
+	fails    bool
+},
+) {
+	t.Helper()
+
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
@@ -815,6 +825,34 @@ func TestNewNeverStartedReceiptValidatesNewReceipts(t *testing.T) {
 				t.Fatalf("verified = %t, want %t", verified, testCase.verified)
 			}
 		})
+	}
+}
+
+// newNeverStartedReceiptValidatesNewReceiptsStep2 is one step of TestNewNeverStartedReceiptValidatesNewReceipts.
+func newNeverStartedReceiptValidatesNewReceiptsStep2(host *systemtest.Host, neverStarted []byte, port *system.System) {
+	host.Files.Dirs[redReceipts] = true
+	host.Files.Contents[redReceipts+"/new.json"] = neverStarted
+	lstat := port.Files.Lstat
+	port.Files.Lstat = func(name string) (fs.FileInfo, error) {
+		if name == redReceipts+"/new.json" {
+			return nil, errors.New("denied")
+		}
+
+		return lstat(name)
+	}
+}
+
+// newNeverStartedReceiptValidatesNewReceiptsStep3 is one step of TestNewNeverStartedReceiptValidatesNewReceipts.
+func newNeverStartedReceiptValidatesNewReceiptsStep3(host *systemtest.Host, neverStarted []byte, port *system.System) {
+	host.Files.Dirs[redReceipts] = true
+	host.Files.Contents[redReceipts+"/new.json"] = neverStarted
+	read := port.Files.ReadFile
+	port.Files.ReadFile = func(name string) ([]byte, error) {
+		if name == redReceipts+"/new.json" {
+			return nil, errors.New("denied")
+		}
+
+		return read(name)
 	}
 }
 
@@ -1020,21 +1058,7 @@ func TestSnapshotReportsEachCheckpointFailure(t *testing.T) {
 
 		return stat(name)
 	}
-	if _, err := snapshot(port, ctx, consumer, identity); err == nil {
-		t.Fatal("a checkout replaced after the HEAD read was snapshotted")
-	}
-
-	_, port, identity = redSnapshotSetup(t, consumer)
-	port.Runner.CaptureOutput = func(_ context.Context, _ string, arguments ...string) ([]byte, error) {
-		if slices.Contains(arguments, "status") {
-			return nil, errors.New("status failed")
-		}
-
-		return []byte("abc123\n"), nil
-	}
-	if _, err := snapshot(port, ctx, consumer, identity); err == nil || !strings.Contains(err.Error(), "dirty snapshot") {
-		t.Fatalf("a failed status read returned %v", err)
-	}
+	snapshotReportsEachCheckpointFailureStep2(ctx, t, port, consumer, identity)
 
 	_, port, identity = redSnapshotSetup(t, consumer)
 	stats = 0
@@ -1049,6 +1073,13 @@ func TestSnapshotReportsEachCheckpointFailure(t *testing.T) {
 
 		return stat(name)
 	}
+	snapshotReportsEachCheckpointFailureStep1(ctx, t, port, consumer, identity)
+}
+
+// snapshotReportsEachCheckpointFailureStep1 is one step of TestSnapshotReportsEachCheckpointFailure.
+func snapshotReportsEachCheckpointFailureStep1(ctx context.Context, t *testing.T, port system.System, consumer Consumer, identity checkoutIdentity) {
+	t.Helper()
+
 	if _, err := snapshot(port, ctx, consumer, identity); err == nil {
 		t.Fatal("a checkout replaced after the status read was snapshotted")
 	}
@@ -1064,6 +1095,27 @@ func TestSnapshotReportsEachCheckpointFailure(t *testing.T) {
 	state, err := snapshot(port, ctx, consumer, identity)
 	if err != nil || state.head != "abc123" || state.dirty != "?? new.txt" {
 		t.Fatalf("a clean snapshot returned %+v with %v", state, err)
+	}
+}
+
+// snapshotReportsEachCheckpointFailureStep2 is one step of TestSnapshotReportsEachCheckpointFailure.
+func snapshotReportsEachCheckpointFailureStep2(ctx context.Context, t *testing.T, port system.System, consumer Consumer, identity checkoutIdentity) {
+	t.Helper()
+
+	if _, err := snapshot(port, ctx, consumer, identity); err == nil {
+		t.Fatal("a checkout replaced after the HEAD read was snapshotted")
+	}
+
+	_, port, identity = redSnapshotSetup(t, consumer)
+	port.Runner.CaptureOutput = func(_ context.Context, _ string, arguments ...string) ([]byte, error) {
+		if slices.Contains(arguments, "status") {
+			return nil, errors.New("status failed")
+		}
+
+		return []byte("abc123\n"), nil
+	}
+	if _, err := snapshot(port, ctx, consumer, identity); err == nil || !strings.Contains(err.Error(), "dirty snapshot") {
+		t.Fatalf("a failed status read returned %v", err)
 	}
 }
 
@@ -1113,7 +1165,19 @@ func TestEnvironmentOpenReportsSetupFailures(t *testing.T) {
 			}
 		}},
 	}
-	//nolint:paralleltest // Each case writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
+	environmentOpenReportsSetupFailuresStep1(t, cases)
+}
+
+// environmentOpenReportsSetupFailuresStep1 is one step of TestEnvironmentOpenReportsSetupFailures.
+func environmentOpenReportsSetupFailuresStep1(t *testing.T, cases []struct {
+	name    string
+	corrupt func(*Manifest)
+	mutate  func(*system.System)
+},
+) {
+	t.Helper()
+
+	// The cases run in turn: each case writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
 			host := redHost()
@@ -1223,7 +1287,7 @@ func TestSessionCloseReportsBinaryCleanupFailure(t *testing.T) {
 }
 
 //nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
-func TestDeferralFixtureReportsEachFailure(t *testing.T) { //nolint:gocognit // Every deferral failure shape stays visible in the one fixture that reports it.
+func TestDeferralFixtureReportsEachFailure(t *testing.T) {
 	cases := []struct {
 		name   string
 		stage  string
@@ -1281,7 +1345,19 @@ func TestDeferralFixtureReportsEachFailure(t *testing.T) { //nolint:gocognit // 
 		}},
 		{name: "probe is usable", stage: ""},
 	}
-	//nolint:paralleltest // Each case writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
+	deferralFixtureReportsEachFailureStep1(t, cases)
+}
+
+// deferralFixtureReportsEachFailureStep1 is one step of TestDeferralFixtureReportsEachFailure.
+func deferralFixtureReportsEachFailureStep1(t *testing.T, cases []struct {
+	name   string
+	stage  string
+	mutate func(*system.System)
+},
+) {
+	t.Helper()
+
+	// The cases run in turn: each case writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
 			host, session := redOpenSession(t, testCase.mutate)

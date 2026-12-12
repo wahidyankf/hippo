@@ -56,34 +56,47 @@ func TestFloorReadCoordinationMarkerMatrix(t *testing.T) {
 		"reservation marker":   {content: `{"schemaVersion":1,"mode":"reservation"}`, wantPresent: true},
 	}
 	for name, kase := range cases {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-
-			root := t.TempDir()
-			if kase.useFileRoot {
-				marker, err := os.CreateTemp(t.TempDir(), "root-*")
-				if err != nil {
-					t.Fatal(err)
-				}
-				if err := marker.Close(); err != nil {
-					t.Fatalf("marker.Close: %v", err)
-				}
-				root = marker.Name()
-			} else if kase.content != "" {
-				writeFloorMarker(t, root, kase.content)
-			}
-			marker, present, err := readCoordinationMarker(root)
-			if kase.wantErr && err == nil {
-				t.Fatalf("readCoordinationMarker(%q) = %+v, %v, nil, want error", kase.content, marker, present)
-			}
-			if !kase.wantErr && err != nil {
-				t.Fatalf("readCoordinationMarker(%q): %v", kase.content, err)
-			}
-			if present != kase.wantPresent {
-				t.Fatalf("readCoordinationMarker(%q) present = %v, want %v", kase.content, present, kase.wantPresent)
-			}
-		})
+		floorReadCoordinationMarkerMatrixStep1(t, name, kase)
 	}
+}
+
+// floorReadCoordinationMarkerMatrixStep1 is one step of TestFloorReadCoordinationMarkerMatrix.
+func floorReadCoordinationMarkerMatrixStep1(t *testing.T, name string, kase struct {
+	content     string
+	wantPresent bool
+	wantErr     bool
+	useFileRoot bool
+},
+) {
+	t.Helper()
+
+	t.Run(name, func(t *testing.T) {
+		t.Parallel()
+
+		root := t.TempDir()
+		if kase.useFileRoot {
+			marker, err := os.CreateTemp(t.TempDir(), "root-*")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := marker.Close(); err != nil {
+				t.Fatalf("marker.Close: %v", err)
+			}
+			root = marker.Name()
+		} else if kase.content != "" {
+			writeFloorMarker(t, root, kase.content)
+		}
+		marker, present, err := readCoordinationMarker(root)
+		if kase.wantErr && err == nil {
+			t.Fatalf("readCoordinationMarker(%q) = %+v, %v, nil, want error", kase.content, marker, present)
+		}
+		if !kase.wantErr && err != nil {
+			t.Fatalf("readCoordinationMarker(%q): %v", kase.content, err)
+		}
+		if present != kase.wantPresent {
+			t.Fatalf("readCoordinationMarker(%q) present = %v, want %v", kase.content, present, kase.wantPresent)
+		}
+	})
 }
 
 func TestFloorWriteCoordinationMarkerRefusesFileRoot(t *testing.T) {

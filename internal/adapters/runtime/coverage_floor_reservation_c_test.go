@@ -223,7 +223,14 @@ func TestFloorExclusiveStatusHeavyMatrix(t *testing.T) {
 			t.Fatal("ExclusiveStatus with a looping heavy lock = nil, want error")
 		}
 	})
-	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
+	floorExclusiveStatusHeavyMatrixStep1(t, seed)
+}
+
+// floorExclusiveStatusHeavyMatrixStep1 is one step of TestFloorExclusiveStatusHeavyMatrix.
+func floorExclusiveStatusHeavyMatrixStep1(t *testing.T, seed func(t *testing.T) (string, string)) {
+	t.Helper()
+
+	// The cases run in turn: each case replaces package-level state that a parallel test would observe.
 	t.Run("undecodable owner", func(t *testing.T) {
 		root, heavyPath := seed(t)
 		if err := os.WriteFile(filepath.Join(heavyPath, "owner.json"), []byte("[[["), 0o600); err != nil {
@@ -233,7 +240,7 @@ func TestFloorExclusiveStatusHeavyMatrix(t *testing.T) {
 			t.Fatal("ExclusiveStatus with garbage heavy owner = nil, want error")
 		}
 	})
-	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
+	// The cases run in turn: each case replaces package-level state that a parallel test would observe.
 	t.Run("future schema", func(t *testing.T) {
 		root, heavyPath := seed(t)
 		owner := floorLiveOwner(os.Getpid(), floorToken)
@@ -245,7 +252,7 @@ func TestFloorExclusiveStatusHeavyMatrix(t *testing.T) {
 			t.Fatal("ExclusiveStatus with schema 2 heavy owner = nil, want error")
 		}
 	})
-	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
+	// The cases run in turn: each case replaces package-level state that a parallel test would observe.
 	t.Run("unverifiable identity", func(t *testing.T) {
 		root, heavyPath := seed(t)
 		owner := floorLiveOwner(os.Getpid(), floorToken)
@@ -397,7 +404,50 @@ func TestFloorReservationVictimPresentMatrix(t *testing.T) {
 			t.Fatal("reservationVictimPresent with a directory ledger = nil, want error")
 		}
 	})
-	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
+	floorReservationVictimPresentMatrixStep2(t)
+	floorReservationVictimPresentMatrixStep1(t)
+}
+
+// floorReservationVictimPresentMatrixStep1 is one step of TestFloorReservationVictimPresentMatrix.
+func floorReservationVictimPresentMatrixStep1(t *testing.T) {
+	t.Helper()
+
+	// The cases run in turn: each case replaces package-level state that a parallel test would observe.
+	t.Run("changed victim", func(t *testing.T) {
+		root := t.TempDir()
+		identity, err := openReservationIdentity(system.Production, root, floorToken)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() {
+			_ = identity.Close()                            //nolint:errcheck // Closing at teardown only releases the descriptor; the test has already checked what it needed.
+			_ = removeReservationIdentity(root, floorToken) //nolint:errcheck // Teardown after the assertions; the code under test may already have released it.
+		}()
+		device, inode, err := reservationIdentityMetadata(identity)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ledger := floorEmptyLedger()
+		ledger.Owners = []ReservationOwner{{
+			Token: floorToken, PID: os.Getpid(), Class: "ephemeral", Profile: "floor",
+			Requested: ReservationVector{CPU: 1, MemoryBytes: 268435456},
+			Allocated: ReservationVector{CPU: 1, MemoryBytes: 268435456},
+			Sequence:  1, MaxOwners: 1,
+			IdentityDevice: device, IdentityInode: inode,
+		}}
+		floorWriteLedger(t, root, ledger)
+		victim := ReservationOwner{Token: floorToken, ProcessGroup: 999}
+		if _, err := reservationVictimPresent(system.Production, context.Background(), root, victim); err == nil {
+			t.Fatal("reservationVictimPresent with a changed victim = nil, want error")
+		}
+	})
+}
+
+// floorReservationVictimPresentMatrixStep2 is one step of TestFloorReservationVictimPresentMatrix.
+func floorReservationVictimPresentMatrixStep2(t *testing.T) {
+	t.Helper()
+
+	// The cases run in turn: each case replaces package-level state that a parallel test would observe.
 	t.Run("unverifiable ledger", func(t *testing.T) {
 		root := t.TempDir()
 		floorWriteLedger(t, root, floorEmptyLedger())
@@ -420,7 +470,7 @@ func TestFloorReservationVictimPresentMatrix(t *testing.T) {
 			t.Fatal("reservationVictimPresent with a directory lock = nil, want error")
 		}
 	})
-	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
+	// The cases run in turn: each case replaces package-level state that a parallel test would observe.
 	t.Run("absent victim", func(t *testing.T) {
 		root := t.TempDir()
 		identity, err := openReservationIdentity(system.Production, root, floorDead)
@@ -448,35 +498,6 @@ func TestFloorReservationVictimPresentMatrix(t *testing.T) {
 		present, err := reservationVictimPresent(system.Production, context.Background(), root, victim)
 		if err != nil || present {
 			t.Fatalf("reservationVictimPresent for another token = %v, %v, want false, nil", present, err)
-		}
-	})
-	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
-	t.Run("changed victim", func(t *testing.T) {
-		root := t.TempDir()
-		identity, err := openReservationIdentity(system.Production, root, floorToken)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer func() {
-			_ = identity.Close()                            //nolint:errcheck // Closing at teardown only releases the descriptor; the test has already checked what it needed.
-			_ = removeReservationIdentity(root, floorToken) //nolint:errcheck // Teardown after the assertions; the code under test may already have released it.
-		}()
-		device, inode, err := reservationIdentityMetadata(identity)
-		if err != nil {
-			t.Fatal(err)
-		}
-		ledger := floorEmptyLedger()
-		ledger.Owners = []ReservationOwner{{
-			Token: floorToken, PID: os.Getpid(), Class: "ephemeral", Profile: "floor",
-			Requested: ReservationVector{CPU: 1, MemoryBytes: 268435456},
-			Allocated: ReservationVector{CPU: 1, MemoryBytes: 268435456},
-			Sequence:  1, MaxOwners: 1,
-			IdentityDevice: device, IdentityInode: inode,
-		}}
-		floorWriteLedger(t, root, ledger)
-		victim := ReservationOwner{Token: floorToken, ProcessGroup: 999}
-		if _, err := reservationVictimPresent(system.Production, context.Background(), root, victim); err == nil {
-			t.Fatal("reservationVictimPresent with a changed victim = nil, want error")
 		}
 	})
 }

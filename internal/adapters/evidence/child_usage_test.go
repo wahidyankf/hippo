@@ -32,6 +32,14 @@ func TestCompactionKeepsChildUsage(t *testing.T) {
 	if err = os.WriteFile(filepath.Join(root, "compacted.summary.json"), append(encoded, '\n'), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	compactionKeepsChildUsageStep1(t, root, now)
+}
+
+// compactionKeepsChildUsageStep1 is one step of TestCompactionKeepsChildUsage.
+func compactionKeepsChildUsageStep1(t *testing.T, root string, now time.Time) {
+	t.Helper()
+
+	var err error
 	if err = Cleanup(root, now); err != nil {
 		t.Fatal(err)
 	}

@@ -16,17 +16,24 @@ import (
 
 //nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestExclusiveStatusCountsLiveSessionsAndDeduplicatesHeavyOwner(t *testing.T) {
-	root := t.TempDir()
-	heavy, err := runtimewiring.AcquireSession(context.Background(), root, "", policy.TaskEphemeral, time.Second)
-	if err != nil || heavy == nil {
-		t.Fatalf("acquire heavy session: session=%v error=%v", heavy != nil, err)
-	}
+	root, heavy := exclusiveStatusCountsLiveSessionsAndDeduplicatesHeavyOwnerStep5(t)
 	defer func() { _ = guard.ReleaseSession(root, heavy) }() //nolint:errcheck // Teardown after the assertions; the code under test may already have released it.
-	service, err := runtimewiring.AcquireSession(context.Background(), root, "", policy.TaskService, time.Second)
-	if err != nil || service == nil {
-		t.Fatalf("acquire service session: session=%v error=%v", service != nil, err)
-	}
+	service := exclusiveStatusCountsLiveSessionsAndDeduplicatesHeavyOwnerStep4(t, root)
 	defer func() { _ = guard.ReleaseSession(root, service) }() //nolint:errcheck // Teardown after the assertions; the code under test may already have released it.
+	before := exclusiveStatusCountsLiveSessionsAndDeduplicatesHeavyOwnerStep3(t, root, heavy, service)
+
+	totals, err := guard.ExclusiveStatus(context.Background(), root)
+	if err != nil || totals.SchemaVersion != 5 || totals.Mode != "exclusive" ||
+		totals.ActiveOwners != 2 || totals.WaitingOwners != 0 || totals.Ephemeral != 1 || totals.Service != 1 ||
+		totals.Transactional != 0 || totals.LegacyEntries != 2 || len(totals.Owners) != 2 {
+		t.Fatalf("exclusive totals=%+v error=%v", totals, err)
+	}
+	exclusiveStatusCountsLiveSessionsAndDeduplicatesHeavyOwnerStep1(t, totals, before)
+}
+
+// exclusiveStatusCountsLiveSessionsAndDeduplicatesHeavyOwnerStep3 is one step of TestExclusiveStatusCountsLiveSessionsAndDeduplicatesHeavyOwner.
+func exclusiveStatusCountsLiveSessionsAndDeduplicatesHeavyOwnerStep3(t *testing.T, root string, heavy, service *guard.Session) map[string][]byte {
+	t.Helper()
 
 	paths := []string{
 		filepath.Join(root, "coordination-mode.json"),
@@ -35,19 +42,40 @@ func TestExclusiveStatusCountsLiveSessionsAndDeduplicatesHeavyOwner(t *testing.T
 		service.RecordPath,
 	}
 	before := make(map[string][]byte, len(paths))
-	for _, path := range paths {
-		before[path], err = os.ReadFile(path)
-		if err != nil {
-			t.Fatal(err)
-		}
+	exclusiveStatusCountsLiveSessionsAndDeduplicatesHeavyOwnerStep2(t, paths, before)
+
+	return before
+}
+
+// exclusiveStatusCountsLiveSessionsAndDeduplicatesHeavyOwnerStep4 is one step of TestExclusiveStatusCountsLiveSessionsAndDeduplicatesHeavyOwner.
+func exclusiveStatusCountsLiveSessionsAndDeduplicatesHeavyOwnerStep4(t *testing.T, root string) *guard.Session {
+	t.Helper()
+
+	service, err := runtimewiring.AcquireSession(context.Background(), root, "", policy.TaskService, time.Second)
+	if err != nil || service == nil {
+		t.Fatalf("acquire service session: session=%v error=%v", service != nil, err)
 	}
 
-	totals, err := guard.ExclusiveStatus(context.Background(), root)
-	if err != nil || totals.SchemaVersion != 5 || totals.Mode != "exclusive" ||
-		totals.ActiveOwners != 2 || totals.WaitingOwners != 0 || totals.Ephemeral != 1 || totals.Service != 1 ||
-		totals.Transactional != 0 || totals.LegacyEntries != 2 || len(totals.Owners) != 2 {
-		t.Fatalf("exclusive totals=%+v error=%v", totals, err)
+	return service
+}
+
+// exclusiveStatusCountsLiveSessionsAndDeduplicatesHeavyOwnerStep5 is one step of TestExclusiveStatusCountsLiveSessionsAndDeduplicatesHeavyOwner.
+func exclusiveStatusCountsLiveSessionsAndDeduplicatesHeavyOwnerStep5(t *testing.T) (string, *guard.Session) {
+	t.Helper()
+
+	root := t.TempDir()
+	heavy, err := runtimewiring.AcquireSession(context.Background(), root, "", policy.TaskEphemeral, time.Second)
+	if err != nil || heavy == nil {
+		t.Fatalf("acquire heavy session: session=%v error=%v", heavy != nil, err)
 	}
+
+	return root, heavy
+}
+
+// exclusiveStatusCountsLiveSessionsAndDeduplicatesHeavyOwnerStep1 is one step of TestExclusiveStatusCountsLiveSessionsAndDeduplicatesHeavyOwner.
+func exclusiveStatusCountsLiveSessionsAndDeduplicatesHeavyOwnerStep1(t *testing.T, totals guard.ReservationTotals, before map[string][]byte) {
+	t.Helper()
+
 	for _, owner := range totals.Owners {
 		if owner.State != "active" || !owner.Legacy || owner.RunID == "" {
 			t.Fatalf("invalid exclusive owner row: %+v", owner)
@@ -60,6 +88,19 @@ func TestExclusiveStatusCountsLiveSessionsAndDeduplicatesHeavyOwner(t *testing.T
 		after, readError := os.ReadFile(path)
 		if readError != nil || !bytes.Equal(original, after) {
 			t.Fatalf("status changed %s: error=%v", filepath.Base(path), readError)
+		}
+	}
+}
+
+// exclusiveStatusCountsLiveSessionsAndDeduplicatesHeavyOwnerStep2 is one step of TestExclusiveStatusCountsLiveSessionsAndDeduplicatesHeavyOwner.
+func exclusiveStatusCountsLiveSessionsAndDeduplicatesHeavyOwnerStep2(t *testing.T, paths []string, before map[string][]byte) {
+	t.Helper()
+
+	var err error
+	for _, path := range paths {
+		before[path], err = os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
 		}
 	}
 }

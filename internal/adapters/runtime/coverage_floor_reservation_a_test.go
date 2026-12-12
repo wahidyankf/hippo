@@ -231,11 +231,11 @@ func TestFloorConsumeReservationJSONMatrix(t *testing.T) {
 	})
 }
 
-func TestFloorInitializeMissingReservationLedgerMatrix(t *testing.T) { //nolint:gocognit // One ledger-init matrix covers every unverifiable identity shape in place.
+func TestFloorInitializeMissingReservationLedgerMatrix(t *testing.T) {
 	t.Parallel()
 
 	_, port := floorDoublesSystem()
-	//nolint:paralleltest // Each case shares one in-memory host double, whose records are not synchronised, with the other cases.
+	// The cases run in turn: each case shares one in-memory host double, whose records are not synchronised, with the other cases.
 	t.Run("unreadable identities", func(t *testing.T) {
 		root := t.TempDir()
 		if err := os.WriteFile(filepath.Join(root, "reservation-identities"), []byte("x"), 0o600); err != nil {
@@ -245,71 +245,15 @@ func TestFloorInitializeMissingReservationLedgerMatrix(t *testing.T) { //nolint:
 			t.Fatal("initializeMissingReservationLedger under a file = nil, want error")
 		}
 	})
-	//nolint:paralleltest // Each case shares one in-memory host double, whose records are not synchronised, with the other cases.
-	t.Run("directory entry", func(t *testing.T) {
-		root := t.TempDir()
-		if err := os.MkdirAll(filepath.Join(root, "reservation-identities", "sub"), 0o750); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := initializeMissingReservationLedger(port, root); err == nil {
-			t.Fatal("initializeMissingReservationLedger with a directory entry = nil, want error")
-		}
-	})
-	//nolint:paralleltest // Each case shares one in-memory host double, whose records are not synchronised, with the other cases.
-	t.Run("invalid name", func(t *testing.T) {
-		root := t.TempDir()
-		if err := os.MkdirAll(filepath.Join(root, "reservation-identities"), 0o750); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(root, "reservation-identities", "bogus.txt"), []byte("x"), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := initializeMissingReservationLedger(port, root); err == nil {
-			t.Fatal("initializeMissingReservationLedger with a bad name = nil, want error")
-		}
-	})
-	//nolint:paralleltest // Each case shares one in-memory host double, whose records are not synchronised, with the other cases.
-	t.Run("unknown extension", func(t *testing.T) {
-		root := t.TempDir()
-		if err := os.MkdirAll(filepath.Join(root, "reservation-identities"), 0o750); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(root, "reservation-identities", floorToken+".xyz"), []byte("x"), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := initializeMissingReservationLedger(port, root); err == nil {
-			t.Fatal("initializeMissingReservationLedger with a bad extension = nil, want error")
-		}
-	})
-	//nolint:paralleltest // Each case shares one in-memory host double, whose records are not synchronised, with the other cases.
-	t.Run("incomplete pair", func(t *testing.T) {
-		root := t.TempDir()
-		if err := os.MkdirAll(filepath.Join(root, "reservation-identities"), 0o750); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(root, "reservation-identities", floorToken+".lock"), []byte("x"), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := initializeMissingReservationLedger(port, root); err == nil {
-			t.Fatal("initializeMissingReservationLedger with a half pair = nil, want error")
-		}
-	})
-	//nolint:paralleltest // Each case shares one in-memory host double, whose records are not synchronised, with the other cases.
-	t.Run("unverifiable identity", func(t *testing.T) {
-		root := t.TempDir()
-		if err := os.MkdirAll(filepath.Join(root, "reservation-identities"), 0o750); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.Symlink(floorToken+".lock", filepath.Join(root, "reservation-identities", floorToken+".lock")); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(root, "reservation-identities", floorToken+".anchor"), []byte("x"), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := initializeMissingReservationLedger(port, root); err == nil {
-			t.Fatal("initializeMissingReservationLedger with a looping lock = nil, want error")
-		}
-	})
+	floorInitializeMissingReservationLedgerMatrixStep3(t, port)
+	floorInitializeMissingReservationLedgerMatrixStep2(t, port)
+	floorInitializeMissingReservationLedgerMatrixStep1(t)
+}
+
+// floorInitializeMissingReservationLedgerMatrixStep1 is one step of TestFloorInitializeMissingReservationLedgerMatrix.
+func floorInitializeMissingReservationLedgerMatrixStep1(t *testing.T) {
+	t.Helper()
+
 	t.Run("live owner blocks", func(t *testing.T) {
 		t.Parallel()
 
@@ -348,6 +292,83 @@ func TestFloorInitializeMissingReservationLedgerMatrix(t *testing.T) { //nolint:
 		})
 		if _, err := initializeMissingReservationLedger(system.Production, root); err == nil {
 			t.Fatal("initializeMissingReservationLedger with an unremovable stale identity = nil, want error")
+		}
+	})
+}
+
+// floorInitializeMissingReservationLedgerMatrixStep2 is one step of TestFloorInitializeMissingReservationLedgerMatrix.
+func floorInitializeMissingReservationLedgerMatrixStep2(t *testing.T, port system.System) {
+	t.Helper()
+
+	// The cases run in turn: each case shares one in-memory host double, whose records are not synchronised, with the other cases.
+	t.Run("incomplete pair", func(t *testing.T) {
+		root := t.TempDir()
+		if err := os.MkdirAll(filepath.Join(root, "reservation-identities"), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, "reservation-identities", floorToken+".lock"), []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := initializeMissingReservationLedger(port, root); err == nil {
+			t.Fatal("initializeMissingReservationLedger with a half pair = nil, want error")
+		}
+	})
+	// The cases run in turn: each case shares one in-memory host double, whose records are not synchronised, with the other cases.
+	t.Run("unverifiable identity", func(t *testing.T) {
+		root := t.TempDir()
+		if err := os.MkdirAll(filepath.Join(root, "reservation-identities"), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(floorToken+".lock", filepath.Join(root, "reservation-identities", floorToken+".lock")); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, "reservation-identities", floorToken+".anchor"), []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := initializeMissingReservationLedger(port, root); err == nil {
+			t.Fatal("initializeMissingReservationLedger with a looping lock = nil, want error")
+		}
+	})
+}
+
+// floorInitializeMissingReservationLedgerMatrixStep3 is one step of TestFloorInitializeMissingReservationLedgerMatrix.
+func floorInitializeMissingReservationLedgerMatrixStep3(t *testing.T, port system.System) {
+	t.Helper()
+
+	// The cases run in turn: each case shares one in-memory host double, whose records are not synchronised, with the other cases.
+	t.Run("directory entry", func(t *testing.T) {
+		root := t.TempDir()
+		if err := os.MkdirAll(filepath.Join(root, "reservation-identities", "sub"), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := initializeMissingReservationLedger(port, root); err == nil {
+			t.Fatal("initializeMissingReservationLedger with a directory entry = nil, want error")
+		}
+	})
+	// The cases run in turn: each case shares one in-memory host double, whose records are not synchronised, with the other cases.
+	t.Run("invalid name", func(t *testing.T) {
+		root := t.TempDir()
+		if err := os.MkdirAll(filepath.Join(root, "reservation-identities"), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, "reservation-identities", "bogus.txt"), []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := initializeMissingReservationLedger(port, root); err == nil {
+			t.Fatal("initializeMissingReservationLedger with a bad name = nil, want error")
+		}
+	})
+	// The cases run in turn: each case shares one in-memory host double, whose records are not synchronised, with the other cases.
+	t.Run("unknown extension", func(t *testing.T) {
+		root := t.TempDir()
+		if err := os.MkdirAll(filepath.Join(root, "reservation-identities"), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, "reservation-identities", floorToken+".xyz"), []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := initializeMissingReservationLedger(port, root); err == nil {
+			t.Fatal("initializeMissingReservationLedger with a bad extension = nil, want error")
 		}
 	})
 }

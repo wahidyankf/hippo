@@ -119,6 +119,13 @@ func TestReservationIdentityDeviceChangeKeepsLiveOwner(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	reservationIdentityDeviceChangeKeepsLiveOwnerStep1(t, root, before, owner)
+}
+
+// reservationIdentityDeviceChangeKeepsLiveOwnerStep1 is one step of TestReservationIdentityDeviceChangeKeepsLiveOwner.
+func reservationIdentityDeviceChangeKeepsLiveOwnerStep1(t *testing.T, root string, before []byte, owner *Session) {
+	t.Helper()
+
 	totals, statusError := ReservationStatus(context.Background(), root)
 	if statusError != nil || totals.ActiveOwners != 1 {
 		t.Fatalf("drifted live owner was not kept: %+v error=%v", totals, statusError)
@@ -357,6 +364,14 @@ func TestReservationIdentityDeviceChangeInheritance(t *testing.T) {
 	if err != nil || live == nil || !live.Inherited || live.Token != owner.Token {
 		t.Fatalf("drifted live owner refused inheritance: session=%+v error=%v", live, err)
 	}
+	reservationIdentityDeviceChangeInheritanceStep1(t, owner, root)
+}
+
+// reservationIdentityDeviceChangeInheritanceStep1 is one step of TestReservationIdentityDeviceChangeInheritance.
+func reservationIdentityDeviceChangeInheritanceStep1(t *testing.T, owner *Session, root string) {
+	t.Helper()
+
+	var err error
 	// The guard died with its lock while both identity links stayed intact.
 	if err = abandonReservationIdentity(owner); err != nil {
 		t.Fatal(err)

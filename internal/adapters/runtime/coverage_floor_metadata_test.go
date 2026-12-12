@@ -85,6 +85,64 @@ func TestFloorWriteReservationMetadataMatrix(t *testing.T) {
 			t.Fatal("writeReservationMetadata with a bad source = nil, want error")
 		}
 	})
+	floorWriteReservationMetadataMatrixStep2(t, now)
+	floorWriteReservationMetadataMatrixStep1(t, now)
+}
+
+// floorWriteReservationMetadataMatrixStep1 is one step of TestFloorWriteReservationMetadataMatrix.
+func floorWriteReservationMetadataMatrixStep1(t *testing.T, now time.Time) {
+	t.Helper()
+
+	t.Run("encode failure", func(t *testing.T) {
+		t.Parallel()
+
+		root := t.TempDir()
+		port := floorProductionWithTemp(t, func(file *os.File) system.File {
+			return floorFailWriteFile{file}
+		})
+		err := writeReservationMetadata(
+			port, root, floorToken, floorMetadata(),
+			ReservationVector{}, ReservationVector{}, now, now,
+		)
+		if !errors.Is(err, errFloorFileRefused) {
+			t.Fatalf("writeReservationMetadata with failing writes = %v, want refusal", err)
+		}
+	})
+	t.Run("sync failure", func(t *testing.T) {
+		t.Parallel()
+
+		root := t.TempDir()
+		port := floorProductionWithTemp(t, func(file *os.File) system.File {
+			return floorFailSyncFile{file}
+		})
+		err := writeReservationMetadata(
+			port, root, floorToken, floorMetadata(),
+			ReservationVector{}, ReservationVector{}, now, now,
+		)
+		if !errors.Is(err, errFloorFileRefused) {
+			t.Fatalf("writeReservationMetadata with failing sync = %v, want refusal", err)
+		}
+	})
+	t.Run("remove failure joins", func(t *testing.T) {
+		t.Parallel()
+
+		root := t.TempDir()
+		port := system.Production
+		port.Files.Remove = func(string) error { return errFloorFileRefused }
+		err := writeReservationMetadata(
+			port, root, floorToken, floorMetadata(),
+			ReservationVector{}, ReservationVector{}, now, now,
+		)
+		if !errors.Is(err, errFloorFileRefused) {
+			t.Fatalf("writeReservationMetadata with failing remove = %v, want refusal", err)
+		}
+	})
+}
+
+// floorWriteReservationMetadataMatrixStep2 is one step of TestFloorWriteReservationMetadataMatrix.
+func floorWriteReservationMetadataMatrixStep2(t *testing.T, now time.Time) {
+	t.Helper()
+
 	t.Run("unwritable directory", func(t *testing.T) {
 		t.Parallel()
 
@@ -133,50 +191,6 @@ func TestFloorWriteReservationMetadataMatrix(t *testing.T) {
 			t.Fatalf("writeReservationMetadata with failing chmod = %v, want refusal", err)
 		}
 	})
-	t.Run("encode failure", func(t *testing.T) {
-		t.Parallel()
-
-		root := t.TempDir()
-		port := floorProductionWithTemp(t, func(file *os.File) system.File {
-			return floorFailWriteFile{file}
-		})
-		err := writeReservationMetadata(
-			port, root, floorToken, floorMetadata(),
-			ReservationVector{}, ReservationVector{}, now, now,
-		)
-		if !errors.Is(err, errFloorFileRefused) {
-			t.Fatalf("writeReservationMetadata with failing writes = %v, want refusal", err)
-		}
-	})
-	t.Run("sync failure", func(t *testing.T) {
-		t.Parallel()
-
-		root := t.TempDir()
-		port := floorProductionWithTemp(t, func(file *os.File) system.File {
-			return floorFailSyncFile{file}
-		})
-		err := writeReservationMetadata(
-			port, root, floorToken, floorMetadata(),
-			ReservationVector{}, ReservationVector{}, now, now,
-		)
-		if !errors.Is(err, errFloorFileRefused) {
-			t.Fatalf("writeReservationMetadata with failing sync = %v, want refusal", err)
-		}
-	})
-	t.Run("remove failure joins", func(t *testing.T) {
-		t.Parallel()
-
-		root := t.TempDir()
-		port := system.Production
-		port.Files.Remove = func(string) error { return errFloorFileRefused }
-		err := writeReservationMetadata(
-			port, root, floorToken, floorMetadata(),
-			ReservationVector{}, ReservationVector{}, now, now,
-		)
-		if !errors.Is(err, errFloorFileRefused) {
-			t.Fatalf("writeReservationMetadata with failing remove = %v, want refusal", err)
-		}
-	})
 }
 
 func TestFloorReadReservationMetadataMatrix(t *testing.T) {
@@ -217,6 +231,13 @@ func TestFloorReadReservationMetadataMatrix(t *testing.T) {
 			t.Fatal("readReservationMetadata with garbage = nil, want error")
 		}
 	})
+	floorReadReservationMetadataMatrixStep1(t)
+}
+
+// floorReadReservationMetadataMatrixStep1 is one step of TestFloorReadReservationMetadataMatrix.
+func floorReadReservationMetadataMatrixStep1(t *testing.T) {
+	t.Helper()
+
 	t.Run("mismatched identity", func(t *testing.T) {
 		t.Parallel()
 
@@ -325,6 +346,13 @@ func TestFloorPruneReservationMetadataMatrix(t *testing.T) {
 			t.Fatalf("pruneReservationMetadata with live and irregular entries: %v", err)
 		}
 	})
+	floorPruneReservationMetadataMatrixStep1(t)
+}
+
+// floorPruneReservationMetadataMatrixStep1 is one step of TestFloorPruneReservationMetadataMatrix.
+func floorPruneReservationMetadataMatrixStep1(t *testing.T) {
+	t.Helper()
+
 	t.Run("unremovable entry", func(t *testing.T) {
 		t.Parallel()
 
@@ -409,6 +437,13 @@ func TestFloorWriteSafetyReceiptMatrix(t *testing.T) {
 			t.Fatalf("writeSafetyReceipt with failing writes = %v, want refusal", err)
 		}
 	})
+	floorWriteSafetyReceiptMatrixStep1(t, metadata, now)
+}
+
+// floorWriteSafetyReceiptMatrixStep1 is one step of TestFloorWriteSafetyReceiptMatrix.
+func floorWriteSafetyReceiptMatrixStep1(t *testing.T, metadata ReservationMetadata, now time.Time) {
+	t.Helper()
+
 	t.Run("sync failure", func(t *testing.T) {
 		t.Parallel()
 

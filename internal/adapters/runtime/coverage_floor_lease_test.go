@@ -121,6 +121,13 @@ func TestFloorHasLiveSessionRecordsMatrix(t *testing.T) {
 			t.Fatal("hasLiveSessionRecords with garbage = nil, want error")
 		}
 	})
+	floorHasLiveSessionRecordsMatrixStep1(t, write)
+}
+
+// floorHasLiveSessionRecordsMatrixStep1 is one step of TestFloorHasLiveSessionRecordsMatrix.
+func floorHasLiveSessionRecordsMatrixStep1(t *testing.T, write func(t *testing.T, root, name, content string)) {
+	t.Helper()
+
 	t.Run("future schema", func(t *testing.T) {
 		t.Parallel()
 
@@ -280,7 +287,7 @@ func TestFloorAcquireHeavySessionLockedMatrix(t *testing.T) {
 	t.Parallel()
 
 	_, port := floorDoublesSystem()
-	//nolint:paralleltest // Each case shares one in-memory host double, whose records are not synchronised, with the other cases.
+	// The cases run in turn: each case shares one in-memory host double, whose records are not synchronised, with the other cases.
 	t.Run("uncreatable lock", func(t *testing.T) {
 		marker, err := os.CreateTemp(t.TempDir(), "root-*")
 		if err != nil {
@@ -295,7 +302,14 @@ func TestFloorAcquireHeavySessionLockedMatrix(t *testing.T) {
 			t.Fatal("acquireHeavySessionLocked under a file = nil, want error")
 		}
 	})
-	//nolint:paralleltest // Each case shares one in-memory host double, whose records are not synchronised, with the other cases.
+	floorAcquireHeavySessionLockedMatrixStep1(t, port)
+}
+
+// floorAcquireHeavySessionLockedMatrixStep1 is one step of TestFloorAcquireHeavySessionLockedMatrix.
+func floorAcquireHeavySessionLockedMatrixStep1(t *testing.T, port system.System) {
+	t.Helper()
+
+	// The cases run in turn: each case shares one in-memory host double, whose records are not synchronised, with the other cases.
 	t.Run("unreadable owner", func(t *testing.T) {
 		root := t.TempDir()
 		heavyPath := filepath.Join(root, "heavy.lock")
@@ -311,7 +325,7 @@ func TestFloorAcquireHeavySessionLockedMatrix(t *testing.T) {
 			t.Fatal("acquireHeavySessionLocked with garbage owner = nil, want error")
 		}
 	})
-	//nolint:paralleltest // Each case shares one in-memory host double, whose records are not synchronised, with the other cases.
+	// The cases run in turn: each case shares one in-memory host double, whose records are not synchronised, with the other cases.
 	t.Run("stale lock without removal", func(t *testing.T) {
 		root := t.TempDir()
 		heavyPath := filepath.Join(root, "heavy.lock")
@@ -406,7 +420,7 @@ func TestFloorReleaseSessionContextRefusesFileRoot(t *testing.T) {
 }
 
 //nolint:tparallel // The cases share one in-memory host double, so they run in turn; the test as a whole runs in parallel.
-func TestFloorReleaseSessionOwnershipLockedMatrix(t *testing.T) { //nolint:gocognit // One release-ownership matrix covers every refusal in a single fixture root.
+func TestFloorReleaseSessionOwnershipLockedMatrix(t *testing.T) {
 	t.Parallel()
 
 	_, port := floorDoublesSystem()
@@ -440,29 +454,15 @@ func TestFloorReleaseSessionOwnershipLockedMatrix(t *testing.T) { //nolint:gocog
 			t.Fatal("releaseSessionOwnershipLocked with an unremovable record = nil, want error")
 		}
 	})
-	//nolint:paralleltest // Each case shares one in-memory host double, whose records are not synchronised, with the other cases.
-	t.Run("foreign heavy lock", func(t *testing.T) {
-		session := &Session{Path: filepath.Join(t.TempDir(), "heavy.lock"), Token: floorToken}
-		if err := releaseSessionOwnershipLocked(port, t.TempDir(), session); err == nil {
-			t.Fatal("releaseSessionOwnershipLocked with a foreign lock = nil, want error")
-		}
-	})
-	//nolint:paralleltest // Each case shares one in-memory host double, whose records are not synchronised, with the other cases.
-	t.Run("unreadable heavy owner", func(t *testing.T) {
-		root := t.TempDir()
-		heavyPath := filepath.Join(root, "heavy.lock")
-		if err := os.Mkdir(heavyPath, 0o750); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(heavyPath, "owner.json"), []byte("[[["), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		session := &Session{Path: heavyPath, Token: floorToken}
-		if err := releaseSessionOwnershipLocked(port, root, session); err == nil {
-			t.Fatal("releaseSessionOwnershipLocked with garbage owner = nil, want error")
-		}
-	})
-	//nolint:paralleltest // Each case shares one in-memory host double, whose records are not synchronised, with the other cases.
+	floorReleaseSessionOwnershipLockedMatrixStep2(t, port)
+	floorReleaseSessionOwnershipLockedMatrixStep1(t, port)
+}
+
+// floorReleaseSessionOwnershipLockedMatrixStep1 is one step of TestFloorReleaseSessionOwnershipLockedMatrix.
+func floorReleaseSessionOwnershipLockedMatrixStep1(t *testing.T, port system.System) {
+	t.Helper()
+
+	// The cases run in turn: each case shares one in-memory host double, whose records are not synchronised, with the other cases.
 	t.Run("mismatched heavy owner", func(t *testing.T) {
 		root := t.TempDir()
 		heavyPath := filepath.Join(root, "heavy.lock")
@@ -477,7 +477,7 @@ func TestFloorReleaseSessionOwnershipLockedMatrix(t *testing.T) { //nolint:gocog
 			t.Fatal("releaseSessionOwnershipLocked with a foreign owner = nil, want error")
 		}
 	})
-	//nolint:paralleltest // Each case shares one in-memory host double, whose records are not synchronised, with the other cases.
+	// The cases run in turn: each case shares one in-memory host double, whose records are not synchronised, with the other cases.
 	t.Run("unremovable heavy lock", func(t *testing.T) {
 		root := t.TempDir()
 		heavyPath := filepath.Join(root, "heavy.lock")
@@ -498,6 +498,34 @@ func TestFloorReleaseSessionOwnershipLockedMatrix(t *testing.T) { //nolint:gocog
 		session := &Session{Path: heavyPath, Token: floorToken}
 		if err := releaseSessionOwnershipLocked(port, root, session); err == nil {
 			t.Fatal("releaseSessionOwnershipLocked under a read-only root = nil, want error")
+		}
+	})
+}
+
+// floorReleaseSessionOwnershipLockedMatrixStep2 is one step of TestFloorReleaseSessionOwnershipLockedMatrix.
+func floorReleaseSessionOwnershipLockedMatrixStep2(t *testing.T, port system.System) {
+	t.Helper()
+
+	// The cases run in turn: each case shares one in-memory host double, whose records are not synchronised, with the other cases.
+	t.Run("foreign heavy lock", func(t *testing.T) {
+		session := &Session{Path: filepath.Join(t.TempDir(), "heavy.lock"), Token: floorToken}
+		if err := releaseSessionOwnershipLocked(port, t.TempDir(), session); err == nil {
+			t.Fatal("releaseSessionOwnershipLocked with a foreign lock = nil, want error")
+		}
+	})
+	// The cases run in turn: each case shares one in-memory host double, whose records are not synchronised, with the other cases.
+	t.Run("unreadable heavy owner", func(t *testing.T) {
+		root := t.TempDir()
+		heavyPath := filepath.Join(root, "heavy.lock")
+		if err := os.Mkdir(heavyPath, 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(heavyPath, "owner.json"), []byte("[[["), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		session := &Session{Path: heavyPath, Token: floorToken}
+		if err := releaseSessionOwnershipLocked(port, root, session); err == nil {
+			t.Fatal("releaseSessionOwnershipLocked with garbage owner = nil, want error")
 		}
 	})
 }
@@ -592,6 +620,13 @@ func TestFloorPortLeaseIdentityLiveMatrix(t *testing.T) {
 			t.Fatalf("portLeaseIdentityLive on a held identity = %v, %v, want true, nil", live, err)
 		}
 	})
+	floorPortLeaseIdentityLiveMatrixStep1(t)
+}
+
+// floorPortLeaseIdentityLiveMatrixStep1 is one step of TestFloorPortLeaseIdentityLiveMatrix.
+func floorPortLeaseIdentityLiveMatrixStep1(t *testing.T) {
+	t.Helper()
+
 	t.Run("flock failure is unverifiable", func(t *testing.T) {
 		t.Parallel()
 
@@ -618,7 +653,7 @@ func TestFloorPortLeaseIdentityLiveMatrix(t *testing.T) {
 }
 
 //nolint:tparallel // The cases share one in-memory host double, so they run in turn; the test as a whole runs in parallel.
-func TestFloorPruneSessionRecordsStaleMatrix(t *testing.T) { //nolint:gocognit // One stale-inventory matrix covers every pruning failure in a single fixture root.
+func TestFloorPruneSessionRecordsStaleMatrix(t *testing.T) {
 	t.Parallel()
 
 	_, port := floorDoublesSystem()
@@ -659,24 +694,15 @@ func TestFloorPruneSessionRecordsStaleMatrix(t *testing.T) { //nolint:gocognit /
 			t.Fatal("pruneSessionRecords with an unremovable heavy lock = nil, want error")
 		}
 	})
-	//nolint:paralleltest // Each case shares one in-memory host double, whose records are not synchronised, with the other cases.
-	t.Run("stale heavy unverifiable", func(t *testing.T) {
-		root := t.TempDir()
-		if _, err := writeSessionRecord(root, floorLiveOwner(1<<30, floorToken)); err != nil {
-			t.Fatal(err)
-		}
-		heavyPath := filepath.Join(root, "heavy.lock")
-		if err := os.Mkdir(heavyPath, 0o750); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(heavyPath, "owner.json"), []byte("[[["), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		if err := pruneSessionRecords(port, root); err == nil {
-			t.Fatal("pruneSessionRecords with garbage heavy owner = nil, want error")
-		}
-	})
-	//nolint:paralleltest // Each case shares one in-memory host double, whose records are not synchronised, with the other cases.
+	floorPruneSessionRecordsStaleMatrixStep2(t, port)
+	floorPruneSessionRecordsStaleMatrixStep1(t, port)
+}
+
+// floorPruneSessionRecordsStaleMatrixStep1 is one step of TestFloorPruneSessionRecordsStaleMatrix.
+func floorPruneSessionRecordsStaleMatrixStep1(t *testing.T, port system.System) {
+	t.Helper()
+
+	// The cases run in turn: each case shares one in-memory host double, whose records are not synchronised, with the other cases.
 	t.Run("stale record removal failure", func(t *testing.T) {
 		root := t.TempDir()
 		if _, err := writeSessionRecord(root, floorLiveOwner(1<<30, floorToken)); err != nil {
@@ -694,7 +720,7 @@ func TestFloorPruneSessionRecordsStaleMatrix(t *testing.T) { //nolint:gocognit /
 			t.Fatal("pruneSessionRecords with an unremovable record = nil, want error")
 		}
 	})
-	//nolint:paralleltest // Each case shares one in-memory host double, whose records are not synchronised, with the other cases.
+	// The cases run in turn: each case shares one in-memory host double, whose records are not synchronised, with the other cases.
 	t.Run("stale identity removal failure", func(t *testing.T) {
 		root := t.TempDir()
 		if _, err := writeSessionRecord(root, floorLiveOwner(1<<30, floorToken)); err != nil {
@@ -705,6 +731,29 @@ func TestFloorPruneSessionRecordsStaleMatrix(t *testing.T) { //nolint:gocognit /
 		}
 		if err := pruneSessionRecords(port, root); err == nil {
 			t.Fatal("pruneSessionRecords with an unremovable identity = nil, want error")
+		}
+	})
+}
+
+// floorPruneSessionRecordsStaleMatrixStep2 is one step of TestFloorPruneSessionRecordsStaleMatrix.
+func floorPruneSessionRecordsStaleMatrixStep2(t *testing.T, port system.System) {
+	t.Helper()
+
+	// The cases run in turn: each case shares one in-memory host double, whose records are not synchronised, with the other cases.
+	t.Run("stale heavy unverifiable", func(t *testing.T) {
+		root := t.TempDir()
+		if _, err := writeSessionRecord(root, floorLiveOwner(1<<30, floorToken)); err != nil {
+			t.Fatal(err)
+		}
+		heavyPath := filepath.Join(root, "heavy.lock")
+		if err := os.Mkdir(heavyPath, 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(heavyPath, "owner.json"), []byte("[[["), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := pruneSessionRecords(port, root); err == nil {
+			t.Fatal("pruneSessionRecords with garbage heavy owner = nil, want error")
 		}
 	})
 }
@@ -790,6 +839,47 @@ func TestFloorAttemptPortLeaseMatrix(t *testing.T) {
 			t.Fatal("attemptPortLease with a failing identity lock = nil, want error")
 		}
 	})
+	floorAttemptPortLeaseMatrixStep2(t)
+	floorAttemptPortLeaseMatrixStep1(t)
+}
+
+// floorAttemptPortLeaseMatrixStep1 is one step of TestFloorAttemptPortLeaseMatrix.
+func floorAttemptPortLeaseMatrixStep1(t *testing.T) {
+	t.Helper()
+
+	t.Run("stale lease removal failure", func(t *testing.T) {
+		t.Parallel()
+
+		root := t.TempDir()
+		leased := filepath.Join(root, "8080.lock")
+		if err := os.Mkdir(leased, 0o750); err != nil {
+			t.Fatal(err)
+		}
+		owner := floorLiveOwner(1<<30, floorToken)
+		owner.Token = ""
+		owner.Port = 8080
+		if err := writeLeaseOwner(leased, owner); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(root, 0o555); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			if err := os.Chmod(root, 0o750); err != nil {
+				t.Errorf("os.Chmod: %v", err)
+			}
+		})
+		_, port := floorDoublesSystem()
+		if _, _, err := attemptPortLease(port, root, 8080, "fixture"); err == nil {
+			t.Fatal("attemptPortLease with an unremovable stale lease = nil, want error")
+		}
+	})
+}
+
+// floorAttemptPortLeaseMatrixStep2 is one step of TestFloorAttemptPortLeaseMatrix.
+func floorAttemptPortLeaseMatrixStep2(t *testing.T) {
+	t.Helper()
+
 	t.Run("leased marker", func(t *testing.T) {
 		t.Parallel()
 
@@ -828,33 +918,6 @@ func TestFloorAttemptPortLeaseMatrix(t *testing.T) {
 			t.Fatalf("attemptPortLease on a stale lease = %v, %v, want retry", retry, err)
 		}
 	})
-	t.Run("stale lease removal failure", func(t *testing.T) {
-		t.Parallel()
-
-		root := t.TempDir()
-		leased := filepath.Join(root, "8080.lock")
-		if err := os.Mkdir(leased, 0o750); err != nil {
-			t.Fatal(err)
-		}
-		owner := floorLiveOwner(1<<30, floorToken)
-		owner.Token = ""
-		owner.Port = 8080
-		if err := writeLeaseOwner(leased, owner); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.Chmod(root, 0o555); err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() {
-			if err := os.Chmod(root, 0o750); err != nil {
-				t.Errorf("os.Chmod: %v", err)
-			}
-		})
-		_, port := floorDoublesSystem()
-		if _, _, err := attemptPortLease(port, root, 8080, "fixture"); err == nil {
-			t.Fatal("attemptPortLease with an unremovable stale lease = nil, want error")
-		}
-	})
 }
 
 func TestFloorReleasePortLeaseMatrix(t *testing.T) {
@@ -876,6 +939,13 @@ func TestFloorReleasePortLeaseMatrix(t *testing.T) {
 			t.Fatal("ReleasePortLease with a foreign owner = nil, want error")
 		}
 	})
+	floorReleasePortLeaseMatrixStep1(t)
+}
+
+// floorReleasePortLeaseMatrixStep1 is one step of TestFloorReleasePortLeaseMatrix.
+func floorReleasePortLeaseMatrixStep1(t *testing.T) {
+	t.Helper()
+
 	t.Run("close failure", func(t *testing.T) {
 		t.Parallel()
 

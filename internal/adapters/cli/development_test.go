@@ -45,6 +45,27 @@ func TestStatusExposesLiveExclusiveOwnerWithoutMutation(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	statusExposesLiveExclusiveOwnerWithoutMutationStep2(t, root)
+	statusExposesLiveExclusiveOwnerWithoutMutationStep1(t, before)
+}
+
+// statusExposesLiveExclusiveOwnerWithoutMutationStep1 is one step of TestStatusExposesLiveExclusiveOwnerWithoutMutation.
+func statusExposesLiveExclusiveOwnerWithoutMutationStep1(t *testing.T, before map[string][]byte) {
+	t.Helper()
+
+	for path, original := range before {
+		after, readError := os.ReadFile(path)
+		if readError != nil || !bytes.Equal(original, after) {
+			t.Fatalf("status changed %s: error=%v", filepath.Base(path), readError)
+		}
+	}
+}
+
+// statusExposesLiveExclusiveOwnerWithoutMutationStep2 is one step of TestStatusExposesLiveExclusiveOwnerWithoutMutation.
+func statusExposesLiveExclusiveOwnerWithoutMutationStep2(t *testing.T, root string) {
+	t.Helper()
+
+	var err error
 
 	now := time.Date(2026, 9, 17, 8, 0, 0, 0, time.UTC)
 	stdout := &bytes.Buffer{}
@@ -68,12 +89,6 @@ func TestStatusExposesLiveExclusiveOwnerWithoutMutation(t *testing.T) {
 		totals.LegacyEntries != 1 || len(totals.Owners) != 1 || !totals.Owners[0].Legacy {
 		t.Fatalf("exclusive status did not expose owner: %+v", totals)
 	}
-	for path, original := range before {
-		after, readError := os.ReadFile(path)
-		if readError != nil || !bytes.Equal(original, after) {
-			t.Fatalf("status changed %s: error=%v", filepath.Base(path), readError)
-		}
-	}
 }
 
 func TestStatusClassifiesExclusiveCompatibilityState(t *testing.T) {
@@ -96,40 +111,53 @@ func TestStatusClassifiesExclusiveCompatibilityState(t *testing.T) {
 			code: status.CodeCoordinationProtocolMismatch,
 		},
 	} {
-		t.Run(testCase.name, func(t *testing.T) {
-			t.Parallel()
-
-			root := t.TempDir()
-			owner, err := runtimewiring.AcquireSession(context.Background(), root, "", policy.TaskService, time.Second)
-			if err != nil || owner == nil {
-				t.Fatalf("acquire exclusive owner: session=%v error=%v", owner != nil, err)
-			}
-			defer func() { _ = guard.ReleaseSession(root, owner) }() //nolint:errcheck // Teardown after the assertions; the code under test may already have released it.
-			contents := []byte(testCase.contents + "\n")
-			if err = os.WriteFile(owner.RecordPath, contents, 0o600); err != nil {
-				t.Fatal(err)
-			}
-
-			now := time.Date(2026, 9, 17, 8, 0, 0, 0, time.UTC)
-			application := wiredApplication(Application{
-				Stdout: &bytes.Buffer{}, Stderr: &bytes.Buffer{}, Environment: []string{"HIPPO_ROOT=" + root},
-				Collector: stableCollector{sample: stableDevelopmentSample(now)}, Now: func() time.Time { return now },
-				Sleep: func(time.Duration) {},
-			})
-			code, statusError := application.Run(context.Background(), []string{"status", "--json"})
-			if code != testCase.exitCode || statusError == nil {
-				t.Fatalf("status code=%d want=%d error=%v", code, testCase.exitCode, statusError)
-			}
-			var failure status.Failure
-			if !errors.As(statusError, &failure) || failure.Code != testCase.code {
-				t.Fatalf("status reason=%v want=%s", statusError, testCase.code)
-			}
-			after, readError := os.ReadFile(owner.RecordPath)
-			if readError != nil || !bytes.Equal(contents, after) {
-				t.Fatalf("status changed invalid state: %q error=%v", after, readError)
-			}
-		})
+		statusClassifiesExclusiveCompatibilityStateStep1(t, testCase)
 	}
+}
+
+// statusClassifiesExclusiveCompatibilityStateStep1 is one step of TestStatusClassifiesExclusiveCompatibilityState.
+func statusClassifiesExclusiveCompatibilityStateStep1(t *testing.T, testCase struct {
+	name     string
+	contents string
+	exitCode int
+	code     status.Code
+},
+) {
+	t.Helper()
+
+	t.Run(testCase.name, func(t *testing.T) {
+		t.Parallel()
+
+		root := t.TempDir()
+		owner, err := runtimewiring.AcquireSession(context.Background(), root, "", policy.TaskService, time.Second)
+		if err != nil || owner == nil {
+			t.Fatalf("acquire exclusive owner: session=%v error=%v", owner != nil, err)
+		}
+		defer func() { _ = guard.ReleaseSession(root, owner) }() //nolint:errcheck // Teardown after the assertions; the code under test may already have released it.
+		contents := []byte(testCase.contents + "\n")
+		if err = os.WriteFile(owner.RecordPath, contents, 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		now := time.Date(2026, 9, 17, 8, 0, 0, 0, time.UTC)
+		application := wiredApplication(Application{
+			Stdout: &bytes.Buffer{}, Stderr: &bytes.Buffer{}, Environment: []string{"HIPPO_ROOT=" + root},
+			Collector: stableCollector{sample: stableDevelopmentSample(now)}, Now: func() time.Time { return now },
+			Sleep: func(time.Duration) {},
+		})
+		code, statusError := application.Run(context.Background(), []string{"status", "--json"})
+		if code != testCase.exitCode || statusError == nil {
+			t.Fatalf("status code=%d want=%d error=%v", code, testCase.exitCode, statusError)
+		}
+		var failure status.Failure
+		if !errors.As(statusError, &failure) || failure.Code != testCase.code {
+			t.Fatalf("status reason=%v want=%s", statusError, testCase.code)
+		}
+		after, readError := os.ReadFile(owner.RecordPath)
+		if readError != nil || !bytes.Equal(contents, after) {
+			t.Fatalf("status changed invalid state: %q error=%v", after, readError)
+		}
+	})
 }
 
 const adaptiveConfigFixture = `{
@@ -192,6 +220,14 @@ func TestSchemaThreeRefusesLiveLegacyOwnerWithProtocolMismatch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	schemaThreeRefusesLiveLegacyOwnerWithProtocolMismatchStep1(t, root, owner)
+}
+
+// schemaThreeRefusesLiveLegacyOwnerWithProtocolMismatchStep1 is one step of TestSchemaThreeRefusesLiveLegacyOwnerWithProtocolMismatch.
+func schemaThreeRefusesLiveLegacyOwnerWithProtocolMismatchStep1(t *testing.T, root string, owner *guard.Session) {
+	t.Helper()
+
+	var err error
 	t.Cleanup(func() { _ = guard.ReleaseReservation(root, owner) }) //nolint:errcheck // Teardown after the assertions; the code under test may already have released it.
 
 	workingDirectory := t.TempDir()

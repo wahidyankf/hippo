@@ -93,9 +93,7 @@ func darwinCollectRows() []darwinRow {
 		}},
 		{name: "probes through the collector's runner", useRun: true, noClock: true, inspect: func(t *testing.T, sample policy.Sample) {
 			t.Helper()
-			if sample.MeasuredAt == "" || sample.CPUUtilizationPercent == nil || sample.Platform != "darwin" {
-				t.Fatalf("explicit runner and default clock sample %+v", sample)
-			}
+			darwinCollectRowsChecks(t, sample)
 		}},
 		{name: "physical memory unreadable", physical: physicalMemory(0, errors.New("sysctl refused")), wantErr: "read physical memory"},
 		{name: "physical memory beyond int64", physical: physicalMemory(math.MaxUint64, nil), wantErr: "exceeds supported range"},
@@ -119,9 +117,7 @@ func darwinCollectRows() []darwinRow {
 			failures["vm_stat"] = true
 		}, inspect: func(t *testing.T, sample policy.Sample) {
 			t.Helper()
-			if sample.PageSizeBytes != nil || sample.SwapIns != nil {
-				t.Fatalf("compressor counters without vm_stat: %+v", sample)
-			}
+			darwinCollectRowsChecks2(t, sample)
 		}},
 		{name: "vm statistics unreadable", edit: func(outputs map[string]string, _ map[string]bool) {
 			outputs["vm_stat"] = "no counters\n"
@@ -134,15 +130,31 @@ func darwinCollectRows() []darwinRow {
 	}
 }
 
+// darwinCollectRowsChecks is the checks darwinCollectRows makes.
+func darwinCollectRowsChecks(t *testing.T, sample policy.Sample) {
+	t.Helper()
+
+	if sample.MeasuredAt == "" || sample.CPUUtilizationPercent == nil || sample.Platform != "darwin" {
+		t.Fatalf("explicit runner and default clock sample %+v", sample)
+	}
+}
+
+// darwinCollectRowsChecks2 is the checks darwinCollectRows makes.
+func darwinCollectRowsChecks2(t *testing.T, sample policy.Sample) {
+	t.Helper()
+
+	if sample.PageSizeBytes != nil || sample.SwapIns != nil {
+		t.Fatalf("compressor counters without vm_stat: %+v", sample)
+	}
+}
+
 func darwinSampleRows() []darwinRow {
 	return []darwinRow{
 		{name: "swap probe refused", edit: func(_ map[string]string, failures map[string]bool) {
 			failures["sysctl -n vm.swapusage"] = true
 		}, inspect: func(t *testing.T, sample policy.Sample) {
 			t.Helper()
-			if sample.SwapState != "unknown" || sample.SwapTotalBytes != nil {
-				t.Fatalf("swap without its probe: %+v", sample)
-			}
+			darwinSampleRowsChecks(t, sample)
 		}},
 		{name: "swap output unreadable", edit: func(outputs map[string]string, _ map[string]bool) {
 			outputs["sysctl -n vm.swapusage"] = "unknown\n"
@@ -196,9 +208,7 @@ func darwinSampleRows() []darwinRow {
 			outputs["sysctl -n vm.compressor_available"] = "0\n"
 		}, inspect: func(t *testing.T, sample policy.Sample) {
 			t.Helper()
-			if sample.CompressorAvailable == nil || *sample.CompressorAvailable {
-				t.Fatalf("disabled compressor reported %v", sample.CompressorAvailable)
-			}
+			darwinSampleRowsChecks2(t, sample)
 		}},
 		{name: "compressor payload refused", edit: func(_ map[string]string, failures map[string]bool) {
 			failures["sysctl -n vm.compressor_bytes_used"] = true
@@ -208,6 +218,24 @@ func darwinSampleRows() []darwinRow {
 				t.Fatalf("compressor payload without its probe: %d", *sample.CompressorPayloadBytes)
 			}
 		}},
+	}
+}
+
+// darwinSampleRowsChecks is the checks darwinSampleRows makes.
+func darwinSampleRowsChecks(t *testing.T, sample policy.Sample) {
+	t.Helper()
+
+	if sample.SwapState != "unknown" || sample.SwapTotalBytes != nil {
+		t.Fatalf("swap without its probe: %+v", sample)
+	}
+}
+
+// darwinSampleRowsChecks2 is the checks darwinSampleRows makes.
+func darwinSampleRowsChecks2(t *testing.T, sample policy.Sample) {
+	t.Helper()
+
+	if sample.CompressorAvailable == nil || *sample.CompressorAvailable {
+		t.Fatalf("disabled compressor reported %v", sample.CompressorAvailable)
 	}
 }
 
@@ -230,38 +258,45 @@ func TestCollectDarwinFromCannedProbes(t *testing.T) {
 			if !test.noClock {
 				collector.Now = port.Clock.Now
 			}
-			calls := darwinCalls{Physical: physicalMemory(uint64(darwinPhysicalBytes), nil), Command: cannedRunner(t, outputs, failures)}
-			if test.physical != nil {
-				calls.Physical = test.physical
-			}
-			if test.useRun {
-				collector.Run = calls.Command
-				calls.Command = neverRunner(t)
-			}
-
-			diskPath := t.TempDir()
-			if test.absent {
-				diskPath = filepath.Join(diskPath, "absent")
-			}
-			ctx := t.Context()
-			if test.cancel {
-				cancelled, cancel := context.WithCancel(ctx)
-				cancel()
-				ctx = cancelled
-			}
-
-			reading, err := collector.collectDarwin(ctx, nil, diskPath, calls)
-			if test.wantErr != "" {
-				if err == nil || !strings.Contains(err.Error(), test.wantErr) {
-					t.Fatalf("error %v, want one naming %q", err, test.wantErr)
-				}
-
-				return
-			}
-			if err != nil {
-				t.Fatal(err)
-			}
-			test.inspect(t, reading.Sample)
+			collectDarwinFromCannedProbesStep1(t, outputs, failures, test, collector)
 		})
 	}
+}
+
+// collectDarwinFromCannedProbesStep1 is one step of TestCollectDarwinFromCannedProbes.
+func collectDarwinFromCannedProbesStep1(t *testing.T, outputs map[string]string, failures map[string]bool, test darwinRow, collector SystemCollector) {
+	t.Helper()
+
+	calls := darwinCalls{Physical: physicalMemory(uint64(darwinPhysicalBytes), nil), Command: cannedRunner(t, outputs, failures)}
+	if test.physical != nil {
+		calls.Physical = test.physical
+	}
+	if test.useRun {
+		collector.Run = calls.Command
+		calls.Command = neverRunner(t)
+	}
+
+	diskPath := t.TempDir()
+	if test.absent {
+		diskPath = filepath.Join(diskPath, "absent")
+	}
+	ctx := t.Context()
+	if test.cancel {
+		cancelled, cancel := context.WithCancel(ctx)
+		cancel()
+		ctx = cancelled
+	}
+
+	reading, err := collector.collectDarwin(ctx, nil, diskPath, calls)
+	if test.wantErr != "" {
+		if err == nil || !strings.Contains(err.Error(), test.wantErr) {
+			t.Fatalf("error %v, want one naming %q", err, test.wantErr)
+		}
+
+		return
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	test.inspect(t, reading.Sample)
 }

@@ -61,6 +61,13 @@ func TestNormalizeRetainsRuntimeDefaultsAndOutput(t *testing.T) {
 	if defaults.ChildStdin == nil || defaults.ChildStdout == nil || defaults.ChildStderr == nil || defaults.Stderr == nil {
 		t.Fatal("normalization omitted default process streams")
 	}
+	normalizeRetainsRuntimeDefaultsAndOutputStep1(t, defaults)
+}
+
+// normalizeRetainsRuntimeDefaultsAndOutputStep1 is one step of TestNormalizeRetainsRuntimeDefaultsAndOutput.
+func normalizeRetainsRuntimeDefaultsAndOutputStep1(t *testing.T, defaults application.RunConfig) {
+	t.Helper()
+
 	if defaults.Environment == nil || defaults.PortLeaseRoot == "" {
 		t.Fatal("normalization omitted the runtime environment or port lease root")
 	}
