@@ -11,12 +11,6 @@ three scenario names and concrete boundaries are recorded in [tests/contract/con
 matching `@e2e-exempt` tags; they are deferred, never counted as PASS. Unit and native-I/O Integration retain every
 original predicate, including the six-row/29-step fault selection.
 
-The declared `TestTUIBDDPublicSessionHolderSignals` entry also runs `readonly-output/plain` and
-`readonly-output/global-json` against the compiled candidate. Those regressions require exit 125, privacy-safe
-plain/JSON diagnostics, joined ownership and complete post-Wait terminal/foreground equality; they do not prove public
-late read/write/restore faults, failure precedence or restoration before reporting. Release still requires those
-replacement gates and every other mandatory gate to pass.
-
 `hippo-old.lock` pins v0.8.4 and preserves its existing public coordination proof. `hippo-v085.lock` separately pins
 v0.8.5, commit `456d24bc2a20ee23a7b81746c1789133cd5c3a97`, and four host archive checksums. Each preparation selects the
 current host, acquires the official release archive over HTTPS, checks its pinned checksum before extraction, and
@@ -25,12 +19,10 @@ version, and full commit must match the selected immutable release. Both prepara
 altered raw version output.
 
 The mixed-version leaf is an end-to-end layer, not a pull-request job. `tests/e2e/run.sh` runs it as part of the suite,
-with the same candidate and preparation, after each merge on `main`. The gate then executes
-`TestMixedVersionV085DisplayInteroperability` once with `-tags=mixedversion -count=1`, a 120-second test timeout, and
-the same current candidate used by the retained v0.8.4 public suite. The v0.8.5 preparation exports
-`HIPPO_PUBLIC_V085_BIN`, `HIPPO_PUBLIC_V085_BIN_SHA256`, and `HIPPO_PUBLIC_V085_VERSION_RECEIPT` to the harness. The
-existing v0.8.4 inputs remain separate. These artifact inputs never become product environment. A preparation or
-compatibility failure stops the gate; no missing-input skip exists.
+with the same candidate and preparation, after each merge on `main`: the gate executes the
+`TestMixedVersionV0100VeryHeavyCompatibility` leaf described below with the same current candidate used by the retained
+v0.8.4 public suite. Release artifact inputs never become product environment. A preparation or compatibility failure
+stops the gate; no missing-input skip exists.
 
 `hippo-v0100.lock` pins v0.10.0, commit `bfa025459816c031fbc5d7708ec9da2290a12e1a`, and four host archive checksums,
 checked the same way. `tests/e2e/v0100-release.sh` prepares that archive for `tests/e2e/mixed-version.sh` and `run.sh`,

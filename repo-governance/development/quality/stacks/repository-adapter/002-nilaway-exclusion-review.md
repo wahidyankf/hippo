@@ -20,7 +20,7 @@ Invocation, pins and exclusion directives follow [Go Analysis Gates](001-go-anal
 
 Both false-positive exclusions escaped adjacent tests:
 
-- [`ExclusiveStatus`](../../../../../internal/adapters/runtime/exclusive_status.go#L62), result 0 of
+- [`ExclusiveStatus`](../../../../../internal/adapters/runtime/exclusive_status.go#L77), result 0 of
   `liveExclusiveHeavyOwner`: see the colocated waiver. Tests: `internal/adapters/runtime/exclusive_status_test.go`.
-- [`DescribeHeavyLease`](../../../../../internal/adapters/runtime/lease.go#L305), result 0 of `readLeaseOwner`: see the
+- [`DescribeHeavyLease`](../../../../../internal/adapters/runtime/lease.go#L338), result 0 of `readLeaseOwner`: see the
   colocated waiver. Tests: `tests/integration/lease_evidence_test.go`.

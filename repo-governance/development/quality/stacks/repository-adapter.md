@@ -82,8 +82,9 @@ Grouped by the source that leaves the choice open; each entry reads decision: ch
     Integration — quick remains fast
   - gates: every golangci-lint linter, NilAway, and the domain literal analysis — stronger than the standard, per
     [Go Analysis Gates](repository-adapter/001-go-analysis-gates.md)
-  - context parameter: deviation: `noctx` disabled — host probes and supervised process groups have no request context
-    to propagate
+  - context parameter: `noctx` enabled; the supervised process-group starts in `internal/adapters/conformance` and
+    `internal/adapters/runtime` keep `exec.Command` under a reasoned `//nolint:noctx` — their owners signal and reap the
+    whole group, which a context kill of the leader alone would bypass
 - `shell-scripts.md`
   - interpreter: deviation: POSIX `sh` with `set -eu`; Bash only in the adopted scanner, the pinned-tool wrapper `rhino`
     and `scripts/shellcheck.sh`, and the gate scripts `format-staged.sh` and `check-commit-message.sh` — the bootstrap

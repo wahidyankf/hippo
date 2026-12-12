@@ -25,7 +25,9 @@ versions: [`go.mod`](../../../../../go.mod).
 - `errcheck`: blank assignments and unchecked type assertions count. A deliberate discard carries
   `//nolint:errcheck // <reason>`; tests check setup and teardown errors with the test handle instead.
 - `noctx`: tests start commands under the test context. The production starts in `internal/adapters/conformance` and
-  `internal/adapters/runtime` keep `exec.Command`, because their owners signal and reap the whole process group.
+  `internal/adapters/runtime` keep `exec.Command`, because their owners signal and reap the whole process group. Two
+  test fakes in `internal/adapters/runtime/run_test.go` mirror that start and keep it too. Each keeps a reasoned
+  `//nolint:noctx`.
 - `govet`: nondefault `nilness` detects dereferences of known-nil pointers.
 - `exhaustive`: `switch`, map literals (`mapliteral`), and type switches (`typeswitch`) require every member, forcing
   decisions on additions; see `retryable` in `internal/status/status.go`. An empty map is made with `make`.
@@ -36,6 +38,9 @@ versions: [`go.mod`](../../../../../go.mod).
   The first sealed interface needs no configuration change.
 - `depguard`: production stays within the standard library, Cobra, the HIPPO module, and `golang.org/x/sys`; test
   support additionally admits the Godog harness. No Charm, Bubbles, or terminal framework remains after the TUI removal.
+  The `unit-scope` rule denies `os/exec`, `net`, `database/sql`, `math/rand`, `math/rand/v2`, and `crypto/rand` in every
+  test file outside `*_integration_test.go`, `tests/integration`, and `tests/e2e`: a unit test starts no process, opens
+  no socket or database, and stays deterministic.
 - `ireturn`: no exclusions; helpers, constructors, and all other files return concrete types:
   [Lint Strictness](../../checks/lint-strictness.md).
 - `G702`: no inline `#nosec G702` waivers remain after the TUI removal; every `exec.Command` call stays checked under
