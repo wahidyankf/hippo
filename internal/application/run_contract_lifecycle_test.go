@@ -162,10 +162,35 @@ func checkRunContractCompletedLifetime(t *testing.T, reservation, failed bool) {
 	if failed {
 		outcome = evidence.OutcomeTaskFailed
 	}
-	if err != nil || code != 7 || observed != 7 || fixture.outcome != outcome || fixture.starts != 1 || fixture.stops != 0 || fixture.finalizations != 1 || fixture.cleanups != 2 || fixture.releases != 1 || fixture.portReleases != 1 || fixture.abandoned != 0 || fixture.config.TaskClass != policy.TaskEphemeral || fixture.config.DiskPath != "workspace" {
+	if checkRunContractCompletedLifetimeMismatch1(fixture, observed, code, err, outcome) || checkRunContractCompletedLifetimeMismatch2(fixture) || checkRunContractCompletedLifetimeMismatch3(fixture) {
 		t.Fatalf("code=%d err=%v observed=%d fixture=%+v", code, err, observed, fixture)
 	}
 	checkRunContractCompletedLifetimeStep1(t, fixture, reservation)
+}
+
+// checkRunContractCompletedLifetimeMismatch1 reports whether one part of a checkRunContractCompletedLifetime check fails.
+func checkRunContractCompletedLifetimeMismatch1(fixture *runContractFixture, observed, code int, err error, outcome evidence.Outcome) bool {
+	return err != nil ||
+		code != 7 ||
+		observed != 7 ||
+		fixture.outcome != outcome ||
+		fixture.starts != 1
+}
+
+// checkRunContractCompletedLifetimeMismatch2 reports whether one part of a checkRunContractCompletedLifetime check fails.
+func checkRunContractCompletedLifetimeMismatch2(fixture *runContractFixture) bool {
+	return fixture.stops != 0 ||
+		fixture.finalizations != 1 ||
+		fixture.cleanups != 2 ||
+		fixture.releases != 1 ||
+		fixture.portReleases != 1
+}
+
+// checkRunContractCompletedLifetimeMismatch3 reports whether one part of a checkRunContractCompletedLifetime check fails.
+func checkRunContractCompletedLifetimeMismatch3(fixture *runContractFixture) bool {
+	return fixture.abandoned != 0 ||
+		fixture.config.TaskClass != policy.TaskEphemeral ||
+		fixture.config.DiskPath != "workspace"
 }
 
 // checkRunContractCompletedLifetimeStep1 is one step of checkRunContractCompletedLifetime.
@@ -518,8 +543,12 @@ func setupRunContractInheritedLifetime(fixture *runContractFixture, cancel conte
 }
 
 func setupRunContractAdmissionFailure(fixture *runContractFixture, config *application.RunConfig, cancel context.CancelFunc, stage string) (evidence.Outcome, int) {
-	wantOutcome := evidence.OutcomeAdmissionFailed
-	wantCode := 1
+	switch stage {
+	case "cancel-wait", "cancel-receipt-refused", "capacity", "capacity-receipt-refused":
+		return setupRunContractDeferredAdmission(fixture, config, stage)
+	case "storage", "resolution-cleanup", "replan":
+		return setupRunContractResolvedAdmission(fixture, config, stage)
+	}
 	switch stage {
 	case "collector":
 		fixture.collectErrorAt = 1
@@ -533,55 +562,63 @@ func setupRunContractAdmissionFailure(fixture *runContractFixture, config *appli
 			cancel()
 			return application.Admission{Admitted: &fixture.lease, Close: func() {}}, nil
 		}
-		wantOutcome = evidence.OutcomeAdmissionCancelled
+		return evidence.OutcomeAdmissionCancelled, 1
 	case "cancel-during-collect":
 		fixture.collectErrorAt = 1
 		fixture.collectError = errRunContract
 		fixture.collectHook = func(int, context.Context, *policy.Reading) { cancel() }
-		wantOutcome = evidence.OutcomeAdmissionCancelled
-	case "cancel-wait", "cancel-receipt-refused":
-		fixture.collectHook = func(_ int, _ context.Context, reading *policy.Reading) {
-			reading.Sample.CPUUtilizationPercent = new(99.0)
-		}
-		fixture.waitError = context.Canceled
-		wantOutcome = evidence.OutcomeAdmissionCancelled
-		if stage == "cancel-receipt-refused" {
-			fixture.receiptError = errRunContract
-			fixture.refused = true
-			wantOutcome = evidence.OutcomeAdmissionFailed
-		}
-	case "capacity", "capacity-receipt-refused":
-		config.Policy.AdmissionWindow = 0
-		fixture.collectHook = func(_ int, _ context.Context, reading *policy.Reading) {
-			reading.Sample.CPUUtilizationPercent = new(99.0)
-		}
-		wantOutcome = evidence.OutcomeCapacityDeferred
-		wantCode = 0
-		if stage == "capacity-receipt-refused" {
-			fixture.receiptError = errRunContract
-			fixture.refused = true
-			wantOutcome = evidence.OutcomeAdmissionFailed
-			wantCode = 1
-		}
-	case "storage":
-		fixture.collectHook = func(_ int, _ context.Context, reading *policy.Reading) {
-			reading.Sample.DiskFreeBytes = new(10 * policy.GiB)
-		}
-		wantOutcome = evidence.OutcomeStorageBlocked
-		wantCode = 0
-	case "resolution-cleanup":
-		config.Resolution.Decision = policy.DecisionCleanup
-		config.Resolution.Reason = policy.ReasonStorageBlocked
-		wantOutcome = evidence.OutcomeStorageBlocked
-		wantCode = 0
-	case "replan":
-		config.Resolution.Decision = policy.DecisionReplan
-		wantCode = 0
+		return evidence.OutcomeAdmissionCancelled, 1
 	case "launch", "launch-owned":
 		fixture.startError = errRunContract
 		fixture.startHasWorkload = stage == "launch-owned"
 	}
-	return wantOutcome, wantCode
+	return evidence.OutcomeAdmissionFailed, 1
+}
+
+// setupRunContractDeferredAdmission makes admission wait on a busy host, then cancels the wait or ends it at
+// capacity; the receipt-refused stages also refuse the receipt that records it.
+func setupRunContractDeferredAdmission(fixture *runContractFixture, config *application.RunConfig, stage string) (evidence.Outcome, int) {
+	busy := func(_ int, _ context.Context, reading *policy.Reading) {
+		reading.Sample.CPUUtilizationPercent = new(99.0)
+	}
+	switch stage {
+	case "cancel-wait", "cancel-receipt-refused":
+		fixture.collectHook = busy
+		fixture.waitError = context.Canceled
+		if stage == "cancel-receipt-refused" {
+			fixture.receiptError = errRunContract
+			fixture.refused = true
+			return evidence.OutcomeAdmissionFailed, 1
+		}
+		return evidence.OutcomeAdmissionCancelled, 1
+	default: // capacity, capacity-receipt-refused
+		config.Policy.AdmissionWindow = 0
+		fixture.collectHook = busy
+		if stage == "capacity-receipt-refused" {
+			fixture.receiptError = errRunContract
+			fixture.refused = true
+			return evidence.OutcomeAdmissionFailed, 1
+		}
+		return evidence.OutcomeCapacityDeferred, 0
+	}
+}
+
+// setupRunContractResolvedAdmission makes the host or the resolution decide on storage cleanup or a replan.
+func setupRunContractResolvedAdmission(fixture *runContractFixture, config *application.RunConfig, stage string) (evidence.Outcome, int) {
+	switch stage {
+	case "storage":
+		fixture.collectHook = func(_ int, _ context.Context, reading *policy.Reading) {
+			reading.Sample.DiskFreeBytes = new(10 * policy.GiB)
+		}
+		return evidence.OutcomeStorageBlocked, 0
+	case "resolution-cleanup":
+		config.Resolution.Decision = policy.DecisionCleanup
+		config.Resolution.Reason = policy.ReasonStorageBlocked
+		return evidence.OutcomeStorageBlocked, 0
+	default: // replan
+		config.Resolution.Decision = policy.DecisionReplan
+		return evidence.OutcomeAdmissionFailed, 0
+	}
 }
 
 func TestRunContractDegradedAdmissionKeepsReservationAllocation(t *testing.T) {

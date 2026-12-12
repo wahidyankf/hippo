@@ -5,6 +5,7 @@ import (
 	"errors"
 	"math"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -81,13 +82,7 @@ func darwinCollectRows() []darwinRow {
 	return []darwinRow{
 		{name: "healthy probes", inspect: func(t *testing.T, sample policy.Sample) {
 			t.Helper()
-			if sample.Platform != "darwin" || sample.AvailableParallelism != 4 || sample.MeasuredAt != "1970-01-01T00:00:00Z" ||
-				sample.AvailableMemoryBytes == nil || *sample.AvailableMemoryBytes != darwinPhysicalBytes/2 ||
-				sample.MemoryPressureLevel == nil || *sample.MemoryPressureLevel != 2 ||
-				sample.CompressorAvailable == nil || !*sample.CompressorAvailable ||
-				sample.CompressorPayloadBytes == nil || *sample.CompressorPayloadBytes != 4096 ||
-				sample.CPUUtilizationPercent == nil || *sample.CPUUtilizationPercent != 45 ||
-				sample.PageSizeBytes == nil || *sample.PageSizeBytes != 16384 || sample.SwapState != "active" {
+			if darwinCollectRowsMismatch1(sample) || darwinCollectRowsMismatch2(sample) || darwinCollectRowsMismatch3(sample) {
 				t.Fatalf("healthy sample %+v", sample)
 			}
 		}},
@@ -130,6 +125,34 @@ func darwinCollectRows() []darwinRow {
 	}
 }
 
+// darwinCollectRowsMismatch1 reports whether one part of a darwinCollectRows check fails.
+func darwinCollectRowsMismatch1(sample policy.Sample) bool {
+	return sample.Platform != "darwin" ||
+		sample.AvailableParallelism != 4 ||
+		sample.MeasuredAt != "1970-01-01T00:00:00Z" ||
+		sample.AvailableMemoryBytes == nil ||
+		*sample.AvailableMemoryBytes != darwinPhysicalBytes/2 ||
+		sample.MemoryPressureLevel == nil
+}
+
+// darwinCollectRowsMismatch2 reports whether one part of a darwinCollectRows check fails.
+func darwinCollectRowsMismatch2(sample policy.Sample) bool {
+	return *sample.MemoryPressureLevel != 2 ||
+		sample.CompressorAvailable == nil ||
+		!*sample.CompressorAvailable ||
+		sample.CompressorPayloadBytes == nil ||
+		*sample.CompressorPayloadBytes != 4096 ||
+		sample.CPUUtilizationPercent == nil
+}
+
+// darwinCollectRowsMismatch3 reports whether one part of a darwinCollectRows check fails.
+func darwinCollectRowsMismatch3(sample policy.Sample) bool {
+	return *sample.CPUUtilizationPercent != 45 ||
+		sample.PageSizeBytes == nil ||
+		*sample.PageSizeBytes != 16384 ||
+		sample.SwapState != "active"
+}
+
 // darwinCollectRowsChecks is the checks darwinCollectRows makes.
 func darwinCollectRowsChecks(t *testing.T, sample policy.Sample) {
 	t.Helper()
@@ -149,6 +172,11 @@ func darwinCollectRowsChecks2(t *testing.T, sample policy.Sample) {
 }
 
 func darwinSampleRows() []darwinRow {
+	return slices.Concat(darwinSwapSampleRows(), darwinMemorySampleRows())
+}
+
+// darwinSwapSampleRows are the rows that change what the swap probe reports.
+func darwinSwapSampleRows() []darwinRow {
 	return []darwinRow{
 		{name: "swap probe refused", edit: func(_ map[string]string, failures map[string]bool) {
 			failures["sysctl -n vm.swapusage"] = true
@@ -180,6 +208,12 @@ func darwinSampleRows() []darwinRow {
 				t.Fatalf("unused swap reported %q", sample.SwapState)
 			}
 		}},
+	}
+}
+
+// darwinMemorySampleRows are the rows that change the pressure level and compressor probes.
+func darwinMemorySampleRows() []darwinRow {
+	return []darwinRow{
 		{name: "pressure level refused", edit: func(_ map[string]string, failures map[string]bool) {
 			failures["sysctl -n kern.memorystatus_vm_pressure_level"] = true
 		}, inspect: func(t *testing.T, sample policy.Sample) {

@@ -141,6 +141,12 @@ func TestContextFileReaderRetryOwnership(t *testing.T) {
 	}
 	operations.close = func(int) error { closes++; return nil }
 	data, err := readFileWithOperations(t.Context(), "/evidence", operations)
+	checkContextFileReaderRetryCounts(t, data, err, opens, polls, reads, closes)
+}
+
+// checkContextFileReaderRetryCounts checks the retried read's bytes and its open, poll, read, and close counts.
+func checkContextFileReaderRetryCounts(t *testing.T, data []byte, err error, opens, polls, reads, closes int) {
+	t.Helper()
 	if string(data) != "retried" || err != nil || opens != 2 || polls != 5 || reads != 4 || closes != 1 {
 		t.Fatalf("retry %q/%v, operations=%d/%d/%d/%d", data, err, opens, polls, reads, closes)
 	}
@@ -175,40 +181,61 @@ func TestContextFileReaderErrorsRetainIdentityAndClose(t *testing.T) {
 	t.Parallel()
 
 	for _, phase := range []string{"open", "poll", "read", "close"} {
-		t.Run(phase, func(t *testing.T) {
-			t.Parallel()
-
-			operations := controlledFileOperations()
-			closes := 0
-			operations.close = func(int) error {
-				closes++
-				if phase == "close" {
-					return syscall.EIO
-				}
-				return nil
-			}
-			switch phase {
-			case "open":
-				operations.open = func(string, int) (int, error) { return -1, syscall.EIO }
-			case "poll":
-				operations.poll = func(int, int) (bool, error) { return false, syscall.EIO }
-			case "read":
-				operations.read = func(int, []byte) (int, error) { return 0, syscall.EIO }
-			case "close":
-			default:
-				t.Fatal("unknown failure phase")
-			}
-			data, err := readFileWithOperations(t.Context(), "/evidence", operations)
-			pathError, ok := errors.AsType[*os.PathError](err)
-			wantCloses := 1
-			if phase == "open" {
-				wantCloses = 0
-			}
-			if data != nil || !errors.Is(err, syscall.EIO) || !ok || pathError.Op != phase || pathError.Path != "/evidence" || closes != wantCloses {
-				t.Fatalf("failure %q err=%v closes=%d", data, err, closes)
-			}
-		})
+		contextFileReaderErrorsRetainIdentityAndCloseStep1(t, phase)
 	}
+}
+
+// contextFileReaderErrorsRetainIdentityAndCloseStep1 is one step of TestContextFileReaderErrorsRetainIdentityAndClose.
+func contextFileReaderErrorsRetainIdentityAndCloseStep1(t *testing.T, phase string) {
+	t.Helper()
+
+	t.Run(phase, func(t *testing.T) {
+		t.Parallel()
+
+		operations := controlledFileOperations()
+		closes := 0
+		operations.close = func(int) error {
+			closes++
+			if phase == "close" {
+				return syscall.EIO
+			}
+			return nil
+		}
+		switch phase {
+		case "open":
+			operations.open = func(string, int) (int, error) { return -1, syscall.EIO }
+		case "poll":
+			operations.poll = func(int, int) (bool, error) { return false, syscall.EIO }
+		case "read":
+			operations.read = func(int, []byte) (int, error) { return 0, syscall.EIO }
+		case "close":
+		default:
+			t.Fatal("unknown failure phase")
+		}
+		data, err := readFileWithOperations(t.Context(), "/evidence", operations)
+		pathError, ok := errors.AsType[*os.PathError](err)
+		wantCloses := 1
+		if phase == "open" {
+			wantCloses = 0
+		}
+		if contextFileReaderErrorsRetainIdentityAndCloseMismatch1(data, err, ok) || contextFileReaderErrorsRetainIdentityAndCloseMismatch2(phase, closes, pathError, wantCloses) {
+			t.Fatalf("failure %q err=%v closes=%d", data, err, closes)
+		}
+	})
+}
+
+// contextFileReaderErrorsRetainIdentityAndCloseMismatch1 reports whether one part of a TestContextFileReaderErrorsRetainIdentityAndClose check fails.
+func contextFileReaderErrorsRetainIdentityAndCloseMismatch1(data []byte, err error, ok bool) bool {
+	return data != nil ||
+		!errors.Is(err, syscall.EIO) ||
+		!ok
+}
+
+// contextFileReaderErrorsRetainIdentityAndCloseMismatch2 reports whether one part of a TestContextFileReaderErrorsRetainIdentityAndClose check fails.
+func contextFileReaderErrorsRetainIdentityAndCloseMismatch2(phase string, closes int, pathError *os.PathError, wantCloses int) bool {
+	return pathError.Op != phase ||
+		pathError.Path != "/evidence" ||
+		closes != wantCloses
 }
 
 func cancellationFileOperations(phase string, cancel context.CancelFunc, reads, closes *int) fileReadOperations {
@@ -452,36 +479,63 @@ func TestContextFileReaderMixedPollReadinessDrainsBeforeClose(t *testing.T) {
 		{"hangup error and priority", testPollHangup | testPollError | testPollPriority},
 	}
 	for _, mask := range masks {
-		for _, failure := range []bool{false, true} {
-			outcome := map[bool]string{false: "bytes then true EOF", true: "genuine read failure"}[failure]
-			t.Run(mask.name+"/"+outcome, func(t *testing.T) {
-				t.Parallel()
-
-				operations := controlledFileOperations()
-				polls, reads, closes := 0, 0, 0
-				operations.poll = func(int, int) (bool, error) {
-					polls++
-					return classifyFilePoll(mask.events)
-				}
-				operations.read = func(_ int, buffer []byte) (int, error) {
-					reads++
-					return contextFileReaderMixedPollReadinessDrainsBeforeCloseStep1(failure, reads, buffer)
-				}
-				operations.close = func(int) error { closes++; return nil }
-				data, err := readFileWithOperations(t.Context(), "/evidence", operations)
-				if failure {
-					pathError, ok := errors.AsType[*os.PathError](err)
-					if data != nil || !errors.Is(err, syscall.EACCES) || !ok || pathError.Op != "read" || pathError.Path != "/evidence" || reads != 1 || polls != 1 || closes != 1 {
-						t.Fatalf("read failure data=%q err=%v polls/reads/closes=%d/%d/%d", data, err, polls, reads, closes)
-					}
-					return
-				}
-				if string(data) != "drained evidence" || err != nil || reads != 2 || polls != 2 || closes != 1 {
-					t.Fatalf("readiness did not drain bytes then EOF: data=%q err=%v polls/reads/closes=%d/%d/%d", data, err, polls, reads, closes)
-				}
-			})
-		}
+		contextFileReaderMixedPollReadinessDrainsBeforeCloseStep2(t, mask)
 	}
+}
+
+// contextFileReaderMixedPollReadinessDrainsBeforeCloseStep2 is one step of TestContextFileReaderMixedPollReadinessDrainsBeforeClose.
+func contextFileReaderMixedPollReadinessDrainsBeforeCloseStep2(t *testing.T, mask struct {
+	name   string
+	events int16
+},
+) {
+	t.Helper()
+
+	for _, failure := range []bool{false, true} {
+		outcome := map[bool]string{false: "bytes then true EOF", true: "genuine read failure"}[failure]
+		t.Run(mask.name+"/"+outcome, func(t *testing.T) {
+			t.Parallel()
+
+			operations := controlledFileOperations()
+			polls, reads, closes := 0, 0, 0
+			operations.poll = func(int, int) (bool, error) {
+				polls++
+				return classifyFilePoll(mask.events)
+			}
+			operations.read = func(_ int, buffer []byte) (int, error) {
+				reads++
+				return contextFileReaderMixedPollReadinessDrainsBeforeCloseStep1(failure, reads, buffer)
+			}
+			operations.close = func(int) error { closes++; return nil }
+			data, err := readFileWithOperations(t.Context(), "/evidence", operations)
+			if failure {
+				pathError, ok := errors.AsType[*os.PathError](err)
+				if contextFileReaderMixedPollReadinessDrainsBeforeCloseMismatch1(data, err, pathError, ok) || contextFileReaderMixedPollReadinessDrainsBeforeCloseMismatch2(polls, reads, closes, pathError) {
+					t.Fatalf("read failure data=%q err=%v polls/reads/closes=%d/%d/%d", data, err, polls, reads, closes)
+				}
+				return
+			}
+			if string(data) != "drained evidence" || err != nil || reads != 2 || polls != 2 || closes != 1 {
+				t.Fatalf("readiness did not drain bytes then EOF: data=%q err=%v polls/reads/closes=%d/%d/%d", data, err, polls, reads, closes)
+			}
+		})
+	}
+}
+
+// contextFileReaderMixedPollReadinessDrainsBeforeCloseMismatch1 reports whether one part of a TestContextFileReaderMixedPollReadinessDrainsBeforeClose check fails.
+func contextFileReaderMixedPollReadinessDrainsBeforeCloseMismatch1(data []byte, err error, pathError *os.PathError, ok bool) bool {
+	return data != nil ||
+		!errors.Is(err, syscall.EACCES) ||
+		!ok ||
+		pathError.Op != "read"
+}
+
+// contextFileReaderMixedPollReadinessDrainsBeforeCloseMismatch2 reports whether one part of a TestContextFileReaderMixedPollReadinessDrainsBeforeClose check fails.
+func contextFileReaderMixedPollReadinessDrainsBeforeCloseMismatch2(polls, reads, closes int, pathError *os.PathError) bool {
+	return pathError.Path != "/evidence" ||
+		reads != 1 ||
+		polls != 1 ||
+		closes != 1
 }
 
 // contextFileReaderMixedPollReadinessDrainsBeforeCloseStep1 is one step of TestContextFileReaderMixedPollReadinessDrainsBeforeClose.

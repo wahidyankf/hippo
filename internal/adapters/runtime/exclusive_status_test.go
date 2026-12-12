@@ -23,12 +23,28 @@ func TestExclusiveStatusCountsLiveSessionsAndDeduplicatesHeavyOwner(t *testing.T
 	before := exclusiveStatusCountsLiveSessionsAndDeduplicatesHeavyOwnerStep3(t, root, heavy, service)
 
 	totals, err := guard.ExclusiveStatus(context.Background(), root)
-	if err != nil || totals.SchemaVersion != 5 || totals.Mode != "exclusive" ||
-		totals.ActiveOwners != 2 || totals.WaitingOwners != 0 || totals.Ephemeral != 1 || totals.Service != 1 ||
-		totals.Transactional != 0 || totals.LegacyEntries != 2 || len(totals.Owners) != 2 {
+	if exclusiveStatusCountsLiveSessionsAndDeduplicatesHeavyOwnerMismatch1(totals, err) || exclusiveStatusCountsLiveSessionsAndDeduplicatesHeavyOwnerMismatch2(totals) {
 		t.Fatalf("exclusive totals=%+v error=%v", totals, err)
 	}
 	exclusiveStatusCountsLiveSessionsAndDeduplicatesHeavyOwnerStep1(t, totals, before)
+}
+
+// exclusiveStatusCountsLiveSessionsAndDeduplicatesHeavyOwnerMismatch1 reports whether one part of a TestExclusiveStatusCountsLiveSessionsAndDeduplicatesHeavyOwner check fails.
+func exclusiveStatusCountsLiveSessionsAndDeduplicatesHeavyOwnerMismatch1(totals guard.ReservationTotals, err error) bool {
+	return err != nil ||
+		totals.SchemaVersion != 5 ||
+		totals.Mode != "exclusive" ||
+		totals.ActiveOwners != 2 ||
+		totals.WaitingOwners != 0
+}
+
+// exclusiveStatusCountsLiveSessionsAndDeduplicatesHeavyOwnerMismatch2 reports whether one part of a TestExclusiveStatusCountsLiveSessionsAndDeduplicatesHeavyOwner check fails.
+func exclusiveStatusCountsLiveSessionsAndDeduplicatesHeavyOwnerMismatch2(totals guard.ReservationTotals) bool {
+	return totals.Ephemeral != 1 ||
+		totals.Service != 1 ||
+		totals.Transactional != 0 ||
+		totals.LegacyEntries != 2 ||
+		len(totals.Owners) != 2
 }
 
 // exclusiveStatusCountsLiveSessionsAndDeduplicatesHeavyOwnerStep3 is one step of TestExclusiveStatusCountsLiveSessionsAndDeduplicatesHeavyOwner.

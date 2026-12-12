@@ -311,11 +311,20 @@ func TestConformanceApplicationFailurePathsPreserveReconciliation(t *testing.T) 
 	t.Parallel()
 
 	failure := errors.New("injected failure")
-	rows := []struct {
-		name      string
-		configure func(*fakeConformanceSession, *application.ConformanceService)
-		want      string
-	}{
+	rows := slices.Concat(conformanceSetupFailureRows(failure), conformanceDeferralFailureRows(failure), conformanceReceiptFailureRows(failure))
+	conformanceApplicationFailurePathsPreserveReconciliationStep1(t, rows)
+}
+
+// conformanceFailureRow is one injected failure and the diagnostic it must produce while reconciliation is preserved.
+type conformanceFailureRow struct {
+	name      string
+	configure func(*fakeConformanceSession, *application.ConformanceService)
+	want      string
+}
+
+// conformanceSetupFailureRows are the failures before any gate runs.
+func conformanceSetupFailureRows(failure error) []conformanceFailureRow {
+	return []conformanceFailureRow{
 		{"initial snapshot", func(session *fakeConformanceSession, _ *application.ConformanceService) {
 			session.snapshot = func(context.Context, string) (application.ConformanceCheckoutState, error) {
 				return application.ConformanceCheckoutState{}, failure
@@ -327,6 +336,12 @@ func TestConformanceApplicationFailurePathsPreserveReconciliation(t *testing.T) 
 		{"bootstrap identity", func(session *fakeConformanceSession, _ *application.ConformanceService) {
 			session.verify = func(string) error { return failure }
 		}, "bootstrap failed"},
+	}
+}
+
+// conformanceDeferralFailureRows are the failures of the deferral retry probe.
+func conformanceDeferralFailureRows(failure error) []conformanceFailureRow {
+	return []conformanceFailureRow{
 		{"deferral fixture", func(session *fakeConformanceSession, _ *application.ConformanceService) {
 			session.manifest.Consumers[0].DeferralRetryProbe = application.ConformanceCommand{Arguments: []string{"probe"}}
 			session.fixtureError = failure
@@ -351,6 +366,12 @@ func TestConformanceApplicationFailurePathsPreserveReconciliation(t *testing.T) 
 		{"deferral disturbs identity", func(session *fakeConformanceSession, _ *application.ConformanceService) {
 			conformanceApplicationFailurePathsPreserveReconciliationStep3(session, failure)
 		}, "disturbed state"},
+	}
+}
+
+// conformanceReceiptFailureRows are the failures of the capacity receipt, the coordination check, and the close.
+func conformanceReceiptFailureRows(failure error) []conformanceFailureRow {
+	return []conformanceFailureRow{
 		{"receipt inventory", func(session *fakeConformanceSession, _ *application.ConformanceService) {
 			session.receiptError = failure
 		}, "injected failure"},
@@ -368,16 +389,10 @@ func TestConformanceApplicationFailurePathsPreserveReconciliation(t *testing.T) 
 		}, "coordination check"},
 		{"close", func(session *fakeConformanceSession, _ *application.ConformanceService) { session.closeError = failure }, "injected failure"},
 	}
-	conformanceApplicationFailurePathsPreserveReconciliationStep1(t, rows)
 }
 
 // conformanceApplicationFailurePathsPreserveReconciliationStep1 is one step of TestConformanceApplicationFailurePathsPreserveReconciliation.
-func conformanceApplicationFailurePathsPreserveReconciliationStep1(t *testing.T, rows []struct {
-	name      string
-	configure func(*fakeConformanceSession, *application.ConformanceService)
-	want      string
-},
-) {
+func conformanceApplicationFailurePathsPreserveReconciliationStep1(t *testing.T, rows []conformanceFailureRow) {
 	t.Helper()
 
 	for _, row := range rows {

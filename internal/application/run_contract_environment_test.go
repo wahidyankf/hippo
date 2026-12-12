@@ -236,6 +236,19 @@ func checkRunContractRejectsInvalidInputsBeforeEffects(t *testing.T, stage strin
 		failure := status.Fail(status.CodeArgsInvalid, "invalid command")
 		fixture.validateFailure = &failure
 		wantCode = failure.Status()
+	case "reservation-environment":
+		config.ConcurrencyEnvironment = []string{"HIPPO_PRIVATE"}
+		config.ReservationPolicy.Enabled = true
+		wantCode = 0
+	default:
+		invalidateRunContractSetting(&config, stage)
+	}
+	checkRunContractRejectsInvalidInputsBeforeEffectsStep1(ctx, t, fixture, config, wantCode, stage)
+}
+
+// invalidateRunContractSetting makes the one setting a stage names invalid.
+func invalidateRunContractSetting(config *application.RunConfig, stage string) {
+	switch stage {
 	case "class":
 		config.TaskClass = "invalid"
 	case "sample":
@@ -250,12 +263,7 @@ func checkRunContractRejectsInvalidInputsBeforeEffects(t *testing.T, stage strin
 		config.Collector = nil
 	case "environment":
 		config.ConcurrencyEnvironment = []string{"bad-name"}
-	case "reservation-environment":
-		config.ConcurrencyEnvironment = []string{"HIPPO_PRIVATE"}
-		config.ReservationPolicy.Enabled = true
-		wantCode = 0
 	}
-	checkRunContractRejectsInvalidInputsBeforeEffectsStep1(ctx, t, fixture, config, wantCode, stage)
 }
 
 // checkRunContractRejectsInvalidInputsBeforeEffectsStep1 is one step of checkRunContractRejectsInvalidInputsBeforeEffects.

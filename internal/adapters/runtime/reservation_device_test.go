@@ -163,37 +163,40 @@ func applyDeviceFaultForTest(t *testing.T, root, token, fault string) {
 		t.Fatal(err)
 	}
 	rewriteReservationIdentityDeviceForTest(t, root, token)
-	replaceLink := func(path string) {
-		t.Helper()
-		if err = os.Remove(path); err != nil {
-			t.Fatal(err)
-		}
-		if err = os.WriteFile(path, nil, 0o600); err != nil {
+	switch fault {
+	case "missing-lock":
+		removeIdentityLinksForTest(t, lock)
+	case "missing-anchor":
+		removeIdentityLinksForTest(t, anchor)
+	case "replaced-lock":
+		replaceIdentityLinkForTest(t, lock)
+	case "replaced-anchor":
+		replaceIdentityLinkForTest(t, anchor)
+	case "missing-pair":
+		removeIdentityLinksForTest(t, lock, anchor)
+	default:
+		t.Fatalf("unknown fault %q", fault)
+	}
+}
+
+// removeIdentityLinksForTest removes each identity link in turn.
+func removeIdentityLinksForTest(t *testing.T, paths ...string) {
+	t.Helper()
+	for _, path := range paths {
+		if err := os.Remove(path); err != nil {
 			t.Fatal(err)
 		}
 	}
-	switch fault {
-	case "missing-lock":
-		if err = os.Remove(lock); err != nil {
-			t.Fatal(err)
-		}
-	case "missing-anchor":
-		if err = os.Remove(anchor); err != nil {
-			t.Fatal(err)
-		}
-	case "replaced-lock":
-		replaceLink(lock)
-	case "replaced-anchor":
-		replaceLink(anchor)
-	case "missing-pair":
-		if err = os.Remove(lock); err != nil {
-			t.Fatal(err)
-		}
-		if err = os.Remove(anchor); err != nil {
-			t.Fatal(err)
-		}
-	default:
-		t.Fatalf("unknown fault %q", fault)
+}
+
+// replaceIdentityLinkForTest replaces an identity link with a new empty file, which has another inode.
+func replaceIdentityLinkForTest(t *testing.T, path string) {
+	t.Helper()
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
 	}
 }
 

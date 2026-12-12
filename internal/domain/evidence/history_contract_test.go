@@ -217,6 +217,31 @@ func promotionContractCriteria() evidence.PromotionCriteria {
 	return evidence.PromotionCriteria{CompletedRuns: 2, MinimumSources: 2, MinimumAvailableMemoryBytes: 10 * policy.GiB, MaximumCPUP95Percent: 75}
 }
 
+// applyPromotionCondition changes the one summary field a promotion condition names.
+func applyPromotionCondition(row *evidence.Summary, condition string) error {
+	switch condition {
+	case "unknown-pressure":
+		row.MemoryPressureLevelMax = nil
+	case "failed":
+		row.Outcome = evidence.Recorded(evidence.OutcomeTaskFailed)
+	case "unknown-outcome":
+		return row.Outcome.UnmarshalText([]byte("future-outcome"))
+	case "aggregate":
+		row.AggregateCount = 2
+	case "missing-memory":
+		row.AvailableNonCompressedEstimateMinBytes = nil
+	case "low-memory":
+		row.AvailableNonCompressedEstimateMinBytes = new(9 * policy.GiB)
+	case "pressure":
+		row.MemoryPressureLevelMax = new(2)
+	case "cpu":
+		row.CPUUtilizationP95Percent = 76
+	case "swap":
+		row.SwapOutsDelta = 1
+	}
+	return nil
+}
+
 func TestHistoryContractPromotionRequiresRawPassedHealthySummaries(t *testing.T) {
 	t.Parallel()
 
@@ -226,27 +251,8 @@ func TestHistoryContractPromotionRequiresRawPassedHealthySummaries(t *testing.T)
 
 			row := historyContractSummary()
 			want := condition == "healthy" || condition == "unknown-pressure"
-			switch condition {
-			case "unknown-pressure":
-				row.MemoryPressureLevelMax = nil
-			case "failed":
-				row.Outcome = evidence.Recorded(evidence.OutcomeTaskFailed)
-			case "unknown-outcome":
-				if err := row.Outcome.UnmarshalText([]byte("future-outcome")); err != nil {
-					t.Fatal(err)
-				}
-			case "aggregate":
-				row.AggregateCount = 2
-			case "missing-memory":
-				row.AvailableNonCompressedEstimateMinBytes = nil
-			case "low-memory":
-				row.AvailableNonCompressedEstimateMinBytes = new(9 * policy.GiB)
-			case "pressure":
-				row.MemoryPressureLevelMax = new(2)
-			case "cpu":
-				row.CPUUtilizationP95Percent = 76
-			case "swap":
-				row.SwapOutsDelta = 1
+			if err := applyPromotionCondition(&row, condition); err != nil {
+				t.Fatal(err)
 			}
 			if condition != "swap" {
 				row.SwapOutsDelta = 0

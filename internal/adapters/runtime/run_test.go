@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec" //nolint:depguard // Lifetime supervision, descriptor inheritance and process groups only show with real processes.
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -517,24 +518,32 @@ func TestFinalOutcomeFailsAnUnsetOutcomeAsASupervisionFailure(t *testing.T) {
 func TestPromoteFinalizeDecidesWhatTheCallerSees(t *testing.T) {
 	t.Parallel()
 
+	for _, test := range slices.Concat(promoteFinalizeRunErrorCases(), promoteFinalizeRefusalCases()) {
+		promoteFinalizeDecidesWhatTheCallerSeesStep1(t, test)
+	}
+}
+
+// promoteFinalizeCase is one finalize outcome and what the caller must see of it.
+type promoteFinalizeCase struct {
+	name          string
+	exitCode      int
+	returnError   error
+	finalizeError error
+	launched      bool
+	wantExit      int
+	check         func(error) string
+}
+
+// promoteFinalizeRunErrorCases are the cases where the run or a plain finalize error decides.
+func promoteFinalizeRunErrorCases() []promoteFinalizeCase {
 	runError := errors.New("child lifetime failed")
 	finalizeError := errors.New("summary link failed")
 	refusedWrite := fmt.Errorf("link the summary: %w", fs.ErrPermission)
 	// A deferral says only its reason, as a shed with nothing to report does;
 	// a shed whose child could not be confirmed stopped carries that error.
 	deferral := policy.Stopped(policy.ReasonCapacityDeferred, nil)
-	shedWithCause := policy.Stopped(policy.ReasonPressureShed, errChildRetirementUnconfirmed)
-	_, unsetFailure := finalOutcome(evidence.OutcomeUnset)
 
-	for _, test := range []struct {
-		name          string
-		exitCode      int
-		returnError   error
-		finalizeError error
-		launched      bool
-		wantExit      int
-		check         func(error) string
-	}{
+	return []promoteFinalizeCase{
 		{
 			name: "no finalize error leaves a clean result", exitCode: 0, launched: true, wantExit: 0,
 			check: requireNoError,
@@ -567,6 +576,20 @@ func TestPromoteFinalizeDecidesWhatTheCallerSees(t *testing.T) {
 			finalizeError: finalizeError, launched: true, wantExit: 1,
 			check: func(err error) string { return requireSame(err, finalizeError) },
 		},
+	}
+}
+
+// promoteFinalizeRefusalCases are the cases of refused writes, carried stops, and unset outcomes.
+func promoteFinalizeRefusalCases() []promoteFinalizeCase {
+	finalizeError := errors.New("summary link failed")
+	refusedWrite := fmt.Errorf("link the summary: %w", fs.ErrPermission)
+	// A deferral says only its reason, as a shed with nothing to report does;
+	// a shed whose child could not be confirmed stopped carries that error.
+	deferral := policy.Stopped(policy.ReasonCapacityDeferred, nil)
+	shedWithCause := policy.Stopped(policy.ReasonPressureShed, errChildRetirementUnconfirmed)
+	_, unsetFailure := finalOutcome(evidence.OutcomeUnset)
+
+	return []promoteFinalizeCase{
 		{
 			name: "a refused write over a deferral before launch is named as one", returnError: deferral,
 			finalizeError: refusedWrite, wantExit: 1, check: requireRefusedSummaryWrite,
@@ -598,22 +621,11 @@ func TestPromoteFinalizeDecidesWhatTheCallerSees(t *testing.T) {
 			name: "an unset outcome reaches the caller as a supervision failure after launch", exitCode: 0,
 			finalizeError: unsetFailure, launched: true, wantExit: 1, check: requireUnsetSupervisionFailure,
 		},
-	} {
-		promoteFinalizeDecidesWhatTheCallerSeesStep1(t, test)
 	}
 }
 
 // promoteFinalizeDecidesWhatTheCallerSeesStep1 is one step of TestPromoteFinalizeDecidesWhatTheCallerSees.
-func promoteFinalizeDecidesWhatTheCallerSeesStep1(t *testing.T, test struct {
-	name          string
-	exitCode      int
-	returnError   error
-	finalizeError error
-	launched      bool
-	wantExit      int
-	check         func(error) string
-},
-) {
+func promoteFinalizeDecidesWhatTheCallerSeesStep1(t *testing.T, test promoteFinalizeCase) {
 	t.Helper()
 
 	t.Run(test.name, func(t *testing.T) {
@@ -637,24 +649,31 @@ func promoteFinalizeDecidesWhatTheCallerSeesStep1(t *testing.T, test struct {
 func TestPromoteReleaseDecidesWhatTheCallerSeesOfAFailedRelease(t *testing.T) {
 	t.Parallel()
 
+	for _, test := range slices.Concat(promoteReleaseReasonCases(), promoteReleaseStandingCases()) {
+		promoteReleaseDecidesWhatTheCallerSeesOfAFailedReleaseStep3(t, test)
+	}
+}
+
+// promoteReleaseCase is one release failure and what the caller must see of it.
+type promoteReleaseCase struct {
+	name         string
+	exitCode     int
+	returnError  error
+	releaseError error
+	wantExit     int
+	check        func(error) string
+}
+
+// promoteReleaseReasonCases are the cases where the stop reason decides how a release failure is reported.
+func promoteReleaseReasonCases() []promoteReleaseCase {
 	releaseError := errors.New("ownership release failed")
-	runError := errors.New("child lifetime failed")
-	shedWithCause := policy.Stopped(policy.ReasonPressureShed, errChildRetirementUnconfirmed)
-	storageDeferral := policy.Stopped(policy.ReasonStorageBlocked, nil)
 	bareStop := func(reason policy.Reason) error { return policy.Stopped(reason, nil) }
 	keepsReason := func(reason policy.Reason) func(error) string {
 		return promoteReleaseDecidesWhatTheCallerSeesOfAFailedReleaseStep1(reason, releaseError)
 	}
 	reportsFailure := func(err error) string { return requireSame(err, releaseError) }
 
-	for _, test := range []struct {
-		name         string
-		exitCode     int
-		returnError  error
-		releaseError error
-		wantExit     int
-		check        func(error) string
-	}{
+	return []promoteReleaseCase{
 		{
 			name: "a storage deferral keeps its reason beside the release failure", returnError: bareStop(policy.ReasonStorageBlocked),
 			releaseError: releaseError, wantExit: 0, check: keepsReason(policy.ReasonStorageBlocked),
@@ -687,6 +706,18 @@ func TestPromoteReleaseDecidesWhatTheCallerSeesOfAFailedRelease(t *testing.T) {
 			name: "a clean run reports the release failure", exitCode: 0, releaseError: releaseError,
 			wantExit: 1, check: reportsFailure,
 		},
+	}
+}
+
+// promoteReleaseStandingCases are the cases where the run's own result stands.
+func promoteReleaseStandingCases() []promoteReleaseCase {
+	releaseError := errors.New("ownership release failed")
+	runError := errors.New("child lifetime failed")
+	shedWithCause := policy.Stopped(policy.ReasonPressureShed, errChildRetirementUnconfirmed)
+	storageDeferral := policy.Stopped(policy.ReasonStorageBlocked, nil)
+	bareStop := func(reason policy.Reason) error { return policy.Stopped(reason, nil) }
+
+	return []promoteReleaseCase{
 		{
 			name: "no release failure leaves a deferral", returnError: storageDeferral, wantExit: 0,
 			check: func(err error) string { return requireSame(err, storageDeferral) },
@@ -710,8 +741,6 @@ func TestPromoteReleaseDecidesWhatTheCallerSeesOfAFailedRelease(t *testing.T) {
 				return promoteReleaseDecidesWhatTheCallerSeesOfAFailedReleaseStep2(err, releaseError)
 			},
 		},
-	} {
-		promoteReleaseDecidesWhatTheCallerSeesOfAFailedReleaseStep3(t, test)
 	}
 }
 
@@ -737,15 +766,7 @@ func promoteReleaseDecidesWhatTheCallerSeesOfAFailedReleaseStep2(err, releaseErr
 }
 
 // promoteReleaseDecidesWhatTheCallerSeesOfAFailedReleaseStep3 is one step of TestPromoteReleaseDecidesWhatTheCallerSeesOfAFailedRelease.
-func promoteReleaseDecidesWhatTheCallerSeesOfAFailedReleaseStep3(t *testing.T, test struct {
-	name         string
-	exitCode     int
-	returnError  error
-	releaseError error
-	wantExit     int
-	check        func(error) string
-},
-) {
+func promoteReleaseDecidesWhatTheCallerSeesOfAFailedReleaseStep3(t *testing.T, test promoteReleaseCase) {
 	t.Helper()
 
 	t.Run(test.name, func(t *testing.T) {
@@ -1176,48 +1197,38 @@ func requireDeferredCleanupOutcome(code int, runError error) error {
 	return nil
 }
 
+// awaitActiveReservationOwner waits up to ten seconds for the ledger to show one owner with a process group, and
+// returns the ledger's bytes with what they decode to.
+func awaitActiveReservationOwner(t *testing.T, ledgerPath string) ([]byte, reservationLedger) {
+	t.Helper()
+	var ledger reservationLedger
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		before, _ := os.ReadFile(ledgerPath) //nolint:errcheck // A ledger still being written reads as unparsable, and the loop reads it again until its deadline.
+		if json.Unmarshal(before, &ledger) == nil && len(ledger.Owners) == 1 && ledger.Owners[0].ProcessGroup > 0 {
+			return before, ledger
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("reservation owner did not activate")
+		}
+		time.Sleep(time.Millisecond)
+	}
+}
+
 //nolint:paralleltest // The test installs or sends process-wide signals that a parallel test would receive.
 func TestOwnerCancellationRetainsIdentityAcrossSameProcessCoordination(t *testing.T) {
 	root := t.TempDir()
 	marker := filepath.Join(root, "child-pid")
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	settings := policy.DefaultPolicy()
-	settings.AdmissionWindow = evidenceDecidesAdmission
-	settings.LeaseWait = 50 * time.Millisecond
-	settings.SampleInterval = 2 * time.Millisecond
-	settings.TerminationGrace = 200 * time.Millisecond
-	plan := ReservationPlan{
-		Capacity:  ReservationVector{CPU: 1, MemoryBytes: 256 * policy.MiB},
-		Requested: ReservationVector{CPU: 1, MemoryBytes: 256 * policy.MiB},
-		Allocated: ReservationVector{CPU: 1, MemoryBytes: 256 * policy.MiB},
-	}
+	config := ownerCancellationRunConfig(root, marker)
 	type runResult struct {
 		code int
 		err  error
 	}
 	done := make(chan runResult, 1)
 	go func() {
-		code, runError := Run(ctx, RunConfig{
-			// The marker is the only readiness signal the test waits on, so the trap
-			// must be installed before it is published. Published first, a child that
-			// stalls between the two statements takes the guard's TERM while that
-			// signal still kills it, and a correct bounded force-stop is reported as
-			// exit 143 instead of the 137 this scenario requires.
-			Command: "/bin/sh", Arguments: []string{"-c", `trap '' TERM; printf '%s' "$$" > "$CHILD_PID"; while :; do sleep 0.01; done`},
-			TaskClass: policy.TaskEphemeral, Environment: append(os.Environ(), "CHILD_PID="+marker), EvidenceRoot: root,
-			Collector: &controlledRunCollector{}, Policy: settings,
-			Resolution: policy.Resolution{RequestedProfile: "balanced", ResolvedProfile: "balanced", Concurrency: 1},
-			ReservationPolicy: ReservationPolicy{
-				Enabled: true, MaxCPU: plan.Capacity.CPU, MaxMemoryBytes: plan.Capacity.MemoryBytes, MaxActiveOwners: 1,
-			},
-			ReservationPlan: plan,
-			// The deliberate forced stop is judged by the killed group's real
-			// exit, bounded only as a hang, not by how quickly a loaded host
-			// reaps it.
-			RetirementConfirmation: guardLivenessLimit,
-			ChildStdin:             bytes.NewBuffer(nil), ChildStdout: &bytes.Buffer{}, ChildStderr: &bytes.Buffer{}, Stderr: &bytes.Buffer{},
-		})
+		code, runError := Run(ctx, config)
 		done <- runResult{code: code, err: runError}
 	}()
 
@@ -1227,19 +1238,7 @@ func TestOwnerCancellationRetainsIdentityAcrossSameProcessCoordination(t *testin
 	// broken. A healthy run never spends them.
 	deadline := time.Now().Add(10 * time.Second)
 	ledgerPath := ownerCancellationRetainsIdentityAcrossSameProcessCoordinationStep3(t, marker, deadline, root)
-	var before []byte
-	var ledger reservationLedger
-	deadline = time.Now().Add(10 * time.Second)
-	for {
-		before, _ = os.ReadFile(ledgerPath) //nolint:errcheck // A ledger still being written reads as unparsable, and the loop reads it again until its deadline.
-		if json.Unmarshal(before, &ledger) == nil && len(ledger.Owners) == 1 && ledger.Owners[0].ProcessGroup > 0 {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("reservation owner did not activate")
-		}
-		time.Sleep(time.Millisecond)
-	}
+	before, ledger := awaitActiveReservationOwner(t, ledgerPath)
 	identityPath, err := reservationIdentityPath(root, ledger.Owners[0].Token)
 	if err != nil {
 		t.Fatal(err)
@@ -1255,9 +1254,7 @@ func TestOwnerCancellationRetainsIdentityAcrossSameProcessCoordination(t *testin
 	select {
 	case run = <-done:
 		if outcomeError := requireDeferredCleanupOutcome(run.code, run.err); outcomeError != nil {
-			if releaseCoordinationLockError := releaseCoordinationLock(system.Production, coordination); releaseCoordinationLockError != nil {
-				t.Fatalf("releaseCoordinationLock: %v", releaseCoordinationLockError)
-			}
+			releaseHeldCoordinationLock(t, coordination)
 			t.Fatal(outcomeError)
 		}
 	// The property is that cancellation returns at all while this test holds the
@@ -1266,19 +1263,57 @@ func TestOwnerCancellationRetainsIdentityAcrossSameProcessCoordination(t *testin
 	// the 200 ms termination grace, force-stop, and reap before it returns, and
 	// the bound outlasts that grace plus the configured confirmation window.
 	case <-time.After(2 * guardLivenessLimit):
-		if releaseCoordinationLockError := releaseCoordinationLock(system.Production, coordination); releaseCoordinationLockError != nil {
-			t.Fatalf("releaseCoordinationLock: %v", releaseCoordinationLockError)
-		}
+		releaseHeldCoordinationLock(t, coordination)
 		t.Fatal("owner cancellation blocked on same-process coordination")
 	}
 	ownerCancellationRetainsIdentityAcrossSameProcessCoordinationStep2(t, marker, coordination, ledgerPath, before)
 	if probeError := probeReservationIdentityExternallyLocked(identityPath); probeError != nil {
-		if releaseCoordinationLockError := releaseCoordinationLock(system.Production, coordination); releaseCoordinationLockError != nil {
-			t.Fatalf("releaseCoordinationLock: %v", releaseCoordinationLockError)
-		}
+		releaseHeldCoordinationLock(t, coordination)
 		t.Fatalf("%v; release error=%v", probeError, run.err)
 	}
 	ownerCancellationRetainsIdentityAcrossSameProcessCoordinationStep1(t, coordination, root)
+}
+
+// ownerCancellationRunConfig runs a reserved child that ignores TERM and publishes its process ID at marker.
+func ownerCancellationRunConfig(root, marker string) RunConfig {
+	settings := policy.DefaultPolicy()
+	settings.AdmissionWindow = evidenceDecidesAdmission
+	settings.LeaseWait = 50 * time.Millisecond
+	settings.SampleInterval = 2 * time.Millisecond
+	settings.TerminationGrace = 200 * time.Millisecond
+	plan := ReservationPlan{
+		Capacity:  ReservationVector{CPU: 1, MemoryBytes: 256 * policy.MiB},
+		Requested: ReservationVector{CPU: 1, MemoryBytes: 256 * policy.MiB},
+		Allocated: ReservationVector{CPU: 1, MemoryBytes: 256 * policy.MiB},
+	}
+	return RunConfig{
+		// The marker is the only readiness signal the test waits on, so the trap
+		// must be installed before it is published. Published first, a child that
+		// stalls between the two statements takes the guard's TERM while that
+		// signal still kills it, and a correct bounded force-stop is reported as
+		// exit 143 instead of the 137 this scenario requires.
+		Command: "/bin/sh", Arguments: []string{"-c", `trap '' TERM; printf '%s' "$$" > "$CHILD_PID"; while :; do sleep 0.01; done`},
+		TaskClass: policy.TaskEphemeral, Environment: append(os.Environ(), "CHILD_PID="+marker), EvidenceRoot: root,
+		Collector: &controlledRunCollector{}, Policy: settings,
+		Resolution: policy.Resolution{RequestedProfile: "balanced", ResolvedProfile: "balanced", Concurrency: 1},
+		ReservationPolicy: ReservationPolicy{
+			Enabled: true, MaxCPU: plan.Capacity.CPU, MaxMemoryBytes: plan.Capacity.MemoryBytes, MaxActiveOwners: 1,
+		},
+		ReservationPlan: plan,
+		// The deliberate forced stop is judged by the killed group's real
+		// exit, bounded only as a hang, not by how quickly a loaded host
+		// reaps it.
+		RetirementConfirmation: guardLivenessLimit,
+		ChildStdin:             bytes.NewBuffer(nil), ChildStdout: &bytes.Buffer{}, ChildStderr: &bytes.Buffer{}, Stderr: &bytes.Buffer{},
+	}
+}
+
+// releaseHeldCoordinationLock releases the coordination lock the test holds before it fails.
+func releaseHeldCoordinationLock(t *testing.T, coordination *os.File) {
+	t.Helper()
+	if releaseCoordinationLockError := releaseCoordinationLock(system.Production, coordination); releaseCoordinationLockError != nil {
+		t.Fatalf("releaseCoordinationLock: %v", releaseCoordinationLockError)
+	}
 }
 
 // ownerCancellationRetainsIdentityAcrossSameProcessCoordinationStep1 is one step of TestOwnerCancellationRetainsIdentityAcrossSameProcessCoordination.
@@ -3001,34 +3036,42 @@ func schemaOneOwnershipSurvivesSupervisorDeathStep1(t *testing.T, childPID int, 
 	}
 }
 
+// embeddedIdentityHolder stands in for the supervised start: it hands the lifetime identity files to a long
+// sleep, which holds them until the test kills it.
+type embeddedIdentityHolder struct {
+	started    chan struct{}
+	holder     *exec.Cmd
+	identities int
+}
+
+func (embedded *embeddedIdentityHolder) start(
+	_ context.Context, _ RunConfig, _ string, _ []string, identityFiles ...*os.File,
+) (*supervisedLifetime, error) {
+	// The fixture, not scheduler speed, decides when the inherited identity
+	// retires. A short sleep can finish while a loaded CI runner is still
+	// returning from cancellation and falsely look like premature release.
+	embedded.holder = exec.Command("/bin/sleep", "30") //nolint:noctx // The fake mirrors the supervised start, whose owner signals and reaps the process group.
+	for _, identity := range identityFiles {
+		if identity == nil {
+			continue
+		}
+		embedded.holder.ExtraFiles = append(embedded.holder.ExtraFiles, identity)
+		embedded.identities++
+	}
+	if err := embedded.holder.Start(); err != nil {
+		return nil, err
+	}
+	close(embedded.started)
+
+	return &supervisedLifetime{processGroup: os.Getpid(), exited: make(chan error)}, nil
+}
+
 //nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestSchemaOneEmbeddedOwnershipRetiresAfterHolder(t *testing.T) {
 	root := t.TempDir()
-	started := make(chan struct{})
-	var holder *exec.Cmd
-	identityCount := 0
+	embedded := &embeddedIdentityHolder{started: make(chan struct{})}
 	contextValue, cancel := context.WithCancel(context.Background())
-	starter := func(
-		_ context.Context, _ RunConfig, _ string, _ []string, identityFiles ...*os.File,
-	) (*supervisedLifetime, error) {
-		// The fixture, not scheduler speed, decides when the inherited identity
-		// retires. A short sleep can finish while a loaded CI runner is still
-		// returning from cancellation and falsely look like premature release.
-		holder = exec.Command("/bin/sleep", "30") //nolint:noctx // The fake mirrors the supervised start, whose owner signals and reaps the process group.
-		for _, identity := range identityFiles {
-			if identity == nil {
-				continue
-			}
-			holder.ExtraFiles = append(holder.ExtraFiles, identity)
-			identityCount++
-		}
-		if err := holder.Start(); err != nil {
-			return nil, err
-		}
-		close(started)
-
-		return &supervisedLifetime{processGroup: os.Getpid(), exited: make(chan error)}, nil
-	}
+	starter := embedded.start
 	policyValue := policy.DefaultPolicy()
 	policyValue.AdmissionWindow = evidenceDecidesAdmission
 	policyValue.LeaseWait = 50 * time.Millisecond
@@ -3051,7 +3094,7 @@ func TestSchemaOneEmbeddedOwnershipRetiresAfterHolder(t *testing.T) {
 		done <- runResult{code: code, err: err}
 	}()
 	select {
-	case <-started:
+	case <-embedded.started:
 	case result := <-done:
 		t.Fatalf("embedded run exited before lifetime start: code=%d error=%v", result.code, result.err)
 	case <-time.After(time.Second):
@@ -3060,6 +3103,7 @@ func TestSchemaOneEmbeddedOwnershipRetiresAfterHolder(t *testing.T) {
 	cancel()
 	result := <-done
 	premature := schemaOneEmbeddedOwnershipRetiresAfterHolderStep2(t, root)
+	holder, identityCount := embedded.holder, embedded.identities
 	if holder == nil || holder.Process == nil {
 		t.Fatal("embedded run signalled its lifetime start without starting the holder")
 	}

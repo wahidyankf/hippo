@@ -36,9 +36,34 @@ func TestRunAggregatePreservesLifetimePeaksAndAllocation(t *testing.T) {
 
 func assertLifetimeIdentity(t *testing.T, accumulator *evidence.RunAccumulator, summary evidence.RunSummary) {
 	t.Helper()
-	if accumulator.RunID() != "run" || summary.SchemaVersion != 5 || summary.SampleCount != 4 || summary.Source != "hippo" || summary.ResourceTier != "light" || summary.Tags["kind"] != "test" || summary.TaskClass != policy.TaskEphemeral || summary.Outcome != evidence.OutcomePassed || summary.StartedAt != "first" || summary.FinishedAt != "second" || summary.Platform != "linux" || summary.AvailableParallelism != 4 || len(summary.Capabilities) != 1 {
+	if assertLifetimeIdentityMismatch1(accumulator, summary) || assertLifetimeIdentityMismatch2(summary) || assertLifetimeIdentityMismatch3(summary) {
 		t.Fatalf("identity/lifetime metadata changed: %+v", summary)
 	}
+}
+
+// assertLifetimeIdentityMismatch1 reports whether one part of a assertLifetimeIdentity check fails.
+func assertLifetimeIdentityMismatch1(accumulator *evidence.RunAccumulator, summary evidence.RunSummary) bool {
+	return accumulator.RunID() != "run" ||
+		summary.SchemaVersion != 5 ||
+		summary.SampleCount != 4 ||
+		summary.Source != "hippo" ||
+		summary.ResourceTier != "light"
+}
+
+// assertLifetimeIdentityMismatch2 reports whether one part of a assertLifetimeIdentity check fails.
+func assertLifetimeIdentityMismatch2(summary evidence.RunSummary) bool {
+	return summary.Tags["kind"] != "test" ||
+		summary.TaskClass != policy.TaskEphemeral ||
+		summary.Outcome != evidence.OutcomePassed ||
+		summary.StartedAt != "first" ||
+		summary.FinishedAt != "second"
+}
+
+// assertLifetimeIdentityMismatch3 reports whether one part of a assertLifetimeIdentity check fails.
+func assertLifetimeIdentityMismatch3(summary evidence.RunSummary) bool {
+	return summary.Platform != "linux" ||
+		summary.AvailableParallelism != 4 ||
+		len(summary.Capabilities) != 1
 }
 
 func assertLifetimeMetrics(t *testing.T, summary evidence.RunSummary, low, high int64, severe int, cpuHigh float64) {
@@ -50,9 +75,28 @@ func assertLifetimeMetrics(t *testing.T, summary evidence.RunSummary, low, high 
 
 func assertLifetimeAllocation(t *testing.T, summary evidence.RunSummary) {
 	t.Helper()
-	if summary.RequestedCPU != 1 || summary.AllocatedCPU != 2 || summary.RequestedMemoryBytes != policy.GiB || summary.AllocatedMemoryBytes != 2*policy.GiB || summary.ReservationWaitMilliseconds != 15 || summary.PeakOwnerCount != 3 || summary.BudgetOutcome != evidence.BudgetOutcomeAdmitted || summary.ConfigHash != "hash" || summary.Concurrency != 2 || summary.ResolvedProfile != "minimal" || summary.HealthFailures != 2 {
+	if assertLifetimeAllocationMismatch1(summary) || assertLifetimeAllocationMismatch2(summary) {
 		t.Fatalf("allocation/context changed: %+v", summary)
 	}
+}
+
+// assertLifetimeAllocationMismatch1 reports whether one part of a assertLifetimeAllocation check fails.
+func assertLifetimeAllocationMismatch1(summary evidence.RunSummary) bool {
+	return summary.RequestedCPU != 1 ||
+		summary.AllocatedCPU != 2 ||
+		summary.RequestedMemoryBytes != policy.GiB ||
+		summary.AllocatedMemoryBytes != 2*policy.GiB ||
+		summary.ReservationWaitMilliseconds != 15 ||
+		summary.PeakOwnerCount != 3
+}
+
+// assertLifetimeAllocationMismatch2 reports whether one part of a assertLifetimeAllocation check fails.
+func assertLifetimeAllocationMismatch2(summary evidence.RunSummary) bool {
+	return summary.BudgetOutcome != evidence.BudgetOutcomeAdmitted ||
+		summary.ConfigHash != "hash" ||
+		summary.Concurrency != 2 ||
+		summary.ResolvedProfile != "minimal" ||
+		summary.HealthFailures != 2
 }
 
 func TestRunAggregateUnavailableAndResetCountersStayUnknownOrZero(t *testing.T) {
