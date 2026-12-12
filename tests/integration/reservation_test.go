@@ -115,6 +115,14 @@ func TestReservationRecoversOwnerWhosePIDWasReused(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	reservationRecoversOwnerWhosePIDWasReusedStep1(t, data, ledgerPath, root)
+}
+
+// reservationRecoversOwnerWhosePIDWasReusedStep1 is one step of TestReservationRecoversOwnerWhosePIDWasReused.
+func reservationRecoversOwnerWhosePIDWasReusedStep1(t *testing.T, data []byte, ledgerPath, root string) {
+	t.Helper()
+
+	var err error
 	var ledger map[string]any
 	if err = json.Unmarshal(data, &ledger); err != nil {
 		t.Fatal(err)
@@ -186,6 +194,13 @@ func TestOnlyOneConcurrentOwnerWinsTheLastVectorSlot(t *testing.T) {
 			t.Fatal(acquireError)
 		}
 	}
+	onlyOneConcurrentOwnerWinsTheLastVectorSlotStep1(t, results, root, owner)
+}
+
+// onlyOneConcurrentOwnerWinsTheLastVectorSlotStep1 is one step of TestOnlyOneConcurrentOwnerWinsTheLastVectorSlot.
+func onlyOneConcurrentOwnerWinsTheLastVectorSlotStep1(t *testing.T, results chan *guard.Session, root string, owner *guard.Session) {
+	t.Helper()
+
 	winners := []*guard.Session{}
 	for session := range results {
 		if session != nil {
@@ -226,43 +241,51 @@ func TestConcurrentVictimSelectionAndReleaseKeepsLedgerConsistent(t *testing.T) 
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err = guard.ActivateReservation(root, service, 30_000+iteration*2); err != nil {
-			t.Fatal(err)
-		}
-		if err = guard.ActivateReservation(root, ephemeral, 30_001+iteration*2); err != nil {
-			t.Fatal(err)
-		}
-
-		errorsFound := make(chan error, 2)
-		var group sync.WaitGroup
-		group.Go(func() {
-			errorsFound <- retryDeferred(func() error {
-				_, _, selectionError := guard.SelectPressureVictim(root, guard.ShedCausePressure)
-
-				return selectionError
-			})
-		})
-		group.Go(func() {
-			errorsFound <- retryDeferred(func() error { return guard.ReleaseReservation(root, ephemeral) })
-		})
-		group.Wait()
-		close(errorsFound)
-		for operationError := range errorsFound {
-			if operationError != nil {
-				t.Fatal(operationError)
-			}
-		}
-		totals, statusError := guard.ReservationStatus(context.Background(), root)
-		if statusError != nil || totals.ActiveOwners != 1 || totals.Allocated.CPU != 1 || totals.Allocated.MemoryBytes != 256*policy.MiB {
-			t.Fatalf("iteration %d left inconsistent totals %+v error=%v", iteration, totals, statusError)
-		}
-		if err = guard.ReleaseReservation(root, service); err != nil {
-			t.Fatal(err)
-		}
+		concurrentVictimSelectionAndReleaseKeepsLedgerConsistentStep1(t, root, service, iteration, ephemeral)
 	}
 }
 
-func TestConcurrentVictimSelectorsCannotCascadeBeforeOwnedRelease(t *testing.T) { //nolint:gocognit // The race regression keeps both selectors, owner observation, and post-release election in one lifecycle.
+// concurrentVictimSelectionAndReleaseKeepsLedgerConsistentStep1 is one step of TestConcurrentVictimSelectionAndReleaseKeepsLedgerConsistent.
+func concurrentVictimSelectionAndReleaseKeepsLedgerConsistentStep1(t *testing.T, root string, service *guard.Session, iteration int, ephemeral *guard.Session) {
+	t.Helper()
+
+	var err error
+	if err = guard.ActivateReservation(root, service, 30_000+iteration*2); err != nil {
+		t.Fatal(err)
+	}
+	if err = guard.ActivateReservation(root, ephemeral, 30_001+iteration*2); err != nil {
+		t.Fatal(err)
+	}
+
+	errorsFound := make(chan error, 2)
+	var group sync.WaitGroup
+	group.Go(func() {
+		errorsFound <- retryDeferred(func() error {
+			_, _, selectionError := guard.SelectPressureVictim(root, guard.ShedCausePressure)
+
+			return selectionError
+		})
+	})
+	group.Go(func() {
+		errorsFound <- retryDeferred(func() error { return guard.ReleaseReservation(root, ephemeral) })
+	})
+	group.Wait()
+	close(errorsFound)
+	for operationError := range errorsFound {
+		if operationError != nil {
+			t.Fatal(operationError)
+		}
+	}
+	totals, statusError := guard.ReservationStatus(context.Background(), root)
+	if statusError != nil || totals.ActiveOwners != 1 || totals.Allocated.CPU != 1 || totals.Allocated.MemoryBytes != 256*policy.MiB {
+		t.Fatalf("iteration %d left inconsistent totals %+v error=%v", iteration, totals, statusError)
+	}
+	if err = guard.ReleaseReservation(root, service); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestConcurrentVictimSelectorsCannotCascadeBeforeOwnedRelease(t *testing.T) {
 	t.Parallel()
 
 	for iteration := range 25 {
@@ -281,12 +304,7 @@ func TestConcurrentVictimSelectorsCannotCascadeBeforeOwnedRelease(t *testing.T) 
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err = guard.ActivateReservation(root, service, 40_000+iteration*2); err != nil {
-			t.Fatal(err)
-		}
-		if err = guard.ActivateReservation(root, ephemeral, 40_001+iteration*2); err != nil {
-			t.Fatal(err)
-		}
+		concurrentVictimSelectorsCannotCascadeBeforeOwnedReleaseChecks(t, root, service, iteration, ephemeral)
 
 		const selectors = 12
 		start := make(chan struct{})
@@ -318,34 +336,62 @@ func TestConcurrentVictimSelectorsCannotCascadeBeforeOwnedRelease(t *testing.T) 
 		close(start)
 		group.Wait()
 		close(results)
-		close(errorsFound)
-		for selectionError := range errorsFound {
-			if selectionError != nil {
-				t.Fatalf("iteration %d selector: %v", iteration, selectionError)
-			}
-		}
+		concurrentVictimSelectorsCannotCascadeBeforeOwnedReleaseStep2(t, errorsFound, iteration)
 		victims := make([]guard.ReservationOwner, 0, 1)
 		for result := range results {
 			if result.selected {
 				victims = append(victims, result.victim)
 			}
 		}
-		if len(victims) != 1 || victims[0].Token != ephemeral.Token {
-			t.Fatalf("iteration %d selected victims %+v", iteration, victims)
+		concurrentVictimSelectorsCannotCascadeBeforeOwnedReleaseStep1(t, victims, ephemeral, iteration, root, service)
+	}
+}
+
+// concurrentVictimSelectorsCannotCascadeBeforeOwnedReleaseStep1 is one step of TestConcurrentVictimSelectorsCannotCascadeBeforeOwnedRelease.
+func concurrentVictimSelectorsCannotCascadeBeforeOwnedReleaseStep1(t *testing.T, victims []guard.ReservationOwner, ephemeral *guard.Session, iteration int, root string, service *guard.Session) {
+	t.Helper()
+
+	var err error
+	if len(victims) != 1 || victims[0].Token != ephemeral.Token {
+		t.Fatalf("iteration %d selected victims %+v", iteration, victims)
+	}
+	if victim, selected, selectionError := guard.SelectPressureVictim(root, guard.ShedCausePressure); selectionError != nil || selected {
+		t.Fatalf("iteration %d cascaded before release: victim=%+v selected=%v error=%v", iteration, victim, selected, selectionError)
+	}
+	if err = guard.ReleaseReservation(root, ephemeral); err != nil {
+		t.Fatal(err)
+	}
+	victim, selected, selectionError := guard.SelectPressureVictim(root, guard.ShedCausePressure)
+	if selectionError != nil || !selected || victim.Token != service.Token {
+		t.Fatalf("iteration %d did not select service after release: victim=%+v selected=%v error=%v", iteration, victim, selected, selectionError)
+	}
+	if err = guard.ReleaseReservation(root, service); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// concurrentVictimSelectorsCannotCascadeBeforeOwnedReleaseStep2 is one step of TestConcurrentVictimSelectorsCannotCascadeBeforeOwnedRelease.
+func concurrentVictimSelectorsCannotCascadeBeforeOwnedReleaseStep2(t *testing.T, errorsFound chan error, iteration int) {
+	t.Helper()
+
+	close(errorsFound)
+	for selectionError := range errorsFound {
+		if selectionError != nil {
+			t.Fatalf("iteration %d selector: %v", iteration, selectionError)
 		}
-		if victim, selected, selectionError := guard.SelectPressureVictim(root, guard.ShedCausePressure); selectionError != nil || selected {
-			t.Fatalf("iteration %d cascaded before release: victim=%+v selected=%v error=%v", iteration, victim, selected, selectionError)
-		}
-		if err = guard.ReleaseReservation(root, ephemeral); err != nil {
-			t.Fatal(err)
-		}
-		victim, selected, selectionError := guard.SelectPressureVictim(root, guard.ShedCausePressure)
-		if selectionError != nil || !selected || victim.Token != service.Token {
-			t.Fatalf("iteration %d did not select service after release: victim=%+v selected=%v error=%v", iteration, victim, selected, selectionError)
-		}
-		if err = guard.ReleaseReservation(root, service); err != nil {
-			t.Fatal(err)
-		}
+	}
+}
+
+// concurrentVictimSelectorsCannotCascadeBeforeOwnedReleaseChecks is the checks TestConcurrentVictimSelectorsCannotCascadeBeforeOwnedRelease makes.
+func concurrentVictimSelectorsCannotCascadeBeforeOwnedReleaseChecks(t *testing.T, root string, service *guard.Session, iteration int, ephemeral *guard.Session) {
+	t.Helper()
+
+	var err error
+	if err = guard.ActivateReservation(root, service, 40_000+iteration*2); err != nil {
+		t.Fatal(err)
+	}
+	if err = guard.ActivateReservation(root, ephemeral, 40_001+iteration*2); err != nil {
+		t.Fatal(err)
 	}
 }
 

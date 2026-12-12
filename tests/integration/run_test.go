@@ -393,6 +393,13 @@ func TestInterruptedGuardSignalsOnceThenForceStops(t *testing.T) {
 			t.Errorf("os.WriteFile: %v", err)
 		}
 	}()
+	interruptedGuardSignalsOnceThenForceStopsStep1(ctx, t, runDone, released, childRoot, marker, ready, release, collector, policy)
+}
+
+// interruptedGuardSignalsOnceThenForceStopsStep1 is one step of TestInterruptedGuardSignalsOnceThenForceStops.
+func interruptedGuardSignalsOnceThenForceStopsStep1(ctx context.Context, t *testing.T, runDone, released chan struct{}, childRoot, marker, ready, release string, collector *integrationCollector, policy policy.Policy) {
+	t.Helper()
+
 	t.Cleanup(func() {
 		close(runDone)
 		<-released

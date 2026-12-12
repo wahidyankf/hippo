@@ -154,26 +154,14 @@ func TestHIPPOPTYHelper(t *testing.T) {
 		integrationSample(base.Add(2 * time.Millisecond)),
 	}}
 	ctx, cancel := context.WithTimeout(context.Background(), livenessLimit)
-	t.Cleanup(cancel)
-	if mode == "cancel" || mode == "forced-stop" {
-		go func() {
-			ticker := time.NewTicker(time.Millisecond)
-			defer ticker.Stop()
-			for {
-				select {
-				case <-ctx.Done():
-					return
-				case <-ticker.C:
-					result, readError := os.ReadFile(resultPath)
-					if readError == nil && len(result) > 0 {
-						cancel()
+	hippoptyHelperStep2(ctx, t, cancel, mode, resultPath)
+	hippoptyHelperStep1(ctx, t, childScript, collector, evidenceRoot, base, expectedExit)
+}
 
-						return
-					}
-				}
-			}
-		}()
-	}
+// hippoptyHelperStep1 is one step of TestHIPPOPTYHelper.
+func hippoptyHelperStep1(ctx context.Context, t *testing.T, childScript string, collector *integrationCollector, evidenceRoot string, base time.Time, expectedExit int) {
+	t.Helper()
+
 	ptyPolicy := fastPolicy()
 	ptyPolicy.TerminationGrace = 200 * time.Millisecond
 
@@ -207,6 +195,32 @@ func TestHIPPOPTYHelper(t *testing.T) {
 	foregroundGroup, err := guard.ForegroundProcessGroup(os.Stdin)
 	if err != nil || foregroundGroup != guard.CurrentProcessGroup() {
 		t.Fatalf("original foreground process group was not restored: foreground=%d process=%d error=%v", foregroundGroup, guard.CurrentProcessGroup(), err)
+	}
+}
+
+// hippoptyHelperStep2 is one step of TestHIPPOPTYHelper.
+func hippoptyHelperStep2(ctx context.Context, t *testing.T, cancel context.CancelFunc, mode, resultPath string) {
+	t.Helper()
+
+	t.Cleanup(cancel)
+	if mode == "cancel" || mode == "forced-stop" {
+		go func() {
+			ticker := time.NewTicker(time.Millisecond)
+			defer ticker.Stop()
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case <-ticker.C:
+					result, readError := os.ReadFile(resultPath)
+					if readError == nil && len(result) > 0 {
+						cancel()
+
+						return
+					}
+				}
+			}
+		}()
 	}
 }
 

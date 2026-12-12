@@ -18,11 +18,18 @@ func TestPublicHostHelperPreparationExternalTestDependencyBoundary(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
+	publicHostHelperPreparationExternalTestDependencyBoundaryStep1(t, prepare)
+}
+
+// publicHostHelperPreparationExternalTestDependencyBoundaryStep1 is one step of TestPublicHostHelperPreparationExternalTestDependencyBoundary.
+func publicHostHelperPreparationExternalTestDependencyBoundaryStep1(t *testing.T, prepare string) {
+	t.Helper()
+
 	goBinary, err := exec.LookPath("go")
 	if err != nil {
 		t.Fatal(err)
 	}
-	//nolint:paralleltest // Each case installs or sends process-wide signals that a parallel test would receive.
+	// The cases run in turn: each case installs or sends process-wide signals that a parallel test would receive.
 	for _, test := range []struct {
 		name         string
 		foreign      bool

@@ -52,6 +52,12 @@ func TestReleaseMonitorWritesAndAssessesPrivateEvidence(t *testing.T) {
 	if info, statError := os.Stat(outputPath); statError != nil || info.Mode().Perm() != 0o600 {
 		t.Fatalf("invalid output mode: info=%v error=%v", info, statError)
 	}
+	releaseMonitorWritesAndAssessesPrivateEvidenceStep1(t, summaryPath)
+}
+
+// releaseMonitorWritesAndAssessesPrivateEvidenceStep1 is one step of TestReleaseMonitorWritesAndAssessesPrivateEvidence.
+func releaseMonitorWritesAndAssessesPrivateEvidenceStep1(t *testing.T, summaryPath string) {
+	t.Helper()
 
 	summary, err := support.AssessReleaseFile(summaryPath)
 	if err != nil {

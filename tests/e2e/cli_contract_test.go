@@ -230,13 +230,7 @@ func probeInterrupt(t *testing.T, binary string) outcome {
 func interruptAfterFirstLine(t *testing.T, binary string, signal syscall.Signal, arguments ...string) observed {
 	t.Helper()
 	command := exec.CommandContext(t.Context(), binary, arguments...)
-	command.Stdin = nil
-	command.Env = []string{"HIPPO_ROOT=" + t.TempDir()}
-	for _, entry := range os.Environ() {
-		if !strings.HasPrefix(entry, "HIPPO_") {
-			command.Env = append(command.Env, entry)
-		}
-	}
+	interruptAfterFirstLineStep1(t, command)
 	var errOut strings.Builder
 	command.Stderr = &errOut
 	pipe, pipeError := command.StdoutPipe()
@@ -260,6 +254,15 @@ func interruptAfterFirstLine(t *testing.T, binary string, signal syscall.Signal,
 		_ = command.Wait()         //nolint:errcheck // Reaping a child that was killed or failed reports that as an error, which this test expects.
 		t.Fatalf("%s wrote nothing within a minute: %q", strings.Join(arguments, " "), firstLine(errOut.String()))
 	}
+	status := interruptAfterFirstLineStep2(t, command, signal)
+
+	return observed{status: status, stdout: first, stderr: errOut.String()}
+}
+
+// interruptAfterFirstLineStep2 is one step of interruptAfterFirstLine.
+func interruptAfterFirstLineStep2(t *testing.T, command *exec.Cmd, signal syscall.Signal) int {
+	t.Helper()
+
 	if signalError := command.Process.Signal(signal); signalError != nil {
 		t.Fatalf("signalling the executable failed: %v", signalError)
 	}
@@ -281,7 +284,20 @@ func interruptAfterFirstLine(t *testing.T, binary string, signal syscall.Signal,
 		}
 	}
 
-	return observed{status: status, stdout: first, stderr: errOut.String()}
+	return status
+}
+
+// interruptAfterFirstLineStep1 is one step of interruptAfterFirstLine.
+func interruptAfterFirstLineStep1(t *testing.T, command *exec.Cmd) {
+	t.Helper()
+
+	command.Stdin = nil
+	command.Env = []string{"HIPPO_ROOT=" + t.TempDir()}
+	for _, entry := range os.Environ() {
+		if !strings.HasPrefix(entry, "HIPPO_") {
+			command.Env = append(command.Env, entry)
+		}
+	}
 }
 
 // shedByLimit reports whether HIPPO stopped this invocation against one of its
@@ -363,34 +379,7 @@ func probeExit(t *testing.T, binary, assertionID string) (outcome, bool) {
 		return fail("expected exit 127 for an absent child, observed %d", result.status), true
 
 	case "cli.exit.vocabulary-is-closed":
-		// Every path here must return the same status on every host. The first
-		// version of this probe swept `run` invocations, which reach the guard
-		// statuses only when the machine is actually under pressure: it found
-		// 73, 75, and 78 on a loaded workstation and nothing at all on an idle
-		// CI runner, so the same commit passed in one place and failed in the
-		// other. A gate whose verdict depends on the load average is not a
-		// gate, and a known-gap ledger asserted exact in both directions turns
-		// that straight into a red build.
-		//
-		// A missing configuration file reaches the same out-of-vocabulary
-		// status by a path that has nothing to do with host state.
-		missingConfiguration := filepath.Join(t.TempDir(), "absent.json")
-		allowed := map[int]bool{0: true, 1: true, 2: true, 124: true, 125: true, 126: true, 127: true}
-		probes := [][]string{
-			{"status"},
-			{"--help"},
-			{"--no-such-flag"},
-			{"no-such-command"},
-			{"status", "--config", missingConfiguration},
-			{"release", "check", "--config", missingConfiguration},
-		}
-		var outside []string
-		for _, arguments := range probes {
-			status := invoke(t, binary, arguments...).status
-			if !allowed[status] && status < 128 {
-				outside = append(outside, fmt.Sprintf("`%s` exits %d", strings.Join(arguments, " "), status))
-			}
-		}
+		outside := probeExitStep1(t, binary)
 		if len(outside) == 0 {
 			return pass(), true
 		}
@@ -423,6 +412,42 @@ func probeExit(t *testing.T, binary, assertionID string) (outcome, bool) {
 	}
 
 	return outcome{}, false
+}
+
+// probeExitStep1 is one step of probeExit.
+func probeExitStep1(t *testing.T, binary string) []string {
+	t.Helper()
+
+	// Every path here must return the same status on every host. The first
+	// version of this probe swept `run` invocations, which reach the guard
+	// statuses only when the machine is actually under pressure: it found
+	// 73, 75, and 78 on a loaded workstation and nothing at all on an idle
+	// CI runner, so the same commit passed in one place and failed in the
+	// other. A gate whose verdict depends on the load average is not a
+	// gate, and a known-gap ledger asserted exact in both directions turns
+	// that straight into a red build.
+	//
+	// A missing configuration file reaches the same out-of-vocabulary
+	// status by a path that has nothing to do with host state.
+	missingConfiguration := filepath.Join(t.TempDir(), "absent.json")
+	allowed := map[int]bool{0: true, 1: true, 2: true, 124: true, 125: true, 126: true, 127: true}
+	probes := [][]string{
+		{"status"},
+		{"--help"},
+		{"--no-such-flag"},
+		{"no-such-command"},
+		{"status", "--config", missingConfiguration},
+		{"release", "check", "--config", missingConfiguration},
+	}
+	var outside []string
+	for _, arguments := range probes {
+		status := invoke(t, binary, arguments...).status
+		if !allowed[status] && status < 128 {
+			outside = append(outside, fmt.Sprintf("`%s` exits %d", strings.Join(arguments, " "), status))
+		}
+	}
+
+	return outside
 }
 
 func probeStreams(t *testing.T, binary, assertionID string) (outcome, bool) {
@@ -666,13 +691,7 @@ func probeOutput(t *testing.T, binary, assertionID string) (outcome, bool) {
 
 	switch assertionID {
 	case "cli.exit.every-status-is-published":
-		result := invoke(t, binary, "--help")
-		missing := []string{}
-		for _, published := range []string{"0", "1", "2", "124", "125", "126", "127"} {
-			if !regexp.MustCompile(`(?m)^\s+` + published + `\s`).MatchString(result.stdout) {
-				missing = append(missing, published)
-			}
-		}
+		missing := probeOutputStep1(t, binary)
 		if len(missing) > 0 {
 			return fail("--help does not document the status(es) %s", strings.Join(missing, ", ")), true
 		}
@@ -723,6 +742,21 @@ func probeOutput(t *testing.T, binary, assertionID string) (outcome, bool) {
 	}
 
 	return outcome{}, false
+}
+
+// probeOutputStep1 is one step of probeOutput.
+func probeOutputStep1(t *testing.T, binary string) []string {
+	t.Helper()
+
+	result := invoke(t, binary, "--help")
+	missing := []string{}
+	for _, published := range []string{"0", "1", "2", "124", "125", "126", "127"} {
+		if !regexp.MustCompile(`(?m)^\s+` + published + `\s`).MatchString(result.stdout) {
+			missing = append(missing, published)
+		}
+	}
+
+	return missing
 }
 
 func probeOther(t *testing.T, binary, assertionID string) (outcome, bool) {
@@ -814,6 +848,13 @@ func TestCommandLineInterfaceContract(t *testing.T) {
 	if err != nil {
 		t.Fatalf("the conformance manifest is unreadable: %v", err)
 	}
+	commandLineInterfaceContractStep3(t, text, binary)
+}
+
+// commandLineInterfaceContractStep3 is one step of TestCommandLineInterfaceContract.
+func commandLineInterfaceContractStep3(t *testing.T, text []byte, binary string) {
+	t.Helper()
+
 	var loaded manifest
 	if err := json.Unmarshal(text, &loaded); err != nil {
 		t.Fatalf("the conformance manifest is not valid JSON: %v", err)
@@ -848,6 +889,12 @@ func TestCommandLineInterfaceContract(t *testing.T) {
 			unmeasuredList = append(unmeasuredList, entry.ID+": "+result.reason)
 		}
 	}
+	commandLineInterfaceContractStep2(t, passed, failed, unmeasuredList, unbound, skippedUnverified, skippedInapplicable)
+}
+
+// commandLineInterfaceContractStep2 is one step of TestCommandLineInterfaceContract.
+func commandLineInterfaceContractStep2(t *testing.T, passed, failed, unmeasuredList, unbound []string, skippedUnverified, skippedInapplicable int) {
+	t.Helper()
 
 	t.Logf(
 		"cli-conformance: %d pass, %d fail, %d unmeasured, %d unbound; skipped %d unverified and %d inapplicable",
@@ -856,6 +903,13 @@ func TestCommandLineInterfaceContract(t *testing.T) {
 	for _, entry := range unmeasuredList {
 		t.Logf("  unmeasured  %s", entry)
 	}
+	commandLineInterfaceContractStep1(t, unbound, failed)
+}
+
+// commandLineInterfaceContractStep1 is one step of TestCommandLineInterfaceContract.
+func commandLineInterfaceContractStep1(t *testing.T, unbound, failed []string) {
+	t.Helper()
+
 	for _, entry := range unbound {
 		t.Logf("  unbound     %s", entry)
 	}

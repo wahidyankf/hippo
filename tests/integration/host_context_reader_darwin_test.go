@@ -77,14 +77,21 @@ func waitHostReaderAcquisition(t *testing.T, _ string, finished chan hostReadRes
 		if len(candidates) == 1 {
 			return hostReaderIdentity(candidates[0])
 		}
-		select {
-		case result := <-finished:
-			finished <- result
-			t.Fatalf("writerless reader ended before child-start acknowledgement: %q/%v", result.data, result.err)
-		case <-ticker.C:
-		case <-deadline.C:
-			t.Fatal("owned Darwin reader child never acknowledged")
-		}
+		waitHostReaderAcquisitionStep1(t, finished, ticker, deadline)
+	}
+}
+
+// waitHostReaderAcquisitionStep1 is one step of waitHostReaderAcquisition.
+func waitHostReaderAcquisitionStep1(t *testing.T, finished chan hostReadResult, ticker *time.Ticker, deadline *time.Timer) {
+	t.Helper()
+
+	select {
+	case result := <-finished:
+		finished <- result
+		t.Fatalf("writerless reader ended before child-start acknowledgement: %q/%v", result.data, result.err)
+	case <-ticker.C:
+	case <-deadline.C:
+		t.Fatal("owned Darwin reader child never acknowledged")
 	}
 }
 

@@ -59,6 +59,13 @@ func TestCompiledClientLargerThanSharedPoolDefersWithoutPoisoningRoot(t *testing
 	if err != nil {
 		t.Fatalf("publish the fixed host evidence: %v", err)
 	}
+	compiledClientLargerThanSharedPoolDefersWithoutPoisoningRootStep1(t, releaseHost, root, shared, binary, environment)
+}
+
+// compiledClientLargerThanSharedPoolDefersWithoutPoisoningRootStep1 is one step of TestCompiledClientLargerThanSharedPoolDefersWithoutPoisoningRoot.
+func compiledClientLargerThanSharedPoolDefersWithoutPoisoningRootStep1(t *testing.T, releaseHost func(), root, shared, binary string, environment []string) {
+	t.Helper()
+
 	t.Cleanup(releaseHost)
 	configPath := filepath.Join(root, "hippo.json")
 	if writeFileError := os.WriteFile(configPath, []byte(`{"schemaVersion":2,"coordination":{"maxCpu":2,"maxMemoryMiB":1024}}`), 0o600); writeFileError != nil {

@@ -253,6 +253,16 @@ func TestCompiledConformancePinsVerifiedBinaryBytes(t *testing.T) {
 	if err := command.Start(); err != nil {
 		t.Fatal(err)
 	}
+	compiledConformancePinsVerifiedBinaryBytesStep1(t, ready, command, root, replacement, hippoBinary, continued, originalMarker, replacementMarker)
+	if strings.Contains(output.String(), root) {
+		t.Fatalf("compiled identity error exposed private path: %s", output.String())
+	}
+}
+
+// compiledConformancePinsVerifiedBinaryBytesStep1 is one step of TestCompiledConformancePinsVerifiedBinaryBytes.
+func compiledConformancePinsVerifiedBinaryBytesStep1(t *testing.T, ready string, command *exec.Cmd, root, replacement, hippoBinary, continued, originalMarker, replacementMarker string) {
+	t.Helper()
+
 	deadline := time.Now().Add(3 * time.Second)
 	for {
 		if _, err := os.Stat(ready); err == nil {
@@ -282,9 +292,6 @@ func TestCompiledConformancePinsVerifiedBinaryBytes(t *testing.T) {
 	}
 	if _, err := os.Stat(replacementMarker); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("replacement bytes executed")
-	}
-	if strings.Contains(output.String(), root) {
-		t.Fatalf("compiled identity error exposed private path: %s", output.String())
 	}
 }
 
@@ -316,21 +323,7 @@ func TestCompiledConformanceStartErrorsStayPrivate(t *testing.T) {
 
 //nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 func TestCompiledConformanceSignalCleansDescendantsAndReconciles(t *testing.T) {
-	root := t.TempDir()
-	runner := buildConformanceBinary(t, root)
-	hippoBinary := filepath.Join(root, "hippo-source")
-	if err := os.WriteFile(hippoBinary, []byte("#!/bin/sh\nexit 0\n"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	manifest, manifestPath := compiledConformanceManifest(t, root, hippoBinary)
-	mutation := filepath.Join(manifest.Consumers[0].Path, "mutation")
-	childPIDPath := filepath.Join(root, "child-pid")
-	manifest.Consumers[0].Gates = []conformance.Command{{Arguments: []string{
-		"/bin/sh", "-c", `printf changed > "$1"; sh -c 'trap "" TERM; printf "%s" "$$" > "$1"; while :; do sleep 0.05; done' child "$2" & wait`,
-		"conformance", mutation, childPIDPath,
-	}}}
-	writeCompiledConformanceManifest(t, manifestPath, manifest)
-	command := exec.CommandContext(t.Context(), runner, manifestPath)
+	childPIDPath, command := compiledConformanceSignalCleansDescendantsAndReconcilesStep1(t)
 	var output bytes.Buffer
 	command.Stdout, command.Stderr = &output, &output
 	if err := command.Start(); err != nil {
@@ -380,6 +373,29 @@ func TestCompiledConformanceSignalCleansDescendantsAndReconciles(t *testing.T) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
+}
+
+// compiledConformanceSignalCleansDescendantsAndReconcilesStep1 is one step of TestCompiledConformanceSignalCleansDescendantsAndReconciles.
+func compiledConformanceSignalCleansDescendantsAndReconcilesStep1(t *testing.T) (string, *exec.Cmd) {
+	t.Helper()
+
+	root := t.TempDir()
+	runner := buildConformanceBinary(t, root)
+	hippoBinary := filepath.Join(root, "hippo-source")
+	if err := os.WriteFile(hippoBinary, []byte("#!/bin/sh\nexit 0\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	manifest, manifestPath := compiledConformanceManifest(t, root, hippoBinary)
+	mutation := filepath.Join(manifest.Consumers[0].Path, "mutation")
+	childPIDPath := filepath.Join(root, "child-pid")
+	manifest.Consumers[0].Gates = []conformance.Command{{Arguments: []string{
+		"/bin/sh", "-c", `printf changed > "$1"; sh -c 'trap "" TERM; printf "%s" "$$" > "$1"; while :; do sleep 0.05; done' child "$2" & wait`,
+		"conformance", mutation, childPIDPath,
+	}}}
+	writeCompiledConformanceManifest(t, manifestPath, manifest)
+	command := exec.CommandContext(t.Context(), runner, manifestPath)
+
+	return childPIDPath, command
 }
 
 //nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
@@ -756,24 +772,7 @@ func TestCompiledConformanceSetupErrorsStayPrivate(t *testing.T) {
 			name: "uncreatable_shared_root", category: "conformance shared root is unavailable",
 			prepare: func(t *testing.T, root string) string {
 				t.Helper()
-				hippoBinary := filepath.Join(root, "hippo-source")
-				if err := os.WriteFile(hippoBinary, []byte("#!/bin/sh\nexit 0\n"), 0o700); err != nil {
-					t.Fatal(err)
-				}
-				manifest, manifestPath := compiledConformanceManifest(t, root, hippoBinary)
-				blocker := filepath.Join(root, "private-uncreatable-shared-root-sentinel")
-				if err := os.Mkdir(blocker, 0o500); err != nil {
-					t.Fatal(err)
-				}
-				t.Cleanup(func() {
-					if err := os.Chmod(blocker, 0o700); err != nil {
-						t.Errorf("os.Chmod: %v", err)
-					}
-				})
-				manifest.SharedRoot = filepath.Join(blocker, "nested")
-				writeCompiledConformanceManifest(t, manifestPath, manifest)
-
-				return manifestPath
+				return compiledConformanceSetupErrorsStayPrivateStep1(t, root)
 			},
 		},
 	} {
@@ -791,6 +790,30 @@ func TestCompiledConformanceSetupErrorsStayPrivate(t *testing.T) {
 			}
 		})
 	}
+}
+
+// compiledConformanceSetupErrorsStayPrivateStep1 is one step of TestCompiledConformanceSetupErrorsStayPrivate.
+func compiledConformanceSetupErrorsStayPrivateStep1(t *testing.T, root string) string {
+	t.Helper()
+
+	hippoBinary := filepath.Join(root, "hippo-source")
+	if err := os.WriteFile(hippoBinary, []byte("#!/bin/sh\nexit 0\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	manifest, manifestPath := compiledConformanceManifest(t, root, hippoBinary)
+	blocker := filepath.Join(root, "private-uncreatable-shared-root-sentinel")
+	if err := os.Mkdir(blocker, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := os.Chmod(blocker, 0o700); err != nil {
+			t.Errorf("os.Chmod: %v", err)
+		}
+	})
+	manifest.SharedRoot = filepath.Join(blocker, "nested")
+	writeCompiledConformanceManifest(t, manifestPath, manifest)
+
+	return manifestPath
 }
 
 func waitForConformancePID(t *testing.T, path string) int {

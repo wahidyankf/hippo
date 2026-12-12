@@ -46,12 +46,19 @@ func TestRuntimeDisplayOwnedRetirementAndCancellation(t *testing.T) {
 				t.Fatalf("annotation cancellation changed accounting: %+v %v", totals, err)
 			}
 		}
-		if err := engine.Release(config, owner.Lease); err != nil {
-			t.Fatal(err)
-		}
-		if annotation := displayContractRead(t, root, owner.Lease.Token); annotation.Availability != application.DisplayMissing {
-			t.Fatalf("retired owner kept label: %+v", annotation)
-		}
+		runtimeDisplayOwnedRetirementAndCancellationChecks(t, engine, config, owner, root)
+	}
+}
+
+// runtimeDisplayOwnedRetirementAndCancellationChecks is the checks TestRuntimeDisplayOwnedRetirementAndCancellation makes.
+func runtimeDisplayOwnedRetirementAndCancellationChecks(t *testing.T, engine *runtimeadapter.Engine, config application.RunConfig, owner application.AdmissionResult, root string) {
+	t.Helper()
+
+	if err := engine.Release(config, owner.Lease); err != nil {
+		t.Fatal(err)
+	}
+	if annotation := displayContractRead(t, root, owner.Lease.Token); annotation.Availability != application.DisplayMissing {
+		t.Fatalf("retired owner kept label: %+v", annotation)
 	}
 }
 
@@ -68,32 +75,39 @@ func TestRuntimeDisplayInheritanceNeverOverwritesOrRemovesOwnerContext(t *testin
 		if err != nil {
 			t.Fatal(err)
 		}
-		config.Label = displayContractLabel(t, "nested-context")
-		config.Environment = []string{"HIPPO_SESSION=" + owner.Lease.Token}
-		nestedEngine := runtimeadapter.NewEngine()
-		admission, err := nestedEngine.BeginAdmission(t.Context(), config)
-		if err != nil {
-			t.Fatal(err)
+		runtimeDisplayInheritanceNeverOverwritesOrRemovesOwnerContextStep1(t, config, owner, path, before)
+	}
+}
+
+// runtimeDisplayInheritanceNeverOverwritesOrRemovesOwnerContextStep1 is one step of TestRuntimeDisplayInheritanceNeverOverwritesOrRemovesOwnerContext.
+func runtimeDisplayInheritanceNeverOverwritesOrRemovesOwnerContextStep1(t *testing.T, config application.RunConfig, owner application.AdmissionResult, path string, before []byte) {
+	t.Helper()
+
+	config.Label = displayContractLabel(t, "nested-context")
+	config.Environment = []string{"HIPPO_SESSION=" + owner.Lease.Token}
+	nestedEngine := runtimeadapter.NewEngine()
+	admission, err := nestedEngine.BeginAdmission(t.Context(), config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(admission.Close)
+	lease := admission.Admitted
+	if lease == nil {
+		result, attemptError := admission.Attempt(t.Context(), time.Second, time.Now())
+		if attemptError != nil {
+			t.Fatal(attemptError)
 		}
-		t.Cleanup(admission.Close)
-		lease := admission.Admitted
-		if lease == nil {
-			result, attemptError := admission.Attempt(t.Context(), time.Second, time.Now())
-			if attemptError != nil {
-				t.Fatal(attemptError)
-			}
-			lease = result.Lease
-		}
-		if lease == nil || !lease.Inherited || lease.Token != owner.Lease.Token {
-			t.Fatalf("nested fixture did not inherit: %+v", lease)
-		}
-		if err = nestedEngine.Release(config, lease); err != nil {
-			t.Fatal(err)
-		}
-		after, err := os.ReadFile(path)
-		if err != nil || !bytes.Equal(before, after) {
-			t.Fatalf("nested registration/retirement changed original label: %v", err)
-		}
+		lease = result.Lease
+	}
+	if lease == nil || !lease.Inherited || lease.Token != owner.Lease.Token {
+		t.Fatalf("nested fixture did not inherit: %+v", lease)
+	}
+	if err = nestedEngine.Release(config, lease); err != nil {
+		t.Fatal(err)
+	}
+	after, err := os.ReadFile(path)
+	if err != nil || !bytes.Equal(before, after) {
+		t.Fatalf("nested registration/retirement changed original label: %v", err)
 	}
 }
 
@@ -118,22 +132,31 @@ func TestRuntimeDisplayAdvisoryWriteAndRemovalFaultsPreserveAccounting(t *testin
 			if err != nil || totals.ActiveOwners != 1 || totals.Allocated != config.ReservationPlan.Allocated {
 				t.Fatalf("advisory publication changed admission/accounting: %+v %v", totals, err)
 			}
-			if fault == "remove" {
-				if err = os.Rename(path, filepath.Join(root, "retained-display")); err != nil {
-					t.Fatal(err)
-				}
-				if err = os.WriteFile(path, []byte("unusable annotation directory"), 0o600); err != nil {
-					t.Fatal(err)
-				}
-			}
-			if err = engine.Release(config, owner.Lease); err != nil {
-				t.Fatalf("advisory removal changed retirement: %v", err)
-			}
-			totals, err = engine.Snapshot(t.Context(), root, "reservation")
-			if err != nil || totals.ActiveOwners != 0 || totals.WaitingOwners != 0 {
-				t.Fatalf("advisory retirement left accounting live: %+v %v", totals, err)
-			}
+			runtimeDisplayAdvisoryWriteAndRemovalFaultsPreserveAccountingStep1(t, fault, path, root, engine, config, owner)
 		})
+	}
+}
+
+// runtimeDisplayAdvisoryWriteAndRemovalFaultsPreserveAccountingStep1 is one step of TestRuntimeDisplayAdvisoryWriteAndRemovalFaultsPreserveAccounting.
+func runtimeDisplayAdvisoryWriteAndRemovalFaultsPreserveAccountingStep1(t *testing.T, fault, path, root string, engine *runtimeadapter.Engine, config application.RunConfig, owner application.AdmissionResult) {
+	t.Helper()
+
+	var totals coordination.ReservationTotals
+	var err error
+	if fault == "remove" {
+		if err = os.Rename(path, filepath.Join(root, "retained-display")); err != nil {
+			t.Fatal(err)
+		}
+		if err = os.WriteFile(path, []byte("unusable annotation directory"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err = engine.Release(config, owner.Lease); err != nil {
+		t.Fatalf("advisory removal changed retirement: %v", err)
+	}
+	totals, err = engine.Snapshot(t.Context(), root, "reservation")
+	if err != nil || totals.ActiveOwners != 0 || totals.WaitingOwners != 0 {
+		t.Fatalf("advisory retirement left accounting live: %+v %v", totals, err)
 	}
 }
 
@@ -152,6 +175,14 @@ func TestRuntimeDisplayDoesNotExpandStrictMetadataOrStatus(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	runtimeDisplayDoesNotExpandStrictMetadataOrStatusStep1(t, data, engine, root)
+}
+
+// runtimeDisplayDoesNotExpandStrictMetadataOrStatusStep1 is one step of TestRuntimeDisplayDoesNotExpandStrictMetadataOrStatus.
+func runtimeDisplayDoesNotExpandStrictMetadataOrStatusStep1(t *testing.T, data []byte, engine *runtimeadapter.Engine, root string) {
+	t.Helper()
+
+	var err error
 	var fields map[string]json.RawMessage
 	if err = json.Unmarshal(data, &fields); err != nil {
 		t.Fatal(err)
@@ -222,6 +253,13 @@ func TestRuntimeDisplayIdleCensusReachesOldRetirementOrphanWithoutEpoch(t *testi
 	if err := runtimeadapter.WriteDisplay(root, owner.Lease.Token, displayContractLabel(t, "old-retirement")); err != nil {
 		t.Fatal(err)
 	}
+	runtimeDisplayIdleCensusReachesOldRetirementOrphanWithoutEpochStep1(t, root, engine, owner)
+}
+
+// runtimeDisplayIdleCensusReachesOldRetirementOrphanWithoutEpochStep1 is one step of TestRuntimeDisplayIdleCensusReachesOldRetirementOrphanWithoutEpoch.
+func runtimeDisplayIdleCensusReachesOldRetirementOrphanWithoutEpochStep1(t *testing.T, root string, engine *runtimeadapter.Engine, owner application.AdmissionResult) {
+	t.Helper()
+
 	for _, name := range []string{"coordination-mode.json", "reservations.json"} {
 		if _, err := os.Stat(filepath.Join(root, name)); !errors.Is(err, os.ErrNotExist) {
 			t.Fatalf("last-owner retirement fixture retained %s: %v", name, err)
@@ -252,28 +290,35 @@ func TestRuntimeDisplayCensusRequiresUnheldCompleteIdentity(t *testing.T) {
 			if state != "absent" {
 				displayIdentityPair(t, root, state == "held")
 			}
-			anchor := filepath.Join(root, "reservation-identities", displayContractToken+".anchor")
-			if state == "partial" || state == "replaced" {
-				if err := os.Remove(anchor); err != nil {
-					t.Fatal(err)
-				}
-			}
-			if state == "replaced" {
-				if err := os.WriteFile(anchor, nil, 0o600); err != nil {
-					t.Fatal(err)
-				}
-			}
-			if _, err := runtimeadapter.NewEngine().Snapshot(t.Context(), root, "exclusive"); err != nil {
-				t.Fatal(err)
-			}
-			want := application.DisplayAvailable
-			if state == "absent" || state == "unheld" {
-				want = application.DisplayMissing
-			}
-			if annotation := displayContractRead(t, root, displayContractToken); annotation.Availability != want {
-				t.Fatalf("identity %s does not prove correct orphan fate: %+v want=%s", state, annotation, want)
-			}
+			runtimeDisplayCensusRequiresUnheldCompleteIdentityStep1(t, root, state)
 		})
+	}
+}
+
+// runtimeDisplayCensusRequiresUnheldCompleteIdentityStep1 is one step of TestRuntimeDisplayCensusRequiresUnheldCompleteIdentity.
+func runtimeDisplayCensusRequiresUnheldCompleteIdentityStep1(t *testing.T, root, state string) {
+	t.Helper()
+
+	anchor := filepath.Join(root, "reservation-identities", displayContractToken+".anchor")
+	if state == "partial" || state == "replaced" {
+		if err := os.Remove(anchor); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if state == "replaced" {
+		if err := os.WriteFile(anchor, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := runtimeadapter.NewEngine().Snapshot(t.Context(), root, "exclusive"); err != nil {
+		t.Fatal(err)
+	}
+	want := application.DisplayAvailable
+	if state == "absent" || state == "unheld" {
+		want = application.DisplayMissing
+	}
+	if annotation := displayContractRead(t, root, displayContractToken); annotation.Availability != want {
+		t.Fatalf("identity %s does not prove correct orphan fate: %+v want=%s", state, annotation, want)
 	}
 }
 
@@ -406,6 +451,13 @@ func setupUnknownDisplayRegistry(t *testing.T, root, state string) {
 		}
 		path = filepath.Join("heavy.lock", "unknown")
 	}
+	setupUnknownDisplayRegistryChecks(t, state, root, path, data)
+}
+
+// setupUnknownDisplayRegistryChecks is the checks setupUnknownDisplayRegistry makes.
+func setupUnknownDisplayRegistryChecks(t *testing.T, state, root, path, data string) {
+	t.Helper()
+
 	if state == "session-link" || state == "identity-link" {
 		if err := os.Symlink(filepath.Join(root, "coordination.lock"), filepath.Join(root, path)); err != nil {
 			t.Fatal(err)
@@ -452,6 +504,14 @@ func TestRuntimeDisplayFailedEnqueueRetainsHeldOrphanUntilOwnedClose(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
+	runtimeDisplayFailedEnqueueRetainsHeldOrphanUntilOwnedCloseStep1(t, path, data, config, root, owner)
+}
+
+// runtimeDisplayFailedEnqueueRetainsHeldOrphanUntilOwnedCloseStep1 is one step of TestRuntimeDisplayFailedEnqueueRetainsHeldOrphanUntilOwnedClose.
+func runtimeDisplayFailedEnqueueRetainsHeldOrphanUntilOwnedCloseStep1(t *testing.T, path string, data []byte, config application.RunConfig, root string, owner application.AdmissionResult) {
+	t.Helper()
+
+	var err error
 	if err = os.WriteFile(path, data, 0o600); err != nil {
 		t.Fatal(err)
 	}

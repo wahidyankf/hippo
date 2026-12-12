@@ -49,6 +49,23 @@ func TestAnnotationNativeForeignOwnerSurvivesOwnedRemovalFailure(t *testing.T) {
 	if err = os.Remove(ownedPath); err != nil {
 		t.Fatal(err)
 	}
+	annotationNativeForeignOwnerSurvivesOwnedRemovalFailureStep1(t, ownedPath, engine, config, owned, foreignEngine, root, foreign, foreignPath, before)
+	if diagnostics.String() != nativeRemovalAdvisory {
+		t.Fatalf("retired owner removal failure was not safely reported once: %q", diagnostics.String())
+	}
+	if strings.Contains(diagnostics.String(), root) {
+		t.Fatal("removal report leaked private root")
+	}
+	if err = os.Remove(ownedPath); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// annotationNativeForeignOwnerSurvivesOwnedRemovalFailureStep1 is one step of TestAnnotationNativeForeignOwnerSurvivesOwnedRemovalFailure.
+func annotationNativeForeignOwnerSurvivesOwnedRemovalFailureStep1(t *testing.T, ownedPath string, engine *runtimeadapter.Engine, config application.RunConfig, owned application.AdmissionResult, foreignEngine *runtimeadapter.Engine, root string, foreign application.AdmissionResult, foreignPath string, before []byte) {
+	t.Helper()
+
+	var err error
 	if err = os.Mkdir(ownedPath, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -62,15 +79,6 @@ func TestAnnotationNativeForeignOwnerSurvivesOwnedRemovalFailure(t *testing.T) {
 	after, err := os.ReadFile(foreignPath)
 	if err != nil || !bytes.Equal(before, after) {
 		t.Fatalf("foreign annotation changed on owned removal fault: %v", err)
-	}
-	if diagnostics.String() != nativeRemovalAdvisory {
-		t.Fatalf("retired owner removal failure was not safely reported once: %q", diagnostics.String())
-	}
-	if strings.Contains(diagnostics.String(), root) {
-		t.Fatal("removal report leaked private root")
-	}
-	if err = os.Remove(ownedPath); err != nil {
-		t.Fatal(err)
 	}
 }
 
@@ -89,31 +97,38 @@ func TestAnnotationNativeInheritedOwnerDoesNotMutateOrReport(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		config.Environment = []string{"HIPPO_SESSION=" + owner.Lease.Token}
-		nestedEngine := runtimeadapter.NewEngine()
-		admission, err := nestedEngine.BeginAdmission(t.Context(), config)
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(admission.Close)
-		lease := admission.Admitted
-		if lease == nil {
-			result, attemptError := admission.Attempt(t.Context(), time.Second, time.Now())
-			if attemptError != nil {
-				t.Fatal(attemptError)
-			}
-			lease = result.Lease
-		}
-		if lease == nil || !lease.Inherited || lease.Token != owner.Lease.Token {
-			t.Fatalf("native test did not inherit original owner: %+v", lease)
-		}
-		if err = nestedEngine.Release(config, lease); err != nil {
-			t.Fatal(err)
-		}
+		annotationNativeInheritedOwnerDoesNotMutateOrReportStep1(t, config, owner)
 		after, err := os.ReadFile(path)
 		if err != nil || !bytes.Equal(before, after) || diagnostics.Len() != 0 {
 			t.Fatalf("inherited mutation/report changed owner: %v stderr=%q", err, diagnostics.String())
 		}
+	}
+}
+
+// annotationNativeInheritedOwnerDoesNotMutateOrReportStep1 is one step of TestAnnotationNativeInheritedOwnerDoesNotMutateOrReport.
+func annotationNativeInheritedOwnerDoesNotMutateOrReportStep1(t *testing.T, config application.RunConfig, owner application.AdmissionResult) {
+	t.Helper()
+
+	config.Environment = []string{"HIPPO_SESSION=" + owner.Lease.Token}
+	nestedEngine := runtimeadapter.NewEngine()
+	admission, err := nestedEngine.BeginAdmission(t.Context(), config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(admission.Close)
+	lease := admission.Admitted
+	if lease == nil {
+		result, attemptError := admission.Attempt(t.Context(), time.Second, time.Now())
+		if attemptError != nil {
+			t.Fatal(attemptError)
+		}
+		lease = result.Lease
+	}
+	if lease == nil || !lease.Inherited || lease.Token != owner.Lease.Token {
+		t.Fatalf("native test did not inherit original owner: %+v", lease)
+	}
+	if err = nestedEngine.Release(config, lease); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -195,6 +210,14 @@ func TestAnnotationNativeRetainedOwnerReconcilesWithoutExpiredCallerWrites(t *te
 	if err = syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
 		t.Fatal(err)
 	}
+	annotationNativeRetainedOwnerReconcilesWithoutExpiredCallerWritesStep1(t, engine, config, result, writer, lock, root, before)
+}
+
+// annotationNativeRetainedOwnerReconcilesWithoutExpiredCallerWritesStep1 is one step of TestAnnotationNativeRetainedOwnerReconcilesWithoutExpiredCallerWrites.
+func annotationNativeRetainedOwnerReconcilesWithoutExpiredCallerWritesStep1(t *testing.T, engine *runtimeadapter.Engine, config application.RunConfig, result application.AdmissionResult, writer *annotationCallerLifetimeWriter, lock *os.File, root, before string) {
+	t.Helper()
+
+	var err error
 	if err = engine.Release(config, result.Lease); !errors.Is(err, coordination.ErrCoordinationCleanupDeferred) {
 		t.Fatalf("contended owned release did not retain reconcilable ownership: %v", err)
 	}
@@ -224,6 +247,20 @@ func checkAnnotationQueuedClose(t *testing.T, operation string) {
 	var diagnostics bytes.Buffer
 	config := displayRegistrationConfig(root, true)
 	config.Stderr = &diagnostics
+	checkAnnotationQueuedCloseStep2(t, config, root, operation)
+	want := nativePublicationAdvisory
+	if operation == "removal" {
+		want = nativeRemovalAdvisory
+	}
+	if diagnostics.String() != want {
+		t.Fatalf("queued mutation report=%q want once-only %q", diagnostics.String(), want)
+	}
+}
+
+// checkAnnotationQueuedCloseStep2 is one step of checkAnnotationQueuedClose.
+func checkAnnotationQueuedCloseStep2(t *testing.T, config application.RunConfig, root, operation string) {
+	t.Helper()
+
 	ownerEngine := runtimeadapter.NewEngine()
 	owner := displayRegister(t, ownerEngine, config)
 	ownerPath := filepath.Join(root, "run-display", owner.Lease.Token+".json")
@@ -246,6 +283,13 @@ func checkAnnotationQueuedClose(t *testing.T, operation string) {
 	if err != nil || !result.Waiting || result.Lease != nil || result.Status.RunID == "" || result.Status.Position != 1 {
 		t.Fatalf("native waiter was not registered once at FIFO head: %+v %v", result, err)
 	}
+	checkAnnotationQueuedCloseStep1(t, operation, directory, retained, result, admission, ownerEngine, root, owner, ownerPath, before)
+}
+
+// checkAnnotationQueuedCloseStep1 is one step of checkAnnotationQueuedClose.
+func checkAnnotationQueuedCloseStep1(t *testing.T, operation, directory, retained string, result application.AdmissionResult, admission application.Admission, ownerEngine *runtimeadapter.Engine, root string, owner application.AdmissionResult, ownerPath string, before []byte) {
+	t.Helper()
+
 	if operation == "write" {
 		restoreQueuedPublication(t, directory, retained)
 	} else {
@@ -260,13 +304,6 @@ func checkAnnotationQueuedClose(t *testing.T, operation string) {
 	after, err := os.ReadFile(ownerPath)
 	if err != nil || !bytes.Equal(before, after) {
 		t.Fatalf("waiter cancellation changed other owner's annotation: %v", err)
-	}
-	want := nativePublicationAdvisory
-	if operation == "removal" {
-		want = nativeRemovalAdvisory
-	}
-	if diagnostics.String() != want {
-		t.Fatalf("queued mutation report=%q want once-only %q", diagnostics.String(), want)
 	}
 }
 
