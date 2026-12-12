@@ -601,14 +601,9 @@ func (validation *ledgerValidation) freshSequence(sequence uint64) bool {
 // validShedState reports whether an owner's process group and shedding state agree: a shedding owner names a
 // process group and a cause, and an owner that is not shedding names no cause.
 func validShedState(owner ReservationOwner) bool {
-	if owner.ProcessGroup < 0 {
-		return false
-	}
-	if owner.Shedding {
-		return owner.ProcessGroup != 0 && owner.SheddingCause != ShedCauseNone
-	}
-
-	return owner.SheddingCause == ShedCauseNone
+	return owner.ProcessGroup >= 0 &&
+		(owner.Shedding && owner.ProcessGroup != 0 && owner.SheddingCause != ShedCauseNone ||
+			!owner.Shedding && owner.SheddingCause == ShedCauseNone)
 }
 
 // ownerFields checks an owner's token, process, class, profile, maximum, identity, and peak.
