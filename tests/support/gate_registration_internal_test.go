@@ -912,6 +912,24 @@ printf '%s\n' "$actual"
 	}
 }
 
+// bddGateRecordingFields maps each recorded field name to the call field it sets.
+func bddGateRecordingFields() map[string]func(*bddGateCall, string) {
+	return map[string]func(*bddGateCall, string){
+		"suite":        func(call *bddGateCall, value string) { call.suite = value },
+		"adapter":      func(call *bddGateCall, value string) { call.adapter = value },
+		"binary":       func(call *bddGateCall, value string) { call.binary = value },
+		"helper":       func(call *bddGateCall, value string) { call.helper = value },
+		"helper-sha":   func(call *bddGateCall, value string) { call.helperSHA = value },
+		"old-binary":   func(call *bddGateCall, value string) { call.oldBinary = value },
+		"old-sha":      func(call *bddGateCall, value string) { call.oldSHA = value },
+		"old-receipt":  func(call *bddGateCall, value string) { call.oldReceipt = value },
+		"v085-binary":  func(call *bddGateCall, value string) { call.v085Binary = value },
+		"v085-sha":     func(call *bddGateCall, value string) { call.v085SHA = value },
+		"v085-receipt": func(call *bddGateCall, value string) { call.v085Receipt = value },
+		"arg":          func(call *bddGateCall, value string) { call.args = append(call.args, value) },
+	}
+}
+
 func parseBDDGateRecording(t *testing.T, data []byte) []bddGateCall {
 	t.Helper()
 	var calls []bddGateCall
@@ -924,34 +942,11 @@ func parseBDDGateRecording(t *testing.T, data []byte) []bddGateCall {
 			continue
 		}
 		call, name, value := parseBDDGateRecordingStep2(t, calls, line)
-		switch name {
-		case "suite":
-			call.suite = value
-		case "adapter":
-			call.adapter = value
-		case "binary":
-			call.binary = value
-		case "helper":
-			call.helper = value
-		case "helper-sha":
-			call.helperSHA = value
-		case "old-binary":
-			call.oldBinary = value
-		case "old-sha":
-			call.oldSHA = value
-		case "old-receipt":
-			call.oldReceipt = value
-		case "v085-binary":
-			call.v085Binary = value
-		case "v085-sha":
-			call.v085SHA = value
-		case "v085-receipt":
-			call.v085Receipt = value
-		case "arg":
-			call.args = append(call.args, value)
-		default:
+		set, known := bddGateRecordingFields()[name]
+		if !known {
 			t.Fatalf("unknown recording field %q", name)
 		}
+		set(call, value)
 	}
 	return parseBDDGateRecordingStep1(t, calls)
 }

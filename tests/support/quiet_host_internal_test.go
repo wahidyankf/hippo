@@ -19,13 +19,28 @@ import (
 func TestQuietHostProbesDecideCollectedEvidence(t *testing.T) {
 	reading := quietHostProbesDecideCollectedEvidenceStep2(t)
 	sample := reading.Sample
-	if sample.CPUUtilizationPercent == nil || *sample.CPUUtilizationPercent != 0 ||
-		sample.MemoryPressureLevel == nil || *sample.MemoryPressureLevel != 1 ||
-		sample.AvailableMemoryBytes == nil || *sample.AvailableMemoryBytes != sample.PhysicalMemoryBytes*80/100 ||
-		sample.CompressorPayloadBytes == nil || *sample.CompressorPayloadBytes != 0 ||
-		sample.SwapOuts == nil || *sample.SwapOuts != 0 || sample.SwapState != "idle" {
+	if quietHostProbesDecideCollectedEvidenceMismatch1(sample) || quietHostProbesDecideCollectedEvidenceMismatch2(sample) {
 		t.Fatalf("collector did not read the quiet host probes: %+v", sample)
 	}
+}
+
+// quietHostProbesDecideCollectedEvidenceMismatch1 reports whether one part of a TestQuietHostProbesDecideCollectedEvidence check fails.
+func quietHostProbesDecideCollectedEvidenceMismatch1(sample policy.Sample) bool {
+	return sample.CPUUtilizationPercent == nil ||
+		*sample.CPUUtilizationPercent != 0 ||
+		sample.MemoryPressureLevel == nil ||
+		*sample.MemoryPressureLevel != 1 ||
+		sample.AvailableMemoryBytes == nil ||
+		*sample.AvailableMemoryBytes != sample.PhysicalMemoryBytes*80/100
+}
+
+// quietHostProbesDecideCollectedEvidenceMismatch2 reports whether one part of a TestQuietHostProbesDecideCollectedEvidence check fails.
+func quietHostProbesDecideCollectedEvidenceMismatch2(sample policy.Sample) bool {
+	return sample.CompressorPayloadBytes == nil ||
+		*sample.CompressorPayloadBytes != 0 ||
+		sample.SwapOuts == nil ||
+		*sample.SwapOuts != 0 ||
+		sample.SwapState != "idle"
 }
 
 // quietHostProbesDecideCollectedEvidenceStep2 is one step of TestQuietHostProbesDecideCollectedEvidence.

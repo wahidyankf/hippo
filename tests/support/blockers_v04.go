@@ -1034,28 +1034,43 @@ func requireV04SupervisorDeathOwnership(root string) error {
 			_ = guardCommand.Process.Kill() //nolint:errcheck // The process may already have exited; this only makes sure it is gone.
 		}
 	}()
+	childPID, err := awaitV04GuardChild(guardCommand, guardExited, childPIDPath, readGuardStderr)
+	if err != nil {
+		return err
+	}
+	return requireV04ChildOutlivesGuard(guardCommand, guardExited, childPID, sharedRoot)
+}
+
+// awaitV04GuardChild waits up to five seconds for the compiled guard's child to record its process ID, failing
+// early when the guard exits first.
+func awaitV04GuardChild(guardCommand *exec.Cmd, guardExited chan error, childPIDPath string, readGuardStderr func() string) (int, error) {
 	deadline := time.Now().Add(5 * time.Second)
 	var childPID int
 	for {
 		if stepError := requireV04SupervisorDeathOwnershipStep3(guardExited, readGuardStderr); stepError != nil {
-			return stepError
+			return 0, stepError
 		}
 		data, readError := os.ReadFile(childPIDPath)
 		if readError == nil {
-			_, err = fmt.Sscan(string(data), &childPID)
+			_, err := fmt.Sscan(string(data), &childPID)
 			if err == nil && childPID > 0 {
-				break
+				return childPID, nil
 			}
 		}
 		if time.Now().After(deadline) {
 			_ = guardCommand.Process.Kill() //nolint:errcheck // The process may already have exited; this only makes sure it is gone.
 			<-guardExited                   //nolint:errcheck // This waits for the goroutine to finish; the value it reports is not what this test asserts.
 
-			return fmt.Errorf("compiled guard child did not start: %s", readGuardStderr())
+			return 0, fmt.Errorf("compiled guard child did not start: %s", readGuardStderr())
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	if err = guardCommand.Process.Signal(syscall.SIGKILL); err != nil {
+}
+
+// requireV04ChildOutlivesGuard kills the compiled guard and checks that its isolated child group lives on and
+// keeps the reservation until it is retired.
+func requireV04ChildOutlivesGuard(guardCommand *exec.Cmd, guardExited chan error, childPID int, sharedRoot string) error {
+	if err := guardCommand.Process.Signal(syscall.SIGKILL); err != nil {
 		return err
 	}
 	<-guardExited //nolint:errcheck // This waits for the goroutine to finish; the value it reports is not what this test asserts.
@@ -1068,7 +1083,7 @@ func requireV04SupervisorDeathOwnership(root string) error {
 
 		return fmt.Errorf("live child reservation was released with its guard: totals=%+v error=%w", totals, statusError)
 	}
-	if err = syscall.Kill(-childPID, syscall.SIGKILL); err != nil && !errors.Is(err, syscall.ESRCH) {
+	if err := syscall.Kill(-childPID, syscall.SIGKILL); err != nil && !errors.Is(err, syscall.ESRCH) {
 		return err
 	}
 	return requireV04SupervisorDeathOwnershipStep1(sharedRoot)
@@ -1428,11 +1443,7 @@ func requireV04BackgroundDescendantLifetime(root string) error {
 	leaseRoot := filepath.Join(root, "ports")
 	pidsPath := filepath.Join(root, "descendant-pids")
 	const port = 23_742
-	type result struct {
-		code int
-		err  error
-	}
-	done := make(chan result, 1)
+	done := make(chan v04GuardResult, 1)
 	go func() {
 		code, runError := RunGuard(context.Background(), guard.RunConfig{
 			Command: helperBinary, TaskClass: policy.TaskEphemeral, EvidenceRoot: sharedRoot,
@@ -1443,8 +1454,40 @@ func requireV04BackgroundDescendantLifetime(root string) error {
 			LeasePort: port, LeaseMinimum: port, LeaseMaximum: port, LeaseOwner: fixtureOwner, PortLeaseRoot: leaseRoot,
 			ChildStdin: bytes.NewBuffer(nil), ChildStdout: &bytes.Buffer{}, ChildStderr: &bytes.Buffer{}, Stderr: &bytes.Buffer{},
 		})
-		done <- result{code: code, err: runError}
+		done <- v04GuardResult{code: code, err: runError}
 	}()
+	leaderPID, descendantPID, err := awaitV04DescendantPIDs(pidsPath, "background descendant was not reported")
+	if err != nil {
+		return err
+	}
+	if err = awaitV04LeaderExit(leaderPID); err != nil {
+		return err
+	}
+	if err = requireV04DescendantHoldsOwnership(sharedRoot, leaseRoot, port, leaderPID); err != nil {
+		return err
+	}
+	select {
+	case run := <-done:
+		if run.err != nil || run.code != 0 {
+			return fmt.Errorf("retired descendant run exit=%d error=%w", run.code, run.err)
+		}
+	case <-time.After(fixtureLivenessWait):
+		_ = syscall.Kill(descendantPID, syscall.SIGKILL) //nolint:errcheck // The process may already have exited; this only makes sure it is gone.
+
+		return errors.New("guard did not finish after process-group retirement")
+	}
+	return awaitV04GroupReclaimable(sharedRoot, leaseRoot, port)
+}
+
+// v04GuardResult is what one fixture guard run returned.
+type v04GuardResult struct {
+	code int
+	err  error
+}
+
+// awaitV04DescendantPIDs waits for the helper to report its leader and descendant process IDs. The error is
+// missing when they are not reported in time.
+func awaitV04DescendantPIDs(pidsPath, missing string) (int, int, error) {
 	deadline := time.Now().Add(fixtureLivenessWait)
 	var leaderPID, descendantPID int
 	for {
@@ -1452,21 +1495,30 @@ func requireV04BackgroundDescendantLifetime(root string) error {
 		if readError == nil {
 			_, _ = fmt.Sscan(string(data), &leaderPID, &descendantPID) //nolint:errcheck // A file still being written parses as zero, and the loop reads it again until its deadline.
 			if leaderPID > 0 && descendantPID > 0 {
-				break
+				return leaderPID, descendantPID, nil
 			}
 		}
 		if time.Now().After(deadline) {
-			return errors.New("background descendant was not reported")
+			return 0, 0, errors.New(missing)
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	// Ownership is judged after the leader has actually exited, so the check
-	// proves its exit left the descendant owning the group.
+}
+
+// awaitV04LeaderExit waits for the helper's leader to exit. Ownership is judged after the leader has actually
+// exited, so the check proves its exit left the descendant owning the group.
+func awaitV04LeaderExit(leaderPID int) error {
 	if !awaitProcessGone(leaderPID, fixtureLivenessWait) {
 		_ = syscall.Kill(-leaderPID, syscall.SIGKILL) //nolint:errcheck // The process may already have exited; this only makes sure it is gone.
 
 		return errors.New("background descendant leader did not exit")
 	}
+	return nil
+}
+
+// requireV04DescendantHoldsOwnership checks that the live descendant still holds the reservation and the port
+// after its leader exited, then retires the group.
+func requireV04DescendantHoldsOwnership(sharedRoot, leaseRoot string, port, leaderPID int) error {
 	totals, statusError := guard.ReservationStatus(context.Background(), sharedRoot)
 	competitor, portError := runtimewiring.AcquirePortLease(leaseRoot, port, "competitor", port, port)
 	if competitor != nil {
@@ -1481,20 +1533,15 @@ func requireV04BackgroundDescendantLifetime(root string) error {
 	if err := syscall.Kill(-leaderPID, syscall.SIGKILL); err != nil && !errors.Is(err, syscall.ESRCH) {
 		return err
 	}
-	select {
-	case run := <-done:
-		if run.err != nil || run.code != 0 {
-			return fmt.Errorf("retired descendant run exit=%d error=%w", run.code, run.err)
-		}
-	case <-time.After(fixtureLivenessWait):
-		_ = syscall.Kill(descendantPID, syscall.SIGKILL) //nolint:errcheck // The process may already have exited; this only makes sure it is gone.
+	return nil
+}
 
-		return errors.New("guard did not finish after process-group retirement")
-	}
-	deadline = time.Now().Add(fixtureLivenessWait)
+// awaitV04GroupReclaimable waits until the retired group's reservation and port can be taken again.
+func awaitV04GroupReclaimable(sharedRoot, leaseRoot string, port int) error {
+	deadline := time.Now().Add(fixtureLivenessWait)
 	for {
-		totals, statusError = guard.ReservationStatus(context.Background(), sharedRoot)
-		competitor, portError = runtimewiring.AcquirePortLease(leaseRoot, port, "competitor", port, port)
+		totals, statusError := guard.ReservationStatus(context.Background(), sharedRoot)
+		competitor, portError := runtimewiring.AcquirePortLease(leaseRoot, port, "competitor", port, port)
 		if statusError == nil && totals.ActiveOwners == 0 && portError == nil {
 			return guard.ReleasePortLease(leaseRoot, competitor)
 		}
@@ -1546,11 +1593,7 @@ func requireV04InheritedDescendantLifetime(root string) error {
 	defer func() { _ = guard.ReleaseReservation(sharedRoot, outer) }() //nolint:errcheck // Teardown after the assertions; the code under test may already have released it.
 	pidsPath := filepath.Join(root, "inherited-descendant-pids")
 	const port = 23_743
-	type result struct {
-		code int
-		err  error
-	}
-	done := make(chan result, 1)
+	done := make(chan v04GuardResult, 1)
 	go func() {
 		code, runError := RunGuard(context.Background(), guard.RunConfig{
 			Command: helperBinary, TaskClass: policy.TaskEphemeral, EvidenceRoot: sharedRoot,
@@ -1561,29 +1604,14 @@ func requireV04InheritedDescendantLifetime(root string) error {
 			LeasePort: port, LeaseMinimum: port, LeaseMaximum: port, LeaseOwner: fixtureOwner, PortLeaseRoot: leaseRoot,
 			ChildStdin: bytes.NewBuffer(nil), ChildStdout: &bytes.Buffer{}, ChildStderr: &bytes.Buffer{}, Stderr: &bytes.Buffer{},
 		})
-		done <- result{code: code, err: runError}
+		done <- v04GuardResult{code: code, err: runError}
 	}()
-	deadline := time.Now().Add(fixtureLivenessWait)
-	var leaderPID, descendantPID int
-	for {
-		data, readError := os.ReadFile(pidsPath)
-		if readError == nil {
-			_, _ = fmt.Sscan(string(data), &leaderPID, &descendantPID) //nolint:errcheck // A file still being written parses as zero, and the loop reads it again until its deadline.
-			if leaderPID > 0 && descendantPID > 0 {
-				break
-			}
-		}
-		if time.Now().After(deadline) {
-			return errors.New("inherited background descendant was not reported")
-		}
-		time.Sleep(10 * time.Millisecond)
+	leaderPID, descendantPID, err := awaitV04DescendantPIDs(pidsPath, "inherited background descendant was not reported")
+	if err != nil {
+		return err
 	}
-	// Ownership is judged after the leader has actually exited, so the check
-	// proves its exit left the descendant owning the group.
-	if !awaitProcessGone(leaderPID, fixtureLivenessWait) {
-		_ = syscall.Kill(-leaderPID, syscall.SIGKILL) //nolint:errcheck // The process may already have exited; this only makes sure it is gone.
-
-		return errors.New("background descendant leader did not exit")
+	if err = awaitV04LeaderExit(leaderPID); err != nil {
+		return err
 	}
 	select {
 	case run := <-done:
@@ -1592,6 +1620,18 @@ func requireV04InheritedDescendantLifetime(root string) error {
 		return fmt.Errorf("inherited leader retired before its descendant: exit=%d error=%w", run.code, run.err)
 	default:
 	}
+	if err = requireV04InheritedPortRetained(leaseRoot, port, leaderPID, descendantPID); err != nil {
+		return err
+	}
+	if err = syscall.Kill(-leaderPID, syscall.SIGKILL); err != nil {
+		_ = syscall.Kill(descendantPID, syscall.SIGKILL) //nolint:errcheck // The process may already have exited; this only makes sure it is gone.
+	}
+	return awaitV04InheritedRetirement(done, descendantPID)
+}
+
+// requireV04InheritedPortRetained checks that the inherited descendant still holds its port lease. When it does
+// not, the leader's group and the descendant are stopped.
+func requireV04InheritedPortRetained(leaseRoot string, port, leaderPID, descendantPID int) error {
 	competitor, portError := runtimewiring.AcquirePortLease(leaseRoot, port, "competitor", port, port)
 	if competitor != nil {
 		_ = guard.ReleasePortLease(leaseRoot, competitor) //nolint:errcheck // Teardown in this step: its result is already decided, and the code under test may have released it.
@@ -1602,9 +1642,11 @@ func requireV04InheritedDescendantLifetime(root string) error {
 
 		return errors.New("inherited descendant did not retain its port evidence")
 	}
-	if err = syscall.Kill(-leaderPID, syscall.SIGKILL); err != nil {
-		_ = syscall.Kill(descendantPID, syscall.SIGKILL) //nolint:errcheck // The process may already have exited; this only makes sure it is gone.
-	}
+	return nil
+}
+
+// awaitV04InheritedRetirement waits for the inherited guard run to finish cleanly after its group retired.
+func awaitV04InheritedRetirement(done <-chan v04GuardResult, descendantPID int) error {
 	select {
 	case run := <-done:
 		if run.err != nil || run.code != 0 {

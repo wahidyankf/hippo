@@ -279,22 +279,44 @@ func (driver *Driver) signalCompiled(command *exec.Cmd, signal syscall.Signal, r
 	// Wait close it; waiting first would drop whatever the command wrote last.
 	seen, drained := make(chan bool, 1), make(chan struct{})
 	var captured bytes.Buffer
-	go func() {
-		defer close(drained)
-		reader := bufio.NewReader(watched)
-		found := false
-		for {
-			line, readError := reader.ReadString('\n')
-			captured.WriteString(line)
-			if !found && (ready == readsFirstStdoutLine && line != "" || strings.Contains(line, queuedNotice)) {
-				found = true
-				seen <- true
-			}
-			if signalCompiledStep4(readError, found, seen) {
-				return
-			}
+	go watchCompiledReadiness(watched, ready, &captured, seen, drained)
+	if err := awaitCompiledReadiness(command, seen, drained, stdout, stderr, &captured); err != nil {
+		return err
+	}
+	if err := signalCompiledStep1(command, signal, drained, driver); err != nil {
+		return err
+	}
+	if ready == readsQueuedNotice {
+		driver.output, driver.errorOutput = stdout.String(), captured.String()
+	} else {
+		driver.output, driver.errorOutput = captured.String(), stderr.String()
+	}
+
+	return nil
+}
+
+// watchCompiledReadiness copies the watched stream into captured and reports on seen whether the command proved
+// it was ready before the stream ended. It closes drained once the stream reaches end of file.
+func watchCompiledReadiness(watched io.Reader, ready int, captured *bytes.Buffer, seen chan bool, drained chan struct{}) {
+	defer close(drained)
+	reader := bufio.NewReader(watched)
+	found := false
+	for {
+		line, readError := reader.ReadString('\n')
+		captured.WriteString(line)
+		if !found && (ready == readsFirstStdoutLine && line != "" || strings.Contains(line, queuedNotice)) {
+			found = true
+			seen <- true
 		}
-	}()
+		if signalCompiledStep4(readError, found, seen) {
+			return
+		}
+	}
+}
+
+// awaitCompiledReadiness waits until the command proves it is ready. When it ends first or stays silent past the
+// time limit, the command is reaped and the error names what it wrote.
+func awaitCompiledReadiness(command *exec.Cmd, seen <-chan bool, drained <-chan struct{}, stdout, stderr, captured *bytes.Buffer) error {
 	select {
 	case ok := <-seen:
 		if !ok {
@@ -311,15 +333,6 @@ func (driver *Driver) signalCompiled(command *exec.Cmd, signal syscall.Signal, r
 
 		return fmt.Errorf("the compiled command was not ready within %s: %q", interruptionTimeLimit, captured.String())
 	}
-	if err := signalCompiledStep1(command, signal, drained, driver); err != nil {
-		return err
-	}
-	if ready == readsQueuedNotice {
-		driver.output, driver.errorOutput = stdout.String(), captured.String()
-	} else {
-		driver.output, driver.errorOutput = captured.String(), stderr.String()
-	}
-
 	return nil
 }
 

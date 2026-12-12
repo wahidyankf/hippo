@@ -418,28 +418,33 @@ func requireV04ReleaseNoOutputClass(root, identity string) error {
 		commit = head[:12]
 	case "nonexistent commit":
 		commit = strings.Repeat("0", 40)
-	case "non-HEAD commit":
-		if _, err = appendFixtureCommitV04(repository, "next"); err != nil {
-			return err
-		}
-	case "tracked dirt":
-		if err = os.WriteFile(filepath.Join(repository, "README.md"), []byte("tracked dirt\n"), 0o600); err != nil {
-			return err
-		}
-	case "untracked dirt":
-		if err = os.WriteFile(filepath.Join(repository, "untracked-release-input"), []byte("untracked dirt\n"), 0o600); err != nil {
-			return err
-		}
 	case "git status failure":
 		fakeGo, err = installGitStatusFailureToolchainV04(root)
 		if err != nil {
 			return err
 		}
 	default:
-		return fmt.Errorf("unknown invalid release identity %q", identity)
+		if err = dirtyReleaseRepositoryV04(repository, identity); err != nil {
+			return err
+		}
 	}
 
 	return releaseBuilderRejectedBeforeOutputV04(repository, version, commit, filepath.Join(root, "forbidden-output"), fakeGo)
+}
+
+// dirtyReleaseRepositoryV04 moves HEAD past the release commit or leaves tracked or untracked dirt in the checkout.
+func dirtyReleaseRepositoryV04(repository, identity string) error {
+	switch identity {
+	case "non-HEAD commit":
+		_, err := appendFixtureCommitV04(repository, "next")
+		return err
+	case "tracked dirt":
+		return os.WriteFile(filepath.Join(repository, "README.md"), []byte("tracked dirt\n"), 0o600)
+	case "untracked dirt":
+		return os.WriteFile(filepath.Join(repository, "untracked-release-input"), []byte("untracked dirt\n"), 0o600)
+	default:
+		return fmt.Errorf("unknown invalid release identity %q", identity)
+	}
 }
 
 func requireV04ReleaseStatusFailure(root string) error {

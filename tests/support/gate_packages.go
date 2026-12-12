@@ -181,6 +181,15 @@ func (parser *gateWordParser) escape(line string, index int) (int, bool) {
 	return index, true
 }
 
+// hash reads an unquoted #: it starts a comment between words and is an ordinary character inside one.
+func (parser *gateWordParser) hash(character byte) (bool, bool) {
+	if !parser.started {
+		return parser.finish(), true
+	}
+	parser.word.WriteByte(character)
+	return true, false
+}
+
 func (parser *gateWordParser) unquoted(line string, index int) (bool, bool) {
 	character := line[index]
 	switch character {
@@ -191,10 +200,7 @@ func (parser *gateWordParser) unquoted(line string, index int) (bool, bool) {
 			return false, false
 		}
 	case '#':
-		if !parser.started {
-			return parser.finish(), true
-		}
-		parser.word.WriteByte(character)
+		return parser.hash(character)
 	case '|', '&', ';', '<', '>', '(', ')':
 		return false, false
 	case '$':
@@ -350,11 +356,23 @@ func gateRequiredPublicEntries() []string {
 }
 
 func gateExecutingEntry(call gateTestCommand, suite, entry string, race bool) bool {
-	return call.suite == suite && slices.Contains(call.args, "./tests/bdd") &&
-		len(gateFlagValues(call.args, "-c")) == 0 && len(gateFlagValues(call.args, "-list")) == 0 &&
-		((race && slices.Contains(call.args, "-race")) || (!race && len(gateFlagValues(call.args, "-race")) == 0)) &&
+	return gateExecutingEntryPart1(call, suite) && gateExecutingEntryPart2(call, entry, race)
+}
+
+// gateExecutingEntryPart1 reports whether all of one group of the gateExecutingEntry terms hold.
+func gateExecutingEntryPart1(call gateTestCommand, suite string) bool {
+	return call.suite == suite &&
+		slices.Contains(call.args, "./tests/bdd") &&
+		len(gateFlagValues(call.args, "-c")) == 0 &&
+		len(gateFlagValues(call.args, "-list")) == 0
+}
+
+// gateExecutingEntryPart2 reports whether all of one group of the gateExecutingEntry terms hold.
+func gateExecutingEntryPart2(call gateTestCommand, entry string, race bool) bool {
+	return ((race && slices.Contains(call.args, "-race")) || (!race && len(gateFlagValues(call.args, "-race")) == 0)) &&
 		len(gateFlagValues(call.args, "-run")) == 1 &&
-		gateFlag(call.args, "-run") == "^"+entry+"$" && len(gateFlagValues(call.args, "-skip")) == 0
+		gateFlag(call.args, "-run") == "^"+entry+"$" &&
+		len(gateFlagValues(call.args, "-skip")) == 0
 }
 
 // checkStandaloneGatePublicEntries validates the compiled script's public

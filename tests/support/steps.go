@@ -20,9 +20,12 @@ func (driver *Driver) Bindings() []contract.StepBinding {
 		driver.admissionBindings(),
 		driver.reservationBindings(),
 		driver.executionBindings(),
+		driver.executionInheritanceBindings(),
 		driver.terminalBindings(),
 		driver.evidenceBindings(),
 		driver.publicCLIBindings(),
+		driver.publicCLIHelpBindings(),
+		driver.publicCLILabelBindings(),
 		driver.publicCLIAddBindings(),
 		driver.publicCLIAddObserverBindings(),
 		driver.publicCLIAddRunBindings(),
@@ -38,6 +41,7 @@ func (driver *Driver) Bindings() []contract.StepBinding {
 		driver.stateRootAddBindings(),
 		driver.releaseBindings(),
 		driver.artifactBindings(),
+		driver.releaseAssetBindings(),
 		driver.portabilityBindings(),
 		driver.conformanceBindings(),
 		driver.interruptionBindings(),
@@ -628,6 +632,12 @@ func (driver *Driver) executionBindings() []contract.StepBinding {
 		step(`^two live service sessions on separate ports$`, driver.twoServiceSessions),
 		step(`^each service child validates its inherited session$`, driver.validateInheritedSessions),
 		step(`^both inherited sessions remain valid$`, driver.requireInheritedSessionsValid),
+	}
+}
+
+// executionInheritanceBindings binds the inherited-session and later execution steps.
+func (driver *Driver) executionInheritanceBindings() []contract.StepBinding {
+	return []contract.StepBinding{
 		step(`^a valid inherited resource session$`, driver.inherited),
 		step(`^a guarded child exits successfully$`, driver.successfulChild),
 		step(`^the child exits successfully and the inherited session remains owned$`, driver.requirePreserved),
@@ -736,6 +746,12 @@ func (driver *Driver) publicCLIBindings() []contract.StepBinding {
 		step(`^status reports a privacy-safe coordination error instead of wrapped totals$`, driver.requireCompiledWaiterOverflowStatusV04),
 		step(`^root command help is requested$`, driver.rootHelp),
 		step(`^help lists the public command tree and exits successfully$`, driver.requireHelp),
+	}
+}
+
+// publicCLIHelpBindings binds the help and later public command-line steps.
+func (driver *Driver) publicCLIHelpBindings() []contract.StepBinding {
+	return []contract.StepBinding{
 		step(`^help expands HIPPO as Host Infrastructure Pressure and Process Orchestrator$`, driver.requireHIPPOExpansion),
 		step(`^each line of the help's exit block matches the exit-code reference$`, driver.requireHelpExitBlockMatchesReference),
 		step(`^release command help is requested$`, driver.releaseHelp),
@@ -775,6 +791,12 @@ func (driver *Driver) publicCLIBindings() []contract.StepBinding {
 		step(`^the removed TUI command is requested$`, driver.removedTUICommand),
 		step(`^the diagnostic names the removed command and exits with code 2$`, driver.requireRemovedTUIRefused),
 		step(`^an isolated shared root with no owned run or display annotation$`, driver.emptyCoordinationRoot),
+	}
+}
+
+// publicCLILabelBindings binds the run label and later public command-line steps.
+func (driver *Driver) publicCLILabelBindings() []contract.StepBinding {
+	return []contract.StepBinding{
 		step(`^run is requested with an explicit (empty|65 ASCII characters|a forward slash|a backward slash|a control character|dot-dot) display label$`, func(value string) error {
 			return driver.requestRunWithInvalidLabel(value)
 		}),
@@ -845,13 +867,18 @@ func (driver *Driver) releaseBindings() []contract.StepBinding {
 	}
 }
 
+// prepareV04Scenario binds a step that prepares the named v0.4 scenario with action.
+func (driver *Driver) prepareV04Scenario(name string, action func(string) error) func() error {
+	return func() error { return driver.prepareReservationScenarioV04(name, action) }
+}
+
+// assertV04Scenario binds a step that checks the named v0.4 scenario's recorded result.
+func (driver *Driver) assertV04Scenario(name string) func() error {
+	return func() error { return driver.requireReservationScenarioV04(name) }
+}
+
 func (driver *Driver) artifactBindings() []contract.StepBinding {
-	prepare := func(name string, action func(string) error) func() error {
-		return func() error { return driver.prepareReservationScenarioV04(name, action) }
-	}
-	assert := func(name string) func() error {
-		return func() error { return driver.requireReservationScenarioV04(name) }
-	}
+	prepare, assert := driver.prepareV04Scenario, driver.assertV04Scenario
 	return []contract.StepBinding{
 		step(`^four historical bootstrap generations$`, driver.historicalGenerations),
 		step(`^the current bootstrap generation runs$`, driver.runCurrentBootstrap),
@@ -883,6 +910,13 @@ func (driver *Driver) artifactBindings() []contract.StepBinding {
 		step(`^clean committed source shadowed by ignored global and repository-excluded Go files$`, prepare("release exact committed source", requireV04ReleaseExactSource)),
 		step(`^release binaries are built from the checkout identity$`, driver.exerciseReservationScenarioV04),
 		step(`^only exact committed source affects assets and isolated build state is removed$`, assert("release exact committed source")),
+	}
+}
+
+// releaseAssetBindings binds the release build, archive, and binary identity steps.
+func (driver *Driver) releaseAssetBindings() []contract.StepBinding {
+	prepare, assert := driver.prepareV04Scenario, driver.assertV04Scenario
+	return []contract.StepBinding{
 		step(`^host Go settings that name another toolchain and other build flags$`, prepare("release pinned toolchain", requireV04ReleasePinnedToolchain)),
 		step(`^its release binaries are built$`, driver.exerciseReservationScenarioV04),
 		step(`^every build runs with the go\.mod Go release and none of the host's Go settings$`, assert("release pinned toolchain")),
