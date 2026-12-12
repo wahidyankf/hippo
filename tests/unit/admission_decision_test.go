@@ -1,6 +1,7 @@
 package unit_test
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -84,14 +85,23 @@ func TestEveryAdmissionPathIsDecidedUnderBothWindows(t *testing.T) {
 	t.Parallel()
 
 	stableWarning := warningAdmissionSamples()
-	rows := []struct {
-		name       string
-		resolution policy.Resolution
-		class      policy.TaskClass
-		samples    []policy.Sample
-		window     policy.EvidenceWindow
-		want       policy.AdmissionPath
-	}{
+	rows := slices.Concat(snapshotAdmissionRows(stableWarning), samplingAdmissionRows(stableWarning))
+	everyAdmissionPathIsDecidedUnderBothWindowsStep1(t, rows)
+}
+
+// admissionPathRow is one admission decision: the inputs and the path they must take.
+type admissionPathRow struct {
+	name       string
+	resolution policy.Resolution
+	class      policy.TaskClass
+	samples    []policy.Sample
+	window     policy.EvidenceWindow
+	want       policy.AdmissionPath
+}
+
+// snapshotAdmissionRows are the decisions status makes from its two samples.
+func snapshotAdmissionRows(stableWarning []policy.Sample) []admissionPathRow {
+	return []admissionPathRow{
 		// Status's two samples: a normal state runs, anything else waits, a blocked disk cleans up.
 		{
 			"snapshot normal", admissionResolution(policy.LineageBalanced), policy.TaskEphemeral,
@@ -122,6 +132,12 @@ func TestEveryAdmissionPathIsDecidedUnderBothWindows(t *testing.T) {
 			"snapshot of a stable warning waits", admissionResolution(policy.LineageBalanced), policy.TaskEphemeral,
 			stableWarning, policy.WindowSnapshot, policy.AdmissionWait,
 		},
+	}
+}
+
+// samplingAdmissionRows are the decisions run makes from its sampling window.
+func samplingAdmissionRows(stableWarning []policy.Sample) []admissionPathRow {
+	return []admissionPathRow{
 		// Run's samples: consecutive safe samples run, a stable warning is degraded, the rest wait.
 		{
 			"sampling normal", admissionResolution(policy.LineageBalanced), policy.TaskEphemeral,
@@ -180,19 +196,10 @@ func TestEveryAdmissionPathIsDecidedUnderBothWindows(t *testing.T) {
 			stableWarning[:len(stableWarning)-1], policy.WindowSampling, policy.AdmissionWait,
 		},
 	}
-	everyAdmissionPathIsDecidedUnderBothWindowsStep1(t, rows)
 }
 
 // everyAdmissionPathIsDecidedUnderBothWindowsStep1 is one step of TestEveryAdmissionPathIsDecidedUnderBothWindows.
-func everyAdmissionPathIsDecidedUnderBothWindowsStep1(t *testing.T, rows []struct {
-	name       string
-	resolution policy.Resolution
-	class      policy.TaskClass
-	samples    []policy.Sample
-	window     policy.EvidenceWindow
-	want       policy.AdmissionPath
-},
-) {
+func everyAdmissionPathIsDecidedUnderBothWindowsStep1(t *testing.T, rows []admissionPathRow) {
 	t.Helper()
 
 	for _, row := range rows {

@@ -46,12 +46,7 @@ func TestLinuxCollectorUsesCgroupCapacityAndAllowsNoSwap(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if reading.Sample.Platform != "linux" ||
-		reading.Sample.EffectiveMemoryLimitBytes != 4*policy.GiB ||
-		reading.Sample.AvailableMemoryBytes == nil ||
-		*reading.Sample.AvailableMemoryBytes != 3*policy.GiB ||
-		reading.Sample.AvailableParallelism != 2 ||
-		reading.Sample.SwapState != "unavailable" {
+	if linuxCollectorUsesCgroupCapacityAndAllowsNoSwapMismatch1(reading) || linuxCollectorUsesCgroupCapacityAndAllowsNoSwapMismatch2(reading) {
 		t.Fatalf("unexpected Linux sample %+v", reading.Sample)
 	}
 
@@ -61,6 +56,20 @@ func TestLinuxCollectorUsesCgroupCapacityAndAllowsNoSwap(t *testing.T) {
 	if err != nil || second.Sample.CPUUtilizationPercent == nil || *second.Sample.CPUUtilizationPercent != 25 {
 		t.Fatalf("unexpected Linux CPU sample %+v error=%v", second.Sample, err)
 	}
+}
+
+// linuxCollectorUsesCgroupCapacityAndAllowsNoSwapMismatch1 reports whether one part of a TestLinuxCollectorUsesCgroupCapacityAndAllowsNoSwap check fails.
+func linuxCollectorUsesCgroupCapacityAndAllowsNoSwapMismatch1(reading host.Reading) bool {
+	return reading.Sample.Platform != "linux" ||
+		reading.Sample.EffectiveMemoryLimitBytes != 4*policy.GiB ||
+		reading.Sample.AvailableMemoryBytes == nil
+}
+
+// linuxCollectorUsesCgroupCapacityAndAllowsNoSwapMismatch2 reports whether one part of a TestLinuxCollectorUsesCgroupCapacityAndAllowsNoSwap check fails.
+func linuxCollectorUsesCgroupCapacityAndAllowsNoSwapMismatch2(reading host.Reading) bool {
+	return *reading.Sample.AvailableMemoryBytes != 3*policy.GiB ||
+		reading.Sample.AvailableParallelism != 2 ||
+		reading.Sample.SwapState != "unavailable"
 }
 
 func TestLinuxCollectorExcludesInactiveFileCacheFromCgroupUsage(t *testing.T) {

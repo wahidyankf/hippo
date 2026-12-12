@@ -2,13 +2,11 @@ package main
 
 import (
 	"bufio"
-	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path"
 	"sort"
-	"strconv"
 	"strings"
 )
 
@@ -96,32 +94,17 @@ func countPackages(input io.Reader, selected map[string]bool) (map[string]statem
 	blocks := map[string]coverageBlock{}
 	scanner := bufio.NewScanner(input)
 	for scanner.Scan() {
-		fields := strings.Fields(scanner.Text())
-		if len(fields) != 3 || fields[0] == "mode:" {
-			continue
-		}
-		location := fields[0]
-		colon := strings.LastIndex(location, ":")
-		if colon < 0 {
+		fields, location, colon, ok := coverageLocation(scanner.Text())
+		if !ok {
 			continue
 		}
 		owner := path.Dir(location[:colon])
 		if !selected[owner] {
 			continue
 		}
-		statements, err := strconv.Atoi(fields[1])
-		if err != nil {
+		if err := addCoverageBlock(blocks, location, fields); err != nil {
 			return nil, err
 		}
-		count, err := strconv.Atoi(fields[2])
-		if err != nil {
-			return nil, err
-		}
-		block, exists := blocks[location]
-		if exists && block.statements != statements {
-			return nil, errors.New("inconsistent coverage block statement count for " + location)
-		}
-		blocks[location] = coverageBlock{statements: statements, covered: block.covered || count > 0}
 		owners[location] = owner
 	}
 	return countPackagesStep1(scanner, blocks, owners)

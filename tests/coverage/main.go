@@ -133,34 +133,52 @@ func countCoverage(input io.Reader, selected map[string]bool) (statementCoverage
 	blocks := map[string]coverageBlock{}
 	scanner := bufio.NewScanner(input)
 	for scanner.Scan() {
-		fields := strings.Fields(scanner.Text())
-		if len(fields) != 3 || fields[0] == "mode:" {
-			continue
-		}
-		location := fields[0]
-		colon := strings.LastIndex(location, ":")
-		if colon < 0 {
+		fields, location, colon, ok := coverageLocation(scanner.Text())
+		if !ok {
 			continue
 		}
 		matched := countCoverageStep2(location, colon, selected, matchedFiles)
 		if !matched {
 			continue
 		}
-		statements, err := strconv.Atoi(fields[1])
-		if err != nil {
+		if err := addCoverageBlock(blocks, location, fields); err != nil {
 			return statementCoverage{}, err
 		}
-		count, err := strconv.Atoi(fields[2])
-		if err != nil {
-			return statementCoverage{}, err
-		}
-		block, exists := blocks[location]
-		if exists && block.statements != statements {
-			return statementCoverage{}, errors.New("inconsistent coverage block statement count for " + location)
-		}
-		blocks[location] = coverageBlock{statements: statements, covered: block.covered || count > 0}
 	}
 	return countCoverageStep1(scanner, selected, matchedFiles, blocks, counts)
+}
+
+// coverageLocation splits one profile line into its fields, its block location, and the index of the colon that
+// ends the file name. It reports false for the mode line and any line that names no block.
+func coverageLocation(text string) ([]string, string, int, bool) {
+	fields := strings.Fields(text)
+	if len(fields) != 3 || fields[0] == "mode:" {
+		return nil, "", 0, false
+	}
+	location := fields[0]
+	colon := strings.LastIndex(location, ":")
+	if colon < 0 {
+		return nil, "", 0, false
+	}
+	return fields, location, colon, true
+}
+
+// addCoverageBlock records one profile block, counting it once however many test binaries record it.
+func addCoverageBlock(blocks map[string]coverageBlock, location string, fields []string) error {
+	statements, err := strconv.Atoi(fields[1])
+	if err != nil {
+		return err
+	}
+	count, err := strconv.Atoi(fields[2])
+	if err != nil {
+		return err
+	}
+	block, exists := blocks[location]
+	if exists && block.statements != statements {
+		return errors.New("inconsistent coverage block statement count for " + location)
+	}
+	blocks[location] = coverageBlock{statements: statements, covered: block.covered || count > 0}
+	return nil
 }
 
 // countCoverageStep2 is one step of countCoverage.

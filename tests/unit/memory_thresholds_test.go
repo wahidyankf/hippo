@@ -1,6 +1,7 @@
 package unit_test
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -42,14 +43,21 @@ func thresholdPolicy() policy.Policy {
 // percent, and an absent percent keeps the legacy bound.
 func TestMemoryThresholdsReplaceLegacyBounds(t *testing.T) {
 	t.Parallel()
-	withWarning, withCritical := memoryThresholdsReplaceLegacyBoundsStep2()
-	cases := []struct {
-		name   string
-		policy func() policy.Policy
-		sample func() policy.Sample
-		state  policy.State
-		reason string
-	}{
+	memoryThresholdsReplaceLegacyBoundsStep1(t, slices.Concat(memoryWarningThresholdCases(), memoryCriticalThresholdCases()))
+}
+
+// memoryThresholdCase is one row of the percent matrix.
+type memoryThresholdCase struct {
+	name   string
+	policy func() policy.Policy
+	sample func() policy.Sample
+	state  policy.State
+	reason string
+}
+
+// memoryWarningThresholdCases are the rows for the warning percent, its floor, and the legacy bound.
+func memoryWarningThresholdCases() []memoryThresholdCase {
+	return []memoryThresholdCase{
 		{
 			name:   "legacy without a percent stays normal above the fixed warning",
 			policy: thresholdPolicy,
@@ -97,62 +105,57 @@ func TestMemoryThresholdsReplaceLegacyBounds(t *testing.T) {
 			},
 			state: policy.StateWarning, reason: "memory-warning",
 		},
+	}
+}
+
+// memoryCriticalThresholdCases are the rows for the critical percent.
+func memoryCriticalThresholdCases() []memoryThresholdCase {
+	// Every row holds the critical percent at five.
+	critical := func() policy.Policy {
+		assessment := thresholdPolicy()
+		assessment.CriticalMemoryPercent = 5
+
+		return assessment
+	}
+	return []memoryThresholdCase{
 		{
 			name:   "critical percent replaces the fixed critical floor",
-			policy: func() policy.Policy { return withCritical(5) },
+			policy: critical,
 			sample: func() policy.Sample { return thresholdHost(16*policy.GiB, policy.GiB) },
 			state:  policy.StateWarning, reason: "memory-warning",
 		},
 		{
 			name:   "critical percent fires below the percent of the limit",
-			policy: func() policy.Policy { return withCritical(5) },
+			policy: critical,
 			sample: func() policy.Sample { return thresholdHost(16*policy.GiB, policy.GiB/2) },
 			state:  policy.StateCritical, reason: "memory-critical",
 		},
 		{
 			name:   "critical percent rounds up to whole bytes",
-			policy: func() policy.Policy { return withCritical(5) },
+			policy: critical,
 			sample: func() policy.Sample { return thresholdHost(16*policy.GiB, 858993459) },
 			state:  policy.StateCritical, reason: "memory-critical",
 		},
 		{
 			name:   "critical percent stays normal at its ceiling",
-			policy: func() policy.Policy { return withCritical(5) },
+			policy: critical,
 			sample: func() policy.Sample { return thresholdHost(16*policy.GiB, 858993460) },
 			state:  policy.StateWarning, reason: "memory-warning",
 		},
 	}
-	memoryThresholdsReplaceLegacyBoundsStep1(t, cases)
 }
 
-// memoryThresholdsReplaceLegacyBoundsStep2 is one step of TestMemoryThresholdsReplaceLegacyBounds.
-func memoryThresholdsReplaceLegacyBoundsStep2() (func(percent, floorMiB float64) policy.Policy, func(percent float64) policy.Policy) {
-	withWarning := func(percent, floorMiB float64) policy.Policy {
-		assessment := thresholdPolicy()
-		assessment.WarningMemoryPercent = percent
-		assessment.WarningMemoryFloorBytes = int64(floorMiB * float64(policy.MiB))
+// withWarning is the threshold policy with a warning percent and floor.
+func withWarning(percent, floorMiB float64) policy.Policy {
+	assessment := thresholdPolicy()
+	assessment.WarningMemoryPercent = percent
+	assessment.WarningMemoryFloorBytes = int64(floorMiB * float64(policy.MiB))
 
-		return assessment
-	}
-	withCritical := func(percent float64) policy.Policy {
-		assessment := thresholdPolicy()
-		assessment.CriticalMemoryPercent = percent
-
-		return assessment
-	}
-
-	return withWarning, withCritical
+	return assessment
 }
 
 // memoryThresholdsReplaceLegacyBoundsStep1 is one step of TestMemoryThresholdsReplaceLegacyBounds.
-func memoryThresholdsReplaceLegacyBoundsStep1(t *testing.T, cases []struct {
-	name   string
-	policy func() policy.Policy
-	sample func() policy.Sample
-	state  policy.State
-	reason string
-},
-) {
+func memoryThresholdsReplaceLegacyBoundsStep1(t *testing.T, cases []memoryThresholdCase) {
 	t.Helper()
 
 	for _, testCase := range cases {
@@ -253,7 +256,11 @@ type swapGateCase struct {
 
 // swapGateCases is the pressure matrix the swap-gate test walks.
 func swapGateCases() []swapGateCase {
-	pressure, compressorFailed, psi := swapGateCasesStep1()
+	return slices.Concat(swapGateRateCases(), swapGatePressureCases())
+}
+
+// swapGateRateCases are the cases where the swap-out rate rules are waived or kept.
+func swapGateRateCases() []swapGateCase {
 	return []swapGateCase{
 		{
 			name: "swap-out pressure within the multiple is waived",
@@ -281,6 +288,14 @@ func swapGateCases() []swapGateCase {
 			sample:   func() []policy.Sample { return swapOutGrowth(swapUnreadableHost()) },
 			multiple: 2, state: policy.StateWarning, reason: "swap-warning",
 		},
+	}
+}
+
+// swapGatePressureCases are the cases where other pressure stays decisive within the multiple, and the
+// edges that keep the legacy rules.
+func swapGatePressureCases() []swapGateCase {
+	pressure, compressorFailed, psi := swapGateCasesStep1()
+	return []swapGateCase{
 		{
 			name: "critical PSI stays critical within the multiple",
 			sample: func() []policy.Sample {

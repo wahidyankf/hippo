@@ -199,13 +199,11 @@ type swapAssessmentCase struct {
 
 // swapAssessmentCases is the pressure matrix the assessment test walks.
 func swapAssessmentCases() []swapAssessmentCase {
-	psi := func(some, full float64) func(policy.Sample) policy.Sample {
-		return func(sample policy.Sample) policy.Sample {
-			sample.MemoryPSISomeAvg10 = new(some)
-			sample.MemoryPSIFullAvg10 = new(full)
-			return sample
-		}
-	}
+	return slices.Concat(swapAssessmentAllowanceCases(), swapAssessmentPSICases())
+}
+
+// swapAssessmentAllowanceCases are the cases where the swap allowance alone decides the state.
+func swapAssessmentAllowanceCases() []swapAssessmentCase {
 	return []swapAssessmentCase{
 		{
 			name: "within the allowance the counted memory keeps the host normal",
@@ -244,6 +242,24 @@ func swapAssessmentCases() []swapAssessmentCase {
 			counting: true, state: policy.StateNormal, reason: "normal",
 			advisories: []string{"swap-over-allowance"},
 		},
+	}
+}
+
+// swapAssessmentPSICases are the cases where PSI or the swap-out rate takes part.
+func swapAssessmentPSICases() []swapAssessmentCase {
+	return slices.Concat(swapAssessmentPSIBandCases(), swapAssessmentRateCases())
+}
+
+// swapAssessmentPSIBandCases are the cases where a PSI band decides the state.
+func swapAssessmentPSIBandCases() []swapAssessmentCase {
+	psi := func(some, full float64) func(policy.Sample) policy.Sample {
+		return func(sample policy.Sample) policy.Sample {
+			sample.MemoryPSISomeAvg10 = new(some)
+			sample.MemoryPSIFullAvg10 = new(full)
+			return sample
+		}
+	}
+	return []swapAssessmentCase{
 		{
 			name: "PSI warning band is ignored within the allowance",
 			sample: func() []policy.Sample {
@@ -280,6 +296,19 @@ func swapAssessmentCases() []swapAssessmentCase {
 			},
 			counting: true, state: policy.StateCritical, reason: "memory-psi",
 		},
+	}
+}
+
+// swapAssessmentRateCases are the cases where the swap-out rate rules apply or are left unassessed.
+func swapAssessmentRateCases() []swapAssessmentCase {
+	psi := func(some, full float64) func(policy.Sample) policy.Sample {
+		return func(sample policy.Sample) policy.Sample {
+			sample.MemoryPSISomeAvg10 = new(some)
+			sample.MemoryPSIFullAvg10 = new(full)
+			return sample
+		}
+	}
+	return []swapAssessmentCase{
 		{
 			name: "readable PSI leaves swap-out growth unassessed while counting",
 			sample: func() []policy.Sample {

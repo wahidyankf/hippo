@@ -1,6 +1,7 @@
 package architecture_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -9,9 +10,18 @@ import (
 // seen to fail on a violation without touching the real tree.
 func TestLayerRulesRejectEachForbiddenEdge(t *testing.T) {
 	t.Parallel()
-	cases := []struct {
-		name, directory, file, source, rejection string
-	}{
+	cases := slices.Concat(coreLayerRuleCases(), adapterLayerRuleCases())
+	layerRulesRejectEachForbiddenEdgeStep1(t, cases)
+}
+
+// layerRuleCase plants one edge in a synthetic file; rejection is the text the layer model must report, or empty when it must accept it.
+type layerRuleCase struct {
+	name, directory, file, source, rejection string
+}
+
+// coreLayerRuleCases are the edges out of the domain and application layers.
+func coreLayerRuleCases() []layerRuleCase {
+	return []layerRuleCase{
 		{
 			"domain reaches the file system", "internal/domain/coordination", "a.go",
 			"package coordination\nimport \"os\"\n", "host capability os",
@@ -48,6 +58,12 @@ func TestLayerRulesRejectEachForbiddenEdge(t *testing.T) {
 			"application test reads the clock", "internal/application", "a_test.go",
 			"package application_test\nimport \"time\"\nvar _ = time.Now\n", "",
 		},
+	}
+}
+
+// adapterLayerRuleCases are the edges out of the adapters, the entries, and unlayered packages.
+func adapterLayerRuleCases() []layerRuleCase {
+	return []layerRuleCase{
 		{
 			"inbound adapter imports an outbound adapter", "internal/adapters/cli", "a.go",
 			"package cli\nimport \"" + modulePath + "/internal/adapters/evidence\"\n", "inbound adapter imports outbound",
@@ -106,18 +122,10 @@ func TestLayerRulesRejectEachForbiddenEdge(t *testing.T) {
 		},
 		{"file in a package with no layer", "internal/adapters/fresh", "a.go", "package fresh\n", "has no layer"},
 	}
-	layerRulesRejectEachForbiddenEdgeStep1(t, cases)
 }
 
 // layerRulesRejectEachForbiddenEdgeStep1 is one step of TestLayerRulesRejectEachForbiddenEdge.
-func layerRulesRejectEachForbiddenEdgeStep1(t *testing.T, cases []struct {
-	name      string
-	directory string
-	file      string
-	source    string
-	rejection string
-},
-) {
+func layerRulesRejectEachForbiddenEdgeStep1(t *testing.T, cases []layerRuleCase) {
 	t.Helper()
 
 	for _, row := range cases {
