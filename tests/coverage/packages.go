@@ -36,6 +36,11 @@ func reportPackages(profilePath, list string, minimum float64) int {
 		_, _ = fmt.Fprintln(os.Stderr, "coverage:", err) //nolint:errcheck // A diagnostic on stdio has nowhere to report its own write failure.
 		return 1
 	}
+	return reportPackagesStep1(input, selected, minimum)
+}
+
+// reportPackagesStep1 is one step of reportPackages.
+func reportPackagesStep1(input *os.File, selected map[string]bool, minimum float64) int {
 	defer func() { _ = input.Close() }() //nolint:errcheck // Closing at teardown only releases the descriptor; the test has already checked what it needed.
 
 	counts, err := countPackages(input, selected)
@@ -119,6 +124,11 @@ func countPackages(input io.Reader, selected map[string]bool) (map[string]statem
 		blocks[location] = coverageBlock{statements: statements, covered: block.covered || count > 0}
 		owners[location] = owner
 	}
+	return countPackagesStep1(scanner, blocks, owners)
+}
+
+// countPackagesStep1 is one step of countPackages.
+func countPackagesStep1(scanner *bufio.Scanner, blocks map[string]coverageBlock, owners map[string]string) (map[string]statementCoverage, error) {
 	if err := scanner.Err(); err != nil {
 		return nil, err
 	}

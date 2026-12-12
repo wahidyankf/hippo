@@ -318,6 +318,14 @@ func TestTierReservationPlanningAndIdleBurst(t *testing.T) {
 		session.Requested != (guard.ReservationVector{CPU: 4, MemoryBytes: 8 * policy.GiB}) {
 		t.Fatalf("idle heavy allocation = %+v error=%v", session, err)
 	}
+	tierReservationPlanningAndIdleBurstStep1(t, root, session, plan)
+}
+
+// tierReservationPlanningAndIdleBurstStep1 is one step of TestTierReservationPlanningAndIdleBurst.
+func tierReservationPlanningAndIdleBurstStep1(t *testing.T, root string, session *guard.Session, plan coordination.ReservationPlan) {
+	t.Helper()
+
+	var err error
 	// Metadata-backed status preserves both the tier bounds and the actual
 	// immutable ledger allocation.
 	if err = guard.ReleaseReservation(root, session); err != nil {
@@ -382,6 +390,13 @@ func TestReservationLedgerCountsEveryClassAndReusesInheritance(t *testing.T) {
 	if err != nil || totals.ActiveOwners != 3 || totals.Service != 1 || totals.Ephemeral != 1 || totals.Transactional != 1 || totals.Allocated.CPU != 3 {
 		t.Fatalf("unexpected totals %+v error=%v", totals, err)
 	}
+	reservationLedgerCountsEveryClassAndReusesInheritanceStep1(t, root, sessions, plan, totals)
+}
+
+// reservationLedgerCountsEveryClassAndReusesInheritanceStep1 is one step of TestReservationLedgerCountsEveryClassAndReusesInheritance.
+func reservationLedgerCountsEveryClassAndReusesInheritanceStep1(t *testing.T, root string, sessions []*guard.Session, plan guard.ReservationPlan, totals guard.ReservationTotals) {
+	t.Helper()
+
 	inherited, err := runtimewiring.AcquireReservation(context.Background(), root, sessions[1].Token, policy.TaskEphemeral, "minimal", "", fixedPlan(4, policy.GiB, 4, policy.GiB), 20, 0)
 	if err != nil || inherited == nil || !inherited.Inherited || inherited.Allocation != plan.Allocated {
 		t.Fatalf("inheritance expanded or failed: %+v error=%v", inherited, err)
@@ -763,6 +778,16 @@ func TestPressureVictimOrderingNeverSelectsTransactional(t *testing.T) {
 	if err != nil || !selected || victim.Token != ephemeral.Token {
 		t.Fatalf("first victim=%+v selected=%v error=%v", victim, selected, err)
 	}
+	pressureVictimOrderingNeverSelectsTransactionalStep1(t, root, ephemeral, service)
+}
+
+// pressureVictimOrderingNeverSelectsTransactionalStep1 is one step of TestPressureVictimOrderingNeverSelectsTransactional.
+func pressureVictimOrderingNeverSelectsTransactionalStep1(t *testing.T, root string, ephemeral, service *guard.Session) {
+	t.Helper()
+
+	var victim guard.ReservationOwner
+	var selected bool
+	var err error
 	if err = guard.ReleaseReservation(root, ephemeral); err != nil {
 		t.Fatal(err)
 	}
@@ -834,36 +859,48 @@ func TestEachShedWritesItsV084LedgerCode(t *testing.T) {
 	t.Parallel()
 
 	for _, row := range legacyShedCauses[1:] {
-		t.Run("sheddingExitCode "+strconv.Itoa(row.code), func(t *testing.T) {
-			t.Parallel()
-
-			root := t.TempDir()
-			session := acquireReservation(t, root, policy.TaskEphemeral, fixedPlan(1, 256*policy.MiB, 4, policy.GiB))
-			defer func() { _ = guard.ReleaseReservation(root, session) }() //nolint:errcheck // Teardown after the assertions; the code under test may already have released it.
-			if err := guard.ActivateReservation(root, session, 10_000); err != nil {
-				t.Fatal(err)
-			}
-			victim, selected, err := guard.SelectPressureVictim(root, row.cause)
-			if err != nil || !selected || victim.SheddingCause != row.cause {
-				t.Fatalf("victim=%+v selected=%v error=%v, want it shed for cause %d", victim, selected, err, row.cause)
-			}
-
-			data, err := os.ReadFile(filepath.Join(root, "reservations.json"))
-			if err != nil {
-				t.Fatal(err)
-			}
-			var ledger struct {
-				Owners []struct {
-					Shedding bool `json:"shedding"`
-					Code     int  `json:"sheddingExitCode"`
-				} `json:"owners"`
-			}
-			if err = json.Unmarshal(data, &ledger); err != nil || len(ledger.Owners) != 1 ||
-				!ledger.Owners[0].Shedding || ledger.Owners[0].Code != row.code {
-				t.Fatalf("ledger %s (%v), want one shedding owner recording sheddingExitCode %d", data, err, row.code)
-			}
-		})
+		eachShedWritesItsV084LedgerCodeStep1(t, row)
 	}
+}
+
+// eachShedWritesItsV084LedgerCodeStep1 is one step of TestEachShedWritesItsV084LedgerCode.
+func eachShedWritesItsV084LedgerCodeStep1(t *testing.T, row struct {
+	cause  guard.ShedCause
+	code   int
+	reason policy.Reason
+},
+) {
+	t.Helper()
+
+	t.Run("sheddingExitCode "+strconv.Itoa(row.code), func(t *testing.T) {
+		t.Parallel()
+
+		root := t.TempDir()
+		session := acquireReservation(t, root, policy.TaskEphemeral, fixedPlan(1, 256*policy.MiB, 4, policy.GiB))
+		defer func() { _ = guard.ReleaseReservation(root, session) }() //nolint:errcheck // Teardown after the assertions; the code under test may already have released it.
+		if err := guard.ActivateReservation(root, session, 10_000); err != nil {
+			t.Fatal(err)
+		}
+		victim, selected, err := guard.SelectPressureVictim(root, row.cause)
+		if err != nil || !selected || victim.SheddingCause != row.cause {
+			t.Fatalf("victim=%+v selected=%v error=%v, want it shed for cause %d", victim, selected, err, row.cause)
+		}
+
+		data, err := os.ReadFile(filepath.Join(root, "reservations.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var ledger struct {
+			Owners []struct {
+				Shedding bool `json:"shedding"`
+				Code     int  `json:"sheddingExitCode"`
+			} `json:"owners"`
+		}
+		if err = json.Unmarshal(data, &ledger); err != nil || len(ledger.Owners) != 1 ||
+			!ledger.Owners[0].Shedding || ledger.Owners[0].Code != row.code {
+			t.Fatalf("ledger %s (%v), want one shedding owner recording sheddingExitCode %d", data, err, row.code)
+		}
+	})
 }
 
 func TestALedgerShedCauseOutsideStorageAndPressureFailsAdmissionClosed(t *testing.T) {

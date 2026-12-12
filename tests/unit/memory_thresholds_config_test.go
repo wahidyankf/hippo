@@ -34,6 +34,38 @@ func TestMemoryPolicyConfigurationIsSchemaThreeOnly(t *testing.T) {
 	if loaded.Coordination.SwapUsedMaxMultiple != 2 {
 		t.Fatalf("swap multiple = %v, want 2", loaded.Coordination.SwapUsedMaxMultiple)
 	}
+	memoryPolicyConfigurationIsSchemaThreeOnlyStep2(t, loadThresholds)
+	memoryPolicyConfigurationIsSchemaThreeOnlyStep1(t, loadThresholds)
+}
+
+// memoryPolicyConfigurationIsSchemaThreeOnlyStep1 is one step of TestMemoryPolicyConfigurationIsSchemaThreeOnly.
+func memoryPolicyConfigurationIsSchemaThreeOnlyStep1(t *testing.T, loadThresholds func(block, multiple string) (resourceconfig.Result, error)) {
+	t.Helper()
+
+	if _, err := loadThresholds(`"warningPercent":25,"warningPct":10`, "2"); err == nil ||
+		!strings.Contains(err.Error(), `unknown field "warningPct"`) {
+		t.Fatalf("error = %v, want the unknown field refusal", err)
+	}
+
+	schemaTwo := `{"schemaVersion":2,"coordination":{"memoryPolicy":{"warningPercent":25}}}`
+	if _, err := resourceconfig.Load(writeConfig(t, schemaTwo), true); err == nil ||
+		!strings.Contains(err.Error(), "memoryPolicy requires schema 3") {
+		t.Fatalf("schema two memoryPolicy error = %v, want the schema-three refusal", err)
+	}
+	schemaTwoMultiple := `{"schemaVersion":2,"coordination":{"swapUsedMaxMultiple":0.5}}`
+	if _, err := resourceconfig.Load(writeConfig(t, schemaTwoMultiple), true); err == nil ||
+		!strings.Contains(err.Error(), "swapUsedMaxMultiple requires schema 3") {
+		t.Fatalf("schema two swapUsedMaxMultiple error = %v, want the schema-three refusal", err)
+	}
+	schemaTwoOff := `{"schemaVersion":2,"coordination":{"swapUsedMaxMultiple":0}}`
+	if _, err := resourceconfig.Load(writeConfig(t, schemaTwoOff), true); err == nil {
+		t.Fatal("schema two accepted a meaningless swapUsedMaxMultiple")
+	}
+}
+
+// memoryPolicyConfigurationIsSchemaThreeOnlyStep2 is one step of TestMemoryPolicyConfigurationIsSchemaThreeOnly.
+func memoryPolicyConfigurationIsSchemaThreeOnlyStep2(t *testing.T, loadThresholds func(block, multiple string) (resourceconfig.Result, error)) {
+	t.Helper()
 
 	partial, err := loadThresholds(`"warningPercent":25`, "0.5")
 	if err != nil {
@@ -83,26 +115,6 @@ func TestMemoryPolicyConfigurationIsSchemaThreeOnly(t *testing.T) {
 				t.Fatalf("error = %v, want %q", err, testCase.message)
 			}
 		})
-	}
-
-	if _, err := loadThresholds(`"warningPercent":25,"warningPct":10`, "2"); err == nil ||
-		!strings.Contains(err.Error(), `unknown field "warningPct"`) {
-		t.Fatalf("error = %v, want the unknown field refusal", err)
-	}
-
-	schemaTwo := `{"schemaVersion":2,"coordination":{"memoryPolicy":{"warningPercent":25}}}`
-	if _, err := resourceconfig.Load(writeConfig(t, schemaTwo), true); err == nil ||
-		!strings.Contains(err.Error(), "memoryPolicy requires schema 3") {
-		t.Fatalf("schema two memoryPolicy error = %v, want the schema-three refusal", err)
-	}
-	schemaTwoMultiple := `{"schemaVersion":2,"coordination":{"swapUsedMaxMultiple":0.5}}`
-	if _, err := resourceconfig.Load(writeConfig(t, schemaTwoMultiple), true); err == nil ||
-		!strings.Contains(err.Error(), "swapUsedMaxMultiple requires schema 3") {
-		t.Fatalf("schema two swapUsedMaxMultiple error = %v, want the schema-three refusal", err)
-	}
-	schemaTwoOff := `{"schemaVersion":2,"coordination":{"swapUsedMaxMultiple":0}}`
-	if _, err := resourceconfig.Load(writeConfig(t, schemaTwoOff), true); err == nil {
-		t.Fatal("schema two accepted a meaningless swapUsedMaxMultiple")
 	}
 }
 

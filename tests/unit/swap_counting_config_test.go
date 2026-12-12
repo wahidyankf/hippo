@@ -77,6 +77,15 @@ func TestSwapCountingConfigurationIsSchemaThreeOnly(t *testing.T) {
 	if err != nil || !loaded.Coordination.CountSwap {
 		t.Fatalf("schema three countSwap true: CountSwap=%v err=%v", loaded.Coordination.CountSwap, err)
 	}
+	swapCountingConfigurationIsSchemaThreeOnlyStep1(t, loadWith)
+}
+
+// swapCountingConfigurationIsSchemaThreeOnlyStep1 is one step of TestSwapCountingConfigurationIsSchemaThreeOnly.
+func swapCountingConfigurationIsSchemaThreeOnlyStep1(t *testing.T, loadWith func(countSwap string) (resourceconfig.Result, error)) {
+	t.Helper()
+
+	var loaded resourceconfig.Result
+	var err error
 	loaded, err = loadWith("false")
 	if err != nil || loaded.Coordination.CountSwap {
 		t.Fatalf("schema three countSwap false: CountSwap=%v err=%v", loaded.Coordination.CountSwap, err)

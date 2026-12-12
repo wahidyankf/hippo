@@ -21,6 +21,13 @@ func TestPublishedOutcomesMatchTheOutcomeList(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	publishedOutcomesMatchTheOutcomeListStep1(t, document)
+}
+
+// publishedOutcomesMatchTheOutcomeListStep1 is one step of TestPublishedOutcomesMatchTheOutcomeList.
+func publishedOutcomesMatchTheOutcomeListStep1(t *testing.T, document []byte) {
+	t.Helper()
+
 	section := regexp.MustCompile("(?s)`outcome` is one of these values, and no other:\n(.*?)\n\n").FindSubmatch(document)
 	if section == nil {
 		t.Fatal("json-schemas.md no longer lists the values `outcome` can take")

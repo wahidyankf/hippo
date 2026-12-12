@@ -220,6 +220,11 @@ func clockViolations(file *ast.File) []string {
 			}
 		}
 	}
+	return clockViolationsStep1(timeName, file)
+}
+
+// clockViolationsStep1 is one step of clockViolations.
+func clockViolationsStep1(timeName string, file *ast.File) []string {
 	if timeName == "" || timeName == "_" {
 		return nil
 	}
@@ -285,6 +290,13 @@ func walkModule(t *testing.T, visit func(name string, source []byte) error) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	walkModuleStep1(t, root, visit)
+}
+
+// walkModuleStep1 is one step of walkModule.
+func walkModuleStep1(t *testing.T, root *os.Root, visit func(name string, source []byte) error) {
+	t.Helper()
+
 	t.Cleanup(func() {
 		if closeError := root.Close(); closeError != nil {
 			t.Error(closeError)

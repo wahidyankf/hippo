@@ -107,6 +107,13 @@ func TestProductionDependencies(t *testing.T) {
 			t.Errorf("required migrated package %s: %v", owner, err)
 		}
 	}
+	productionDependenciesStep1(t, root)
+}
+
+// productionDependenciesStep1 is one step of TestProductionDependencies.
+func productionDependenciesStep1(t *testing.T, root *os.Root) {
+	t.Helper()
+
 	for _, tree := range []string{"internal", "cmd"} {
 		err := fs.WalkDir(root.FS(), tree, func(name string, entry fs.DirEntry, walkError error) error {
 			if walkError != nil {

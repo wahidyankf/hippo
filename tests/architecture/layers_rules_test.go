@@ -106,6 +106,20 @@ func TestLayerRulesRejectEachForbiddenEdge(t *testing.T) {
 		},
 		{"file in a package with no layer", "internal/adapters/fresh", "a.go", "package fresh\n", "has no layer"},
 	}
+	layerRulesRejectEachForbiddenEdgeStep1(t, cases)
+}
+
+// layerRulesRejectEachForbiddenEdgeStep1 is one step of TestLayerRulesRejectEachForbiddenEdge.
+func layerRulesRejectEachForbiddenEdgeStep1(t *testing.T, cases []struct {
+	name      string
+	directory string
+	file      string
+	source    string
+	rejection string
+},
+) {
+	t.Helper()
+
 	for _, row := range cases {
 		t.Run(row.name, func(t *testing.T) {
 			t.Parallel()

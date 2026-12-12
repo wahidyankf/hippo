@@ -28,34 +28,12 @@ func run() int {
 	}
 
 	selected := map[string]bool{}
+	runStep2(files, selected, directories)
+	return runStep1(selected, profile, minimum)
+}
 
-	for file := range strings.SplitSeq(*files, ",") {
-		if cleaned := strings.TrimSpace(file); cleaned != "" {
-			selected[cleaned] = true
-		}
-	}
-
-	for directory := range strings.SplitSeq(*directories, ",") {
-		directory = strings.TrimSpace(directory)
-		if directory == "" {
-			continue
-		}
-
-		entries, readError := os.ReadDir(directory)
-		if readError != nil {
-			panic(readError)
-		}
-
-		for _, entry := range entries {
-			name := entry.Name()
-			if !entry.Type().IsRegular() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
-				continue
-			}
-
-			selected[directory+"/"+name] = true
-		}
-	}
-
+// runStep1 is one step of run.
+func runStep1(selected map[string]bool, profile *string, minimum *float64) int {
 	// Declaration-only files have no blocks in a Go coverage profile. Discover
 	// bodies rather than excluding filenames, so methods and global closures
 	// remain selected even when their bodies contain zero statements.
@@ -93,6 +71,36 @@ func run() int {
 	}
 
 	return 0
+}
+
+// runStep2 is one step of run.
+func runStep2(files *string, selected map[string]bool, directories *string) {
+	for file := range strings.SplitSeq(*files, ",") {
+		if cleaned := strings.TrimSpace(file); cleaned != "" {
+			selected[cleaned] = true
+		}
+	}
+
+	for directory := range strings.SplitSeq(*directories, ",") {
+		directory = strings.TrimSpace(directory)
+		if directory == "" {
+			continue
+		}
+
+		entries, readError := os.ReadDir(directory)
+		if readError != nil {
+			panic(readError)
+		}
+
+		for _, entry := range entries {
+			name := entry.Name()
+			if !entry.Type().IsRegular() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
+				continue
+			}
+
+			selected[directory+"/"+name] = true
+		}
+	}
 }
 
 func main() {
@@ -134,15 +142,7 @@ func countCoverage(input io.Reader, selected map[string]bool) (statementCoverage
 		if colon < 0 {
 			continue
 		}
-		path := location[:colon]
-		matched := false
-		for file := range selected {
-			if strings.HasSuffix(path, file) {
-				matched = true
-				matchedFiles[file] = true
-				break
-			}
-		}
+		matched := countCoverageStep2(location, colon, selected, matchedFiles)
 		if !matched {
 			continue
 		}
@@ -160,6 +160,26 @@ func countCoverage(input io.Reader, selected map[string]bool) (statementCoverage
 		}
 		blocks[location] = coverageBlock{statements: statements, covered: block.covered || count > 0}
 	}
+	return countCoverageStep1(scanner, selected, matchedFiles, blocks, counts)
+}
+
+// countCoverageStep2 is one step of countCoverage.
+func countCoverageStep2(location string, colon int, selected, matchedFiles map[string]bool) bool {
+	path := location[:colon]
+	matched := false
+	for file := range selected {
+		if strings.HasSuffix(path, file) {
+			matched = true
+			matchedFiles[file] = true
+			break
+		}
+	}
+
+	return matched
+}
+
+// countCoverageStep1 is one step of countCoverage.
+func countCoverageStep1(scanner *bufio.Scanner, selected, matchedFiles map[string]bool, blocks map[string]coverageBlock, counts statementCoverage) (statementCoverage, error) {
 	if err := scanner.Err(); err != nil {
 		return statementCoverage{}, err
 	}

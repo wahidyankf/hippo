@@ -34,19 +34,14 @@ func TestMacOSMetricParsers(t *testing.T) {
 	if host.ParseAvailableEstimate("System-wide memory free percentage: 999999999999999999999999999999999999%", 32*policy.GiB) != nil {
 		t.Fatal("overflowing memory percentage accepted")
 	}
+	macOSMetricParsersStep2(t)
+	macOSMetricParsersStep1(t)
+}
 
-	vmStats := host.ParseVMStat("Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages stored in compressor: 10.\nPages occupied by compressor: 5.\nSwapins: 3.\nSwapouts: 4.\n")
-	if vmStats == nil ||
-		vmStats.PageSizeBytes != 16_384 ||
-		vmStats.CompressorStoredPages != 10 ||
-		vmStats.CompressorOccupiedPages != 5 ||
-		vmStats.SwapIns != 3 ||
-		vmStats.SwapOuts != 4 {
-		t.Fatalf("unexpected vm stat %+v", vmStats)
-	}
-	if host.ParseVMStat("missing") != nil || host.ParseVMStat("page size of bad bytes") != nil || host.ParseVMStat("page size of 999999999999999999999999 bytes") != nil {
-		t.Fatal("malformed VM stat accepted")
-	}
+// macOSMetricParsersStep1 is one step of TestMacOSMetricParsers.
+func macOSMetricParsersStep1(t *testing.T) {
+	t.Helper()
+
 	if host.ParseVMStat("page size of 4096 bytes\nSwapouts: 1.\n") != nil {
 		t.Fatal("VM stat with missing counters accepted")
 	}
@@ -65,6 +60,24 @@ func TestMacOSMetricParsers(t *testing.T) {
 	}
 }
 
+// macOSMetricParsersStep2 is one step of TestMacOSMetricParsers.
+func macOSMetricParsersStep2(t *testing.T) {
+	t.Helper()
+
+	vmStats := host.ParseVMStat("Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages stored in compressor: 10.\nPages occupied by compressor: 5.\nSwapins: 3.\nSwapouts: 4.\n")
+	if vmStats == nil ||
+		vmStats.PageSizeBytes != 16_384 ||
+		vmStats.CompressorStoredPages != 10 ||
+		vmStats.CompressorOccupiedPages != 5 ||
+		vmStats.SwapIns != 3 ||
+		vmStats.SwapOuts != 4 {
+		t.Fatalf("unexpected vm stat %+v", vmStats)
+	}
+	if host.ParseVMStat("missing") != nil || host.ParseVMStat("page size of bad bytes") != nil || host.ParseVMStat("page size of 999999999999999999999999 bytes") != nil {
+		t.Fatal("malformed VM stat accepted")
+	}
+}
+
 func TestCPUParsersAndEvidenceRoot(t *testing.T) {
 	t.Parallel()
 
@@ -77,6 +90,12 @@ func TestCPUParsersAndEvidenceRoot(t *testing.T) {
 			t.Fatal("invalid CPU counters accepted")
 		}
 	}
+	cpuParsersAndEvidenceRootChecks(t)
+}
+
+// cpuParsersAndEvidenceRootChecks is the checks TestCPUParsersAndEvidenceRoot makes.
+func cpuParsersAndEvidenceRootChecks(t *testing.T) {
+	t.Helper()
 
 	if value := host.ParseProcessCPU("120.0 60.0 0.0", 12); value == nil || *value != 15 {
 		t.Fatalf("unexpected process CPU %v", value)

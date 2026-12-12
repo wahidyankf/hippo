@@ -23,6 +23,13 @@ func declaredTaskClasses(t *testing.T) []policy.TaskClass {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return declaredTaskClassesStep2(t, parsed)
+}
+
+// declaredTaskClassesStep2 is one step of declaredTaskClasses.
+func declaredTaskClassesStep2(t *testing.T, parsed *ast.File) []policy.TaskClass {
+	t.Helper()
+
 	var declared []policy.TaskClass
 	for _, declaration := range parsed.Decls {
 		group, isGroup := declaration.(*ast.GenDecl)
@@ -37,19 +44,28 @@ func declaredTaskClasses(t *testing.T) []policy.TaskClass {
 			if name, named := value.Type.(*ast.Ident); !named || name.Name != "TaskClass" {
 				continue
 			}
-			literal, isLiteral := value.Values[0].(*ast.BasicLit)
-			if !isLiteral || literal.Kind != token.STRING {
-				t.Fatalf("task class %s is not a string literal", value.Names[0].Name)
-			}
-			text, unquoteError := strconv.Unquote(literal.Value)
-			if unquoteError != nil {
-				t.Fatal(unquoteError)
-			}
+			text := declaredTaskClassesStep1(t, value)
 			declared = append(declared, policy.TaskClass(text))
 		}
 	}
 
 	return declared
+}
+
+// declaredTaskClassesStep1 is one step of declaredTaskClasses.
+func declaredTaskClassesStep1(t *testing.T, value *ast.ValueSpec) string {
+	t.Helper()
+
+	literal, isLiteral := value.Values[0].(*ast.BasicLit)
+	if !isLiteral || literal.Kind != token.STRING {
+		t.Fatalf("task class %s is not a string literal", value.Names[0].Name)
+	}
+	text, unquoteError := strconv.Unquote(literal.Value)
+	if unquoteError != nil {
+		t.Fatal(unquoteError)
+	}
+
+	return text
 }
 
 // TestTaskClassesListsEveryDeclaredClass holds the one member list to the

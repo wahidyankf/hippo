@@ -42,20 +42,7 @@ func thresholdPolicy() policy.Policy {
 // percent, and an absent percent keeps the legacy bound.
 func TestMemoryThresholdsReplaceLegacyBounds(t *testing.T) {
 	t.Parallel()
-
-	withWarning := func(percent, floorMiB float64) policy.Policy {
-		assessment := thresholdPolicy()
-		assessment.WarningMemoryPercent = percent
-		assessment.WarningMemoryFloorBytes = int64(floorMiB * float64(policy.MiB))
-
-		return assessment
-	}
-	withCritical := func(percent float64) policy.Policy {
-		assessment := thresholdPolicy()
-		assessment.CriticalMemoryPercent = percent
-
-		return assessment
-	}
+	withWarning, withCritical := memoryThresholdsReplaceLegacyBoundsStep2()
 	cases := []struct {
 		name   string
 		policy func() policy.Policy
@@ -135,6 +122,39 @@ func TestMemoryThresholdsReplaceLegacyBounds(t *testing.T) {
 			state:  policy.StateWarning, reason: "memory-warning",
 		},
 	}
+	memoryThresholdsReplaceLegacyBoundsStep1(t, cases)
+}
+
+// memoryThresholdsReplaceLegacyBoundsStep2 is one step of TestMemoryThresholdsReplaceLegacyBounds.
+func memoryThresholdsReplaceLegacyBoundsStep2() (func(percent, floorMiB float64) policy.Policy, func(percent float64) policy.Policy) {
+	withWarning := func(percent, floorMiB float64) policy.Policy {
+		assessment := thresholdPolicy()
+		assessment.WarningMemoryPercent = percent
+		assessment.WarningMemoryFloorBytes = int64(floorMiB * float64(policy.MiB))
+
+		return assessment
+	}
+	withCritical := func(percent float64) policy.Policy {
+		assessment := thresholdPolicy()
+		assessment.CriticalMemoryPercent = percent
+
+		return assessment
+	}
+
+	return withWarning, withCritical
+}
+
+// memoryThresholdsReplaceLegacyBoundsStep1 is one step of TestMemoryThresholdsReplaceLegacyBounds.
+func memoryThresholdsReplaceLegacyBoundsStep1(t *testing.T, cases []struct {
+	name   string
+	policy func() policy.Policy
+	sample func() policy.Sample
+	state  policy.State
+	reason string
+},
+) {
+	t.Helper()
+
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
@@ -233,25 +253,7 @@ type swapGateCase struct {
 
 // swapGateCases is the pressure matrix the swap-gate test walks.
 func swapGateCases() []swapGateCase {
-	pressure := func(level int) func(policy.Sample) policy.Sample {
-		return func(sample policy.Sample) policy.Sample {
-			sample.MemoryPressureLevel = new(level)
-			return sample
-		}
-	}
-	compressorFailed := func(sample policy.Sample) policy.Sample {
-		sample.Platform = "darwin"
-		sample.Capabilities = []string{"compressor"}
-		sample.CompressorAvailable = new(false)
-		return sample
-	}
-	psi := func(some, full float64) func(policy.Sample) policy.Sample {
-		return func(sample policy.Sample) policy.Sample {
-			sample.MemoryPSISomeAvg10 = new(some)
-			sample.MemoryPSIFullAvg10 = new(full)
-			return sample
-		}
-	}
+	pressure, compressorFailed, psi := swapGateCasesStep1()
 	return []swapGateCase{
 		{
 			name: "swap-out pressure within the multiple is waived",
@@ -330,6 +332,31 @@ func swapGateCases() []swapGateCase {
 	}
 }
 
+// swapGateCasesStep1 is one step of swapGateCases.
+func swapGateCasesStep1() (func(level int) func(policy.Sample) policy.Sample, func(sample policy.Sample) policy.Sample, func(some, full float64) func(policy.Sample) policy.Sample) {
+	pressure := func(level int) func(policy.Sample) policy.Sample {
+		return func(sample policy.Sample) policy.Sample {
+			sample.MemoryPressureLevel = new(level)
+			return sample
+		}
+	}
+	compressorFailed := func(sample policy.Sample) policy.Sample {
+		sample.Platform = "darwin"
+		sample.Capabilities = []string{"compressor"}
+		sample.CompressorAvailable = new(false)
+		return sample
+	}
+	psi := func(some, full float64) func(policy.Sample) policy.Sample {
+		return func(sample policy.Sample) policy.Sample {
+			sample.MemoryPSISomeAvg10 = new(some)
+			sample.MemoryPSIFullAvg10 = new(full)
+			return sample
+		}
+	}
+
+	return pressure, compressorFailed, psi
+}
+
 // TestSwapGateWaivesOnlyTheByteBasedSwapReasons walks the swap-gate matrix:
 // the gate excuses swap-out pressure within its multiple, holds above it, and
 // never touches PSI, pressure levels, compressor failure, or advisories.
@@ -337,27 +364,34 @@ func TestSwapGateWaivesOnlyTheByteBasedSwapReasons(t *testing.T) {
 	t.Parallel()
 
 	for _, testCase := range swapGateCases() {
-		t.Run(testCase.name, func(t *testing.T) {
-			t.Parallel()
-
-			samples := testCase.sample()
-			for index := range samples {
-				samples[index] = policy.WithSwapAllowance(samples[index], testCase.counting)
-			}
-			assessment := policy.ResourceAssessment(samples, swapGatePolicy(testCase.multiple))
-			if assessment.State != testCase.state || assessment.Reason != testCase.reason {
-				t.Fatalf("state %q reason %q, want %q %q", assessment.State, assessment.Reason, testCase.state, testCase.reason)
-			}
-			if len(testCase.advisories) > 0 && len(assessment.Advisories) == 0 {
-				t.Fatalf("advisories %v, want %v", assessment.Advisories, testCase.advisories)
-			}
-			legacy := policy.ResourceAssessment(samples, swapAssessmentPolicy())
-			if testCase.multiple > 0 && testCase.name == "swap-out pressure within the multiple is waived" &&
-				(legacy.State != policy.StateWarning || legacy.Reason != "swap-warning") {
-				t.Fatalf("legacy state %q reason %q, want the waiver to change something", legacy.State, legacy.Reason)
-			}
-		})
+		swapGateWaivesOnlyTheByteBasedSwapReasonsStep1(t, testCase)
 	}
+}
+
+// swapGateWaivesOnlyTheByteBasedSwapReasonsStep1 is one step of TestSwapGateWaivesOnlyTheByteBasedSwapReasons.
+func swapGateWaivesOnlyTheByteBasedSwapReasonsStep1(t *testing.T, testCase swapGateCase) {
+	t.Helper()
+
+	t.Run(testCase.name, func(t *testing.T) {
+		t.Parallel()
+
+		samples := testCase.sample()
+		for index := range samples {
+			samples[index] = policy.WithSwapAllowance(samples[index], testCase.counting)
+		}
+		assessment := policy.ResourceAssessment(samples, swapGatePolicy(testCase.multiple))
+		if assessment.State != testCase.state || assessment.Reason != testCase.reason {
+			t.Fatalf("state %q reason %q, want %q %q", assessment.State, assessment.Reason, testCase.state, testCase.reason)
+		}
+		if len(testCase.advisories) > 0 && len(assessment.Advisories) == 0 {
+			t.Fatalf("advisories %v, want %v", assessment.Advisories, testCase.advisories)
+		}
+		legacy := policy.ResourceAssessment(samples, swapAssessmentPolicy())
+		if testCase.multiple > 0 && testCase.name == "swap-out pressure within the multiple is waived" &&
+			(legacy.State != policy.StateWarning || legacy.Reason != "swap-warning") {
+			t.Fatalf("legacy state %q reason %q, want the waiver to change something", legacy.State, legacy.Reason)
+		}
+	})
 }
 
 // swapUnreadableHost is a counted host whose swap in use cannot be read.

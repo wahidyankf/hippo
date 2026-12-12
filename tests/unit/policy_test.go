@@ -134,6 +134,12 @@ func TestResourceAssessmentBranches(t *testing.T) {
 	if got := policy.ResourceAssessment([]policy.Sample{diskWarning}, resourcePolicy); got.Reason != "disk-warning" || got.State != "warning" {
 		t.Fatalf("unexpected warning disk %+v", got)
 	}
+	resourceAssessmentBranchesStep1(t, base, resourcePolicy)
+}
+
+// resourceAssessmentBranchesStep1 is one step of TestResourceAssessmentBranches.
+func resourceAssessmentBranchesStep1(t *testing.T, base time.Time, resourcePolicy policy.Policy) {
+	t.Helper()
 
 	memoryWarning := policySample(base)
 	memoryWarning.MemoryPressureLevel = new(2)
@@ -190,28 +196,7 @@ func TestAdmissionPercentileAndReleasePolicies(t *testing.T) {
 	if policy.AdmissionReady(samples, policy.DefaultPolicy()) {
 		t.Fatal("busy tail accepted")
 	}
-
-	histogram := evidence.NewHistogram(100, 1)
-	if evidence.NewHistogram(math.NaN(), 1).Add(1) {
-		t.Fatal("histogram with invalid bounds accepted a value")
-	}
-	if histogram.Add(math.NaN()) || histogram.Add(math.Inf(1)) {
-		t.Fatal("invalid histogram values were accepted")
-	}
-	if histogram.Add(101) {
-		t.Fatal("out-of-range histogram value was accepted")
-	}
-	if _, ok := histogram.Quantile(0); ok {
-		t.Fatal("invalid histogram quantile was accepted")
-	}
-	for _, value := range []float64{3, 1, 2} {
-		if !histogram.Add(value) {
-			t.Fatalf("valid histogram value %v was rejected", value)
-		}
-	}
-	if got, ok := histogram.Quantile(.5); !ok || got != 2 {
-		t.Fatalf("unexpected percentile %v, valid=%t", got, ok)
-	}
+	admissionPercentileAndReleasePoliciesStep2(t)
 
 	healthy := policy.ReleaseSummary{
 		SchemaVersion:                          2,
@@ -235,6 +220,13 @@ func TestAdmissionPercentileAndReleasePolicies(t *testing.T) {
 	}
 
 	slowRouted := healthyRouted
+	admissionPercentileAndReleasePoliciesStep1(t, slowRouted, healthyRouted, healthy, base)
+}
+
+// admissionPercentileAndReleasePoliciesStep1 is one step of TestAdmissionPercentileAndReleasePolicies.
+func admissionPercentileAndReleasePoliciesStep1(t *testing.T, slowRouted, healthyRouted, healthy policy.ReleaseSummary, base time.Time) {
+	t.Helper()
+
 	slowRouted.RoutedJourneyLatencyP95Ms++
 	if policy.ReleaseHeadroomAvailable(slowRouted) {
 		t.Fatal("slow routed p95 accepted")
@@ -285,6 +277,33 @@ func TestAdmissionPercentileAndReleasePolicies(t *testing.T) {
 	memory.AvailableNonCompressedEstimateBytes = nil
 	if policy.ReleaseMemoryAvailable(memory) {
 		t.Fatal("missing release memory accepted")
+	}
+}
+
+// admissionPercentileAndReleasePoliciesStep2 is one step of TestAdmissionPercentileAndReleasePolicies.
+func admissionPercentileAndReleasePoliciesStep2(t *testing.T) {
+	t.Helper()
+
+	histogram := evidence.NewHistogram(100, 1)
+	if evidence.NewHistogram(math.NaN(), 1).Add(1) {
+		t.Fatal("histogram with invalid bounds accepted a value")
+	}
+	if histogram.Add(math.NaN()) || histogram.Add(math.Inf(1)) {
+		t.Fatal("invalid histogram values were accepted")
+	}
+	if histogram.Add(101) {
+		t.Fatal("out-of-range histogram value was accepted")
+	}
+	if _, ok := histogram.Quantile(0); ok {
+		t.Fatal("invalid histogram quantile was accepted")
+	}
+	for _, value := range []float64{3, 1, 2} {
+		if !histogram.Add(value) {
+			t.Fatalf("valid histogram value %v was rejected", value)
+		}
+	}
+	if got, ok := histogram.Quantile(.5); !ok || got != 2 {
+		t.Fatalf("unexpected percentile %v, valid=%t", got, ok)
 	}
 }
 
@@ -612,6 +631,12 @@ func TestTheLastResortFloorFollowsTheMinimalLineage(t *testing.T) {
 				name, resolution.Policy.AdmissionMemoryBytes, resolution.Policy.DiskWarningBytes)
 		}
 	}
+	theLastResortFloorFollowsTheMinimalLineageStep1(t, catalog, tiny)
+}
+
+// theLastResortFloorFollowsTheMinimalLineageStep1 is one step of TestTheLastResortFloorFollowsTheMinimalLineage.
+func theLastResortFloorFollowsTheMinimalLineageStep1(t *testing.T, catalog policy.Catalog, tiny policy.Sample) {
+	t.Helper()
 
 	// Strict work never takes the floor, whatever its lineage.
 	strict, err := catalog.Resolve("local-minimal", "transactional", tiny)

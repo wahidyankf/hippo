@@ -180,6 +180,20 @@ func TestEveryAdmissionPathIsDecidedUnderBothWindows(t *testing.T) {
 			stableWarning[:len(stableWarning)-1], policy.WindowSampling, policy.AdmissionWait,
 		},
 	}
+	everyAdmissionPathIsDecidedUnderBothWindowsStep1(t, rows)
+}
+
+// everyAdmissionPathIsDecidedUnderBothWindowsStep1 is one step of TestEveryAdmissionPathIsDecidedUnderBothWindows.
+func everyAdmissionPathIsDecidedUnderBothWindowsStep1(t *testing.T, rows []struct {
+	name       string
+	resolution policy.Resolution
+	class      policy.TaskClass
+	samples    []policy.Sample
+	window     policy.EvidenceWindow
+	want       policy.AdmissionPath
+},
+) {
+	t.Helper()
 
 	for _, row := range rows {
 		t.Run(row.name, func(t *testing.T) {

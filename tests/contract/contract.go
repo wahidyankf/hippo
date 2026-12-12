@@ -434,7 +434,11 @@ func ValidateBindings(bindings []StepBinding, steps []string) []error {
 			errorsFound = append(errorsFound, fmt.Errorf("ambiguous behavior step %q", step))
 		}
 	}
+	return validateBindingsStep1(used, compiled, errorsFound, bindings)
+}
 
+// validateBindingsStep1 is one step of ValidateBindings.
+func validateBindingsStep1(used []bool, compiled []*regexp.Regexp, errorsFound []error, bindings []StepBinding) []error {
 	for index, wasUsed := range used {
 		if !wasUsed && compiled[index] != nil {
 			errorsFound = append(errorsFound, fmt.Errorf("unused behavior binding %q", bindings[index].Pattern))
@@ -477,7 +481,11 @@ func ValidateExemptions(adapter Adapter, scenarios []Scenario) []error {
 			knownTags[configuredAdapter.ExemptionTag] = true
 		}
 	}
+	return validateExemptionsStep1(scenarios, knownTags, errorsFound, adapter, approved, seen)
+}
 
+// validateExemptionsStep1 is one step of ValidateExemptions.
+func validateExemptionsStep1(scenarios []Scenario, knownTags map[string]bool, errorsFound []error, adapter Adapter, approved map[string]Exemption, seen map[string]bool) []error {
 	for _, scenario := range scenarios {
 		tagged := false
 
