@@ -13,6 +13,7 @@ import (
 )
 
 func TestLinuxCollectorUsesCgroupCapacityAndAllowsNoSwap(t *testing.T) {
+	t.Parallel()
 	files := map[string]string{
 		"/proc/meminfo":                                  "MemTotal: 16777216 kB\nMemAvailable: 8388608 kB\nSwapTotal: 0 kB\nSwapFree: 0 kB\n",
 		"/proc/stat":                                     "cpu 10 0 10 80 0\n",
@@ -63,6 +64,7 @@ func TestLinuxCollectorUsesCgroupCapacityAndAllowsNoSwap(t *testing.T) {
 }
 
 func TestLinuxCollectorExcludesInactiveFileCacheFromCgroupUsage(t *testing.T) {
+	t.Parallel()
 	// The page-cache defect's container reproduction: a 6 GiB cgroup filled by
 	// a file read back, on a host with far more memory available.
 	files := map[string]string{

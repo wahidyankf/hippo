@@ -36,7 +36,7 @@ func TestDefaultEvidenceRootFollowsLinuxStateHome(t *testing.T) {
 		},
 	}
 
-	for _, test := range tests {
+	for _, test := range tests { //nolint:paralleltest // Each case reads HOME, which this test sets process-wide with t.Setenv.
 		t.Run(test.name, func(t *testing.T) {
 			if got := config.DefaultEvidenceRoot(test.environment); got != test.want {
 				t.Fatalf("DefaultEvidenceRoot = %q, want %q", got, test.want)

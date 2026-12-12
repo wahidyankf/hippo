@@ -11,6 +11,7 @@ import (
 )
 
 func TestLinuxOptionalCancellationStopsFurtherAcquisition(t *testing.T) {
+	t.Parallel()
 	for _, stopAt := range []string{
 		"/proc/self/cgroup", "/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory.high",
 		"/sys/fs/cgroup/memory.current", "/sys/fs/cgroup/memory.stat", "/sys/fs/cgroup/cpu.max",
@@ -18,6 +19,7 @@ func TestLinuxOptionalCancellationStopsFurtherAcquisition(t *testing.T) {
 		"/sys/fs/cgroup/memory.swap.max", "/sys/fs/cgroup/memory.swap.current", "/proc/vmstat",
 	} {
 		t.Run(stopAt, func(t *testing.T) {
+			t.Parallel()
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
 			stopped, callsAfter := false, 0

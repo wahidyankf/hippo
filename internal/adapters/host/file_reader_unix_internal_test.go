@@ -281,11 +281,15 @@ func TestContextFileReaderDiscardsPreviouslyReadBytesOnCancellation(t *testing.T
 func TestContextFileReaderDeadlineBoundsPoll(t *testing.T) {
 	t.Parallel()
 
-	ctx, cancel := context.WithDeadline(t.Context(), time.Now().Add(5*time.Millisecond))
+	// The deadline is long enough that a loaded host cannot pass it before the
+	// first poll, which would end the read on the deadline instead of on the
+	// cancellation below; the poll timeout must still stay within it.
+	const deadlineMilliseconds = 5000
+	ctx, cancel := context.WithDeadline(t.Context(), time.Now().Add(deadlineMilliseconds*time.Millisecond))
 	t.Cleanup(cancel)
 	operations := controlledFileOperations()
 	operations.poll = func(_, timeout int) (bool, error) {
-		if timeout < 0 || timeout > 5 {
+		if timeout < 0 || timeout > deadlineMilliseconds {
 			t.Errorf("deadline exceeded by poll: %d", timeout)
 		}
 		cancel()

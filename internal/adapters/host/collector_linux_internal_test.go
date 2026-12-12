@@ -33,6 +33,7 @@ func linuxCollector(machine *systemtest.Host) SystemCollector {
 }
 
 func TestLinuxCollectorReadsEachMemoryPressureLevel(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		name  string
 		avg10 string
@@ -43,6 +44,7 @@ func TestLinuxCollectorReadsEachMemoryPressureLevel(t *testing.T) {
 		{"severe", "30.00", 4},
 	} {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
 			machine := newLinuxMachine()
 			machine.Files.Contents["/proc/pressure/memory"] = []byte("some avg10=" + test.avg10 + " avg60=0.00 total=0\n")
 			reading, err := linuxCollector(machine).Collect(t.Context(), nil, t.TempDir())
@@ -57,6 +59,7 @@ func TestLinuxCollectorReadsEachMemoryPressureLevel(t *testing.T) {
 }
 
 func TestLinuxCollectorRefusesUnreadableCapacityEvidence(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		name string
 		edit func(files map[string][]byte)
@@ -67,6 +70,7 @@ func TestLinuxCollectorRefusesUnreadableCapacityEvidence(t *testing.T) {
 		{"stat invalid", func(files map[string][]byte) { files["/proc/stat"] = []byte("cpu 1 2 3 4 x\n") }},
 	} {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
 			machine := newLinuxMachine()
 			test.edit(machine.Files.Contents)
 			_, err := linuxCollector(machine).Collect(t.Context(), nil, t.TempDir())
@@ -79,6 +83,7 @@ func TestLinuxCollectorRefusesUnreadableCapacityEvidence(t *testing.T) {
 }
 
 func TestLinuxCollectorReportsAbsentDiskPath(t *testing.T) {
+	t.Parallel()
 	_, err := linuxCollector(newLinuxMachine()).Collect(t.Context(), nil, filepath.Join(t.TempDir(), "absent"))
 	failure, classified := errors.AsType[status.Failure](err)
 	if !classified || failure.Code != status.CodeHostUnreadable {
@@ -87,6 +92,7 @@ func TestLinuxCollectorReportsAbsentDiskPath(t *testing.T) {
 }
 
 func TestLinuxCollectReturnsCancellationBeforeReading(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	collector := SystemCollector{ReadFile: func(string) ([]byte, error) {
@@ -101,6 +107,7 @@ func TestLinuxCollectReturnsCancellationBeforeReading(t *testing.T) {
 }
 
 func TestLinuxCollectorUsesTheDiskPortsPageSizeAndProcessorCount(t *testing.T) {
+	t.Parallel()
 	machine := newLinuxMachine()
 	machine.Disk.PageSize = 4096
 	machine.Disk.CPUs = 3
@@ -116,6 +123,7 @@ func TestLinuxCollectorUsesTheDiskPortsPageSizeAndProcessorCount(t *testing.T) {
 }
 
 func TestRootedContextFileReaderMapsPathsBeneathRoot(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(root, "proc"), 0o700); err != nil {
 		t.Fatal(err)
