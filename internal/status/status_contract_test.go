@@ -41,7 +41,7 @@ func TestStatusContractPublishedCodesHaveDeclaredStatusesAndRetryAdvice(t *testi
 		t.Fatalf("published vocabulary=%d, documented cases=%d", len(status.All), len(cases))
 	}
 	seen := make(map[status.Code]bool)
-	for _, test := range cases {
+	for _, test := range cases { //nolint:paralleltest // The cases record seen codes for the check after them, so they stay serial.
 		t.Run(string(test.code), func(t *testing.T) {
 			if !status.Known(test.code) || status.Status(test.code) != test.exit || status.Retryable(test.code) != test.retryable {
 				t.Fatalf("known=%t exit=%d retryable=%t", status.Known(test.code), status.Status(test.code), status.Retryable(test.code))
@@ -49,12 +49,18 @@ func TestStatusContractPublishedCodesHaveDeclaredStatusesAndRetryAdvice(t *testi
 			seen[test.code] = true
 		})
 	}
+	statusContractPublishedCodesHaveDeclaredStatusesAndRetryAdviceStep1(t, seen)
+}
+
+// statusContractPublishedCodesHaveDeclaredStatusesAndRetryAdviceStep1 is one step of TestStatusContractPublishedCodesHaveDeclaredStatusesAndRetryAdvice.
+func statusContractPublishedCodesHaveDeclaredStatusesAndRetryAdviceStep1(t *testing.T, seen map[status.Code]bool) {
+	t.Helper()
+
 	for _, code := range status.All {
 		if !seen[code] {
 			t.Fatalf("published code missing semantic expectation: %s", code)
 		}
 	}
-	//nolint:paralleltest // The cases above record seen codes for the check after them, so they stay serial.
 	for _, code := range []status.Code{"", "hippo.future.reason"} {
 		if status.Known(code) || status.Status(code) != status.CallerError || status.Retryable(code) {
 			t.Fatalf("unknown code=%q known=%t exit=%d retryable=%t", code, status.Known(code), status.Status(code), status.Retryable(code))

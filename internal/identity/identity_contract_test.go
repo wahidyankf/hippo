@@ -57,6 +57,13 @@ func TestIdentityContractDecodeAndResolveOwnIndependentMergedValues(t *testing.T
 	if err != nil || decoded.SchemaVersion != identity.SchemaVersion || decoded.Source != "repo" || decoded.Tags["group"] != "local" {
 		t.Fatalf("decoded=%+v error=%v", decoded, err)
 	}
+	identityContractDecodeAndResolveOwnIndependentMergedValuesStep1(t, data, decoded)
+}
+
+// identityContractDecodeAndResolveOwnIndependentMergedValuesStep1 is one step of TestIdentityContractDecodeAndResolveOwnIndependentMergedValues.
+func identityContractDecodeAndResolveOwnIndependentMergedValuesStep1(t *testing.T, data []byte, decoded identity.Value) {
+	t.Helper()
+
 	resolved, err := identity.Resolve(data, true, "override", []string{"role=new", "runner=first", "runner=last"})
 	want := identity.Value{SchemaVersion: identity.SchemaVersion, Source: "override", Tags: map[string]string{"group": "local", "role": "new", "runner": "last"}}
 	if err != nil || !reflect.DeepEqual(resolved, want) {
@@ -154,6 +161,13 @@ func TestIdentityContractOverridesAndResolutionFailuresKeepTheirMeaning(t *testi
 			}
 		})
 	}
+	identityContractOverridesAndResolutionFailuresKeepTheirMeaningStep1(t)
+}
+
+// identityContractOverridesAndResolutionFailuresKeepTheirMeaningStep1 is one step of TestIdentityContractOverridesAndResolutionFailuresKeepTheirMeaning.
+func identityContractOverridesAndResolutionFailuresKeepTheirMeaningStep1(t *testing.T) {
+	t.Helper()
+
 	if err := identity.ValidateOverrides("bad source", []string{"bad"}); err == nil || !strings.Contains(err.Error(), "source") {
 		t.Fatalf("override precedence error=%v", err)
 	}

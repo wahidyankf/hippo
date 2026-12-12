@@ -52,6 +52,13 @@ func TestHistoryContractAggregationPreservesRepresentedRunsAndSafetyMetrics(t *t
 	if result.FinishedAt != second.FinishedAt || *result.AvailableNonCompressedEstimateMinBytes != 8*policy.GiB || *result.MemoryPressureLevelMax != 4 || result.CPUUtilizationP95Percent != 60 || result.SwapOutsDelta != 14 || result.PeakOwnerCount != 3 {
 		t.Fatalf("aggregate lost safety extrema/counts: %+v", result)
 	}
+	historyContractAggregationPreservesRepresentedRunsAndSafetyMetricsStep1(t, rows, before, second, result)
+}
+
+// historyContractAggregationPreservesRepresentedRunsAndSafetyMetricsStep1 is one step of TestHistoryContractAggregationPreservesRepresentedRunsAndSafetyMetrics.
+func historyContractAggregationPreservesRepresentedRunsAndSafetyMetricsStep1(t *testing.T, rows []evidence.Summary, before []byte, second, result evidence.Summary) {
+	t.Helper()
+
 	after, err := json.Marshal(rows)
 	if err != nil || string(after) != string(before) {
 		t.Fatalf("aggregation changed source summaries: before=%s after=%s error=%v", before, after, err)
@@ -93,6 +100,13 @@ func TestHistoryContractAggregationSeparatesEveryIdentityDimension(t *testing.T)
 		}
 		rows = append(rows, row)
 	}
+	historyContractAggregationSeparatesEveryIdentityDimensionStep1(t, rows)
+}
+
+// historyContractAggregationSeparatesEveryIdentityDimensionStep1 is one step of TestHistoryContractAggregationSeparatesEveryIdentityDimension.
+func historyContractAggregationSeparatesEveryIdentityDimensionStep1(t *testing.T, rows []evidence.Summary) {
+	t.Helper()
+
 	forward := evidence.AggregateHistoryRows(rows)
 	slices.Reverse(rows)
 	reverse := evidence.AggregateHistoryRows(rows)

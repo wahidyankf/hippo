@@ -67,24 +67,36 @@ func TestRunAggregateUnavailableAndResetCountersStayUnknownOrZero(t *testing.T) 
 			t.Parallel()
 
 			accumulator := evidence.NewRunAccumulator(name)
-			accumulator.SetReservationContext(nil, 2, evidence.BudgetOutcomeAdmitted)
-			if name == "unavailable" {
-				accumulator.Append(policy.Sample{})
-				accumulator.Append(policy.Sample{})
-			}
-			if name == "reset" {
-				first, last := int64(30), int64(10)
-				accumulator.Append(policy.Sample{SwapIns: &first, SwapOuts: &first})
-				accumulator.Append(policy.Sample{SwapIns: &last, SwapOuts: &last})
-			}
+			runAggregateUnavailableAndResetCountersStayUnknownOrZeroStep1(accumulator, name)
 			summary := accumulator.Complete(policy.TaskService, evidence.OutcomeTaskFailed, 0)
 			if summary.SwapInsDelta != 0 || summary.SwapOutsDelta != 0 || summary.CPUUtilizationP95Percent != 0 || summary.AvailableNonCompressedEstimateMinBytes != nil || summary.MemoryPressureLevelMax != nil || summary.CompressorPayloadPeakBytes != nil || summary.DiskFreeMinBytes != nil || summary.SwapFreeMinBytes != nil {
 				t.Fatalf("unavailable/reset evidence became a metric: %+v", summary)
 			}
-			if name != "empty" && summary.CompressorAvailableAll {
-				t.Fatal("unknown compressor was reported available")
-			}
+			runAggregateUnavailableAndResetCountersStayUnknownOrZeroChecks(t, name, summary)
 		})
+	}
+}
+
+// runAggregateUnavailableAndResetCountersStayUnknownOrZeroChecks is the checks TestRunAggregateUnavailableAndResetCountersStayUnknownOrZero makes.
+func runAggregateUnavailableAndResetCountersStayUnknownOrZeroChecks(t *testing.T, name string, summary evidence.RunSummary) {
+	t.Helper()
+
+	if name != "empty" && summary.CompressorAvailableAll {
+		t.Fatal("unknown compressor was reported available")
+	}
+}
+
+// runAggregateUnavailableAndResetCountersStayUnknownOrZeroStep1 is one step of TestRunAggregateUnavailableAndResetCountersStayUnknownOrZero.
+func runAggregateUnavailableAndResetCountersStayUnknownOrZeroStep1(accumulator *evidence.RunAccumulator, name string) {
+	accumulator.SetReservationContext(nil, 2, evidence.BudgetOutcomeAdmitted)
+	if name == "unavailable" {
+		accumulator.Append(policy.Sample{})
+		accumulator.Append(policy.Sample{})
+	}
+	if name == "reset" {
+		first, last := int64(30), int64(10)
+		accumulator.Append(policy.Sample{SwapIns: &first, SwapOuts: &first})
+		accumulator.Append(policy.Sample{SwapIns: &last, SwapOuts: &last})
 	}
 }
 
