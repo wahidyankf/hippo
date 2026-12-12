@@ -322,14 +322,7 @@ func TestConformanceApplicationFailurePathsPreserveReconciliation(t *testing.T) 
 			}
 		}, "injected failure"},
 		{"reconciliation snapshot", func(session *fakeConformanceSession, _ *application.ConformanceService) {
-			snapshots := 0
-			session.snapshot = func(context.Context, string) (application.ConformanceCheckoutState, error) {
-				snapshots++
-				if snapshots == 2 {
-					return application.ConformanceCheckoutState{}, failure
-				}
-				return application.ConformanceCheckoutState{}, nil
-			}
+			conformanceApplicationFailurePathsPreserveReconciliationStep2(session, failure)
 		}, "injected failure"},
 		{"bootstrap identity", func(session *fakeConformanceSession, _ *application.ConformanceService) {
 			session.verify = func(string) error { return failure }
@@ -356,14 +349,7 @@ func TestConformanceApplicationFailurePathsPreserveReconciliation(t *testing.T) 
 			service.Now = func() time.Time { return time.Unix(1, 0) }
 		}, "before capacity could free"},
 		{"deferral disturbs identity", func(session *fakeConformanceSession, _ *application.ConformanceService) {
-			verifications := 0
-			session.verify = func(string) error {
-				verifications++
-				if verifications == 3 {
-					return failure
-				}
-				return nil
-			}
+			conformanceApplicationFailurePathsPreserveReconciliationStep3(session, failure)
 		}, "disturbed state"},
 		{"receipt inventory", func(session *fakeConformanceSession, _ *application.ConformanceService) {
 			session.receiptError = failure
@@ -378,17 +364,22 @@ func TestConformanceApplicationFailurePathsPreserveReconciliation(t *testing.T) 
 			}
 		}, "injected failure"},
 		{"coordination identity", func(session *fakeConformanceSession, _ *application.ConformanceService) {
-			verifications := 0
-			session.verify = func(string) error {
-				verifications++
-				if verifications == 4 {
-					return failure
-				}
-				return nil
-			}
+			conformanceApplicationFailurePathsPreserveReconciliationStep4(session, failure)
 		}, "coordination check"},
 		{"close", func(session *fakeConformanceSession, _ *application.ConformanceService) { session.closeError = failure }, "injected failure"},
 	}
+	conformanceApplicationFailurePathsPreserveReconciliationStep1(t, rows)
+}
+
+// conformanceApplicationFailurePathsPreserveReconciliationStep1 is one step of TestConformanceApplicationFailurePathsPreserveReconciliation.
+func conformanceApplicationFailurePathsPreserveReconciliationStep1(t *testing.T, rows []struct {
+	name      string
+	configure func(*fakeConformanceSession, *application.ConformanceService)
+	want      string
+},
+) {
+	t.Helper()
+
 	for _, row := range rows {
 		t.Run(row.name, func(t *testing.T) {
 			t.Parallel()
@@ -404,6 +395,42 @@ func TestConformanceApplicationFailurePathsPreserveReconciliation(t *testing.T) 
 				t.Fatalf("failure did not close session: %v", session.calls)
 			}
 		})
+	}
+}
+
+// conformanceApplicationFailurePathsPreserveReconciliationStep2 is one step of TestConformanceApplicationFailurePathsPreserveReconciliation.
+func conformanceApplicationFailurePathsPreserveReconciliationStep2(session *fakeConformanceSession, failure error) {
+	snapshots := 0
+	session.snapshot = func(context.Context, string) (application.ConformanceCheckoutState, error) {
+		snapshots++
+		if snapshots == 2 {
+			return application.ConformanceCheckoutState{}, failure
+		}
+		return application.ConformanceCheckoutState{}, nil
+	}
+}
+
+// conformanceApplicationFailurePathsPreserveReconciliationStep3 is one step of TestConformanceApplicationFailurePathsPreserveReconciliation.
+func conformanceApplicationFailurePathsPreserveReconciliationStep3(session *fakeConformanceSession, failure error) {
+	verifications := 0
+	session.verify = func(string) error {
+		verifications++
+		if verifications == 3 {
+			return failure
+		}
+		return nil
+	}
+}
+
+// conformanceApplicationFailurePathsPreserveReconciliationStep4 is one step of TestConformanceApplicationFailurePathsPreserveReconciliation.
+func conformanceApplicationFailurePathsPreserveReconciliationStep4(session *fakeConformanceSession, failure error) {
+	verifications := 0
+	session.verify = func(string) error {
+		verifications++
+		if verifications == 4 {
+			return failure
+		}
+		return nil
 	}
 }
 

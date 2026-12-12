@@ -279,12 +279,19 @@ func TestReleaseCheckUsesBoundedConsecutiveObservationsAndTypedVerdicts(t *testi
 			if collector.readings != test.readings || waits != test.waits {
 				t.Fatalf("readings=%d waits=%d, want %d/%d", collector.readings, waits, test.readings, test.waits)
 			}
-			for index, previous := range collector.previous {
-				if index == 0 && len(previous) != 0 || index > 0 && (len(previous) != 1 || previous[0] != uint64(index)) {
-					t.Fatalf("CPU state at observation %d=%v", index, previous)
-				}
-			}
+			releaseCheckUsesBoundedConsecutiveObservationsAndTypedVerdictsStep1(t, collector)
 		})
+	}
+}
+
+// releaseCheckUsesBoundedConsecutiveObservationsAndTypedVerdictsStep1 is one step of TestReleaseCheckUsesBoundedConsecutiveObservationsAndTypedVerdicts.
+func releaseCheckUsesBoundedConsecutiveObservationsAndTypedVerdictsStep1(t *testing.T, collector *releaseCheckCollector) {
+	t.Helper()
+
+	for index, previous := range collector.previous {
+		if index == 0 && len(previous) != 0 || index > 0 && (len(previous) != 1 || previous[0] != uint64(index)) {
+			t.Fatalf("CPU state at observation %d=%v", index, previous)
+		}
 	}
 }
 

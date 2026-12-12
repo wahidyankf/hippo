@@ -267,6 +267,20 @@ func TestReleaseContractAssessmentDistinguishesUnusableAndRejectedEvidence(t *te
 			}
 		})
 	}
+	releaseContractAssessmentDistinguishesUnusableAndRejectedEvidenceStep1(t, cases)
+}
+
+// releaseContractAssessmentDistinguishesUnusableAndRejectedEvidenceStep1 is one step of TestReleaseContractAssessmentDistinguishesUnusableAndRejectedEvidence.
+func releaseContractAssessmentDistinguishesUnusableAndRejectedEvidenceStep1(t *testing.T, cases []struct {
+	name     string
+	data     string
+	code     status.Code
+	assessed bool
+	accepted bool
+},
+) {
+	t.Helper()
+
 	if _, err := (application.ReleaseServices{}).AssessFile("summary"); err == nil {
 		t.Fatal("missing evidence accepted")
 	}
@@ -332,34 +346,50 @@ func TestReleaseContractEntryCheckRefusalsAndSamplingFailures(t *testing.T) {
 		{name: "sampling wait", phase: "wait", code: 1},
 	}
 	for _, test := range cases {
-		t.Run(test.name, func(t *testing.T) {
-			t.Parallel()
-
-			fixture := newObservationFixture()
-			fixture.sample.PhysicalMemoryBytes = 64 * policy.GiB
-			fixture.sample.EffectiveMemoryLimitBytes = 64 * policy.GiB
-			fixture.failureAt, fixture.failure = test.phase, io.ErrClosedPipe
-			if test.change != nil {
-				test.change(fixture)
-			}
-			code, err := releaseEntryServices(fixture).CheckRelease(context.Background(), application.ReleaseCheckRequest{RequestedProfile: test.profile})
-			if code != test.code || err == nil {
-				t.Fatalf("code=%d error=%v", code, err)
-			}
-			if test.failure != "" {
-				requireContractFailure(t, err, test.failure)
-			}
-			if test.reason != policy.ReasonNone {
-				stop, ok := errors.AsType[*policy.Stop](err)
-				if !ok || stop.Reason != test.reason {
-					t.Fatalf("reason error=%v", err)
-				}
-			}
-			if test.code == 1 && !errors.Is(err, io.ErrClosedPipe) {
-				t.Fatalf("sampling error lost: %v", err)
-			}
-		})
+		releaseContractEntryCheckRefusalsAndSamplingFailuresStep1(t, test)
 	}
+}
+
+// releaseContractEntryCheckRefusalsAndSamplingFailuresStep1 is one step of TestReleaseContractEntryCheckRefusalsAndSamplingFailures.
+func releaseContractEntryCheckRefusalsAndSamplingFailuresStep1(t *testing.T, test struct {
+	name    string
+	phase   string
+	profile policy.ProfileName
+	change  func(*observationFixture)
+	failure status.Code
+	reason  policy.Reason
+	code    int
+},
+) {
+	t.Helper()
+
+	t.Run(test.name, func(t *testing.T) {
+		t.Parallel()
+
+		fixture := newObservationFixture()
+		fixture.sample.PhysicalMemoryBytes = 64 * policy.GiB
+		fixture.sample.EffectiveMemoryLimitBytes = 64 * policy.GiB
+		fixture.failureAt, fixture.failure = test.phase, io.ErrClosedPipe
+		if test.change != nil {
+			test.change(fixture)
+		}
+		code, err := releaseEntryServices(fixture).CheckRelease(context.Background(), application.ReleaseCheckRequest{RequestedProfile: test.profile})
+		if code != test.code || err == nil {
+			t.Fatalf("code=%d error=%v", code, err)
+		}
+		if test.failure != "" {
+			requireContractFailure(t, err, test.failure)
+		}
+		if test.reason != policy.ReasonNone {
+			stop, ok := errors.AsType[*policy.Stop](err)
+			if !ok || stop.Reason != test.reason {
+				t.Fatalf("reason error=%v", err)
+			}
+		}
+		if test.code == 1 && !errors.Is(err, io.ErrClosedPipe) {
+			t.Fatalf("sampling error lost: %v", err)
+		}
+	})
 }
 
 func TestReleaseContractEntryMonitorValidatesBeforeConfiguration(t *testing.T) {
@@ -411,17 +441,7 @@ func TestReleaseContractEntryMonitorMapsStreamsDeadlineAndInvocationErrors(t *te
 			var invokedContextDone <-chan struct{}
 			code, err := releaseEntryServices(fixture).MonitorRelease(context.Background(), request, func(ctx context.Context, config application.MonitorConfig) error {
 				invokedContextDone = ctx.Done()
-				if _, ok := ctx.Deadline(); !ok {
-					t.Error("bounded monitor lacks deadline")
-				}
-				if raw {
-					if config.OutputPath != "" || config.RawOutput != output {
-						t.Error("raw stream not mapped")
-					}
-				} else if config.SummaryPath != "" || config.SummaryOutput != output {
-					t.Error("summary stream not mapped")
-				}
-				return io.ErrClosedPipe
+				return releaseContractEntryMonitorMapsStreamsDeadlineAndInvocationErrorsStep2(ctx, t, raw, config, output)
 			})
 			if code != 1 || !errors.Is(err, io.ErrClosedPipe) {
 				t.Fatalf("code=%d error=%v", code, err)
@@ -433,6 +453,13 @@ func TestReleaseContractEntryMonitorMapsStreamsDeadlineAndInvocationErrors(t *te
 			}
 		})
 	}
+	releaseContractEntryMonitorMapsStreamsDeadlineAndInvocationErrorsStep1(t)
+}
+
+// releaseContractEntryMonitorMapsStreamsDeadlineAndInvocationErrorsStep1 is one step of TestReleaseContractEntryMonitorMapsStreamsDeadlineAndInvocationErrors.
+func releaseContractEntryMonitorMapsStreamsDeadlineAndInvocationErrorsStep1(t *testing.T) {
+	t.Helper()
+
 	fixture := newObservationFixture()
 	services := releaseEntryServices(fixture)
 	services.Evidence = &releaseTestRepository{}
@@ -441,6 +468,23 @@ func TestReleaseContractEntryMonitorMapsStreamsDeadlineAndInvocationErrors(t *te
 	if code != 0 {
 		t.Fatalf("input refusal code=%d", code)
 	}
+}
+
+// releaseContractEntryMonitorMapsStreamsDeadlineAndInvocationErrorsStep2 is one step of TestReleaseContractEntryMonitorMapsStreamsDeadlineAndInvocationErrors.
+func releaseContractEntryMonitorMapsStreamsDeadlineAndInvocationErrorsStep2(ctx context.Context, t *testing.T, raw bool, config application.MonitorConfig, output *bytes.Buffer) error {
+	t.Helper()
+
+	if _, ok := ctx.Deadline(); !ok {
+		t.Error("bounded monitor lacks deadline")
+	}
+	if raw {
+		if config.OutputPath != "" || config.RawOutput != output {
+			t.Error("raw stream not mapped")
+		}
+	} else if config.SummaryPath != "" || config.SummaryOutput != output {
+		t.Error("summary stream not mapped")
+	}
+	return io.ErrClosedPipe
 }
 
 type releaseContractCancelCollector struct {

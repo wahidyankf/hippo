@@ -148,9 +148,14 @@ func TestObservationSnapshotOwnsWorkflowAndFilteredGlobalAccounting(t *testing.T
 	if len(snapshot.Running) != 1 || len(snapshot.Queue) != 1 || snapshot.Queue[0].Entry.Position != 3 || snapshot.Running[0].Label.Label.String() != "build-web" || snapshot.Queue[0].Label.Availability != application.DisplayUnavailable {
 		t.Fatalf("filtered exact-ID rows=%+v/%+v", snapshot.Running, snapshot.Queue)
 	}
-	if snapshot.Status.Coordination.ActiveOwners != 2 || snapshot.Status.Coordination.WaitingOwners != 3 || snapshot.Status.Coordination.Waiting != fixture.totals.Waiting || !snapshot.CapacityKnown || !snapshot.UsageKnown || !snapshot.QueueRegistered {
-		t.Fatalf("filtered global accounting=%+v", snapshot)
-	}
+	observationSnapshotOwnsWorkflowAndFilteredGlobalAccountingChecks(t, snapshot, fixture)
+	observationSnapshotOwnsWorkflowAndFilteredGlobalAccountingStep1(t, snapshot, fixture)
+}
+
+// observationSnapshotOwnsWorkflowAndFilteredGlobalAccountingStep1 is one step of TestObservationSnapshotOwnsWorkflowAndFilteredGlobalAccounting.
+func observationSnapshotOwnsWorkflowAndFilteredGlobalAccountingStep1(t *testing.T, snapshot application.ObservationSnapshot, fixture *snapshotFixture) {
+	t.Helper()
+
 	if !snapshot.Running[0].RequestedKnown || !snapshot.Running[0].AllocatedKnown || !snapshot.Queue[0].RequestedKnown || snapshot.Queue[0].AllocatedKnown {
 		t.Fatalf("resource availability=%+v/%+v", snapshot.Running, snapshot.Queue)
 	}
@@ -164,33 +169,63 @@ func TestObservationSnapshotOwnsWorkflowAndFilteredGlobalAccounting(t *testing.T
 	}
 }
 
+// observationSnapshotOwnsWorkflowAndFilteredGlobalAccountingChecks is the checks TestObservationSnapshotOwnsWorkflowAndFilteredGlobalAccounting makes.
+func observationSnapshotOwnsWorkflowAndFilteredGlobalAccountingChecks(t *testing.T, snapshot application.ObservationSnapshot, fixture *snapshotFixture) {
+	t.Helper()
+
+	if snapshot.Status.Coordination.ActiveOwners != 2 || snapshot.Status.Coordination.WaitingOwners != 3 || snapshot.Status.Coordination.Waiting != fixture.totals.Waiting || !snapshot.CapacityKnown || !snapshot.UsageKnown || !snapshot.QueueRegistered {
+		t.Fatalf("filtered global accounting=%+v", snapshot)
+	}
+}
+
 func TestObservationSnapshotAvailabilityAndOptionalTimes(t *testing.T) {
 	t.Parallel()
 
 	vector := coordination.ReservationVector{CPU: 1, MemoryBytes: policy.GiB}
 	for _, mode := range []string{"reservation", "exclusive"} {
-		t.Run(mode, func(t *testing.T) {
-			t.Parallel()
-
-			fixture := &snapshotFixture{observationFixture: newObservationFixture(), totals: coordination.ReservationTotals{Mode: mode, Owners: []coordination.ReservationEntry{{RunID: "legacy", Legacy: true, Requested: vector, Allocated: vector, Minimum: vector, Maximum: vector, RegisteredAt: "2026-10-07T01:00:00Z", Deadline: "invalid"}}}}
-			snapshot, code, err := snapshotServices(fixture).ObserveSnapshot(context.Background(), preparedSnapshotRequest(t, application.StatusRequest{}))
-			if err != nil || code != 0 {
-				t.Fatalf("code=%d error=%v", code, err)
-			}
-			known := mode == "reservation"
-			row := snapshot.Running[0]
-			if row.RequestedKnown != known || row.AllocatedKnown != known || row.MinimumKnown != known || row.MaximumKnown != known || snapshot.UsageKnown != known || snapshot.QueueRegistered != known || snapshot.CapacityKnown {
-				t.Fatalf("mode=%s availability=%+v", mode, snapshot)
-			}
-			if row.RegisteredAt == nil || row.Deadline != nil || row.Label.Availability != application.DisplayUnavailable {
-				t.Fatalf("optional legacy evidence=%+v", row)
-			}
-		})
+		observationSnapshotAvailabilityAndOptionalTimesStep2(t, mode, vector)
 	}
+	observationSnapshotAvailabilityAndOptionalTimesStep1(t)
+}
+
+// observationSnapshotAvailabilityAndOptionalTimesStep2 is one step of TestObservationSnapshotAvailabilityAndOptionalTimes.
+func observationSnapshotAvailabilityAndOptionalTimesStep2(t *testing.T, mode string, vector coordination.ReservationVector) {
+	t.Helper()
+
+	t.Run(mode, func(t *testing.T) {
+		t.Parallel()
+
+		fixture := &snapshotFixture{observationFixture: newObservationFixture(), totals: coordination.ReservationTotals{Mode: mode, Owners: []coordination.ReservationEntry{{RunID: "legacy", Legacy: true, Requested: vector, Allocated: vector, Minimum: vector, Maximum: vector, RegisteredAt: "2026-10-07T01:00:00Z", Deadline: "invalid"}}}}
+		snapshot, code, err := snapshotServices(fixture).ObserveSnapshot(context.Background(), preparedSnapshotRequest(t, application.StatusRequest{}))
+		if err != nil || code != 0 {
+			t.Fatalf("code=%d error=%v", code, err)
+		}
+		known := mode == "reservation"
+		row := snapshot.Running[0]
+		if row.RequestedKnown != known || row.AllocatedKnown != known || row.MinimumKnown != known || row.MaximumKnown != known || snapshot.UsageKnown != known || snapshot.QueueRegistered != known || snapshot.CapacityKnown {
+			t.Fatalf("mode=%s availability=%+v", mode, snapshot)
+		}
+		observationSnapshotAvailabilityAndOptionalTimesChecks(t, row)
+	})
+}
+
+// observationSnapshotAvailabilityAndOptionalTimesStep1 is one step of TestObservationSnapshotAvailabilityAndOptionalTimes.
+func observationSnapshotAvailabilityAndOptionalTimesStep1(t *testing.T) {
+	t.Helper()
+
 	fixture := &snapshotFixture{observationFixture: newObservationFixture(), totals: coordination.ReservationTotals{Mode: "reservation"}}
 	snapshot, code, err := snapshotServices(fixture).ObserveSnapshot(context.Background(), preparedSnapshotRequest(t, application.StatusRequest{}))
 	if err != nil || code != 0 || !snapshot.UsageKnown || !snapshot.QueueRegistered || snapshot.CapacityKnown || len(snapshot.Running) != 0 || len(snapshot.Queue) != 0 || snapshot.Status.Coordination.Allocated != (coordination.ReservationVector{}) || snapshot.Status.Coordination.Waiting != (coordination.ReservationVector{}) {
 		t.Fatalf("idle accounting=%+v code=%d error=%v", snapshot, code, err)
+	}
+}
+
+// observationSnapshotAvailabilityAndOptionalTimesChecks is the checks TestObservationSnapshotAvailabilityAndOptionalTimes makes.
+func observationSnapshotAvailabilityAndOptionalTimesChecks(t *testing.T, row application.ObservationRow) {
+	t.Helper()
+
+	if row.RegisteredAt == nil || row.Deadline != nil || row.Label.Availability != application.DisplayUnavailable {
+		t.Fatalf("optional legacy evidence=%+v", row)
 	}
 }
 
@@ -224,6 +259,13 @@ func TestObservationSnapshotReloadsConfigurationAndPreservesStatusSchema(t *test
 			t.Fatalf("public status changed: %s error=%v", encoded, err)
 		}
 	}
+	observationSnapshotReloadsConfigurationAndPreservesStatusSchemaStep1(t, fixture)
+}
+
+// observationSnapshotReloadsConfigurationAndPreservesStatusSchemaStep1 is one step of TestObservationSnapshotReloadsConfigurationAndPreservesStatusSchema.
+func observationSnapshotReloadsConfigurationAndPreservesStatusSchemaStep1(t *testing.T, fixture *snapshotFixture) {
+	t.Helper()
+
 	loads, roots := 0, 0
 	for _, call := range fixture.calls {
 		if call == "load" {
@@ -324,22 +366,29 @@ func TestObservationStatusPreservesNilAndEmptyProviderCollections(t *testing.T) 
 				fixture.totals.Waiters = []coordination.ReservationEntry{}
 				fixture.totals.AbandonedProcessGroups = []int{}
 			}
-			view, code, err := snapshotServices(fixture).Observe(t.Context(), application.StatusRequest{})
-			if err != nil || code != 0 {
-				t.Fatalf("code=%d error=%v", code, err)
-			}
-			if (view.Capabilities != nil) != empty || (view.Coordination.Owners != nil) != empty || (view.Coordination.Waiters != nil) != empty || (view.Coordination.AbandonedProcessGroups != nil) != empty {
-				t.Fatalf("nil/empty source shape changed: capabilities=%#v totals=%#v", view.Capabilities, view.Coordination)
-			}
-			got, err := json.Marshal(view.Coordination)
-			if err != nil {
-				t.Fatal(err)
-			}
-			want, err := json.Marshal(fixture.totals)
-			if err != nil || string(got) != string(want) {
-				t.Fatalf("coordination JSON changed: got=%s want=%s error=%v", got, want, err)
-			}
+			observationStatusPreservesNilAndEmptyProviderCollectionsStep1(t, fixture, empty)
 		})
+	}
+}
+
+// observationStatusPreservesNilAndEmptyProviderCollectionsStep1 is one step of TestObservationStatusPreservesNilAndEmptyProviderCollections.
+func observationStatusPreservesNilAndEmptyProviderCollectionsStep1(t *testing.T, fixture *snapshotFixture, empty bool) {
+	t.Helper()
+
+	view, code, err := snapshotServices(fixture).Observe(t.Context(), application.StatusRequest{})
+	if err != nil || code != 0 {
+		t.Fatalf("code=%d error=%v", code, err)
+	}
+	if (view.Capabilities != nil) != empty || (view.Coordination.Owners != nil) != empty || (view.Coordination.Waiters != nil) != empty || (view.Coordination.AbandonedProcessGroups != nil) != empty {
+		t.Fatalf("nil/empty source shape changed: capabilities=%#v totals=%#v", view.Capabilities, view.Coordination)
+	}
+	got, err := json.Marshal(view.Coordination)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := json.Marshal(fixture.totals)
+	if err != nil || string(got) != string(want) {
+		t.Fatalf("coordination JSON changed: got=%s want=%s error=%v", got, want, err)
 	}
 }
 

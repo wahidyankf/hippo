@@ -162,6 +162,15 @@ func TestObservationContractPromotionUsesHealthyEvidenceButLivePressureWins(t *t
 	if err != nil || !actual.Eligible || actual.EffectiveOwners != 2 || history.query.Since != evidence.HistoryRetention || !history.query.Now.Equal(now) {
 		t.Fatalf("healthy promotion=%+v query=%+v error=%v", actual, history.query, err)
 	}
+	observationContractPromotionUsesHealthyEvidenceButLivePressureWinsStep1(t, services, config, now)
+}
+
+// observationContractPromotionUsesHealthyEvidenceButLivePressureWinsStep1 is one step of TestObservationContractPromotionUsesHealthyEvidenceButLivePressureWins.
+func observationContractPromotionUsesHealthyEvidenceButLivePressureWinsStep1(t *testing.T, services application.ObservationServices, config coordination.Configuration, now time.Time) {
+	t.Helper()
+
+	var actual application.PromotionStatus
+	var err error
 	actual, err = services.EvaluatePromotion("shared", config, policy.Assessment{State: policy.StateWarning}, now)
 	if err != nil || !actual.Eligible || actual.EffectiveOwners != 1 || actual.Reason != "live-pressure-warning" {
 		t.Fatalf("pressure promotion=%+v error=%v", actual, err)

@@ -165,6 +165,13 @@ func checkRunContractCompletedLifetime(t *testing.T, reservation, failed bool) {
 	if err != nil || code != 7 || observed != 7 || fixture.outcome != outcome || fixture.starts != 1 || fixture.stops != 0 || fixture.finalizations != 1 || fixture.cleanups != 2 || fixture.releases != 1 || fixture.portReleases != 1 || fixture.abandoned != 0 || fixture.config.TaskClass != policy.TaskEphemeral || fixture.config.DiskPath != "workspace" {
 		t.Fatalf("code=%d err=%v observed=%d fixture=%+v", code, err, observed, fixture)
 	}
+	checkRunContractCompletedLifetimeStep1(t, fixture, reservation)
+}
+
+// checkRunContractCompletedLifetimeStep1 is one step of checkRunContractCompletedLifetime.
+func checkRunContractCompletedLifetimeStep1(t *testing.T, fixture *runContractFixture, reservation bool) {
+	t.Helper()
+
 	assertRunTraceOrder(t, fixture.trace, "validate", "normalize", "cleanup", "begin-admission", "close-admission", "begin-port", "open", "identity", "context", "collect", "append", "start", "ticker", "stop-ticker", "finalize", "cleanup", "release-port", "release")
 	if reservation {
 		assertRunTraceOrder(t, fixture.trace, "snapshot", "reservation-context", "start", "activate", "peak", "finalize")
@@ -185,14 +192,10 @@ func checkRunContractInheritedLifetime(t *testing.T, stage string) {
 
 	setupRunContractInheritedLifetime(fixture, cancel, stage)
 	code, err := fixture.services().Run(ctx, config)
-	if fixture.starts != 1 || fixture.finalizations != 0 || fixture.collectCalls != 0 || fixture.cleanups != 1 {
-		t.Fatalf("inherited trace=%v", fixture.trace)
-	}
+	checkRunContractInheritedLifetimeChecks(t, fixture)
 	switch stage {
 	case "completed":
-		if code != 0 || err != nil || fixture.stops != 0 {
-			t.Fatalf("completed=%d %v", code, err)
-		}
+		checkRunContractInheritedLifetimeChecks2(t, code, err, fixture)
 	case "cancelled":
 		if code != 137 || err != nil || fixture.stops != 1 {
 			t.Fatalf("cancelled=%d %v", code, err)
@@ -202,6 +205,13 @@ func checkRunContractInheritedLifetime(t *testing.T, stage string) {
 			t.Fatalf("failed=%d %v", code, err)
 		}
 	}
+	checkRunContractInheritedLifetimeStep1(t, stage, fixture)
+}
+
+// checkRunContractInheritedLifetimeStep1 is one step of checkRunContractInheritedLifetime.
+func checkRunContractInheritedLifetimeStep1(t *testing.T, stage string, fixture *runContractFixture) {
+	t.Helper()
+
 	retained := stage == "unconfirmed" || stage == "launch-owned-error"
 	if retained {
 		if fixture.abandoned != 1 || fixture.portAbandoned != 1 || fixture.releases != 0 || fixture.portReleases != 0 {
@@ -209,6 +219,24 @@ func checkRunContractInheritedLifetime(t *testing.T, stage string) {
 		}
 	} else if fixture.releases != 1 || fixture.portReleases != 1 {
 		t.Fatalf("retirement trace=%v", fixture.trace)
+	}
+}
+
+// checkRunContractInheritedLifetimeChecks is the checks checkRunContractInheritedLifetime makes.
+func checkRunContractInheritedLifetimeChecks(t *testing.T, fixture *runContractFixture) {
+	t.Helper()
+
+	if fixture.starts != 1 || fixture.finalizations != 0 || fixture.collectCalls != 0 || fixture.cleanups != 1 {
+		t.Fatalf("inherited trace=%v", fixture.trace)
+	}
+}
+
+// checkRunContractInheritedLifetimeChecks2 is the checks checkRunContractInheritedLifetime makes.
+func checkRunContractInheritedLifetimeChecks2(t *testing.T, code int, err error, fixture *runContractFixture) {
+	t.Helper()
+
+	if code != 0 || err != nil || fixture.stops != 0 {
+		t.Fatalf("completed=%d %v", code, err)
 	}
 }
 
@@ -225,9 +253,7 @@ func checkRunContractCancelledOwnedLifetime(t *testing.T, stopError error) {
 	observed := -1
 	config.ObserveChildStatus = func(code int) { observed = code }
 	code, err := fixture.services().Run(ctx, config)
-	if fixture.starts != 1 || fixture.stops != 1 || fixture.finalizations != 1 || fixture.outcome != evidence.OutcomeTaskFailed {
-		t.Fatalf("trace=%v outcome=%v", fixture.trace, fixture.outcome)
-	}
+	checkRunContractCancelledOwnedLifetimeChecks2(t, fixture)
 	if stopError == nil {
 		if code != 137 || err != nil || observed != 137 {
 			t.Fatalf("result=%d %v observed=%d", code, err, observed)
@@ -235,12 +261,28 @@ func checkRunContractCancelledOwnedLifetime(t *testing.T, stopError error) {
 	} else if code != 1 || !errors.Is(err, stopError) || observed != -1 {
 		t.Fatalf("failed stop=%d %v observed=%d", code, err, observed)
 	}
+	checkRunContractCancelledOwnedLifetimeChecks(t, stopError, fixture)
+}
+
+// checkRunContractCancelledOwnedLifetimeChecks is the checks checkRunContractCancelledOwnedLifetime makes.
+func checkRunContractCancelledOwnedLifetimeChecks(t *testing.T, stopError error, fixture *runContractFixture) {
+	t.Helper()
+
 	if errors.Is(stopError, application.ErrChildRetirementUnconfirmed) {
 		if fixture.abandoned != 1 || fixture.portAbandoned != 1 || fixture.releases != 0 || fixture.portReleases != 0 {
 			t.Fatalf("ownership not retained: %v", fixture.trace)
 		}
 	} else if fixture.releases != 1 || fixture.portReleases != 1 {
 		t.Fatalf("ownership not retired: %v", fixture.trace)
+	}
+}
+
+// checkRunContractCancelledOwnedLifetimeChecks2 is the checks checkRunContractCancelledOwnedLifetime makes.
+func checkRunContractCancelledOwnedLifetimeChecks2(t *testing.T, fixture *runContractFixture) {
+	t.Helper()
+
+	if fixture.starts != 1 || fixture.stops != 1 || fixture.finalizations != 1 || fixture.outcome != evidence.OutcomeTaskFailed {
+		t.Fatalf("trace=%v outcome=%v", fixture.trace, fixture.outcome)
 	}
 }
 
@@ -259,6 +301,32 @@ func checkRunContractAdmissionFailures(t *testing.T, stage string) {
 	if strings.HasPrefix(stage, "launch") {
 		starts = 1
 	}
+	checkRunContractAdmissionFailuresStep1(t, fixture, starts, stage, err)
+	checkRunContractAdmissionFailuresChecks(t, stage, fixture)
+}
+
+// checkRunContractAdmissionFailuresChecks is the checks checkRunContractAdmissionFailures makes.
+func checkRunContractAdmissionFailuresChecks(t *testing.T, stage string, fixture *runContractFixture) {
+	t.Helper()
+
+	if strings.HasPrefix(stage, "cancel") || strings.HasPrefix(stage, "capacity") {
+		if fixture.receipts != 1 || fixture.receiptStates[0] != "never-started" {
+			t.Fatalf("receipt=%v/%v", fixture.receiptStates, fixture.receiptReasons)
+		}
+	}
+	if stage == "launch-owned" {
+		if fixture.abandoned != 1 || fixture.releases != 0 {
+			t.Fatalf("partial launcher ownership released: %v", fixture.trace)
+		}
+	} else if fixture.releases != 1 {
+		t.Fatalf("unstarted ownership not released: %v", fixture.trace)
+	}
+}
+
+// checkRunContractAdmissionFailuresStep1 is one step of checkRunContractAdmissionFailures.
+func checkRunContractAdmissionFailuresStep1(t *testing.T, fixture *runContractFixture, starts int, stage string, err error) {
+	t.Helper()
+
 	if fixture.starts != starts {
 		t.Fatalf("starts=%d want=%d", fixture.starts, starts)
 	}
@@ -279,18 +347,6 @@ func checkRunContractAdmissionFailures(t *testing.T, stage string) {
 		if !errors.Is(err, errRunContract) {
 			t.Fatalf("failure lost: %v", err)
 		}
-	}
-	if strings.HasPrefix(stage, "cancel") || strings.HasPrefix(stage, "capacity") {
-		if fixture.receipts != 1 || fixture.receiptStates[0] != "never-started" {
-			t.Fatalf("receipt=%v/%v", fixture.receiptStates, fixture.receiptReasons)
-		}
-	}
-	if stage == "launch-owned" {
-		if fixture.abandoned != 1 || fixture.releases != 0 {
-			t.Fatalf("partial launcher ownership released: %v", fixture.trace)
-		}
-	} else if fixture.releases != 1 {
-		t.Fatalf("unstarted ownership not released: %v", fixture.trace)
 	}
 }
 
@@ -331,10 +387,34 @@ func checkRunContractPrelaunchPortAndEvidenceFailures(t *testing.T, stage string
 		fixture.lease.Allocation.CPU = 0
 		wantCode = 0
 	}
+	checkRunContractPrelaunchPortAndEvidenceFailuresStep2(t, fixture, config, wantCode, stage)
+}
+
+// checkRunContractPrelaunchPortAndEvidenceFailuresStep2 is one step of checkRunContractPrelaunchPortAndEvidenceFailures.
+func checkRunContractPrelaunchPortAndEvidenceFailuresStep2(t *testing.T, fixture *runContractFixture, config application.RunConfig, wantCode int, stage string) {
+	t.Helper()
+
 	code, err := fixture.services().Run(context.Background(), config)
 	if code != wantCode || err == nil || fixture.starts != 0 || fixture.finalizations != 0 {
 		t.Fatalf("result=%d %v trace=%v", code, err, fixture.trace)
 	}
+	checkRunContractPrelaunchPortAndEvidenceFailuresStep1(t, stage, err)
+	checkRunContractPrelaunchPortAndEvidenceFailuresChecks(t, stage, fixture)
+}
+
+// checkRunContractPrelaunchPortAndEvidenceFailuresChecks is the checks checkRunContractPrelaunchPortAndEvidenceFailures makes.
+func checkRunContractPrelaunchPortAndEvidenceFailuresChecks(t *testing.T, stage string, fixture *runContractFixture) {
+	t.Helper()
+
+	if stage != "cleanup" && stage != "join" && fixture.releases != 1 {
+		t.Fatalf("rollback releases=%d trace=%v", fixture.releases, fixture.trace)
+	}
+}
+
+// checkRunContractPrelaunchPortAndEvidenceFailuresStep1 is one step of checkRunContractPrelaunchPortAndEvidenceFailures.
+func checkRunContractPrelaunchPortAndEvidenceFailuresStep1(t *testing.T, stage string, err error) {
+	t.Helper()
+
 	switch stage {
 	case "cleanup", "join", "open":
 		assertRunContractFailure(t, err, status.CodeEvidenceUnwritable)
@@ -350,9 +430,6 @@ func checkRunContractPrelaunchPortAndEvidenceFailures(t *testing.T, stage string
 		if !errors.Is(err, errRunContract) {
 			t.Fatalf("lost error: %v", err)
 		}
-	}
-	if stage != "cleanup" && stage != "join" && fixture.releases != 1 {
-		t.Fatalf("rollback releases=%d trace=%v", fixture.releases, fixture.trace)
 	}
 }
 
@@ -384,13 +461,14 @@ func checkRunContractFinalizationAndReleaseFailures(t *testing.T, stage string) 
 		fixture.releaseError = errRunContract
 	}
 	code, err := fixture.services().Run(context.Background(), config)
-	if stage == "cleanup-deferred" || stage == "peak-contention" {
-		if code != 0 || err != nil {
-			t.Fatalf("contention changed successful outcome: %d %v", code, err)
-		}
-	} else if code != 1 || err == nil {
-		t.Fatalf("failure=%d %v", code, err)
-	}
+	checkRunContractFinalizationAndReleaseFailuresChecks(t, stage, code, err)
+	checkRunContractFinalizationAndReleaseFailuresStep1(t, stage, err, fixture)
+}
+
+// checkRunContractFinalizationAndReleaseFailuresStep1 is one step of checkRunContractFinalizationAndReleaseFailures.
+func checkRunContractFinalizationAndReleaseFailuresStep1(t *testing.T, stage string, err error, fixture *runContractFixture) {
+	t.Helper()
+
 	if stage == "existing-failure" {
 		if !errors.Is(err, context.Canceled) || errors.Is(err, errRunContract) {
 			t.Fatalf("own error replaced: %v", err)
@@ -404,6 +482,19 @@ func checkRunContractFinalizationAndReleaseFailures(t *testing.T, stage string) 
 	}
 	if fixture.finalizations != count || fixture.releases != 1 {
 		t.Fatalf("finalize=%d releases=%d trace=%v", fixture.finalizations, fixture.releases, fixture.trace)
+	}
+}
+
+// checkRunContractFinalizationAndReleaseFailuresChecks is the checks checkRunContractFinalizationAndReleaseFailures makes.
+func checkRunContractFinalizationAndReleaseFailuresChecks(t *testing.T, stage string, code int, err error) {
+	t.Helper()
+
+	if stage == "cleanup-deferred" || stage == "peak-contention" {
+		if code != 0 || err != nil {
+			t.Fatalf("contention changed successful outcome: %d %v", code, err)
+		}
+	} else if code != 1 || err == nil {
+		t.Fatalf("failure=%d %v", code, err)
 	}
 }
 
@@ -497,25 +588,32 @@ func TestRunContractDegradedAdmissionKeepsReservationAllocation(t *testing.T) {
 	t.Parallel()
 
 	for _, reservation := range []bool{false, true} {
-		t.Run(admissionCaseName(reservation, false, false), func(t *testing.T) {
-			t.Parallel()
-
-			fixture := newRunContractFixture()
-			config := fixture.settings()
-			config.ReservationPolicy.Enabled = reservation
-			config.ConcurrencyEnvironment = []string{"JOBS"}
-			config.Environment = []string{"JOBS=2"}
-			config.Policy.TrendWindow = 2 * time.Second
-			fixture.collectHook = func(_ int, _ context.Context, reading *policy.Reading) { reading.Sample.MemoryPressureLevel = new(2) }
-			code, err := fixture.services().Run(context.Background(), config)
-			want := 1
-			if reservation {
-				want = fixture.lease.Allocation.CPU
-			}
-			if code != 0 || err != nil || fixture.starts != 1 || fixture.waits != 2 || fixture.finalizations != 1 || fixture.outcome != evidence.OutcomePassed || fixture.config.Resolution.Concurrency != want || application.EnvironmentValue(fixture.config.Environment, "JOBS") != string(rune('0'+want)) {
-				t.Fatalf("degraded=%d %v resolution=%+v env=%v trace=%v", code, err, fixture.config.Resolution, fixture.config.Environment, fixture.trace)
-			}
-			assertRunTraceOrder(t, fixture.trace, "collect", "wait", "collect", "wait", "collect", "context", "start")
-		})
+		runContractDegradedAdmissionKeepsReservationAllocationStep1(t, reservation)
 	}
+}
+
+// runContractDegradedAdmissionKeepsReservationAllocationStep1 is one step of TestRunContractDegradedAdmissionKeepsReservationAllocation.
+func runContractDegradedAdmissionKeepsReservationAllocationStep1(t *testing.T, reservation bool) {
+	t.Helper()
+
+	t.Run(admissionCaseName(reservation, false, false), func(t *testing.T) {
+		t.Parallel()
+
+		fixture := newRunContractFixture()
+		config := fixture.settings()
+		config.ReservationPolicy.Enabled = reservation
+		config.ConcurrencyEnvironment = []string{"JOBS"}
+		config.Environment = []string{"JOBS=2"}
+		config.Policy.TrendWindow = 2 * time.Second
+		fixture.collectHook = func(_ int, _ context.Context, reading *policy.Reading) { reading.Sample.MemoryPressureLevel = new(2) }
+		code, err := fixture.services().Run(context.Background(), config)
+		want := 1
+		if reservation {
+			want = fixture.lease.Allocation.CPU
+		}
+		if code != 0 || err != nil || fixture.starts != 1 || fixture.waits != 2 || fixture.finalizations != 1 || fixture.outcome != evidence.OutcomePassed || fixture.config.Resolution.Concurrency != want || application.EnvironmentValue(fixture.config.Environment, "JOBS") != string(rune('0'+want)) {
+			t.Fatalf("degraded=%d %v resolution=%+v env=%v trace=%v", code, err, fixture.config.Resolution, fixture.config.Environment, fixture.trace)
+		}
+		assertRunTraceOrder(t, fixture.trace, "collect", "wait", "collect", "wait", "collect", "context", "start")
+	})
 }

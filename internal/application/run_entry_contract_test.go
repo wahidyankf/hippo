@@ -131,6 +131,26 @@ func assertRunEntryContractSuccess(t *testing.T, fixture *runEntryContractFixtur
 	if code != 0 || err != nil || fixture.starts != 1 || fixture.finalizations != 1 || fixture.config.Command != "payload" || !reflect.DeepEqual(fixture.config.Arguments, []string{"arg"}) || fixture.config.WorkingDirectory != "/absolute/work" || fixture.config.PortLeaseRoot != "ports" || fixture.config.ConfigHash != "hash" || fixture.environment["ROOT"] != "last" || len(fixture.environment) != 2 {
 		t.Fatalf("result=%d %v config=%+v trace=%v env=%v", code, err, fixture.config, fixture.trace, fixture.environment)
 	}
+	assertRunEntryContractSuccessStep1(t, fixture, mode)
+	assertRunEntryContractSuccessChecks(t, request, fixture, mode)
+}
+
+// assertRunEntryContractSuccessChecks is the checks assertRunEntryContractSuccess makes.
+func assertRunEntryContractSuccessChecks(t *testing.T, request application.RunRequest, fixture *runEntryContractFixture, mode string) {
+	t.Helper()
+
+	if request.WaitForAdmission > 0 && fixture.config.Policy.LeaseWait != request.WaitForAdmission {
+		t.Fatalf("wait=%s want=%s", fixture.config.Policy.LeaseWait, request.WaitForAdmission)
+	}
+	if strings.HasPrefix(mode, "schema") && (!fixture.config.ReservationPolicy.Enabled || len(fixture.config.ReservationPolicy.Tiers) == 0 || fixture.config.ReservationPlan.Requested.CPU == 0) {
+		t.Fatalf("reservation configuration=%+v plan=%+v", fixture.config.ReservationPolicy, fixture.config.ReservationPlan)
+	}
+}
+
+// assertRunEntryContractSuccessStep1 is one step of assertRunEntryContractSuccess.
+func assertRunEntryContractSuccessStep1(t *testing.T, fixture *runEntryContractFixture, mode string) {
+	t.Helper()
+
 	assertRunTraceOrder(t, fixture.trace, "absolute", "root", "load", "identity-present", "collect", "validate", "normalize", "begin-admission", "start", "finalize", "release")
 	if mode == "exclusive-unlabeled" {
 		if fixture.config.ReservationMetadata.Source != "unlabeled" || fixture.identityCalls != 0 {
@@ -138,12 +158,6 @@ func assertRunEntryContractSuccess(t *testing.T, fixture *runEntryContractFixtur
 		}
 	} else if fixture.identityCalls != 1 {
 		t.Fatalf("identity calls=%d", fixture.identityCalls)
-	}
-	if request.WaitForAdmission > 0 && fixture.config.Policy.LeaseWait != request.WaitForAdmission {
-		t.Fatalf("wait=%s want=%s", fixture.config.Policy.LeaseWait, request.WaitForAdmission)
-	}
-	if strings.HasPrefix(mode, "schema") && (!fixture.config.ReservationPolicy.Enabled || len(fixture.config.ReservationPolicy.Tiers) == 0 || fixture.config.ReservationPlan.Requested.CPU == 0) {
-		t.Fatalf("reservation configuration=%+v plan=%+v", fixture.config.ReservationPolicy, fixture.config.ReservationPlan)
 	}
 }
 
@@ -161,22 +175,29 @@ func TestRunEntryContractRefusesBeforeLaunch(t *testing.T) {
 			if code != wantCode || err == nil || fixture.starts != 0 || fixture.finalizations != 0 {
 				t.Fatalf("result=%d %v trace=%v", code, err, fixture.trace)
 			}
-			if wantFailure != "" {
-				assertRunContractFailure(t, err, wantFailure)
-			}
-			if wantReason != policy.ReasonNone {
-				stop, ok := errors.AsType[*policy.Stop](err)
-				if !ok || stop.Reason != wantReason {
-					t.Fatalf("reason=%v want=%s", err, wantReason)
-				}
-			}
-			if stage == "identity-file" && (strings.Contains(err.Error(), "private/identity") || !strings.Contains(err.Error(), "safe-identity.json")) {
-				t.Fatalf("identity path disclosure=%v", err)
-			}
-			if strings.HasSuffix(stage, "wait") && fixture.identityCalls != 0 {
-				t.Fatalf("wait conflict read identity: %v", fixture.trace)
-			}
+			runEntryContractRefusesBeforeLaunchStep1(t, wantFailure, err, wantReason, stage, fixture)
 		})
+	}
+}
+
+// runEntryContractRefusesBeforeLaunchStep1 is one step of TestRunEntryContractRefusesBeforeLaunch.
+func runEntryContractRefusesBeforeLaunchStep1(t *testing.T, wantFailure status.Code, err error, wantReason policy.Reason, stage string, fixture *runEntryContractFixture) {
+	t.Helper()
+
+	if wantFailure != "" {
+		assertRunContractFailure(t, err, wantFailure)
+	}
+	if wantReason != policy.ReasonNone {
+		stop, ok := errors.AsType[*policy.Stop](err)
+		if !ok || stop.Reason != wantReason {
+			t.Fatalf("reason=%v want=%s", err, wantReason)
+		}
+	}
+	if stage == "identity-file" && (strings.Contains(err.Error(), "private/identity") || !strings.Contains(err.Error(), "safe-identity.json")) {
+		t.Fatalf("identity path disclosure=%v", err)
+	}
+	if strings.HasSuffix(stage, "wait") && fixture.identityCalls != 0 {
+		t.Fatalf("wait conflict read identity: %v", fixture.trace)
 	}
 }
 
