@@ -193,13 +193,15 @@ HIPPO has no OSE-specific defaults; consumers supply commands, paths, ports, and
 
 ## 🛠️ Development
 
-Source contributors need Go 1.26.1 and Node.js 24.
+Source contributors need Go 1.26.1 and Node.js 24. mise installs the Node.js that `.mise.toml` pins, and
+`corepack enable` puts the pnpm release that `packageManager` pins on the PATH.
 
 ```sh
-npm ci                     # installs locked tooling and Git hooks, and generates agent adapters
-npm run test:quick         # lint, unit tests, coverage, behavior adapters
-npm run test:integration   # integration suites
-npm run test:e2e           # end-to-end suites
+corepack enable
+pnpm install --frozen-lockfile  # installs locked tooling and Git hooks, and generates agent adapters
+pnpm run test:quick             # lint, unit tests, coverage, behavior adapters
+pnpm run test:integration       # integration suites
+pnpm run test:e2e               # end-to-end suites
 ```
 
 Only `main` persists. Work reaches it through a pull request from a branch at `{repository location}/worktrees/<task>`;

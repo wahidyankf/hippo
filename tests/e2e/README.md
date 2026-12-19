@@ -1,7 +1,7 @@
 # Compiled end-to-end tests
 
 `./tests/e2e/run.sh` builds one stamped current candidate, prepares the host helper and both immutable release binaries,
-then runs direct and composed public tests serially. `npm run test:e2e` invokes this same entrypoint, and the `main`
+then runs direct and composed public tests serially. `pnpm run test:e2e` invokes this same entrypoint, and the `main`
 surface runs it after each merge; it never runs per pull request. Preparation needs no caller-supplied binary, digest,
 or receipt.
 
