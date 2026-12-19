@@ -17,4 +17,4 @@ done <<EOF
 $shell_files
 EOF
 go tool shfmt -d -- "$@"
-pnpm exec prettier --check --ignore-unknown .
+pnpm exec oxfmt --check .

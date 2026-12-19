@@ -11,8 +11,9 @@ for file in "$@"; do
 		go tool goimports -w "$file"
 		go tool gofumpt -w "$file"
 		;;
-	*.md | *.json | *.yaml | *.yml)
-		prettier --write --ignore-unknown "$file"
+	pnpm-lock.yaml) ;; # pnpm writes this lockfile, and oxfmt ignores it by default.
+	*.md | *.json | *.jsonc | *.yaml | *.yml | *.js | *.mjs | *.cjs | *.ts | *.tsx | *.jsx)
+		oxfmt --write "$file"
 		;;
 	*.sh | hippo | .husky/commit-msg | .husky/post-checkout | .husky/post-merge | .husky/pre-commit | .husky/pre-push)
 		go tool shfmt -w "$file"
