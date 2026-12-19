@@ -973,8 +973,55 @@ gates:
     - id: format-check
       type: check
       command:
-        executable: npm
+        executable: pnpm
         args: [{ literal: run }, { literal: format:check }]
+      run-on:
+        pull-request:
+          reason: "C6: a check outside the local hooks' allowed lists runs at pull-request only."
+    - id: js-lint
+      type: check
+      command:
+        executable: pnpm
+        args:
+          [
+            { literal: exec },
+            { literal: oxlint },
+            { literal: -c },
+            { literal: .oxlintrc.json },
+            { literal: --deny-warnings },
+            { literal: --type-aware },
+            { literal: . },
+          ]
+      run-on:
+        pull-request:
+          reason: "C6: a check outside the local hooks' allowed lists runs at pull-request only."
+    - id: js-typecheck
+      type: check
+      command:
+        executable: pnpm
+        args:
+          [
+            { literal: exec },
+            { literal: tsc },
+            { literal: -p },
+            { literal: tsconfig.json },
+          ]
+      run-on:
+        pull-request:
+          reason: "C6: a check outside the local hooks' allowed lists runs at pull-request only."
+    - id: js-audit
+      type: check
+      command:
+        executable: pnpm
+        args: [{ literal: audit }, { literal: --audit-level=moderate }]
+      run-on:
+        pull-request:
+          reason: "C6: a check outside the local hooks' allowed lists runs at pull-request only."
+    - id: js-toolchain
+      type: check
+      command:
+        executable: node
+        args: [{ literal: scripts/check-js-toolchain.mjs }]
       run-on:
         pull-request:
           reason: "C6: a check outside the local hooks' allowed lists runs at pull-request only."
@@ -984,7 +1031,7 @@ gates:
         executable: bash
         args:
           - literal: -c
-          - literal: "unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_COMMON_DIR GIT_NAMESPACE GIT_PREFIX && bash .commandcode/hooks/agent-policy-selector.test.sh && bash .commandcode/hooks/git-fixture-isolation.test.sh && bash .muse/hooks/run-policy-hook.test.sh && bash scripts/check-tracked-paths.test.sh && bash scripts/generate-local-adapters.test.sh && bash scripts/opencode-agent-policy.test.sh && bash scripts/pi-agent-policy.test.sh && exec bash scripts/agent-hippo-guard.test.sh"
+          - literal: "unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_COMMON_DIR GIT_NAMESPACE GIT_PREFIX && bash .commandcode/hooks/agent-policy-selector.test.sh && bash .commandcode/hooks/git-fixture-isolation.test.sh && bash .muse/hooks/run-policy-hook.test.sh && bash scripts/check-tracked-paths.test.sh && bash scripts/generate-local-adapters.test.sh && bash scripts/opencode-agent-policy.test.sh && bash scripts/pi-agent-policy.test.sh && bash scripts/agent-policy-router.test.sh && exec bash scripts/agent-hippo-guard.test.sh"
       run-on:
         pull-request:
           reason: "C6: a check outside the local hooks' allowed lists runs at pull-request only."
@@ -1034,7 +1081,7 @@ gates:
     - id: test-integration
       type: check
       command:
-        executable: npm
+        executable: pnpm
         args: [{ literal: run }, { literal: test:integration }]
       run-on:
         pull-request:
@@ -1044,7 +1091,7 @@ gates:
     - id: test-e2e
       type: check
       command:
-        executable: npm
+        executable: pnpm
         args: [{ literal: run }, { literal: test:e2e }]
       run-on:
         main:

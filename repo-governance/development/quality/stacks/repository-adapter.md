@@ -70,7 +70,7 @@ Grouped by the source that leaves the choice open; each entry reads decision: ch
   - coverage floor: 99% in the unit run, over named packages — open toward
     [C15](../../quality-gates.md#the-test-and-gate-contract); integration and end-to-end prove boundaries instead
 - **quality gates**
-  - task runner: plain scripts behind `npm run test:quick`, `test:integration`, `test:e2e`, and
+  - task runner: plain scripts behind `pnpm run test:quick`, `test:integration`, `test:e2e`, and
     `test:behaviour:coverage` — this repository never acquires Nx
 - `golang-standards.md`
   - assertions: the `testing` package only — no assertion dependency

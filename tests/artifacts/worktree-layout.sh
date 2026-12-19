@@ -33,7 +33,7 @@ check_text() {
 }
 
 check_text command 1 'git worktree add ../hippo-worktrees/feature -b worktree/feature origin/main'
-check_text change-directory 1 'cd ../hippo-worktrees/feature && npm ci'
+check_text change-directory 1 'cd ../hippo-worktrees/feature && pnpm install --frozen-lockfile'
 check_text provision-at 1 '1. **Provision** at `../hippo-worktrees/<name>`, beside the checkout.'
 check_text create-in 1 'Create the worktree in ../hippo-worktrees/<name>.'
 check_text convention 0 'Sibling directories such as `../hippo-worktrees/` are forbidden.'

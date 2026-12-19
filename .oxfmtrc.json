@@ -1,0 +1,39 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "printWidth": 80,
+  "tabWidth": 2,
+  "useTabs": false,
+  "semi": true,
+  "singleQuote": false,
+  "trailingComma": "all",
+  "bracketSpacing": true,
+  "arrowParens": "always",
+  "endOfLine": "lf",
+  "overrides": [
+    {
+      "files": ["*.md"],
+      "options": {
+        "proseWrap": "always",
+        "printWidth": 120,
+        "embeddedLanguageFormatting": "off"
+      }
+    }
+  ],
+  "ignorePatterns": [
+    ".cache/",
+    "coverage/",
+    "dist/",
+    "generated-reports/",
+    "local-tmp/",
+    "node_modules/",
+    ".claude/agents/",
+    ".claude/skills/",
+    ".codex/agents/",
+    ".opencode/agents/",
+    ".commandcode/agents/",
+    ".pi/agents/",
+    ".agents/agents/",
+    ".rhino-adapter-transaction-*",
+    "specs/fixtures/"
+  ]
+}

@@ -7,7 +7,7 @@ renderer, wrapping, or horizontal scrolling. Diagrams in it are ASCII, under
 ## Requirements
 
 - The limit covers every line: prose, headings, list items, table rows, and fenced code.
-- Prettier wraps prose at 120. Lines it cannot break are fixed by hand:
+- oxfmt wraps prose at 120. Lines it cannot break are fixed by hand:
   - a table whose aligned width exceeds 120 has its cells shortened, is split into narrower tables, or becomes a list;
   - a long link target moves to a reference-style definition, which is exempt;
   - a long command in a code block continues on the next line with `\`.
@@ -21,5 +21,5 @@ Exempt: `CHANGELOG.md`, archived plans under `plans/done/`, and fixture bytes un
 ## Enforcement
 
 `markdownlint-cli2` runs rule `MD013` alone, configured in [`.markdownlint-cli2.jsonc`](../../.markdownlint-cli2.jsonc),
-as the `markdown-line-length` gate on `pull-request`. Prettier's Markdown settings live in
-[`.prettierrc.json`](../../.prettierrc.json).
+as the `markdown-line-length` gate on `pull-request`. oxfmt's Markdown settings live in
+[`.oxfmtrc.json`](../../.oxfmtrc.json).

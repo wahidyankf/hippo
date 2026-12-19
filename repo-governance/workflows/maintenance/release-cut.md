@@ -11,8 +11,8 @@ Publishing a version. A released tag is permanent: it is never rebuilt, never re
   otherwise.
 - The change that merged the commit passed the `pull-request` surface, read as its `Quality gate` result.
 - The [post-merge main test](../../../.github/workflows/main-test.yml) run of the exact commit passed on both operating
-  systems. That run is the `main` surface, `./rhino gate run --surface main`: `npm run test:quick`,
-  `npm run test:integration`, `npm run test:e2e`, and the `vuln-scan` entry. It replaces the retired `scripts/test.sh`
+  systems. That run is the `main` surface, `./rhino gate run --surface main`: `pnpm run test:quick`,
+  `pnpm run test:integration`, `pnpm run test:e2e`, and the `vuln-scan` entry. It replaces the retired `scripts/test.sh`
   and runs on the same two systems. Wait for it before pushing the tag. `release.yml` refuses a commit with no passing
   run: a run still in progress is fixed by re-running that workflow, but a failed run means the commit is not
   releasable, and the next version is the fix.

@@ -22,8 +22,9 @@ ignore those folders, and a test reads the canonical `agents/` sources or genera
 
 ## On Your Machine
 
-Run `./rhino harness adapters generate --local`, or let the [hooks](002-adapter-generation-hooks.md) do it. `npm ci`
-generates them in a new clone or worktree. Generation overwrites only files its own record lists.
+Run `./rhino harness adapters generate --local`, or let the [hooks](002-adapter-generation-hooks.md) do it.
+`pnpm install --frozen-lockfile` generates them in a new clone or worktree. Generation overwrites only files its own
+record lists.
 
 **Warning:** the first pull that moves a clone past the change that made adapters machine-local deletes the formerly
 tracked adapters. Run generation afterwards.

@@ -9,4 +9,4 @@ set -euo pipefail
 	exit 2
 }
 
-printf '%s\n' "$RHINO_GATE_MESSAGE" | npm exec -- commitlint
+printf '%s\n' "$RHINO_GATE_MESSAGE" | pnpm exec commitlint

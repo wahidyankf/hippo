@@ -15,12 +15,12 @@ Every hook calls [`scripts/generate-local-adapters.sh`](../../../scripts/generat
 
 ## Where It Runs
 
-| Moment                | Binding                                                                      |
-| --------------------- | ---------------------------------------------------------------------------- |
-| after a merge         | `.husky/post-merge`                                                          |
-| after a branch change | `.husky/post-checkout`, when Git passes `1` as its third argument            |
-| dependency install    | npm's `prepare`, so `npm ci` in a new clone or worktree                      |
-| session start         | Claude Code, Codex, Command Code, and Muse settings; Pi and OpenCode plugins |
+| Moment                | Binding                                                                          |
+| --------------------- | -------------------------------------------------------------------------------- |
+| after a merge         | `.husky/post-merge`                                                              |
+| after a branch change | `.husky/post-checkout`, when Git passes `1` as its third argument                |
+| dependency install    | pnpm's `prepare`, so `pnpm install --frozen-lockfile` in a new clone or worktree |
+| session start         | Claude Code, Codex, Command Code, and Muse settings; Pi and OpenCode plugins     |
 
 A harness may require trust before it runs a project hook, and may read its agent list before the hook ends, so a new
 adapter can first appear in the next session. No gate runs a live harness.

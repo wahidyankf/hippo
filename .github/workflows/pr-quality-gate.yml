@@ -50,14 +50,19 @@ jobs:
           go-version-file: go.mod
           cache-dependency-path: go.sum
 
-      # Node 24 is pinned to the resolved patch release, not the major line, so
-      # a runner's cached image cannot move the formatter or the test runner.
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+      # Node comes from .mise.toml, which pins one patch release, so a runner's image cannot move the tools.
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
-          node-version: "24.22.3"
-          cache: npm
+          version: 2026.12.6
+      - run: corepack enable
+      - id: pnpm-store
+        run: echo "path=$(pnpm store path)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.pnpm-store.outputs.path }}
+          key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
 
-      - run: npm ci --ignore-scripts
+      - run: pnpm install --frozen-lockfile --ignore-scripts
 
       - name: Run the quick gate
         env:
@@ -84,12 +89,18 @@ jobs:
           go-version-file: go.mod
           cache-dependency-path: go.sum
 
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
-          node-version: "24.22.3"
-          cache: npm
+          version: 2026.12.6
+      - run: corepack enable
+      - id: pnpm-store
+        run: echo "path=$(pnpm store path)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.pnpm-store.outputs.path }}
+          key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
 
-      - run: npm ci --ignore-scripts
+      - run: pnpm install --frozen-lockfile --ignore-scripts
 
       - name: Run the integration target
         env:
@@ -120,12 +131,18 @@ jobs:
           go-version-file: go.mod
           cache-dependency-path: go.sum
 
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
-          node-version: "24.22.3"
-          cache: npm
+          version: 2026.12.6
+      - run: corepack enable
+      - id: pnpm-store
+        run: echo "path=$(pnpm store path)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.pnpm-store.outputs.path }}
+          key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
 
-      - run: npm ci --ignore-scripts
+      - run: pnpm install --frozen-lockfile --ignore-scripts
 
       - name: Run the pull-request checks
         env:
@@ -144,6 +161,7 @@ jobs:
             --entry repo-config --entry word-budget --entry quality-gates \
             --entry directory-map --entry harness-adapters --entry internal-links \
             --entry mermaid --entry worktree-layout --entry format-check \
+            --entry js-lint --entry js-typecheck --entry js-audit --entry js-toolchain \
             --entry hook-transport-tests --entry architecture-tests \
             --entry contract-tests --entry artifact-tests --entry gate-wiring \
             --base "${BASE_SHA}" --head "${HEAD_SHA}"

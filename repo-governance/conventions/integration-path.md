@@ -11,8 +11,8 @@ deletion for every actor, including the repository owner. There is no bypass.
 
 - Work on a branch dedicated to it, in a Git worktree at `{repository location}/worktrees/<name>`. Sibling
   `*-worktrees/` directories are forbidden; see [worktree location](worktree-location.md).
-- Initialize a new worktree from its own root, before any Git mutation or gate run, with `npm ci`. That activates its
-  hooks; a worktree whose hooks never ran pushes unverified work.
+- Initialize a new worktree from its own root, before any Git mutation or gate run, with
+  `pnpm install --frozen-lockfile`. That activates its hooks; a worktree whose hooks never ran pushes unverified work.
 - Sync before starting and before resuming: `git fetch origin`, then `git rebase origin/main`. Never auto-stash,
   discard, or blindly auto-resolve. An unclean tree stops the work. Resolve only owned, already settled conflicts under
   [authorized task sync](no-destructive-git-operations/001-authorized-task-branch-sync.md); foreign work, uncertain

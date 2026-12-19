@@ -1,0 +1,168 @@
+{
+  // Canonical oxlint configuration for wkf projects. Every category runs at error; the rules below are the only
+  // exception catalog. A rule is off only under one of the class headings (a) to (f), each with a one-line reason.
+  // Run as: oxlint -c .oxlintrc.json --deny-warnings --type-aware <paths>
+  // Port gap: oxlint 1.97 has no naming-convention rule for type-like names (PascalCase).
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "options": { "typeAware": true },
+  "plugins": [
+    "typescript",
+    "unicorn",
+    "oxc",
+    "import",
+    "promise",
+    "node",
+    "jsdoc"
+  ],
+  "env": { "builtin": true, "node": true, "es2024": true },
+  "categories": {
+    "correctness": "error",
+    "suspicious": "error",
+    "pedantic": "error",
+    "perf": "error",
+    "style": "error",
+    "restriction": "error",
+    "nursery": "error"
+  },
+  "rules": {
+    // Consecutive comment lines are one comment, so only its first line starts with a capital letter.
+    "capitalized-comments": [
+      "error",
+      "always",
+      { "ignoreConsecutiveComments": true }
+    ],
+    // (a) it contradicts another enabled rule or oxfmt.
+    // With import/no-default-export on, a module that also loses its named exports could export nothing at all.
+    "import/no-named-export": "off",
+    // It asks for the default export that import/no-default-export forbids.
+    "import/prefer-default-export": "off",
+    // promise-function-async makes every promise-returning function async; this rule flags those that await nothing.
+    "require-await": "off",
+    // The same conflict as require-await, in the typed rule.
+    "typescript/require-await": "off",
+
+    // (b) it bans a language feature the code legitimately uses.
+    // ESM entrypoints use top-level await, which Node 24 runs.
+    "node/no-top-level-await": "off",
+    // async/await is the project's asynchronous style for Node I/O.
+    "oxc/no-async-await": "off",
+    // Ternary expressions choose between two values in expressions.
+    "no-ternary": "off",
+    // ++ and -- count loop positions and offsets.
+    "no-plusplus": "off",
+    // continue skips the rest of a loop body in validation loops.
+    "no-continue": "off",
+    // undefined marks a missing optional value in typed and JSON-shaped data.
+    "no-undefined": "off",
+    // null is the value Node APIs and JSON use for absence.
+    "unicorn/no-null": "off",
+    // ?. reads an optional property that the code checks for absence.
+    "oxc/no-optional-chaining": "off",
+    // Object spread copies and merges configuration objects.
+    "oxc/no-rest-spread-properties": "off",
+    // Wrapping a callback-based Node API in new Promise is how the code awaits it.
+    "promise/avoid-new": "off",
+
+    // (d) a layout, declaration-form, ordering, length, or description style rule: a contested style choice (rule 13).
+    // The autofix sorted the named members; the residual is the order of import statements, a layout choice.
+    "sort-imports": "off",
+    // Statement count per function is a size preference.
+    "max-statements": "off",
+    // Parameter count per function is a size preference.
+    "max-params": "off",
+    // File length is a size preference; the code is split where a file reads badly.
+    "max-lines": "off",
+    // Function length is a size preference.
+    "max-lines-per-function": "off",
+    // Nesting depth of call arguments is a size preference.
+    "unicorn/max-nested-calls": "off",
+    // Identifier length is a naming preference.
+    "id-length": "off",
+    // Export grouping is a layout order, not a defect.
+    "import/group-exports": "off",
+    // Export position is a layout order, not a defect.
+    "import/exports-last": "off",
+    // Description text for JSDoc tags is documentation style; the tags themselves stay required.
+    "jsdoc/require-param-description": "off",
+    // Description text for JSDoc tags is documentation style; the tags themselves stay required.
+    "jsdoc/require-returns-description": "off",
+    // Description text for JSDoc tags is documentation style; the tags themselves stay required.
+    "jsdoc/require-property-description": "off",
+    // The autofix combines declarations that sort-vars rejects and no-unsafe-argument flags, so it is not a safe fix.
+    "one-var": "off",
+    // Arrow and declaration forms are a contested style choice; oxlint has no autofix for it.
+    "func-style": "off",
+    // Where a variable takes its initializer is a contested style choice; oxlint has no autofix for it.
+    "init-declarations": "off",
+    "eslint/no-magic-numbers": [
+      "error",
+      { "ignore": [-1, 0, 1], "ignoreArrayIndexes": true }
+    ],
+    "typescript/explicit-function-return-type": [
+      "error",
+      {
+        "allowExpressions": true,
+        "allowTypedFunctionExpressions": true,
+        "allowHigherOrderFunctions": true
+      }
+    ],
+    "typescript/consistent-type-assertions": [
+      "error",
+      { "assertionStyle": "never" }
+    ]
+  },
+  "overrides": [
+    {
+      // (e) a typed rule beyond the recommended typed set, on untyped JavaScript, where tsc checkJs owns types.
+      "files": ["**/*.{js,mjs,cjs}"],
+      "rules": {
+        // Parameters of untyped JavaScript carry no readonly type; tsc checkJs owns the parameter types.
+        "typescript/prefer-readonly-parameter-types": "off",
+        // Truthiness checks are the JavaScript idiom; tsc checkJs owns the value types.
+        "typescript/strict-boolean-expressions": "off",
+        // A function returns a value on some paths and nothing on others, as the guard and loader code does.
+        "typescript/consistent-return": "off",
+        // A callback that returns a value is passed where a void callback is expected; Node ignores the value.
+        "typescript/strict-void-return": "off",
+        // A function that returns a promise without async is valid JavaScript; tsc checkJs owns the promise type.
+        "typescript/promise-function-async": "off",
+        // A void call as an arrow body is how the Promise callbacks are written; tsc checkJs owns void checks.
+        "typescript/no-confusing-void-expression": "off"
+      }
+    },
+    {
+      // (c) it bans the platform the code runs on, scoped here to the Node tooling paths.
+      "files": ["scripts/**", ".opencode/plugins/**", ".pi/extensions/**"],
+      "rules": {
+        // These paths are Node tooling, and Node tooling imports the Node standard library.
+        "import/no-nodejs-modules": "off",
+        // The tooling reads and writes files synchronously in its startup and gate paths.
+        "node/no-sync": "off",
+        // The tooling reads the environment that its host and the gates pass in.
+        "node/no-process-env": "off"
+      }
+    },
+    {
+      // (b) it bans a language feature the code legitimately uses.
+      "files": ["commitlint.config.mjs"],
+      "rules": {
+        // commitlint reads its configuration through the default export, the shape its loader requires.
+        "import/no-default-export": "off"
+      }
+    },
+    {
+      // (c) it bans the platform the code runs on; OpenCode and Pi load these plugins by their default export.
+      "files": [".opencode/plugins/**", ".pi/extensions/**"],
+      "rules": {
+        // The host loader reads each plugin through its default export.
+        "import/no-default-export": "off"
+      }
+    }
+  ],
+  "ignorePatterns": [
+    "node_modules/**",
+    "worktrees/**",
+    "local-tmp/**",
+    "specs/fixtures/**"
+  ]
+}

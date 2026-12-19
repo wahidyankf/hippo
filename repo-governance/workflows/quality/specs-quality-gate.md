@@ -28,7 +28,7 @@ The checker reports none of these properties. The entry and exit checks run thei
 | Every step resolves to one binding | the compliance check     | `scripts/test-quick.sh`                      |
 | Scenario syntax                    | the corpus parser        | `scripts/test-quick.sh`                      |
 | Scenarios pass at each adapter     | the behaviour adapters   | `test:quick`, `test:integration`, `test:e2e` |
-| Markdown formatting                | the formatter and linter | `prettier`, `markdownlint-cli2`              |
+| Markdown formatting                | the formatter and linter | `oxfmt`, `markdownlint-cli2`                 |
 | Internal links                     | the link validator       | `./rhino md internal-link validate`          |
 | Directory maps                     | the map validator        | `./rhino governance directory-map validate`  |
 

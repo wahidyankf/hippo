@@ -13,8 +13,8 @@ Read it before acting; this skill exists to make sure it is the thing that gets 
 ## Order
 
 1. **Provision** below the repository location with the command in the workflow's Provision step, per
-   [worktree location](../../../repo-governance/conventions/worktree-location.md). Then `npm ci`, which activates the
-   hooks.
+   [worktree location](../../../repo-governance/conventions/worktree-location.md). Then
+   `pnpm install --frozen-lockfile`, which activates the hooks.
 2. **Sync** with `git fetch origin && git rebase origin/main`. Never auto-stash, discard, or blindly auto-resolve. The
    [authorized task sync][task-sync] covers only the owned task branch: its owned, settled conflicts, a recovery copy of
    the pre-sync commits, and a rewrite pushed only with the recorded expected SHA as its lease plus

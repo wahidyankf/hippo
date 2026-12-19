@@ -128,6 +128,10 @@ await expect("allow", "bash", { command: "npm ci" }, "npm ci without a lock");
 // A checkout that does pin a consumer meets the endpoint's boundary rule.
 writeFileSync(join(root, "hippo.lock"), "synthetic\n");
 await expect("block", "bash", { command: "npm ci" }, "npm ci with a lock");
+// The carve-out for git status and ls-files reads no path only when nothing follows it; a pipe or xargs still reads one.
+await expect("block", "bash", { command: "git status | cat secrets/token" });
+await expect("block", "bash", { command: "git ls-files | xargs cat secrets/token" });
+await expect("block", "bash", { command: "git check-ignore -q x; cat secrets/token" });
 await expect("allow", "bash", { command: guarded }, "guarded npm ci with a lock");
 await expect("block", "powershell", { command: "cat .env" });
 await expect("block", "custom_reader", { path: ".env" });

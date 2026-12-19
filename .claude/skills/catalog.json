@@ -80,7 +80,7 @@
     {
       "id": "skill/release-cut",
       "path": ".agents/skills/release-cut/SKILL.md",
-      "digest": "449f23a66ddf201f825c2a9d173fc3cf5f346df4816b627c8db4e6aaa3dffdf6"
+      "digest": "ed82eb66eb811cae297e55c97e25a287d2338701b9cd985604314e09d9b27138"
     },
     {
       "id": "skill/spec-impact-assessment",
@@ -95,7 +95,7 @@
     {
       "id": "skill/worktree-to-pr",
       "path": ".agents/skills/worktree-to-pr/SKILL.md",
-      "digest": "bf9197e9391bd975a1ff545a6ebbfc97055dcb145a5988fa9e22913d89fb4b4c"
+      "digest": "ed84b70647f73c756e923969a2cc986d1973c71e97705649d2dba821c97c3474"
     },
     {
       "id": "instruction",
