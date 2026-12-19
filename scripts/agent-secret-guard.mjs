@@ -1,5 +1,5 @@
 // This repository endpoint owns secret classification. Global transports never import this module.
-import { readFileSync, existsSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -83,10 +83,15 @@ function pattern(glob) {
     } else if (body[i] === "?") {
       result += "[^/]";
     } else {
-      result += body[i].replaceAll(/[.*+?^${}()|[\]\\]/gu, String.raw`\$&`);
+      result += (body[i] ?? "").replaceAll(
+        /[.*+?^${}()|[\]\\]/gu,
+        String.raw`\$&`,
+      );
     }
   }
-  return new RegExp(`${result}${directory ? "(?:/.*)?" : ""}$`, "iu");
+  // Without the unicode flag, the case folding and the one-character wildcard match the policy as it was written.
+  // oxlint-disable-next-line eslint/require-unicode-regexp -- the matcher keeps non-unicode case folding and code-unit wildcards
+  return new RegExp(`${result}${directory ? "(?:/.*)?" : ""}$`, "i");
 }
 /**
  * The path with every symbolic link of its existing ancestors resolved.
@@ -142,7 +147,8 @@ export function decide(payload, policy, root, effectKind = "dereference") {
   const blocked = (target) => {
     const workdir = input.workdir ?? root;
     if (typeof workdir !== "string") {
-      throw new TypeError("Invalid working directory");
+      // oxlint-disable-next-line unicorn/prefer-type-error -- a plain Error, as the guard always throws
+      throw new Error("Invalid working directory");
     }
     const absolute = path.resolve(workdir, target);
     // Only the endpoint may supply validated internal namespace effects. Raw native/CLI calls dereference.

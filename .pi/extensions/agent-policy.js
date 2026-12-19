@@ -5,55 +5,30 @@ import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+/** Milliseconds the endpoint may run before a call is refused as unanswered. */
 const ENDPOINT_TIMEOUT_MS = 30_000;
-const HOME_PREFIX_LENGTH = 2;
-const SUCCESS_STATUS = 0;
-const NONE = 0;
-const REFUSED = "Repository policy could not answer; tool refused.";
-
+/** The prefix of a home-relative path, such as "~/notes.md". */
+const HOME_PREFIX = "~/";
 const endpoint = fileURLToPath(
   new URL("../../scripts/agent-policy-hook.sh", import.meta.url),
 );
 
 /**
- * @param {unknown} value
- * @returns {value is Record<string, unknown>}
- */
-function isRecord(value) {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-
-/**
- * The part of Pi's tool-call event this extension reads.
- *
- * @typedef {object} ToolCallEvent
- * @property {string} toolName
- * @property {Record<string, unknown>} input
- */
-
-/**
- * The part of Pi's extension API this file calls.
- *
- * @typedef {object} PiApi
- * @property {(name: "tool_call", handler: (event: ToolCallEvent, ctx: { cwd: string }) => Promise<{ block: true, reason: string } | undefined>) => void} on
- */
-
-// opened rewrites a path as Pi's tools do before they open it, so the endpoint judges the same file.
-/**
- * @param {string} target
+ * Rewrites a path as Pi's tools do before they open it, so the endpoint judges the same file.
+ * @param {string} text
  * @returns {string}
  */
-function opened(target) {
-  const plain = target.replaceAll(/\p{Zs}/gu, " ").replace(/^@/u, "");
-  if (plain === "~" || plain.startsWith("~/")) {
-    return path.join(homedir(), plain.slice(HOME_PREFIX_LENGTH));
+function opened(text) {
+  const plain = text.replaceAll(/\p{Zs}/gu, " ").replace(/^@/u, "");
+  if (plain === "~" || plain.startsWith(HOME_PREFIX)) {
+    return path.join(homedir(), plain.slice(HOME_PREFIX.length));
   }
   return plain.startsWith("file://") ? fileURLToPath(plain) : plain;
 }
 
 // The arguments that Pi's own tools declare. A call to one of them that carries any other argument is refused, so the
-// policy judges the same call that Pi runs.
-/** @type {ReadonlyMap<string, readonly string[]>} */
+// Policy judges the same call that Pi runs.
+/** @type {Map<string, string[]>} */
 const declared = new Map([
   ["read", ["path", "offset", "limit"]],
   ["write", ["path", "content"]],
@@ -68,8 +43,8 @@ const declared = new Map([
   ["ls", ["path", "limit"]],
 ]);
 
-// refusal is why the extension itself refuses a call, or "". grep runs only without an including glob; a glob that
-// starts with ! only excludes.
+// Refusal is why the extension itself refuses a call, or "". grep runs only without an including glob; a glob that
+// Starts with ! only excludes.
 /**
  * @param {string} tool
  * @param {Record<string, unknown>} input
@@ -80,7 +55,7 @@ function refusal(tool, input) {
   const extra = known
     ? Object.keys(input).filter((name) => !known.includes(name))
     : [];
-  if (extra.length > NONE) {
+  if (extra.length > 0) {
     return (
       `Repository policy refuses arguments that Pi's ${tool} tool does not declare: ${extra.join(", ")}. ` +
       "Remove them."
@@ -97,39 +72,39 @@ function refusal(tool, input) {
 }
 
 /**
- * Reads the endpoint's answer: "" when the call may run, otherwise the reason it is refused.
- *
- * @param {number | null} code
+ * Parses the endpoint's answer into the reason it refuses the call, or "" when the call may run.
  * @param {string} output
+ * @param {string} refused
  * @returns {string}
  */
-function decide(code, output) {
-  if (code !== SUCCESS_STATUS) {
-    return REFUSED;
+function answerReason(output, refused) {
+  /** @type {unknown} */
+  const parsed = JSON.parse(output);
+  if (
+    typeof parsed !== "object" ||
+    parsed === null ||
+    !("hookSpecificOutput" in parsed)
+  ) {
+    return refused;
   }
-  if (!output.trim()) {
+  const decision = parsed.hookSpecificOutput;
+  if (typeof decision !== "object" || decision === null) {
+    return refused;
+  }
+  if (
+    "permissionDecision" in decision &&
+    decision.permissionDecision === "allow"
+  ) {
     return "";
   }
-  try {
-    /** @type {unknown} */
-    const parsed = JSON.parse(output);
-    const decision = isRecord(parsed) ? parsed.hookSpecificOutput : undefined;
-    if (!isRecord(decision)) {
-      return REFUSED;
-    }
-    if (decision.permissionDecision === "allow") {
-      return "";
-    }
-    return typeof decision.permissionDecisionReason === "string" &&
-      decision.permissionDecisionReason !== ""
+  const reason =
+    "permissionDecisionReason" in decision
       ? decision.permissionDecisionReason
-      : REFUSED;
-  } catch {
-    return REFUSED;
-  }
+      : undefined;
+  return typeof reason === "string" && reason !== "" ? reason : refused;
 }
 
-// ask resolves with why the endpoint refuses the call, or "" when it may run.
+// Ask resolves with why the endpoint refuses the call, or "" when it may run.
 /**
  * @param {string} cwd
  * @param {string} tool
@@ -137,36 +112,39 @@ function decide(code, output) {
  * @returns {Promise<string>}
  */
 function ask(cwd, tool, input) {
+  const refused = "Repository policy could not answer; tool refused.";
   return new Promise((resolve) => {
     const child = spawn("/bin/bash", [endpoint], {
       stdio: ["pipe", "pipe", "ignore"],
       timeout: ENDPOINT_TIMEOUT_MS,
     });
     let output = "";
-    /** @type {(chunk: string) => void} */
-    const collect = (chunk) => {
-      output += chunk;
-    };
-    child.stdout.setEncoding("utf8");
-    child.stdout.on("data", collect);
-    child.stdin.on("error", () => {
-      resolve(REFUSED);
+    child.stdout.on("data", (chunk) => {
+      output += String(chunk);
     });
-    child.once("error", () => {
-      resolve(REFUSED);
-    });
+    child.stdin.on("error", () => resolve(refused));
+    child.once("error", () => resolve(refused));
     child.once("close", (code) => {
-      resolve(decide(code, output));
+      if (code !== 0) {
+        return resolve(refused);
+      }
+      if (!output.trim()) {
+        return resolve("");
+      }
+      try {
+        resolve(answerReason(output, refused));
+      } catch {
+        resolve(refused);
+      }
     });
     child.stdin.end(
-      JSON.stringify({ cwd, tool_name: tool, tool_input: input }),
+      JSON.stringify({ cwd, tool_input: input, tool_name: tool }),
     );
   });
 }
 
 /**
- * @param {PiApi} pi
- * @returns {void}
+ * @param {{ on: (name: string, handler: (event: { toolName: string, input: Record<string, unknown> }, ctx: { cwd: string }) => Promise<unknown>) => void }} pi
  */
 export default function agentPolicy(pi) {
   pi.on("tool_call", async (event, ctx) => {
@@ -180,11 +158,6 @@ export default function agentPolicy(pi) {
     }
     const tool = event.toolName === "powershell" ? "bash" : event.toolName;
     const reason = await ask(ctx.cwd, tool, input);
-    /** @type {{ block: true, reason: string } | undefined} */
-    let verdict;
-    if (reason) {
-      verdict = { block: true, reason };
-    }
-    return verdict;
+    return reason ? { block: true, reason } : undefined;
   });
 }

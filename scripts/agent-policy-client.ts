@@ -2,9 +2,12 @@
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
+/** Milliseconds the router may run before the native call is refused. */
 const ROUTER_TIMEOUT_MS = 15_000;
-const MAX_OUTPUT_CHARACTERS = 1_048_576;
-const SUCCESS_STATUS = 0;
+/** Bytes in one kibibyte. */
+const KIBIBYTE = 1024;
+/** Largest router output the transport accepts, in bytes. */
+const ROUTER_OUTPUT_LIMIT = KIBIBYTE * KIBIBYTE;
 
 export interface PolicyPayload {
   readonly cwd: string;
@@ -19,17 +22,20 @@ export interface PolicyDecision {
 }
 export type Evaluator = (
   payload: PolicyPayload,
-) => Promise<PolicyDecision | null>;
-
-export function isRecord(value: unknown): value is Record<string, unknown> {
+) => Promise<PolicyDecision | undefined>;
+export function isRecord(
+  value: unknown,
+): value is Readonly<Record<string, unknown>> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
-
 export function isSerenaTool(name: string): boolean {
   // Native server keys preserve double separators; installed Serena names have single-underscore words.
   return /^mcp__serena__[A-Za-z0-9]+(?:_[A-Za-z0-9]+)*$/u.test(name);
 }
-
+/**
+ * The refusal a native call receives when the transport itself fails.
+ * @returns {PolicyDecision}
+ */
 function refused(): PolicyDecision {
   return {
     hookSpecificOutput: {
@@ -38,13 +44,12 @@ function refused(): PolicyDecision {
     },
   };
 }
-
 export async function invokePolicy(
   payload: PolicyPayload,
   harness: string,
   scope: string,
-): Promise<PolicyDecision | null> {
-  const decision = await new Promise<PolicyDecision | null>((resolve) => {
+): Promise<PolicyDecision | undefined> {
+  return new Promise<PolicyDecision | undefined>((resolve) => {
     const router = fileURLToPath(
       new URL("agent-policy-router.sh", import.meta.url),
     );
@@ -71,10 +76,9 @@ export async function invokePolicy(
       child.kill("SIGKILL");
       resolve(refused());
     }, ROUTER_TIMEOUT_MS);
-    child.stdout.setEncoding("utf8");
-    child.stdout.on("data", (chunk: string) => {
-      output += chunk;
-      if (output.length > MAX_OUTPUT_CHARACTERS) {
+    child.stdout.on("data", (chunk: unknown) => {
+      output += String(chunk);
+      if (output.length > ROUTER_OUTPUT_LIMIT) {
         failed = true;
         child.kill("SIGKILL");
       }
@@ -88,12 +92,13 @@ export async function invokePolicy(
     });
     child.once("close", (code: number | null) => {
       clearTimeout(timer);
-      if (failed || code !== SUCCESS_STATUS) {
+      if (failed || code !== 0) {
         resolve(refused());
         return;
       }
       if (!output.trim()) {
-        resolve(null);
+        // oxlint-disable-next-line unicorn/no-useless-undefined -- the promise type has no void arm, so undefined is passed
+        resolve(undefined);
         return;
       }
       try {
@@ -121,5 +126,4 @@ export async function invokePolicy(
     });
     child.stdin.end(JSON.stringify(payload));
   });
-  return decision;
 }

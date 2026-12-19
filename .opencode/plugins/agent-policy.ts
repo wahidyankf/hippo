@@ -1,9 +1,10 @@
+// oxlint-disable-next-line import/no-relative-parent-imports -- the plugin loads the client from the repository's shared scripts tree, a fixed layout
 import { invokePolicy, isRecord } from "../../scripts/agent-policy-client.ts";
 import { fileURLToPath } from "node:url";
 import { realpathSync } from "node:fs";
 
 // The OpenCode plugin context, reduced to the fields this binding reads. The host reports the session directory on
-// location; a missing or empty value is unknown.
+// Location; a missing or empty value is unknown.
 interface Registration {
   readonly dispose: () => Promise<void> | void;
 }
@@ -18,15 +19,9 @@ interface PluginContext {
 }
 
 // The host runs the callback before each tool call. A thrown error refuses that call and reports its message. An
-// unknown directory refuses every call, because the policy cannot be scoped to a session.
-type PayloadOf<T> = T extends (
-  payload: infer P,
-  ...rest: readonly never[]
-) => unknown
-  ? P
-  : never;
+// Unknown directory refuses every call, because the policy cannot be scoped to a session.
 type Evaluate = (
-  payload: PayloadOf<typeof invokePolicy>,
+  payload: Parameters<typeof invokePolicy>[0],
 ) => ReturnType<typeof invokePolicy>;
 
 function preflight(
@@ -42,8 +37,8 @@ function preflight(
     }
     const result = await evaluate({
       cwd: directory,
-      tool_name: event.tool,
       tool_input: event.input ?? {},
+      tool_name: event.tool,
     });
     if (result && result.hookSpecificOutput.permissionDecision !== "allow") {
       throw new Error(result.hookSpecificOutput.permissionDecisionReason);
@@ -70,12 +65,13 @@ function sessionDirectory(
     : undefined;
 }
 
-const agentPolicyLocal = {
+const agentPolicyPlugin = {
   // The host loads one plugin per id, so this id differs from the global binding's id and both load.
   id: "agent-policy-local",
   setup: async (context: PluginContext): Promise<() => Promise<void>> => {
     // An identical copy under a project's dot directory is the local binding; the global source stays external.
-    const scope = import.meta.filename.includes("/.opencode/plugins/")
+    // oxlint-disable-next-line unicorn/prefer-import-meta-properties -- the OpenCode loader may lack import.meta.filename
+    const scope = fileURLToPath(import.meta.url).includes("/.opencode/plugins/")
       ? "local"
       : "external";
     const directory =
@@ -92,4 +88,4 @@ const agentPolicyLocal = {
   },
 };
 
-export default agentPolicyLocal;
+export default agentPolicyPlugin;

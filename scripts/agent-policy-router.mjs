@@ -4,12 +4,28 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 
-/** @typedef {Record<string, unknown>} Obj */
+const KIBIBYTE = 1024;
+/** Upper bound on one batch of invocations or memory descriptors. */
+const MAX_BATCH = 4096;
+/** Milliseconds a git lookup may take before the destination is treated as unknown. */
+const GIT_TIMEOUT_MS = 5000;
+/** Milliseconds a destination's endpoint may run before its decision is refused. */
+const ENDPOINT_TIMEOUT_MS = 10_000;
+/** Largest output a destination's endpoint may write, in bytes. */
+const ENDPOINT_MAX_BUFFER = KIBIBYTE * KIBIBYTE;
+/** Number of arguments in one command-line option: the flag and its value. */
+const OPTION_WIDTH = 2;
+/** Index of the first user argument in process.argv, after the runtime and the script path. */
+const ARGV_OFFSET = 2;
+/** The envelope version of memory-transport invocations. */
+const MEMORY_VERSION = 2;
+/** The envelope version of a batch of native invocations. */
+const BATCH_VERSION = 1;
 
+/** @typedef {Record<string, unknown>} Dict */
 /**
- * One normalized destination for a tool call. The endpoint of its physical repository decides it.
- *
- * @typedef {object} Call
+ * One normalized tool invocation, as the router and the endpoint exchange it.
+ * @typedef {object} Invocation
  * @property {number} version
  * @property {string} tool_name
  * @property {string} native_tool_name
@@ -18,89 +34,53 @@ import { pathToFileURL } from "node:url";
  * @property {string | undefined} repo_root
  * @property {string | undefined} requested_path
  * @property {string | undefined} target_path
+ * @property {Dict} tool_input
  * @property {string} [transport]
  * @property {string} [target_kind]
  * @property {string} [source_path]
- * @property {Obj} tool_input
- * @property {Obj} [operation_arguments]
+ * @property {Dict} [operation_arguments]
+ */
+/**
+ * A refusal in the shape a harness reads from a PreToolUse hook.
+ * @typedef {Dict} Denial
  */
 
-const NONE = 0;
-const ONE = 1;
-const PAIR = 2;
-const VERSION_1 = 1;
-const VERSION_2 = 2;
-const MAX_BATCH = 4096;
-const MAX_BUFFER_BYTES = 1_048_576;
-const GIT_TIMEOUT_MS = 5000;
-const ENDPOINT_TIMEOUT_MS = 10_000;
-const STDIN_FD = 0;
-const SERENA_NAME = /^mcp__serena__[A-Za-z0-9]+(?:_[A-Za-z0-9]+)*$/u;
-const SAFE_ARG = /^[A-Za-z0-9_@%+=:,./-]+$/u;
-const SINGLE_QUOTE = /'/gu;
-// One literal absolute cd is supported; a second cd anywhere else in the command is refused.
-const CD_PREFIX =
-  /^\s*cd\s+(?:"(?<dq>\/[^"$`\\]+)"|'(?<sq>\/[^']+)'|(?<bare>\/[-/._\w]+))\s*&&/u;
-const CD_LATER = /(?<before>^|[\s;|&()])cd\s+/u;
-const LEADING_CD = /^\s*cd\s+/u;
-const PATCH_DESTINATION =
-  /^\*\*\* (?:(?:Update|Add|Delete) File|Move to): (?<path>.+)$/gmu;
-const SHELL_BRACKET = /[*?[{]/u;
-const LOCAL_BINDING_TEXT =
-  /agent-policy-(?:router|hook)|run-policy-hook\.sh[^\n]*agent-policy/u;
-const LOCAL_CLIENT_TEXT = /agent-policy-client\.ts/u;
-const POLICY_FILE = ".agents/agent-policy.json";
-const DECISIONS = new Set(["deny", "allow", "ask"]);
-const HARNESSES = new Set(["claude", "codex", "opencode", "commandcode"]);
-const SCOPES = new Set(["global", "external", "local"]);
-const EFFECT_KINDS = new Set(["namespace", "dereference"]);
-const MEMORY_TOOLS = new Set([
-  "read_memory",
-  "write_memory",
-  "edit_memory",
-  "delete_memory",
-  "rename_memory",
-  "list_memories",
-]);
-const NAMESPACE_TOOLS = new Set(["delete_memory", "rename_memory"]);
-const COMMANDCODE_LOCAL = new Set([
-  "shell_command",
-  "read_file",
-  "read_multiple_files",
-  "read_directory",
-  "write_file",
-  "edit_file",
-  "grep",
-  "glob",
-]);
-const BINDINGS = new Map([
-  ["claude", [".claude/settings.json"]],
-  ["codex", [".codex/hooks.json"]],
-  ["opencode", [".opencode/plugins/agent-policy.ts"]],
-  ["commandcode", [".commandcode/settings.json"]],
-]);
-const NAMES = new Map([
-  ["exec_command", "Bash"],
-  ["shell_command", "Bash"],
-  ["bash", "Bash"],
-  ["shell", "Bash"],
-  ["read_file", "Read"],
-  ["read_multiple_files", "Read"],
-  ["read_directory", "Read"],
-  ["read", "Read"],
-  ["write_file", "Write"],
-  ["write", "Write"],
-  ["edit_file", "Edit"],
-  ["edit", "Edit"],
-  ["grep", "Grep"],
-  ["glob", "Glob"],
-  ["multiedit", "MultiEdit"],
-  ["apply_patch", "Edit"],
-]);
-
+/**
+ * @param {unknown} value
+ * @returns {value is Dict}
+ */
+function isRecord(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+/**
+ * @param {unknown} value
+ * @returns {value is unknown[]}
+ */
+function isList(value) {
+  return Array.isArray(value);
+}
+/**
+ * @param {string} text
+ * @returns {unknown}
+ */
+function parseJson(text) {
+  /** @type {unknown} */
+  const parsed = JSON.parse(text);
+  return parsed;
+}
+/**
+ * @param {unknown} value
+ * @returns {Dict}
+ */
+function record(value) {
+  if (!isRecord(value)) {
+    throw new Error("Invalid object");
+  }
+  return value;
+}
 /**
  * @param {string} reason
- * @returns {Obj}
+ * @returns {Denial}
  */
 export function denial(reason) {
   return {
@@ -111,25 +91,16 @@ export function denial(reason) {
     },
   };
 }
-
 /**
- * @param {string} text
- * @returns {unknown}
- */
-export function parseJson(text) {
-  return JSON.parse(text);
-}
-
-/**
- * @param {unknown} name
+ * @param {string} name
  * @returns {boolean}
  */
 export function isSerenaTool(name) {
   // Native server keys preserve double separators; installed Serena names have single-underscore words.
-  return typeof name === "string" && SERENA_NAME.test(name);
+  return /^mcp__serena__[A-Za-z0-9]+(?:_[A-Za-z0-9]+)*$/u.test(name);
 }
-
 /**
+ * Resolves a path through its existing ancestors, so a path that does not exist yet still has a physical location.
  * @param {string} target
  * @returns {string}
  */
@@ -142,13 +113,13 @@ export function physicalPath(target) {
     if (next === parent) {
       throw new Error("Path cannot be resolved");
     }
-    const separator = next.endsWith("/") ? NONE : ONE;
+    // A root ends in a separator, so its child name starts one character later than the root's length.
+    const separator = next.endsWith("/") ? 0 : 1;
     suffix.unshift(parent.slice(next.length + separator));
     parent = next;
   }
   return path.resolve(realpathSync(parent), ...suffix);
 }
-
 /**
  * @param {string} target
  * @returns {string | undefined}
@@ -166,512 +137,521 @@ export function repositoryRoot(target) {
     ["-C", directory, "rev-parse", "--show-toplevel"],
     {
       encoding: "utf8",
-      timeout: GIT_TIMEOUT_MS,
       stdio: ["ignore", "pipe", "ignore"],
+      timeout: GIT_TIMEOUT_MS,
     },
   );
-  if (result.status !== NONE || result.stdout === null) {
-    return;
-  }
   const top = result.stdout.trim();
-  return top ? realpathSync(top) : undefined;
+  return result.status === 0 && top ? realpathSync(top) : undefined;
 }
-
-/**
- * @param {unknown} value
- * @returns {value is Obj}
- */
-function isRecordValue(value) {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-/**
- * @param {unknown} value
- * @returns {Obj}
- */
-function record(value) {
-  if (!isRecordValue(value)) {
-    throw new Error("Invalid object");
-  }
-  return value;
-}
-
 /**
  * @param {unknown} arg
  * @returns {string}
  */
 function quote(arg) {
   if (typeof arg !== "string") {
-    throw new TypeError("Invalid argv");
+    // oxlint-disable-next-line unicorn/prefer-type-error -- a plain Error, as the router always throws
+    throw new Error("Invalid argv");
   }
-  return SAFE_ARG.test(arg)
+  return /^[A-Za-z0-9_@%+=:,./-]+$/u.test(arg)
     ? arg
-    : `'${arg.replaceAll(SINGLE_QUOTE, String.raw`'\''`)}'`;
+    : `'${arg.replaceAll("'", String.raw`'\''`)}'`;
 }
-
+/** @type {Record<string, string>} */
+const names = {
+  apply_patch: "Edit",
+  bash: "Bash",
+  edit: "Edit",
+  edit_file: "Edit",
+  exec_command: "Bash",
+  glob: "Glob",
+  grep: "Grep",
+  multiedit: "MultiEdit",
+  read: "Read",
+  read_directory: "Read",
+  read_file: "Read",
+  read_multiple_files: "Read",
+  shell: "Bash",
+  shell_command: "Bash",
+  write: "Write",
+  write_file: "Write",
+};
 /**
- * Installed Command Code combines both entry families, including JSON array strings.
- *
- * @param {unknown} entry
- * @returns {unknown[]}
- */
-function expandEntry(entry) {
-  if (Array.isArray(entry)) {
-    return entry;
-  }
-  if (typeof entry === "string" && entry.trim().startsWith("[")) {
-    try {
-      const parsed = parseJson(entry);
-      if (Array.isArray(parsed)) {
-        return parsed;
-      }
-    } catch {
-      // A non-array string remains a native path or glob entry.
-    }
-  }
-  return [entry];
-}
-
-/**
- * @param {Obj} input
- * @returns {string[]}
- */
-function nativeReadEntries(input) {
-  /** @type {string[]} */
-  const result = [];
-  for (const entry of [
-    input.file_path ?? input.path,
-    input.paths ?? input.include,
-  ]) {
-    for (const item of expandEntry(entry)) {
-      if (typeof item === "string" && item.trim().length > NONE) {
-        result.push(item);
-      }
-    }
-  }
-  return result;
-}
-
-/**
- * @param {unknown} value
- * @returns {unknown[]}
- */
-function pathList(value) {
-  if (value === undefined || value === "") {
-    return [undefined];
-  }
-  return Array.isArray(value) ? value : [value];
-}
-
-/**
- * @param {Obj} input
- * @param {string} tool
+ * The first value that is neither null nor undefined, as the `??` chains of a payload read them.
+ * @param {...unknown} values
  * @returns {unknown}
  */
-function pathValue(input, tool) {
-  return (
-    input.absolute_path ??
-    input.absolutePath ??
-    input.file_path ??
-    input.filePath ??
-    input.paths ??
-    input.file_paths ??
-    input.files ??
-    input.path ??
-    input.relative_path ??
-    (tool === "Bash" ? undefined : input.directory)
-  );
+function firstPresent(...values) {
+  return values.find((value) => value !== undefined && value !== null);
 }
-
 /**
- * @param {Obj} source
+ * The destination keys a tool names its paths under, in the order the router reads them.
+ * @type {string[]}
+ */
+const destinationKeys = [
+  "absolute_path",
+  "absolutePath",
+  "file_path",
+  "filePath",
+  "paths",
+  "file_paths",
+  "files",
+  "path",
+  "relative_path",
+];
+/**
+ * The raw input of a native invocation, with an apply_patch string wrapped as its patch.
+ * @param {Dict} source
+ * @param {string} nativeName
+ * @returns {Dict}
+ */
+function inputOf(source, nativeName) {
+  const rawInput =
+    firstPresent(source.tool_input, source.input, source.arguments) ?? {};
+  if (nativeName === "apply_patch" && typeof rawInput === "string") {
+    return { patch: rawInput };
+  }
+  return record(rawInput);
+}
+/**
+ * The directory a session starts in, from the payload or the startup directory.
+ * @param {Dict} source
  * @param {string} startupCwd
  * @returns {string}
  */
-function sessionDirectory(source, startupCwd) {
-  const sessionInput = source.session_cwd ?? source.cwd ?? startupCwd;
-  if (typeof sessionInput !== "string") {
-    throw new TypeError("Invalid session directory");
+function sessionOf(source, startupCwd) {
+  const sessionSource = firstPresent(
+    source.session_cwd,
+    source.cwd,
+    startupCwd,
+  );
+  if (typeof sessionSource !== "string") {
+    // oxlint-disable-next-line unicorn/prefer-type-error -- a plain Error, as the router always throws
+    throw new Error("Invalid session directory");
   }
-  return physicalPath(sessionInput);
+  return physicalPath(sessionSource);
 }
-
 /**
- * @param {Obj} input
+ * The directory the invocation names before any command is read.
+ * @param {Dict} input
  * @param {string} tool
  * @param {string} session
  * @returns {string}
  */
 function requestedDirectory(input, tool, session) {
-  const requested =
-    input.cwd ??
-    input.workdir ??
-    (tool === "Bash" ? input.directory : undefined) ??
-    session;
+  const requested = firstPresent(
+    input.cwd,
+    input.workdir,
+    tool === "Bash" ? input.directory : undefined,
+    session,
+  );
   if (typeof requested !== "string" || !requested) {
-    throw new TypeError("Invalid working directory");
+    throw new Error("Invalid working directory");
   }
-  return physicalPath(path.resolve(session, requested));
+  return requested;
 }
-
 /**
- * Appends argv-style arguments to a shell command, unless the canonical v1 transport already carries them.
- *
- * @param {Obj} source
- * @param {Obj} input
- * @param {string} command
- * @returns {string}
- */
-function withArguments(source, input, command) {
-  if (input.args === undefined) {
-    return command;
-  }
-  if (!Array.isArray(input.args)) {
-    throw new TypeError("Invalid argv");
-  }
-  const canonical =
-    source.version === VERSION_1 &&
-    source.tool_name === "Bash" &&
-    typeof source.native_tool_name === "string";
-  if (input.args.length > NONE && !canonical) {
-    return `${command} ${input.args.map((arg) => quote(arg)).join(" ")}`;
-  }
-  return command;
-}
-
-/**
- * The directory a shell command runs in: its one literal absolute cd, or the current working directory.
- *
+ * The directory a command runs in, after one literal absolute `cd` at its start, the only form supported.
  * @param {string} command
  * @param {string} cwd
  * @returns {string}
  */
-function leadingDirectory(command, cwd) {
-  const cd = CD_PREFIX.exec(command);
+function commandDirectory(command, cwd) {
+  const cd =
+    /^\s*cd\s+(?:"(?<double>\/[^"$`\\]+)"|'(?<single>\/[^']+)'|(?<bare>\/[-/._\w]+))\s*&&/u.exec(
+      command,
+    );
   if (
-    LEADING_CD.test(command) &&
-    (!cd || CD_LATER.test(command.slice(cd[NONE].length)))
+    /^\s*cd\s+/u.test(command) &&
+    (!cd || /(?:^|[\s;|&()])cd\s+/u.test(command.slice(cd[0].length)))
   ) {
     throw new Error("Unsupported leading directory change");
   }
   if (!cd?.groups) {
     return cwd;
   }
-  const target = cd.groups.dq ?? cd.groups.sq ?? cd.groups.bare;
-  if (target === undefined) {
-    throw new Error("Invalid directory change");
-  }
-  return physicalPath(target);
+  return physicalPath(
+    cd.groups.double ?? cd.groups.single ?? cd.groups.bare ?? "",
+  );
 }
-
 /**
- * @param {Obj} source
- * @param {Obj} input
+ * The shell command text, with any argv appended to it, for a Bash invocation.
+ * @param {Dict} input
+ * @param {Dict} source
+ * @param {string} command
+ * @returns {string}
+ */
+function bashCommand(input, source, command) {
+  if (input.args === undefined) {
+    return command;
+  }
+  if (!isList(input.args)) {
+    throw new Error("Invalid argv");
+  }
+  const canonical =
+    source.version === 1 &&
+    source.tool_name === "Bash" &&
+    typeof source.native_tool_name === "string";
+  if (input.args.length === 0 || canonical) {
+    return command;
+  }
+  return `${command} ${input.args.map((arg) => quote(arg)).join(" ")}`;
+}
+/**
+ * The command and directory of a Bash invocation, checked to name a real directory.
+ * @param {Dict} input
+ * @param {Dict} source
+ * @param {unknown} command
  * @param {string} cwd
  * @returns {{ command: string, cwd: string }}
  */
-function shellCall(source, input, cwd) {
-  const rawCommand = input.command ?? input.cmd;
-  if (typeof rawCommand !== "string" || !rawCommand) {
+function bashInvocation(input, source, command, cwd) {
+  if (typeof command !== "string" || !command) {
     throw new Error("Missing command");
   }
-  const command = withArguments(source, input, rawCommand);
-  const directory = leadingDirectory(command, cwd);
+  const full = bashCommand(input, source, command);
+  const directory = commandDirectory(full, cwd);
   if (!existsSync(directory) || !statSync(directory).isDirectory()) {
     throw new Error("Working directory unavailable");
   }
-  return { command, cwd: directory };
+  return { command: full, cwd: directory };
 }
-
 /**
- * @param {Obj} input
+ * Entries a native read names, including Command Code's JSON array strings.
+ * @param {Dict} input
+ * @returns {unknown[]}
+ */
+function nativeReadEntries(input) {
+  return [input.file_path ?? input.path, input.paths ?? input.include]
+    .flatMap((entry) => {
+      if (isList(entry)) {
+        return entry;
+      }
+      if (typeof entry === "string" && entry.trim().startsWith("[")) {
+        try {
+          const parsed = parseJson(entry);
+          if (isList(parsed)) {
+            return parsed;
+          }
+        } catch {
+          // A non-array string remains a native path or glob entry.
+        }
+      }
+      return [entry];
+    })
+    .filter((entry) => typeof entry === "string" && entry.trim().length > 0);
+}
+/**
+ * The destination paths a patch names, in the order the patch lists them.
+ * @param {Dict} input
  * @returns {string[]}
  */
 function patchDestinations(input) {
   // Codex's native PreToolUse wire payload carries apply_patch text as command.
   const patch = input.patch ?? input.patchText ?? input.input ?? input.command;
   if (typeof patch !== "string") {
-    throw new TypeError("Missing patch");
+    // oxlint-disable-next-line unicorn/prefer-type-error -- a plain Error, as the router always throws
+    throw new Error("Missing patch");
   }
-  const destinations = [...patch.matchAll(PATCH_DESTINATION)].map(
-    (match) => match.groups?.path ?? "",
-  );
-  if (destinations.length === NONE) {
+  const destinations = [
+    ...patch.matchAll(
+      /^\*\*\* (?:(?:Update|Add|Delete) File|Move to): (?<destination>.+)$/gmu,
+    ),
+  ].map((match) => match.groups?.destination ?? "");
+  if (destinations.length === 0) {
     throw new Error("Patch has no destinations");
   }
   return destinations;
 }
-
 /**
- * @param {Obj} input
- * @param {string} nativeName
- * @returns {string[] | undefined}
+ * The first destination a tool names, under any of its path keys, or the directory a non-Bash tool names.
+ * @param {Dict} input
+ * @param {string} tool
+ * @returns {unknown}
  */
-function nativeReadCall(input, nativeName) {
-  const nativeRead =
+function destinationValue(input, tool) {
+  const named = firstPresent(...destinationKeys.map((key) => input[key]));
+  return named ?? (tool === "Bash" ? undefined : input.directory);
+}
+/**
+ * The list a value stands for: one undefined destination for none, the array itself, or the single value.
+ * @param {unknown} value
+ * @returns {unknown[]}
+ */
+function destinationList(value) {
+  if (value === undefined || value === "") {
+    return [undefined];
+  }
+  return isList(value) ? value : [value];
+}
+/**
+ * Whether a native read names its files under any of the read entry keys.
+ * @param {string} nativeName
+ * @param {Dict} input
+ * @returns {boolean}
+ */
+function isNativeRead(nativeName, input) {
+  return (
     nativeName === "read_file" &&
     [input.file_path, input.path, input.paths, input.include].some(
       (entry) => entry !== undefined,
-    );
-  return nativeRead ? nativeReadEntries(input) : undefined;
+    )
+  );
 }
-
 /**
- * @param {Obj} input
- * @param {string} nativeName
+ * The directory a batch of paths resolves under, when the invocation names one.
  * @param {string} cwd
- * @param {string[] | undefined} entries
+ * @param {unknown} multiRoot
+ * @param {boolean} applies
  * @returns {string}
  */
-function multiRootDirectory(input, nativeName, cwd, entries) {
-  const multiRoot = input.target_directory ?? input.targetDirectory;
-  const nativeBatch =
-    entries !== undefined &&
-    (entries.length > ONE || SHELL_BRACKET.test(entries[NONE] ?? ""));
-  if (
-    (nativeName !== "read_multiple_files" && !nativeBatch) ||
-    multiRoot === undefined
-  ) {
+function batchDirectory(cwd, multiRoot, applies) {
+  if (!applies || multiRoot === undefined) {
     return cwd;
   }
   if (typeof multiRoot !== "string") {
-    throw new TypeError("Invalid multi-file directory");
+    // oxlint-disable-next-line unicorn/prefer-type-error -- a plain Error, as the router always throws
+    throw new Error("Invalid multi-file directory");
   }
   return physicalPath(path.resolve(cwd, multiRoot));
 }
-
-/**
- * @param {unknown} value
- * @param {Obj} input
- * @param {string} nativeName
- * @param {string} cwd
- * @returns {unknown}
- */
-function withReadDefault(value, input, nativeName, cwd) {
-  if (nativeName !== "read_multiple_files") {
-    return value;
-  }
-  const multiRoot = input.target_directory ?? input.targetDirectory;
-  return value ?? input.include ?? (multiRoot === undefined ? undefined : cwd);
-}
-
 /**
  * @param {unknown} payload
  * @param {string} [startupCwd]
- * @returns {Call[]}
+ * @returns {Invocation[]}
  */
 export function normalize(payload, startupCwd = process.cwd()) {
   const source = record(payload);
-  const native = source.tool_name ?? source.toolName ?? source.tool;
+  const native = firstPresent(source.tool_name, source.toolName, source.tool);
   if (typeof native !== "string" || !native) {
     throw new Error("Missing tool");
   }
-  const parts = native.split(".");
-  const nativeName = parts[parts.length - ONE] ?? native;
-  const rawInput = source.tool_input ?? source.input ?? source.arguments ?? {};
-  /** @type {Obj} */
-  const input =
-    nativeName === "apply_patch" && typeof rawInput === "string"
-      ? { patch: rawInput }
-      : record(rawInput);
-  const tool = NAMES.get(nativeName) ?? native;
-  const session = sessionDirectory(source, startupCwd);
-  let cwd = requestedDirectory(input, tool, session);
-  /** @type {string | undefined} */
-  let shell;
+  const nativeName = native.split(".").at(-1) ?? native;
+  const input = inputOf(source, nativeName);
+  const tool = names[nativeName] ?? native;
+  const session = sessionOf(source, startupCwd);
+  let cwd = physicalPath(
+    path.resolve(session, requestedDirectory(input, tool, session)),
+  );
+  let command = firstPresent(input.command, input.cmd);
   if (tool === "Bash") {
-    const { command, cwd: directory } = shellCall(source, input, cwd);
-    shell = command;
-    cwd = directory;
+    ({ command, cwd } = bashInvocation(input, source, command, cwd));
   }
-  const entries = nativeReadCall(input, nativeName);
-  /** @type {unknown} */
-  let value = entries ?? pathValue(input, tool);
-  cwd = multiRootDirectory(input, nativeName, cwd, entries);
-  value = withReadDefault(value, input, nativeName, cwd);
+  let value = destinationValue(input, tool);
+  const multiRoot = firstPresent(input.target_directory, input.targetDirectory);
+  const nativeRead = isNativeRead(nativeName, input);
+  if (nativeRead) {
+    value = nativeReadEntries(input);
+  }
+  const entries = isList(value) ? value : [];
+  const nativeBatch =
+    nativeRead &&
+    // oxlint-disable-next-line typescript/no-base-to-string -- the coercion origin/main applies to each entry
+    (entries.length > 1 || /[*?[{]/u.test(String(entries[0] ?? "")));
+  cwd = batchDirectory(
+    cwd,
+    multiRoot,
+    nativeName === "read_multiple_files" || nativeBatch,
+  );
+  if (nativeName === "read_multiple_files") {
+    value ??= firstPresent(
+      input.include,
+      multiRoot === undefined ? multiRoot : cwd,
+    );
+  }
   if (nativeName === "apply_patch") {
     value = patchDestinations(input);
   }
-  const paths = pathList(value);
-  if (paths.length === NONE) {
+  const paths = destinationList(value);
+  if (paths.length === 0) {
     throw new Error("Empty paths");
   }
-  return paths.map((item) => {
-    if (item !== undefined && typeof item !== "string") {
-      throw new TypeError("Invalid path");
+  return paths.map((entry) => {
+    if (entry !== undefined && typeof entry !== "string") {
+      throw new Error("Invalid path");
     }
-    const requested = item === undefined ? undefined : path.resolve(cwd, item);
+    const requested =
+      entry === undefined ? undefined : path.resolve(cwd, entry);
     const target = requested === undefined ? cwd : physicalPath(requested);
     return {
-      version: VERSION_1,
-      tool_name: tool,
       native_tool_name: native,
-      session_cwd: session,
-      session_root: repositoryRoot(session),
       repo_root: repositoryRoot(target),
       requested_path: requested,
+      session_cwd: session,
+      session_root: repositoryRoot(session),
       target_path: requested === undefined ? undefined : target,
       tool_input: {
         ...input,
-        ...(tool === "Bash" ? { command: shell } : {}),
+        ...(tool === "Bash" ? { command } : {}),
         workdir: cwd,
         ...(requested === undefined ? {} : { file_path: target }),
       },
+      tool_name: tool,
+      version: 1,
     };
   });
 }
-
+/** Memory tools whose targets the router normalizes as destinations. */
+const memoryNames = new Set([
+  "read_memory",
+  "write_memory",
+  "edit_memory",
+  "delete_memory",
+  "rename_memory",
+  "list_memories",
+]);
+/** The keys a memory invocation's canonical destination must reproduce exactly. */
+/** @type {readonly ("session_root" | "repo_root" | "requested_path" | "target_path")[]} */
+const memoryDestinationKeys = [
+  "session_root",
+  "repo_root",
+  "requested_path",
+  "target_path",
+];
 /**
- * @param {unknown} descriptor
- * @param {string} tool
- * @param {Obj} operationArguments
- * @param {string} session
- * @param {string | undefined} sessionRoot
- * @returns {Call}
+ * Node's own absolute-path test, called with the raw value so a non-string throws the argument error it always did.
+ * @param {unknown} value
+ * @returns {value is string}
  */
-function memoryCall(
-  descriptor,
-  tool,
-  operationArguments,
-  session,
-  sessionRoot,
-) {
-  const entry = record(descriptor);
-  if (Object.keys(entry).toSorted().join(",") !== "kind,path") {
-    throw new Error("Invalid memory effect");
-  }
-  const { kind, path: source } = entry;
-  if (
-    typeof source !== "string" ||
-    !path.isAbsolute(source) ||
-    source.includes("\0") ||
-    typeof kind !== "string" ||
-    !EFFECT_KINDS.has(kind) ||
-    (kind === "namespace" && !NAMESPACE_TOOLS.has(tool)) ||
-    (tool === "delete_memory" && kind !== "namespace")
-  ) {
-    throw new Error("Invalid memory effect");
-  }
-  /** @type {string | undefined} */
-  let directory;
-  /** @type {string} */
-  let target;
-  if (kind === "namespace") {
-    directory = physicalPath(path.dirname(source));
-    target = path.join(directory, path.basename(source));
-  } else {
-    target = physicalPath(source);
-  }
-  return {
-    version: VERSION_2,
-    transport: "serena-memory",
-    tool_name: tool,
-    native_tool_name: tool,
-    session_cwd: session,
-    session_root: sessionRoot,
-    repo_root: repositoryRoot(directory ?? target),
-    target_kind: kind,
-    source_path: source,
-    requested_path: target,
-    target_path: target,
-    operation_arguments: operationArguments,
-    tool_input: { ...operationArguments, workdir: session, file_path: target },
-  };
+function isAbsoluteValue(value) {
+  return Boolean(Reflect.apply(path.isAbsolute.bind(path), path, [value]));
 }
-
+/**
+ * @param {unknown} value
+ * @returns {value is string}
+ */
+function isMemoryTool(value) {
+  return typeof value === "string" && memoryNames.has(value);
+}
+/**
+ * @param {unknown} value
+ * @returns {value is string}
+ */
+function isDecision(value) {
+  return typeof value === "string" && ["deny", "allow", "ask"].includes(value);
+}
 /**
  * @param {unknown} project
  * @param {unknown} tool
  * @param {unknown} args
  * @param {unknown} descriptors
- * @returns {Call[]}
+ * @returns {Invocation[]}
  */
 export function normalizeMemoryTargets(project, tool, args, descriptors) {
   if (
-    typeof project !== "string" ||
-    !path.isAbsolute(project) ||
-    typeof tool !== "string" ||
-    !MEMORY_TOOLS.has(tool) ||
-    !Array.isArray(descriptors) ||
-    descriptors.length === NONE ||
+    !isAbsoluteValue(project) ||
+    !isMemoryTool(tool) ||
+    !isList(descriptors) ||
+    descriptors.length === 0 ||
     descriptors.length > MAX_BATCH
   ) {
     throw new Error("Invalid memory transport");
   }
-  const operationArguments = record(args);
+  const operation = record(args);
   const session = physicalPath(project);
   const sessionRoot = repositoryRoot(session);
   if (session !== sessionRoot) {
     throw new Error("Invalid memory project");
   }
-  return descriptors.map((descriptor) =>
-    memoryCall(descriptor, tool, operationArguments, session, sessionRoot),
-  );
-}
-
-/**
- * @param {Obj} envelope
- * @returns {Call[]}
- */
-function memoryEnvelope(envelope) {
-  const { invocations } = envelope;
-  if (
-    envelope.version !== VERSION_2 ||
-    envelope.transport !== "serena-memory" ||
-    !Array.isArray(invocations) ||
-    invocations.length === NONE ||
-    invocations.length > MAX_BATCH
-  ) {
-    throw new Error("Invalid memory envelope");
-  }
-  return invocations.map((item) => {
-    const invocation = record(item);
+  return descriptors.map((descriptor) => {
+    const entry = record(descriptor);
+    const { kind, path: source } = entry;
     if (
-      invocation.version !== VERSION_2 ||
-      invocation.transport !== "serena-memory" ||
-      invocation.native_tool_name !== invocation.tool_name
+      Object.keys(entry).toSorted().join(",") !== "kind,path" ||
+      typeof source !== "string" ||
+      !path.isAbsolute(source) ||
+      source.includes("\0") ||
+      typeof kind !== "string" ||
+      !["namespace", "dereference"].includes(kind) ||
+      (kind === "namespace" &&
+        !["delete_memory", "rename_memory"].includes(tool)) ||
+      (tool === "delete_memory" && kind !== "namespace")
     ) {
-      throw new Error("Invalid memory invocation");
+      throw new Error("Invalid memory effect");
     }
-    const [canonical] = normalizeMemoryTargets(
-      invocation.session_cwd,
-      invocation.tool_name,
-      invocation.operation_arguments,
-      [{ kind: invocation.target_kind, path: invocation.source_path }],
-    );
-    if (
-      invocation.session_root !== canonical.session_root ||
-      invocation.repo_root !== canonical.repo_root ||
-      invocation.requested_path !== canonical.requested_path ||
-      invocation.target_path !== canonical.target_path
-    ) {
-      throw new Error("Forged memory destination");
-    }
-    return canonical;
+    const directory =
+      kind === "namespace" ? physicalPath(path.dirname(source)) : undefined;
+    const target =
+      directory === undefined
+        ? physicalPath(source)
+        : path.join(directory, path.basename(source));
+    return {
+      native_tool_name: tool,
+      operation_arguments: operation,
+      repo_root: repositoryRoot(directory ?? target),
+      requested_path: target,
+      session_cwd: session,
+      session_root: sessionRoot,
+      source_path: source,
+      target_kind: kind,
+      target_path: target,
+      tool_input: { ...operation, file_path: target, workdir: session },
+      tool_name: tool,
+      transport: "serena-memory",
+      version: MEMORY_VERSION,
+    };
   });
 }
-
 /**
  * @param {unknown} payload
- * @returns {Call[]}
+ * @returns {Invocation[]}
  */
 export function normalizeEndpointInvocation(payload) {
   const envelope = record(payload);
-  if (envelope.version === VERSION_2 || envelope.transport !== undefined) {
-    return memoryEnvelope(envelope);
-  }
-  const { invocations } = envelope;
-  if (envelope.version === VERSION_1 && Array.isArray(invocations)) {
-    /** @type {Call[]} */
-    const calls = [];
-    for (const invocation of invocations) {
-      calls.push(...normalize(invocation));
+  if (envelope.version === MEMORY_VERSION || envelope.transport !== undefined) {
+    if (
+      envelope.version !== MEMORY_VERSION ||
+      envelope.transport !== "serena-memory" ||
+      !isList(envelope.invocations) ||
+      envelope.invocations.length === 0 ||
+      envelope.invocations.length > MAX_BATCH
+    ) {
+      throw new Error("Invalid memory envelope");
     }
-    return calls;
+    return envelope.invocations.map((item) => {
+      const invocation = record(item);
+      if (
+        invocation.version !== MEMORY_VERSION ||
+        invocation.transport !== "serena-memory" ||
+        invocation.native_tool_name !== invocation.tool_name
+      ) {
+        throw new Error("Invalid memory invocation");
+      }
+      const [canonical] = normalizeMemoryTargets(
+        invocation.session_cwd,
+        invocation.tool_name,
+        invocation.operation_arguments,
+        [{ kind: invocation.target_kind, path: invocation.source_path }],
+      );
+      if (canonical === undefined) {
+        throw new Error("Invalid memory invocation");
+      }
+      for (const key of memoryDestinationKeys) {
+        if (invocation[key] !== canonical[key]) {
+          throw new Error("Forged memory destination");
+        }
+      }
+      return canonical;
+    });
   }
-  return normalize(envelope);
+  return envelope.version === BATCH_VERSION && isList(envelope.invocations)
+    ? envelope.invocations.flatMap((invocation) => normalize(invocation))
+    : normalize(payload);
 }
-
+/**
+ * Command Code's native shell and file families defer to the local binding; MCP uses the global mod.
+ * @type {Set<string>}
+ */
+const commandCodeLocalTools = new Set([
+  "shell_command",
+  "read_file",
+  "read_multiple_files",
+  "read_directory",
+  "write_file",
+  "edit_file",
+  "grep",
+  "glob",
+]);
 /**
  * @param {string | undefined} root
  * @param {string | undefined} harness
@@ -682,128 +662,125 @@ export function hasLocalBinding(root, harness, nativeTool) {
   if (!root || !existsSync(path.join(root, "scripts/agent-policy-hook.sh"))) {
     return false;
   }
-  // Command Code's native shell/file families defer locally; MCP uses the global mod.
-  if (harness === "commandcode" && !COMMANDCODE_LOCAL.has(nativeTool)) {
+  if (harness === "commandcode" && !commandCodeLocalTools.has(nativeTool)) {
     return false;
   }
-  return (BINDINGS.get(harness ?? "") ?? []).some((binding) => {
+  /** @type {Record<string, string[]>} */
+  const bindings = {
+    claude: [".claude/settings.json"],
+    codex: [".codex/hooks.json"],
+    commandcode: [".commandcode/settings.json"],
+    opencode: [".opencode/plugins/agent-policy.ts"],
+  };
+  return (bindings[harness ?? ""] ?? []).some((file) => {
     try {
-      const text = readFileSync(path.join(root, binding), "utf8");
-      if (binding.endsWith(".json")) {
+      const text = readFileSync(path.join(root, file), "utf8");
+      if (file.endsWith(".json")) {
         parseJson(text);
       }
       return (
-        LOCAL_BINDING_TEXT.test(text) ||
-        (harness === "opencode" && LOCAL_CLIENT_TEXT.test(text))
+        /agent-policy-(?:router|hook)|run-policy-hook\.sh[^\n]*agent-policy/u.test(
+          text,
+        ) ||
+        (harness === "opencode" && /agent-policy-client\.ts/u.test(text))
       );
     } catch {
       return false;
     }
   });
 }
-
-/**
- * Returns the decision when the endpoint refuses or asks; undefined when it allows.
- *
- * @param {string} text
- * @returns {Obj | undefined}
- */
-function decisionOf(text) {
-  const decision = record(parseJson(text));
-  const output = record(decision.hookSpecificOutput);
-  if (
-    output.hookEventName !== "PreToolUse" ||
-    typeof output.permissionDecision !== "string" ||
-    !DECISIONS.has(output.permissionDecision)
-  ) {
-    throw new Error("Invalid decision");
-  }
-  return output.permissionDecision === "deny" ||
-    output.permissionDecision === "ask"
-    ? decision
-    : undefined;
-}
-
 /**
  * @param {string} root
  * @param {unknown} payload
  * @param {{ harness?: string }} [options]
- * @returns {Obj | undefined}
+ * @returns {Promise<Denial | undefined>}
  */
-export function evaluateEndpoint(root, payload, { harness } = {}) {
+export async function evaluateEndpoint(root, payload, { harness } = {}) {
   const endpoint = path.join(root, "scripts/agent-policy-hook.sh");
   if (!existsSync(endpoint)) {
-    return existsSync(path.join(root, POLICY_FILE))
-      ? denial("Destination policy endpoint is unavailable; tool refused.")
-      : undefined;
+    if (existsSync(path.join(root, ".agents/agent-policy.json"))) {
+      return denial(
+        "Destination policy endpoint is unavailable; tool refused.",
+      );
+    }
+    return;
   }
   const result = spawnSync(
     "bash",
     [endpoint, ...(harness === undefined ? [] : ["--harness", harness])],
     {
       cwd: root,
-      input: JSON.stringify(payload),
       encoding: "utf8",
-      timeout: ENDPOINT_TIMEOUT_MS,
-      maxBuffer: MAX_BUFFER_BYTES,
       env: { ...process.env, CLAUDE_PROJECT_DIR: root },
+      input: JSON.stringify(payload),
+      maxBuffer: ENDPOINT_MAX_BUFFER,
       stdio: ["pipe", "pipe", "ignore"],
+      timeout: ENDPOINT_TIMEOUT_MS,
     },
   );
-  if (result.error || result.status !== NONE) {
+  if (result.error || result.status !== 0) {
     return denial("Destination policy endpoint failed; tool refused.");
   }
   if (!result.stdout.trim()) {
     return;
   }
   try {
-    return decisionOf(result.stdout);
+    const decision = record(parseJson(result.stdout));
+    const output = record(decision.hookSpecificOutput);
+    if (
+      output.hookEventName !== "PreToolUse" ||
+      !isDecision(output.permissionDecision)
+    ) {
+      throw new Error("Invalid decision");
+    }
+    if (
+      output.permissionDecision === "deny" ||
+      output.permissionDecision === "ask"
+    ) {
+      return decision;
+    }
   } catch {
     return denial(
       "Destination policy returned an invalid decision; tool refused.",
     );
   }
 }
-
 /**
- * @param {Call[]} targets
- * @returns {unknown}
+ * One destination's payload: a single invocation on its own, or the batch wrapped in a version 1 envelope.
+ * @param {Invocation[]} targets
+ * @returns {Invocation | { version: number, invocations: Invocation[] }}
  */
-function destinationPayload(targets) {
-  return targets.length === ONE
-    ? targets[NONE]
-    : { version: VERSION_1, invocations: targets };
+function payloadFor(targets) {
+  const [only] = targets;
+  if (targets.length === 1 && only !== undefined) {
+    return only;
+  }
+  return { invocations: targets, version: BATCH_VERSION };
 }
-
 /**
- * @param {Call[]} calls
+ * @param {Invocation[]} calls
  * @param {{ harness?: string }} [options]
- * @returns {Obj | undefined}
+ * @returns {Promise<Denial | undefined>}
  */
-export function evaluateDestinations(calls, { harness } = {}) {
-  const memory = calls.some((call) => call.version === VERSION_2);
+export async function evaluateDestinations(calls, { harness } = {}) {
+  const memory = calls.some((call) => call.version === MEMORY_VERSION);
   if (
     memory &&
     calls.some(
       (call) =>
-        call.version !== VERSION_2 || call.transport !== "serena-memory",
+        call.version !== MEMORY_VERSION || call.transport !== "serena-memory",
     )
   ) {
     return denial("Invalid mixed memory invocation batch; tool refused.");
   }
-  /** @type {Map<string, Call[]>} */
+  /** @type {Map<string, Invocation[]>} */
   const roots = new Map();
-  /** @type {Set<string>} */
   const seen = new Set();
   for (const call of calls) {
     if (!call.repo_root) {
       continue;
     }
-    const key = [
-      call.repo_root,
-      call.target_kind ?? "",
-      call.target_path ?? "",
-    ].join("\0");
+    const key = `${call.repo_root}\0${call.target_kind ?? ""}\0${call.target_path ?? ""}`;
     if (seen.has(key)) {
       continue;
     }
@@ -812,102 +789,96 @@ export function evaluateDestinations(calls, { harness } = {}) {
     bucket.push(call);
     roots.set(call.repo_root, bucket);
   }
-  // Destinations are checked in order; the first refusal decides the call.
   for (const [root, targets] of roots) {
     const payload = memory
-      ? { version: VERSION_2, transport: "serena-memory", invocations: targets }
-      : destinationPayload(targets);
-    const result = evaluateEndpoint(root, payload, { harness });
+      ? {
+          invocations: targets,
+          transport: "serena-memory",
+          version: MEMORY_VERSION,
+        }
+      : payloadFor(targets);
+    // Destinations are evaluated in order and the first refusal ends the batch, so each waits for the last.
+    // oxlint-disable-next-line eslint/no-await-in-loop -- sequential evaluation is the contract; a parallel run would lose the first-refusal stop
+    const result = await evaluateEndpoint(root, payload, { harness });
     if (result) {
       return result;
     }
   }
 }
-
-/**
- * @param {Call} call
- * @param {string} scope
- * @param {string | undefined} owner
- * @param {string | undefined} harness
- * @returns {boolean}
- */
-function selectsCall(call, scope, owner, harness) {
-  if (!call.repo_root) {
-    return false;
-  }
-  // A native local binding owns only its physical checkout; the global transport handles B.
-  if (scope === "local" && call.repo_root !== owner) {
-    return false;
-  }
-  return !(
-    scope === "external" &&
-    call.repo_root === owner &&
-    hasLocalBinding(owner, harness, call.native_tool_name)
-  );
-}
-
 /**
  * @param {unknown} payload
  * @param {{ scope?: string, harness?: string, startupCwd?: string }} [options]
- * @returns {Obj | undefined}
+ * @returns {Promise<Denial | undefined>}
  */
-export function route(
+export async function route(
   payload,
   { scope = "global", harness, startupCwd = process.cwd() } = {},
 ) {
   try {
-    if (!SCOPES.has(scope)) {
+    if (!["global", "external", "local"].includes(scope)) {
       throw new Error("Invalid scope");
     }
-    if (harness !== undefined && !HARNESSES.has(harness)) {
+    if (
+      harness !== undefined &&
+      !["claude", "codex", "opencode", "commandcode"].includes(harness)
+    ) {
       throw new Error("Invalid harness");
     }
     const calls = normalize(payload, startupCwd);
-    if (harness !== "opencode" && isSerenaTool(calls[NONE].native_tool_name)) {
+    const [first] = calls;
+    if (first === undefined) {
+      throw new Error("Empty invocation batch");
+    }
+    if (harness !== "opencode" && isSerenaTool(first.native_tool_name)) {
       return;
     }
-    const owner = calls[NONE].session_root;
-    const selected = calls.filter((call) =>
-      selectsCall(call, scope, owner, harness),
-    );
-    return evaluateDestinations(selected, { harness });
+    const owner = first.session_root;
+    const selected = calls.filter((call) => {
+      if (!call.repo_root) {
+        return false;
+      }
+      // A native local binding owns only its physical checkout; the global transport handles B.
+      if (scope === "local" && call.repo_root !== owner) {
+        return false;
+      }
+      if (
+        scope === "external" &&
+        call.repo_root === owner &&
+        hasLocalBinding(owner, harness, call.native_tool_name)
+      ) {
+        return false;
+      }
+      return true;
+    });
+    return await evaluateDestinations(selected, { harness });
   } catch {
     return denial(
       "Policy router could not normalize this invocation; tool refused.",
     );
   }
 }
-
 /**
- * @param {string[]} args
- * @returns {{ scope?: string, harness?: string, startupCwd?: string }}
+ * Runs the router as a command: reads one payload on standard input and writes at most one refusal.
+ * @returns {Promise<void>}
  */
-function parseOptions(args) {
-  /** @type {{ scope?: string, harness?: string, startupCwd?: string }} */
-  const options = {};
-  for (let i = 0; i < args.length; i += PAIR) {
-    const flag = args[i];
-    const value = args[i + ONE];
-    if (!["--scope", "--harness", "--session-cwd"].includes(flag) || !value) {
-      throw new Error("Invalid option");
-    }
-    if (flag === "--session-cwd") {
-      options.startupCwd = value;
-    } else if (flag === "--scope") {
-      options.scope = value;
-    } else {
-      options.harness = value;
-    }
-  }
-  return options;
-}
-
-function runCli() {
-  /** @type {Obj | undefined} */
+async function main() {
+  /** @type {Denial | undefined} */
   let result;
   try {
-    const options = parseOptions(process.argv.slice(PAIR));
-    result = route(parseJson(readFileSync(STDIN_FD, "utf8")), options);
+    const args = process.argv.slice(ARGV_OFFSET);
+    /** @type {Record<string, string>} */
+    const options = {};
+    for (let i = 0; i < args.length; i += OPTION_WIDTH) {
+      const flag = args[i] ?? "";
+      const value = args[i + 1];
+      if (!["--scope", "--harness", "--session-cwd"].includes(flag) || !value) {
+        throw new Error("Invalid option");
+      }
+      options[
+        flag === "--session-cwd" ? "startupCwd" : flag.slice("--".length)
+      ] = value;
+    }
+    result = await route(parseJson(readFileSync(0, "utf8")), options);
   } catch {
     result = denial("Policy router received invalid input; tool refused.");
   }
@@ -915,8 +886,9 @@ function runCli() {
     process.stdout.write(`${JSON.stringify(result)}\n`);
   }
 }
-
-const [, entry] = process.argv;
-if (entry && import.meta.url === pathToFileURL(entry).href) {
-  runCli();
+if (
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(process.argv[1]).href
+) {
+  await main();
 }

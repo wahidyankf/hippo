@@ -1,62 +1,47 @@
 // Generate this machine's agent adapters when a Pi session starts. The script reports its own failure as one warning
-// and exits 0, and a session start never fails because of it.
-import { spawn } from "node:child_process";
+// And exits 0, and a session start never fails because of it.
+import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 
-const WARNING_TIMEOUT_MS = 120_000;
-
+/** Milliseconds the generator may run before a session start stops waiting for it. */
+const GENERATOR_TIMEOUT_MS = 120_000;
 const script = fileURLToPath(
   new URL("../../scripts/generate-local-adapters.sh", import.meta.url),
 );
+const execFileAsync = promisify(execFile);
 
 /**
- * The part of Pi's session context this extension reads.
- *
- * @typedef {object} SessionContext
- * @property {boolean} hasUI
- * @property {{ notify: (message: string, level: string) => void }} ui
+ * Reads the standard error that a failed run carries, when the failure has one.
+ * @param {unknown} error
+ * @returns {string}
  */
-
-/**
- * The part of Pi's extension API this file calls.
- *
- * @typedef {object} PiApi
- * @property {(name: "session_start", handler: (event: unknown, ctx: SessionContext) => Promise<void>) => void} on
- */
-
-/**
- * Runs the generator and resolves with the warning it wrote to stderr, or "" when it wrote none.
- *
- * @returns {Promise<string>}
- */
-function generate() {
-  return new Promise((resolve) => {
-    const child = spawn("bash", [script], {
-      stdio: ["ignore", "ignore", "pipe"],
-      timeout: WARNING_TIMEOUT_MS,
-    });
-    let stderr = "";
-    /** @type {(chunk: Buffer) => void} */
-    const collect = (chunk) => {
-      stderr += chunk.toString();
-    };
-    child.stderr.on("data", collect);
-    child.once("error", () => {
-      resolve(stderr.trim());
-    });
-    child.once("close", () => {
-      resolve(stderr.trim());
-    });
-  });
+function failedStderr(error) {
+  if (
+    error instanceof Error &&
+    "stderr" in error &&
+    typeof error.stderr === "string"
+  ) {
+    return error.stderr;
+  }
+  return "";
 }
 
 /**
- * @param {PiApi} pi
- * @returns {void}
+ * @param {{ on: (name: string, handler: (event: unknown, ctx: { hasUI: boolean, ui: { notify: (message: string, level: string) => void } }) => Promise<void>) => void }} pi
  */
 export default function generateAdapters(pi) {
   pi.on("session_start", async (_event, ctx) => {
-    const warning = await generate();
+    /** @type {string} */
+    let warning;
+    try {
+      const { stderr } = await execFileAsync("bash", [script], {
+        timeout: GENERATOR_TIMEOUT_MS,
+      });
+      warning = stderr.trim();
+    } catch (error) {
+      warning = failedStderr(error).trim();
+    }
     if (warning && ctx.hasUI) {
       ctx.ui.notify(warning, "warning");
     }

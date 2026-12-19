@@ -91,6 +91,9 @@ async function outcome(run, tool, input) {
 const protectedCalls = [
   ["shell", { command: "cat secrets/policy-probe.txt" }],
   ["read", { filePath: join(root, "secrets/policy-probe.txt") }],
+  // A pipe or xargs after a carve-out command still reads the protected file, so these calls are refused too.
+  ["shell", { command: "git status | cat secrets/policy-probe.txt" }],
+  ["shell", { command: "git ls-files | xargs cat secrets/policy-probe.txt" }],
 ];
 const plainCall = ["shell", { command: "ls" }];
 
