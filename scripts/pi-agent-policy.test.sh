@@ -123,12 +123,28 @@ await expect("allow", "powershell", { command: "git status", timeout: 1 });
 await expect("allow", "ls", { path: "docs" });
 await expect("allow", "bash", { command: "git status" });
 await expect("block", "bash", { command: "cat .env" });
+// A pipe or a second command after a git metadata query ends the carve-out; the protected path is still refused.
+await expect("block", "bash", { command: "git status | cat .env" }, "piped after git status");
+await expect("block", "bash", { command: "git status | cat secrets/token" }, "piped protected file after git status");
+await expect("block", "bash", { command: "git ls-files | cat secrets/token" }, "piped after git ls-files");
+await expect("block", "bash", { command: "git status; cat secrets/token" }, "chained after git status");
+await expect("block", "bash", { command: "git check-ignore x && cat .env" }, "and-chained after check-ignore");
+await expect("allow", "bash", { command: "git status | cat docs/note.md" }, "pipe to an unprotected file");
 // The real checkout has no hippo.lock, so compute runs directly, as in the other harness hooks.
 await expect("allow", "bash", { command: "npm ci" }, "npm ci without a lock");
 // A checkout that does pin a consumer meets the endpoint's boundary rule.
 writeFileSync(join(root, "hippo.lock"), "synthetic\n");
 await expect("block", "bash", { command: "npm ci" }, "npm ci with a lock");
 await expect("allow", "bash", { command: guarded }, "guarded npm ci with a lock");
+// pnpm: verbs that add or build packages take the boundary like npm ci; oxfmt, oxlint and markdownlint-cli2 run through exec.
+await expect("block", "bash", { command: "pnpm install --frozen-lockfile" }, "pnpm install with a lock");
+await expect("block", "bash", { command: "pnpm -C ../x add lodash" }, "pnpm add with a directory option");
+await expect("block", "bash", { command: "pnpm --filter app install" }, "pnpm install with a filter");
+await expect("block", "bash", { command: "pnpm dlx create-thing" }, "pnpm dlx");
+await expect("block", "bash", { command: "pnpm exec eslint ." }, "pnpm exec of an unlisted tool");
+await expect("allow", "bash", { command: "pnpm exec oxfmt --check ." }, "pnpm exec of oxfmt");
+await expect("allow", "bash", { command: "pnpm run test:quick" }, "pnpm run is not guarded");
+await expect("allow", "bash", { command: guarded.replace("npm ci", "pnpm install --frozen-lockfile") }, "guarded pnpm install");
 await expect("block", "powershell", { command: "cat .env" });
 await expect("block", "custom_reader", { path: ".env" });
 

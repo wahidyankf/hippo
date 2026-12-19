@@ -49,14 +49,20 @@ JSON
 	exit 0
 }
 
-launcher_hint="Run the program itself inside the boundary, not behind xargs or find -exec, which this guard cannot classify. Only echo, or prettier or markdownlint-cli2 named directly or in an allowed no-install spelling, may run behind them."
+launcher_hint="Run the program itself inside the boundary, not behind xargs or find -exec, which this guard cannot classify. Only echo, or oxfmt, oxlint or markdownlint-cli2 named directly or in an allowed no-install or pnpm exec spelling, may run behind them."
 wrapper_hint="Run the program itself inside the boundary, without the wrapper or its options, because they hide the program from this guard."
 
-# Only these two tools run without HIPPO admission, and only through a no-install spelling that fails closed when the
-# tool is missing: `npx --no-install <tool>`, or `npm exec --no -- <tool>` where the `--` is optional. Verified with
-# npm 11: `npx --no` exits 0 without running a missing tool, and `npm exec --no-install` only warns and still
-# installs, so neither spelling is accepted. A version suffix, a path, any other flag, or any other tool stays guarded.
-# File arguments are never inspected.
+# Only these three tools run without HIPPO admission, and only through a no-install spelling that fails closed when the
+# tool is missing: `npx --no-install <tool>`, or `npm exec --no -- <tool>` where the `--` is optional, or
+# `pnpm exec <tool>` (pnpm never installs for exec). Verified with npm 11: `npx --no` exits 0 without running a
+# missing tool, and `npm exec --no-install` only warns and still installs, so neither spelling is accepted. A version
+# suffix, a path, any other flag, or any other tool stays guarded. File arguments are never inspected.
+exempt_tool() {
+	case "$1" in
+	oxfmt | oxlint | markdownlint-cli2) return 0 ;;
+	esac
+	return 1
+}
 unadmitted_tool() {
 	# $1 is the no-install flag, $2 is `yes` when `--` may follow it, and the rest are the words after the launcher.
 	local flag="$1" separator="$2" seen=0
@@ -67,10 +73,7 @@ unadmitted_tool() {
 	done
 	[ "$seen" -eq 1 ] || return 1
 	if [ "$separator" = yes ] && [ "${1:-}" = "--" ]; then shift; fi
-	case "${1:-}" in
-	prettier | markdownlint-cli2) return 0 ;;
-	esac
-	return 1
+	exempt_tool "${1:-}"
 }
 
 # An intermediary that runs a program of its own is judged by that program. The words it appends come from stdin
@@ -78,7 +81,7 @@ unadmitted_tool() {
 # allowed spelling. Anything else, including no program at all, is refused.
 launched_safe() {
 	case "${1:-}" in
-	echo | prettier | markdownlint-cli2) return 0 ;;
+	echo | oxfmt | oxlint | markdownlint-cli2) return 0 ;;
 	npx) unadmitted_tool --no-install no "${@:2}" ;;
 	npm) [ "${2:-}" = exec ] && unadmitted_tool --no yes "${@:3}" ;;
 	*) return 1 ;;
@@ -260,6 +263,44 @@ while IFS= read -r seg; do
 	npx)
 		# npm exec under another name; takes the boundary identically, except the no-install spelling above.
 		unadmitted_tool --no-install no "${words[@]:1}" || deny "'npx'"
+		;;
+	pnpm)
+		# pnpm's global options come before the verb and may take a value (`-C ../dir`, `--filter app`). They are
+		# skipped with their values, so the verb is the first positional word. An unknown `--flag value` pair is
+		# read as the flag alone, so an unknown flag directly before a guarded verb still reaches the deny below.
+		pnpm_index=1
+		while [ "$pnpm_index" -lt "${#words[@]}" ]; do
+			pnpm_word="${words[$pnpm_index]//[\"\'\\]/}"
+			case "$pnpm_word" in
+			-C | --dir | -F | --filter | --filter-prod | --reporter | --loglevel | --registry | --store-dir | --cache-dir)
+				pnpm_index=$((pnpm_index + 2))
+				;;
+			-*) pnpm_index=$((pnpm_index + 1)) ;;
+			*) break ;;
+			esac
+		done
+		pnpm_verb="${words[$pnpm_index]:-}"
+		pnpm_verb="${pnpm_verb//[\"\'\\]/}"
+		case "$pnpm_verb" in
+		# Verbs that add, remove, fetch, or build packages, with their pnpm aliases. `run` and `test` stay unguarded
+		# as npm run does: the script they call takes its own boundary.
+		install | i | add | remove | rm | uninstall | un | update | up | upgrade | fetch | rebuild | rb | create | dlx | import)
+			deny "'pnpm $pnpm_verb'"
+			;;
+		exec)
+			# `pnpm exec` takes the tool as its next word, after an optional `--`. Only an exempt tool named directly
+			# is admitted: a flag, a version, a path, or any other tool stays guarded.
+			pnpm_tool_index=$((pnpm_index + 1))
+			pnpm_tool="${words[$pnpm_tool_index]:-}"
+			pnpm_tool="${pnpm_tool//[\"\'\\]/}"
+			if [ "$pnpm_tool" = -- ]; then
+				pnpm_tool_index=$((pnpm_tool_index + 1))
+				pnpm_tool="${words[$pnpm_tool_index]:-}"
+				pnpm_tool="${pnpm_tool//[\"\'\\]/}"
+			fi
+			exempt_tool "$pnpm_tool" || deny "'pnpm exec'"
+			;;
+		esac
 		;;
 	nx)
 		# A bare `nx` through a PATH shim expands into the same task graph as `npm exec nx`,

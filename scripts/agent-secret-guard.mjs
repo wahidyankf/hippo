@@ -3,38 +3,53 @@ import { readFileSync, existsSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
+/** @typedef {Record<string, unknown>} Dict */
+/**
+ * The repository's secret policy: the globs it protects and the files it exempts.
+ * @typedef {object} Policy
+ * @property {string[]} protected_paths
+ * @property {string[]} allowed_paths
+ */
+
+/** A protected directory is written with this suffix, which covers every path beneath it. */
 const DIRECTORY_SUFFIX = "/**";
-const NONE = 0;
-const STDIN_FD = 0;
-const TOKEN = /\*\*\/|\*\*|\*|\?|[.+^${}()|[\]\\]/gu;
-const TOKEN_TRANSLATIONS = new Map([
-  ["**/", "(?:.*/)?"],
-  ["**", ".*"],
-  ["*", "[^/]*"],
-  ["?", "[^/]"],
-]);
+/** A recursive glob segment matches any number of directories, including none. */
+const RECURSIVE_SEGMENT = "**/";
+/** The two-character recursive wildcard. */
+const RECURSIVE_WILDCARD = "**";
 
 /**
  * @param {unknown} value
- * @returns {value is Record<string, unknown>}
+ * @returns {value is Dict}
  */
 function isRecord(value) {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
-
 /**
  * @param {unknown} value
- * @returns {value is string[]}
+ * @returns {value is unknown[]}
  */
-function stringArray(value) {
+function isList(value) {
+  return Array.isArray(value);
+}
+/**
+ * @param {unknown} value
+ * @returns {value is Policy}
+ */
+function isPolicy(value) {
   return (
-    Array.isArray(value) && value.every((item) => typeof item === "string")
+    isRecord(value) &&
+    ["protected_paths", "allowed_paths"].every((key) => {
+      const entries = value[key];
+      return (
+        isList(entries) && entries.every((entry) => typeof entry === "string")
+      );
+    })
   );
 }
-
 /**
  * @param {string} reason
- * @returns {{ hookSpecificOutput: { hookEventName: string, permissionDecision: string, permissionDecisionReason: string } }}
+ * @returns {Dict}
  */
 function deny(reason) {
   return {
@@ -45,33 +60,36 @@ function deny(reason) {
     },
   };
 }
-
 /**
- * Translates one glob token into its regular-expression source, escaping any other special character.
- *
- * @param {string} token
- * @returns {string}
- */
-function translate(token) {
-  return TOKEN_TRANSLATIONS.get(token) ?? `\\${token}`;
-}
-
-/**
- * Compiles one protected-path glob into an anchored, case-insensitive regular expression.
- *
+ * Compiles one protected or allowed glob into a case-insensitive pattern anchored at both ends.
  * @param {string} glob
  * @returns {RegExp}
  */
 function pattern(glob) {
   const directory = glob.endsWith(DIRECTORY_SUFFIX);
-  const body = directory ? glob.slice(NONE, -DIRECTORY_SUFFIX.length) : glob;
-  const source = body.replaceAll(TOKEN, (token) => translate(token));
-  return new RegExp(`^${source}${directory ? "(?:/.*)?" : ""}$`, "iu");
+  const body = directory ? glob.slice(0, -DIRECTORY_SUFFIX.length) : glob;
+  let result = "^";
+  for (let i = 0; i < body.length; i++) {
+    if (body.slice(i, i + RECURSIVE_SEGMENT.length) === RECURSIVE_SEGMENT) {
+      result += "(?:.*/)?";
+      i += RECURSIVE_SEGMENT.length - 1;
+    } else if (
+      body.slice(i, i + RECURSIVE_WILDCARD.length) === RECURSIVE_WILDCARD
+    ) {
+      result += ".*";
+      i += RECURSIVE_WILDCARD.length - 1;
+    } else if (body[i] === "*") {
+      result += "[^/]*";
+    } else if (body[i] === "?") {
+      result += "[^/]";
+    } else {
+      result += body[i].replaceAll(/[.*+?^${}()|[\]\\]/gu, String.raw`\$&`);
+    }
+  }
+  return new RegExp(`${result}${directory ? "(?:/.*)?" : ""}$`, "iu");
 }
-
 /**
- * Resolves a path through its nearest existing ancestor, so a file that does not exist yet is judged by where it lands.
- *
+ * The path with every symbolic link of its existing ancestors resolved.
  * @param {string} target
  * @returns {string}
  */
@@ -86,15 +104,13 @@ function physical(target) {
   }
   return path.resolve(realpathSync(parent), path.relative(parent, target));
 }
-
 /**
- * Decides whether a tool call touches a protected path or a secret, and returns the refusal, or undefined when it may run.
- *
+ * Decides whether one invocation touches a protected path. The result is a refusal, or nothing when it may run.
  * @param {unknown} payload
  * @param {unknown} policy
  * @param {string} root
  * @param {string} [effectKind]
- * @returns {object | undefined}
+ * @returns {Dict | undefined}
  */
 export function decide(payload, policy, root, effectKind = "dereference") {
   if (!["namespace", "dereference"].includes(effectKind)) {
@@ -102,39 +118,33 @@ export function decide(payload, policy, root, effectKind = "dereference") {
   }
   if (
     !isRecord(payload) ||
-    !isRecord(payload.tool_input) ||
-    typeof payload.tool_name !== "string"
+    typeof payload.tool_name !== "string" ||
+    !isRecord(payload.tool_input)
   ) {
     return deny("Invalid repository policy invocation; tool refused.");
   }
-  if (
-    !isRecord(policy) ||
-    !stringArray(policy.protected_paths) ||
-    !stringArray(policy.allowed_paths)
-  ) {
+  if (!isPolicy(policy)) {
     return deny("Repository secret policy is invalid; tool refused.");
   }
-  const protectedPaths = policy.protected_paths;
-  const allowedPaths = policy.allowed_paths;
-  const protectedPatterns = protectedPaths.map((glob) => pattern(glob));
-  const subtreePatterns = protectedPaths
+  const input = payload.tool_input;
+  const protectedPatterns = policy.protected_paths.map((glob) => pattern(glob));
+  const subtreePatterns = policy.protected_paths
     .filter((glob) => glob.endsWith(DIRECTORY_SUFFIX))
     .map((glob) => pattern(glob));
-  const filePatterns = protectedPaths
+  const filePatterns = policy.protected_paths
     .filter((glob) => !glob.endsWith(DIRECTORY_SUFFIX))
     .map((glob) => pattern(glob));
-  const allowedPatterns = allowedPaths.map((glob) => pattern(glob));
-  const input = payload.tool_input;
+  const allowedPatterns = policy.allowed_paths.map((glob) => pattern(glob));
   /**
    * @param {string} target
    * @returns {boolean}
    */
   const blocked = (target) => {
-    const base = input.workdir ?? root;
-    if (typeof base !== "string") {
+    const workdir = input.workdir ?? root;
+    if (typeof workdir !== "string") {
       throw new TypeError("Invalid working directory");
     }
-    const absolute = path.resolve(base, target);
+    const absolute = path.resolve(workdir, target);
     // Only the endpoint may supply validated internal namespace effects. Raw native/CLI calls dereference.
     const effect =
       effectKind === "namespace"
@@ -155,7 +165,7 @@ export function decide(payload, policy, root, effectKind = "dereference") {
           !allowedPatterns.some((glob) => glob.test(candidate))),
     );
   };
-  if (input.include_ignored_files === true && protectedPatterns.length > NONE) {
+  if (input.include_ignored_files === true && protectedPatterns.length > 0) {
     return deny(
       "Repository secret policy refuses searches that include ignored files.",
     );
@@ -172,22 +182,21 @@ export function decide(payload, policy, root, effectKind = "dereference") {
     }
   }
   if (payload.tool_name === "Bash") {
-    if (typeof input.command !== "string") {
+    const { command } = input;
+    if (typeof command !== "string") {
       return deny("Invalid shell invocation; tool refused.");
     }
     // Metadata reveals filenames only. Chaining, redirection or substitution ends this carve-out.
     if (
       /^\s*(?:rtk\s+)?(?:\/[-\w/.]+\/)?git\s+(?:check-ignore|ls-files|status)\b[^\n;&|<>`$()]*$/u.test(
-        input.command,
+        command,
       )
     ) {
       return;
     }
     // Bounded literal reference guard, including quoted snippets and assignments. It is not a shell AST.
-    const text = input.command.replaceAll(/["']/gu, "");
-    const tokens = text
-      .split(/[\s;|&()=<>`,]+/u)
-      .filter((token) => token !== "");
+    const text = command.replaceAll(/["']/gu, "");
+    const tokens = text.split(/[\s;|&()=<>`,]+/u).filter(Boolean);
     if (tokens.some((token) => blocked(token))) {
       return deny(
         "Repository secret policy refuses shell references to protected paths.",
@@ -195,15 +204,19 @@ export function decide(payload, policy, root, effectKind = "dereference") {
     }
   }
 }
-
-const [, entry] = process.argv;
-if (entry && import.meta.url === pathToFileURL(entry).href) {
-  /** @type {object | undefined} */
+/**
+ * Runs the guard as a command: reads one payload and the repository policy, and writes at most one refusal.
+ * @returns {void}
+ */
+function main() {
+  /** @type {Dict | undefined} */
   let result;
   try {
-    const root = realpathSync(path.resolve(path.dirname(entry), ".."));
+    const root = realpathSync(
+      path.resolve(path.dirname(process.argv[1] ?? "."), ".."),
+    );
     result = decide(
-      JSON.parse(readFileSync(STDIN_FD, "utf8")),
+      JSON.parse(readFileSync(0, "utf8")),
       JSON.parse(
         readFileSync(path.resolve(root, ".agents/agent-policy.json"), "utf8"),
       ),
@@ -217,4 +230,10 @@ if (entry && import.meta.url === pathToFileURL(entry).href) {
   if (result) {
     process.stdout.write(`${JSON.stringify(result)}\n`);
   }
+}
+if (
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(process.argv[1]).href
+) {
+  main();
 }

@@ -170,8 +170,11 @@ export function repositoryRoot(target) {
       stdio: ["ignore", "pipe", "ignore"],
     },
   );
+  if (result.status !== NONE || result.stdout === null) {
+    return;
+  }
   const top = result.stdout.trim();
-  return result.status === NONE && top ? realpathSync(top) : undefined;
+  return top ? realpathSync(top) : undefined;
 }
 
 /**
