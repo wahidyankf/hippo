@@ -36,6 +36,50 @@ probe 'numeric targetDirectory is refused' '{"tool_name":"read_multiple_files","
 probe 'string targetDirectory is accepted' '{"tool_name":"read_multiple_files","tool_input":{"targetDirectory":"."}}' 'ok'
 probe 'null target_directory without targetDirectory is accepted' '{"tool_name":"read_multiple_files","tool_input":{"target_directory":null}}' 'ok'
 
+# repositoryRoot must not throw when git cannot run, as with an empty PATH: it reports no root, and the router
+# then refuses the call rather than crashing.
+node_bin="$(command -v node)"
+root_out="$(
+	ROUTER_PATH="$ROUTER" PATH= "$node_bin" --input-type=module - <<'JS' 2>&1
+import { pathToFileURL } from "node:url";
+const mod = await import(pathToFileURL(process.env.ROUTER_PATH).href);
+try {
+  console.log(String(mod.repositoryRoot(process.cwd())));
+} catch (error) {
+  console.log("threw: " + error.message);
+}
+JS
+)"
+if [ "$root_out" != "undefined" ]; then
+	echo "FAIL: repositoryRoot with an empty PATH: expected 'undefined', got '$root_out'"
+	failures=$((failures + 1))
+else
+	echo "ok: repositoryRoot with an empty PATH reports no root"
+fi
+
+# With no git on PATH, a call inside a checkout is refused rather than dropped; a call outside any checkout is still
+# allowed, because there is no policy to enforce there.
+cli_fixture="$(mktemp -d)"
+mkdir -p "$cli_fixture/checkout/.git" "$cli_fixture/plain"
+cli_payload='{"tool_name":"Bash","tool_input":{"command":"git status"}}'
+cli_out="$(cd "$cli_fixture/checkout" && PATH= "$node_bin" "$ROUTER" --scope external --harness claude <<<"$cli_payload" 2>&1)"
+cli_code=$?
+if [ "$cli_code" -ne 0 ] || ! printf '%s' "$cli_out" | grep -q '"permissionDecision":"deny"'; then
+	echo "FAIL: router CLI in a checkout with an empty PATH: expected a deny with exit 0, got exit $cli_code: $cli_out"
+	failures=$((failures + 1))
+else
+	echo "ok: router CLI in a checkout with an empty PATH refuses the call"
+fi
+cli_plain="$(cd "$cli_fixture/plain" && PATH= "$node_bin" "$ROUTER" --scope external --harness claude <<<"$cli_payload" 2>&1)"
+cli_plain_code=$?
+if [ "$cli_plain_code" -ne 0 ] || [ -n "$cli_plain" ]; then
+	echo "FAIL: router CLI outside any checkout with an empty PATH: expected silence, got exit $cli_plain_code: $cli_plain"
+	failures=$((failures + 1))
+else
+	echo "ok: router CLI outside a checkout with an empty PATH stays silent"
+fi
+rm -rf "$cli_fixture"
+
 if [ "$failures" -ne 0 ]; then
 	echo "agent-policy-router regression: $failures failure(s)"
 	exit 1

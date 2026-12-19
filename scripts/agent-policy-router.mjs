@@ -141,8 +141,27 @@ export function repositoryRoot(target) {
       timeout: GIT_TIMEOUT_MS,
     },
   );
+  if (result.status !== 0 || result.stdout == null) {
+    return undefined;
+  }
   const top = result.stdout.trim();
-  return result.status === 0 && top ? realpathSync(top) : undefined;
+  return top ? realpathSync(top) : undefined;
+}
+
+/**
+ * True when a `.git` entry sits at or above the directory, so the directory is inside a checkout.
+ * @param {string} directory
+ * @returns {boolean}
+ */
+function insideCheckout(directory) {
+  for (let current = directory; ; current = path.dirname(current)) {
+    if (existsSync(path.join(current, ".git"))) {
+      return true;
+    }
+    if (path.dirname(current) === current) {
+      return false;
+    }
+  }
 }
 /**
  * @param {unknown} arg
@@ -833,6 +852,13 @@ export async function route(
       return;
     }
     const owner = first.session_root;
+    // A call inside a checkout whose root git could not name (for example, git is not on PATH) is refused, not
+    // dropped as if it were outside every repository.
+    if (owner === undefined && insideCheckout(first.session_cwd)) {
+      return denial(
+        "Policy router could not identify the repository root; tool refused.",
+      );
+    }
     const selected = calls.filter((call) => {
       if (!call.repo_root) {
         return false;
