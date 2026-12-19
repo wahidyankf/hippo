@@ -40,7 +40,7 @@ probe 'null target_directory without targetDirectory is accepted' '{"tool_name":
 # then refuses the call rather than crashing.
 node_bin="$(command -v node)"
 root_out="$(
-	ROUTER_PATH="$ROUTER" PATH= "$node_bin" --input-type=module - <<'JS' 2>&1
+	ROUTER_PATH="$ROUTER" PATH='' "$node_bin" --input-type=module - <<'JS' 2>&1
 import { pathToFileURL } from "node:url";
 const mod = await import(pathToFileURL(process.env.ROUTER_PATH).href);
 try {
@@ -62,7 +62,7 @@ fi
 cli_fixture="$(mktemp -d)"
 mkdir -p "$cli_fixture/checkout/.git" "$cli_fixture/plain"
 cli_payload='{"tool_name":"Bash","tool_input":{"command":"git status"}}'
-cli_out="$(cd "$cli_fixture/checkout" && PATH= "$node_bin" "$ROUTER" --scope external --harness claude <<<"$cli_payload" 2>&1)"
+cli_out="$(cd "$cli_fixture/checkout" && PATH='' "$node_bin" "$ROUTER" --scope external --harness claude <<<"$cli_payload" 2>&1)"
 cli_code=$?
 if [ "$cli_code" -ne 0 ] || ! printf '%s' "$cli_out" | grep -q '"permissionDecision":"deny"'; then
 	echo "FAIL: router CLI in a checkout with an empty PATH: expected a deny with exit 0, got exit $cli_code: $cli_out"
@@ -70,7 +70,7 @@ if [ "$cli_code" -ne 0 ] || ! printf '%s' "$cli_out" | grep -q '"permissionDecis
 else
 	echo "ok: router CLI in a checkout with an empty PATH refuses the call"
 fi
-cli_plain="$(cd "$cli_fixture/plain" && PATH= "$node_bin" "$ROUTER" --scope external --harness claude <<<"$cli_payload" 2>&1)"
+cli_plain="$(cd "$cli_fixture/plain" && PATH='' "$node_bin" "$ROUTER" --scope external --harness claude <<<"$cli_payload" 2>&1)"
 cli_plain_code=$?
 if [ "$cli_plain_code" -ne 0 ] || [ -n "$cli_plain" ]; then
 	echo "FAIL: router CLI outside any checkout with an empty PATH: expected silence, got exit $cli_plain_code: $cli_plain"
@@ -79,6 +79,20 @@ else
 	echo "ok: router CLI outside a checkout with an empty PATH stays silent"
 fi
 rm -rf "$cli_fixture"
+
+# The router must run when Node is given a symlink to it, as an installed binding is. Otherwise it exits silently
+# and allows every call.
+link_fixture="$(mktemp -d)"
+ln -s "$ROUTER" "$link_fixture/router-link.mjs"
+link_out="$("$node_bin" "$link_fixture/router-link.mjs" --help 2>&1)"
+link_code=$?
+rm -rf "$link_fixture"
+if [ "$link_code" -ne 0 ] || ! printf '%s' "$link_out" | grep -q '"permissionDecision":"deny"'; then
+	echo "FAIL: router run through a symlink: expected a deny with exit 0, got exit $link_code: $link_out"
+	failures=$((failures + 1))
+else
+	echo "ok: router run through a symlink refuses"
+fi
 
 if [ "$failures" -ne 0 ]; then
 	echo "agent-policy-router regression: $failures failure(s)"
