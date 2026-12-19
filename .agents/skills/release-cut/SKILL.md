@@ -16,7 +16,7 @@ The authoritative procedure is
 - Working tree clean **including untracked files** — the build script verifies this itself and refuses otherwise.
 - The change that merged the commit passed the `pull-request` surface (its `Quality gate` result).
 - The post-merge main test run of the exact commit passed on both operating systems: the `main` surface, with
-  `npm run test:quick`, `npm run test:integration`, `npm run test:e2e`, and the `vuln-scan` entry.
+  `pnpm run test:quick`, `pnpm run test:integration`, `pnpm run test:e2e`, and the `vuln-scan` entry.
 - A [docs quality gate](../../../repo-governance/workflows/quality/docs-quality-gate.md) verdict on subject `all` is
   recorded.
 - The cut is authorized.
