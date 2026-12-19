@@ -11,7 +11,7 @@ strictDepBuilds: true
 verifyDepsBeforeRun: error
 # Transitive dependencies with advisories are pinned to their first patched release, so `pnpm audit` passes at moderate.
 overrides:
-  fast-uri: ">=3.1.9"
+  fast-uri: ">=3.1.9 <4"
   markdown-it: ">=15.0.3"
   semver: ">=7.8.6"
   smol-toml: ">=1.9.0"
