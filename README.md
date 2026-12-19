@@ -193,8 +193,8 @@ HIPPO has no OSE-specific defaults; consumers supply commands, paths, ports, and
 
 ## 🛠️ Development
 
-Source contributors need Go 1.26.1 and Node.js 24. mise supplies the pinned Node.js, which Git hooks need on PATH, and
-`corepack enable` puts the pinned pnpm there too.
+Source contributors need Go 1.26.1 and Node.js 24. mise pins Node.js and pnpm. Git hooks need the mise shims on PATH:
+run `eval "$(mise activate zsh)"`. `pnpm run lint` runs type-aware oxlint.
 
 ```sh
 corepack enable
