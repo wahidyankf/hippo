@@ -141,8 +141,8 @@ export function repositoryRoot(target) {
       timeout: GIT_TIMEOUT_MS,
     },
   );
-  if (result.status !== 0 || result.stdout == null) {
-    return undefined;
+  if (result.error !== undefined || result.status !== 0) {
+    return;
   }
   const top = result.stdout.trim();
   return top ? realpathSync(top) : undefined;
