@@ -6,6 +6,7 @@
   "scripts": {
     "prepare": "husky && bash scripts/generate-local-adapters.sh",
     "format:check": "./scripts/format-check.sh",
+    "lint:js": "oxlint -c .oxlintrc.json --deny-warnings --type-aware . && tsc -p tsconfig.json",
     "test:quick": "./scripts/test-quick.sh",
     "test:integration": "./scripts/test-integration.sh",
     "test:e2e": "./tests/e2e/run.sh",
@@ -14,9 +15,13 @@
   "devDependencies": {
     "@commitlint/cli": "^21.2.2",
     "@commitlint/config-conventional": "^21.2.2",
+    "@types/node": "24.19.4",
     "husky": "^9.1.7",
     "markdownlint-cli2": "^0.23.3",
-    "oxfmt": "0.82.0"
+    "oxfmt": "0.82.0",
+    "oxlint": "1.97.0",
+    "oxlint-tsgolint": "7.0.2009",
+    "typescript": "6.0.3"
   },
   "commitlint": {
     "extends": [
