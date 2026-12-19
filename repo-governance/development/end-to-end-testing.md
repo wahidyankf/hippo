@@ -18,9 +18,9 @@ proves nothing the unit adapter did not.
 
 ## Placement
 
-Run the canonical executing E2E corpus and compiled-only public suites only through `npm run test:e2e`, which the `main`
-surface runs after each merge. Ordinary quick support controls may acquire and use a temporary stamped candidate; that
-fixture does not execute an E2E journey.
+Run the canonical executing E2E corpus and compiled-only public suites only through `pnpm run test:e2e`, which the
+`main` surface runs after each merge. Ordinary quick support controls may acquire and use a temporary stamped candidate;
+that fixture does not execute an E2E journey.
 
 The E2E suite never runs per pull request. Keep local E2E selective to the touched flow. The nightly loaded-host
 workflow runs the quick, integration, and E2E targets under synthetic load. `pre-push` runs only the leak scan, and it

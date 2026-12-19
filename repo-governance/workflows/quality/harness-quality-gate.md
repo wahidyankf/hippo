@@ -30,7 +30,7 @@ The checker reports none of these properties. The entry and exit checks run thei
 | Property                              | Owned by                 | This repository runs                |
 | ------------------------------------- | ------------------------ | ----------------------------------- |
 | Committed adapters match their source | the adapter validator    | `./rhino harness adapters validate` |
-| Markdown formatting                   | the formatter and linter | `prettier`, `markdownlint-cli2`     |
+| Markdown formatting                   | the formatter and linter | `oxfmt`, `markdownlint-cli2`        |
 
 A red adapter validator is a red entry check, repaired at its cause before cycle 1, never a finding.
 

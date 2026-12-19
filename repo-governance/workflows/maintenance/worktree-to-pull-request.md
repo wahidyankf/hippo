@@ -7,12 +7,12 @@ The integration procedure, start to finish. The rules it enforces live in
 
 ```sh
 git worktree add worktrees/<name> -b worktree/<name> origin/main
-cd worktrees/<name> && npm ci
+cd worktrees/<name> && pnpm install --frozen-lockfile
 ```
 
 Below the repository location, never in a sibling `*-worktrees/` directory — see
-[worktree location](../../conventions/worktree-location.md). `npm ci` activates the hooks; skip it and the branch pushes
-unverified. It also generates this machine's
+[worktree location](../../conventions/worktree-location.md). `pnpm install --frozen-lockfile` activates the hooks; skip
+it and the branch pushes unverified. It also generates this machine's
 [agent adapters](../../conventions/coding-harness-contract/002-adapter-generation-hooks.md), and a linked worktree reads
 the primary checkout's local override and agent context.
 

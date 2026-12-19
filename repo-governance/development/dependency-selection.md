@@ -16,8 +16,8 @@ build.
 
 ## Tooling Dependencies
 
-Contributor tooling is locked and installed with `npm ci`. A floating version is a gate that passes today and fails
-tomorrow for a reason nobody changed.
+Contributor tooling is locked and installed with `pnpm install --frozen-lockfile`. A floating version is a gate that
+passes today and fails tomorrow for a reason nobody changed.
 
 The pinned RHINO release in `rhino.lock` is pinned by version _and_ checksum, and resolved through a wrapper that
 verifies before executing. An unverified download in a gate is a supply chain this repository did not choose.

@@ -26,7 +26,7 @@ The checker reports none of these properties. The pipeline on the exact head run
 
 | Property                              | Owned by                  | This repository runs                      |
 | ------------------------------------- | ------------------------- | ----------------------------------------- |
-| Formatting and Markdown rules         | the formatter and linter  | `prettier`, `markdownlint-cli2`           |
+| Formatting and Markdown rules         | the formatter and linter  | `oxfmt`, `markdownlint-cli2`              |
 | Go formatting, lints, tests, coverage | the quick gate            | `scripts/test-quick.sh`                   |
 | Shell lint                            | the shell linter          | `scripts/shell-lint.sh`                   |
 | Internal links                        | the link validator        | `./rhino md internal-link validate`       |

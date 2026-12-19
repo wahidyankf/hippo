@@ -4,7 +4,7 @@ A change is not done when it compiles. It is done when the gates that would have
 
 ## Required Before Done
 
-- `npm run test:quick` locally, and the pull-request surface over the final head before the pull request opens
+- `pnpm run test:quick` locally, and the pull-request surface over the final head before the pull request opens
   ([landing gate](quality-gates.md#landing-and-ruleset)).
 - The `main` surface before a release: its post-merge run passes for the release commit, on both operating systems
   ([In CI](quality-gates.md#in-ci)).

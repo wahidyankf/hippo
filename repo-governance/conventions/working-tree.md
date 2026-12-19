@@ -22,7 +22,7 @@ What stays out of history, and why each entry is there.
 - **`local-tmp/`.** Scratch. Nothing here is authoritative and nothing here is a plan.
 - **`generated-reports/`.** Requested audits and reports. Useful, dated, and not a specification — a report is never
   cited as the reason a rule exists.
-- **`node_modules/`.** Locked by `package-lock.json`, restored by `npm ci`.
+- **`node_modules/`.** Locked by `pnpm-lock.yaml`, restored by `pnpm install --frozen-lockfile`.
 - **`worktrees/`.** Every registered task checkout is contained here and remains outside the primary checkout's Git
   status and repository scans. See [worktree location](worktree-location.md).
 

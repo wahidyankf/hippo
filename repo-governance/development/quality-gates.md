@@ -16,16 +16,16 @@ every gate under `gates.entries`. Hooks and workflows only call a surface, `./rh
   [main-test](../../.github/workflows/main-test.yml).
 - **`scheduled`** and **`manual`**: no registry gates. The nightly loaded-host run is a workflow.
 
-`npm ci` installs the hooks through `prepare`, which also generates this machine's agent adapters. Unrun hooks mean
-unverified pushes: [integration path](../conventions/integration-path.md).
+`pnpm install --frozen-lockfile` installs the hooks through `prepare`, which also generates this machine's agent
+adapters. Unrun hooks mean unverified pushes: [integration path](../conventions/integration-path.md).
 
 ## Targets
 
-- `npm run test:quick`: `go vet`, a compile of every package, strict lint, NilAway, unit tests with `-race`, the three
+- `pnpm run test:quick`: `go vet`, a compile of every package, strict lint, NilAway, unit tests with `-race`, the three
   static behaviour adapters in turn, the 99% coverage check, and `test:behaviour:coverage` last.
-- `npm run test:integration`: the integration suites with `-race`, and the integration behaviour suite.
-- `npm run test:e2e`: the compiled end-to-end suites, run by `tests/e2e/run.sh`.
-- `npm run test:behaviour:coverage`: the static behaviour-coverage check. It runs no test.
+- `pnpm run test:integration`: the integration suites with `-race`, and the integration behaviour suite.
+- `pnpm run test:e2e`: the compiled end-to-end suites, run by `tests/e2e/run.sh`.
+- `pnpm run test:behaviour:coverage`: the static behaviour-coverage check. It runs no test.
 
 Every package with tests runs in one target or registry entry; a compile-only `-run '^$'` does not count. Cheap failures
 run before coverage. The BDD suite host is described in
@@ -45,8 +45,8 @@ Adopter status for each module, as [Conformance Record](quality/checks/test-and-
 requires. "Open" names what the repository does not meet yet.
 
 - **001 Registry and Dispatch (C1 to C5): adapted, open.** `repo-config.yml` is the one registry, and
-  `gate wiring validate` (W01 to W07) checks it. Open: no check fails when `npm ci` has not installed the hooks (C3),
-  and no run is made with the network denied (C5).
+  `gate wiring validate` (W01 to W07) checks it. Open: no check fails when `pnpm install --frozen-lockfile` has not
+  installed the hooks (C3), and no run is made with the network denied (C5).
 - **002 Surface Placement (C6, C8 to C11): adapted.** The local lists are
   `pre-commit: format-staged, staged-environment`, `commit-msg: commit-message`, and `pre-push: public-safety-range`.
   The pull-request gate replays those checks and holds the rest.
