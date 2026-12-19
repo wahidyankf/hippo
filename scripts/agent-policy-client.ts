@@ -2,41 +2,51 @@
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
-export type PolicyPayload = {
+const ROUTER_TIMEOUT_MS = 15_000;
+const MAX_OUTPUT_CHARACTERS = 1_048_576;
+const SUCCESS_STATUS = 0;
+
+export interface PolicyPayload {
   readonly cwd: string;
   readonly tool_name: string;
   readonly tool_input: unknown;
-};
-export type PolicyDecision = {
+}
+export interface PolicyDecision {
   readonly hookSpecificOutput: {
     readonly permissionDecision: string;
     readonly permissionDecisionReason: string;
   };
-};
+}
 export type Evaluator = (
   payload: PolicyPayload,
-) => Promise<PolicyDecision | undefined>;
+) => Promise<PolicyDecision | null>;
+
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
+
 export function isSerenaTool(name: string): boolean {
   // Native server keys preserve double separators; installed Serena names have single-underscore words.
-  return /^mcp__serena__[A-Za-z0-9]+(?:_[A-Za-z0-9]+)*$/.test(name);
+  return /^mcp__serena__[A-Za-z0-9]+(?:_[A-Za-z0-9]+)*$/u.test(name);
 }
-export function invokePolicy(
-  payload: PolicyPayload,
-  harness: string,
-  scope: string,
-): Promise<PolicyDecision | undefined> {
-  const refused = (): PolicyDecision => ({
+
+function refused(): PolicyDecision {
+  return {
     hookSpecificOutput: {
       permissionDecision: "deny",
       permissionDecisionReason: "Native policy transport failed; tool refused.",
     },
-  });
-  return new Promise((resolve) => {
+  };
+}
+
+export async function invokePolicy(
+  payload: PolicyPayload,
+  harness: string,
+  scope: string,
+): Promise<PolicyDecision | null> {
+  const decision = await new Promise<PolicyDecision | null>((resolve) => {
     const router = fileURLToPath(
-      new URL("./agent-policy-router.sh", import.meta.url),
+      new URL("agent-policy-router.sh", import.meta.url),
     );
     const child = spawn(
       "/bin/bash",
@@ -60,10 +70,11 @@ export function invokePolicy(
       failed = true;
       child.kill("SIGKILL");
       resolve(refused());
-    }, 15000);
-    child.stdout.on("data", (chunk: Buffer) => {
-      output += chunk.toString();
-      if (output.length > 1024 * 1024) {
+    }, ROUTER_TIMEOUT_MS);
+    child.stdout.setEncoding("utf8");
+    child.stdout.on("data", (chunk: string) => {
+      output += chunk;
+      if (output.length > MAX_OUTPUT_CHARACTERS) {
         failed = true;
         child.kill("SIGKILL");
       }
@@ -77,12 +88,12 @@ export function invokePolicy(
     });
     child.once("close", (code: number | null) => {
       clearTimeout(timer);
-      if (failed || code !== 0) {
+      if (failed || code !== SUCCESS_STATUS) {
         resolve(refused());
         return;
       }
       if (!output.trim()) {
-        resolve(undefined);
+        resolve(null);
         return;
       }
       try {
@@ -110,4 +121,5 @@ export function invokePolicy(
     });
     child.stdin.end(JSON.stringify(payload));
   });
+  return decision;
 }

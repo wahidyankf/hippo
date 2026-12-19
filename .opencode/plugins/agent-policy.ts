@@ -1,12 +1,13 @@
 import { invokePolicy, isRecord } from "../../scripts/agent-policy-client.ts";
-import type { Evaluator } from "../../scripts/agent-policy-client.ts";
 import { fileURLToPath } from "node:url";
 import { realpathSync } from "node:fs";
 
 // The OpenCode plugin context, reduced to the fields this binding reads. The host reports the session directory on
 // location; a missing or empty value is unknown.
-type Registration = { readonly dispose: () => Promise<void> | void };
-type PluginContext = {
+interface Registration {
+  readonly dispose: () => Promise<void> | void;
+}
+interface PluginContext {
   readonly location?: { readonly directory?: unknown };
   readonly tool: {
     readonly hook: (
@@ -14,19 +15,31 @@ type PluginContext = {
       callback: (event: unknown) => Promise<void>,
     ) => Promise<Registration>;
   };
-};
+}
 
 // The host runs the callback before each tool call. A thrown error refuses that call and reports its message. An
 // unknown directory refuses every call, because the policy cannot be scoped to a session.
+type PayloadOf<T> = T extends (
+  payload: infer P,
+  ...rest: readonly never[]
+) => unknown
+  ? P
+  : never;
+type Evaluate = (
+  payload: PayloadOf<typeof invokePolicy>,
+) => ReturnType<typeof invokePolicy>;
+
 function preflight(
   directory: string | undefined,
-  evaluate: Evaluator,
+  evaluate: Evaluate,
 ): (event: unknown) => Promise<void> {
   return async (event): Promise<void> => {
-    if (!isRecord(event) || typeof event.tool !== "string")
+    if (!isRecord(event) || typeof event.tool !== "string") {
       throw new Error("Invalid native policy invocation.");
-    if (directory === undefined)
+    }
+    if (directory === undefined) {
       throw new Error("Native policy has no session directory; tool refused.");
+    }
     const result = await evaluate({
       cwd: directory,
       tool_name: event.tool,
@@ -57,19 +70,19 @@ function sessionDirectory(
     : undefined;
 }
 
-export default {
+const agentPolicyLocal = {
   // The host loads one plugin per id, so this id differs from the global binding's id and both load.
   id: "agent-policy-local",
   setup: async (context: PluginContext): Promise<() => Promise<void>> => {
     // An identical copy under a project's dot directory is the local binding; the global source stays external.
-    const scope = fileURLToPath(import.meta.url).includes("/.opencode/plugins/")
+    const scope = import.meta.filename.includes("/.opencode/plugins/")
       ? "local"
       : "external";
     const directory =
       scope === "local" ? localCheckout() : sessionDirectory(context.location);
     const registration = await context.tool.hook(
       "execute.before",
-      preflight(directory, (payload) =>
+      preflight(directory, async (payload) =>
         invokePolicy(payload, "opencode", scope),
       ),
     );
@@ -78,3 +91,5 @@ export default {
     };
   },
 };
+
+export default agentPolicyLocal;
