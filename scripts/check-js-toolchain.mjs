@@ -1,7 +1,8 @@
-// The rules are in repo-governance/conventions/structure/javascript-toolchain.md. This checks the mechanical ones over the tracked tree: the pins, the lockfile, the
+// Checks the mechanical rules of the JavaScript Toolchain Convention over the tracked tree: the pins, the lockfile, the
 // CI install commands, the Node.js and pnpm version sources, the Dockerfile Node image, the disable directives, the
-// Type-check configuration, and the oxlint categories and exception classes. The js-toolchain gate runs it at the
-// Pull-request surface. It reads tracked files only, so a local file that Git does not track can neither pass nor fail it.
+// type-check configuration, and the oxlint categories and exception classes. The convention is
+// repo-governance/conventions/structure/javascript-toolchain.md. The js-toolchain gate runs this at the pull-request
+// surface. It reads tracked files only, so a local file that Git does not track can neither pass nor fail it.
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";

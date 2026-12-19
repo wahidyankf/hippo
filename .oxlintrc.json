@@ -25,6 +25,12 @@
     "nursery": "error"
   },
   "rules": {
+    // Consecutive comment lines are one comment, so only its first line starts with a capital letter.
+    "capitalized-comments": [
+      "error",
+      "always",
+      { "ignoreConsecutiveComments": true }
+    ],
     // (a) it contradicts another enabled rule or oxfmt.
     // With import/no-default-export on, a module that also loses its named exports could export nothing at all.
     "import/no-named-export": "off",
@@ -57,7 +63,7 @@
     // Wrapping a callback-based Node API in new Promise is how the code awaits it.
     "promise/avoid-new": "off",
 
-    // (d) a layout, ordering, length or description style rule that is a contested style choice; see rule 13.
+    // (d) a layout, declaration-form, ordering, length, or description style rule: a contested style choice (rule 13).
     // The autofix sorted the named members; the residual is the order of import statements, a layout choice.
     "sort-imports": "off",
     // Statement count per function is a size preference.
