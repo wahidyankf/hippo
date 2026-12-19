@@ -59,6 +59,9 @@ function reportStopped(error: unknown): void {
   );
 }
 
+// Background tasks stay referenced here, so every promise they return is handled.
+const background: Promise<void>[] = [];
+
 const generateAdapters = {
   id: "generate-adapters",
   setup: async ({ event }: PluginSetup): Promise<void> => {
@@ -78,16 +81,26 @@ const generateAdapters = {
         running = false;
       }
     };
-    const watch = async (): Promise<void> => {
-      for await (const created of event.subscribe({
-        types: ["session.created"],
-      })) {
-        generate(created).catch(reportStopped);
+    const generateLogged = async (trigger?: unknown): Promise<void> => {
+      try {
+        await generate(trigger);
+      } catch (error: unknown) {
+        reportStopped(error);
+      }
+    };
+    const watchLogged = async (): Promise<void> => {
+      try {
+        for await (const created of event.subscribe({
+          types: ["session.created"],
+        })) {
+          await generateLogged(created);
+        }
+      } catch (error: unknown) {
+        reportStopped(error);
       }
     };
     // OpenCode can create a project's first session before it loads the project's plugins, so loading generates too.
-    generate().catch(reportStopped);
-    watch().catch(reportStopped);
+    background.push(generateLogged(), watchLogged());
   },
 };
 

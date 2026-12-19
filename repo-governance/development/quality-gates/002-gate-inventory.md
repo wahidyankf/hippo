@@ -40,6 +40,7 @@ in `repo-config.yml`, listed under the surface it runs on. Scope follows rule C7
 | format-check            | global     | formatting  | oxfmt, Go fmt, shfmt           | C8: the formatter replay  |
 | js-lint                 | global     | lint        | oxlint strict set, and tsc     | C6: a check outside hooks |
 | js-audit                | global     | security    | pnpm audit at moderate         | C6: needs the network     |
+| js-toolchain            | global     | lint        | JS toolchain convention rules  | C6: a check outside hooks |
 | hook-transport-tests    | global     | unit        | hook, guard, generation, Pi    | C6: tests of the hooks    |
 | architecture-tests      | global     | unit        | architecture checks, go test   | C12: a unit-level Go test |
 | contract-tests          | global     | unit        | contract package, with -race   | C12: a unit-level Go test |

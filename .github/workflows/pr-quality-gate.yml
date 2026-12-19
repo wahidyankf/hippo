@@ -53,7 +53,7 @@ jobs:
       # Node comes from .mise.toml, which pins one patch release, so a runner's image cannot move the tools.
       - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
-          version: 2026.12.7
+          version: 2026.12.6
       - run: corepack enable
       - id: pnpm-store
         run: echo "path=$(pnpm store path)" >> "$GITHUB_OUTPUT"
@@ -91,7 +91,7 @@ jobs:
 
       - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
-          version: 2026.12.7
+          version: 2026.12.6
       - run: corepack enable
       - id: pnpm-store
         run: echo "path=$(pnpm store path)" >> "$GITHUB_OUTPUT"
@@ -133,7 +133,7 @@ jobs:
 
       - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
-          version: 2026.12.7
+          version: 2026.12.6
       - run: corepack enable
       - id: pnpm-store
         run: echo "path=$(pnpm store path)" >> "$GITHUB_OUTPUT"
@@ -161,7 +161,7 @@ jobs:
             --entry repo-config --entry word-budget --entry quality-gates \
             --entry directory-map --entry harness-adapters --entry internal-links \
             --entry mermaid --entry worktree-layout --entry format-check \
-            --entry js-lint --entry js-audit \
+            --entry js-lint --entry js-audit --entry js-toolchain \
             --entry hook-transport-tests --entry architecture-tests \
             --entry contract-tests --entry artifact-tests --entry gate-wiring \
             --base "${BASE_SHA}" --head "${HEAD_SHA}"

@@ -204,6 +204,14 @@ pnpm run test:integration       # integration suites
 pnpm run test:e2e               # end-to-end suites
 ```
 
+Git hooks run `./rhino gate run` with the PATH the commit inherits. `.husky/pre-commit` adds only `node_modules/.bin`,
+so Node, pnpm, and oxfmt must already be on that PATH. Put the mise shims on PATH in the shell that commits (for
+example, `eval "$(mise activate zsh)"`, or prepend `~/.local/share/mise/shims`). Volta supplied these tools before this
+change.
+
+`pnpm run lint` runs oxlint and then `tsc`. Type-aware rules are enabled in `.oxlintrc.json` (`options.typeAware`), and
+the script also passes `--type-aware`, which the JavaScript toolchain check requires.
+
 Only `main` persists. Work reaches it through a pull request from a branch at `{repository location}/worktrees/<task>`;
 sibling `*-worktrees` directories are forbidden. Direct pushes are refused for every actor. The required check,
 `Quality gate`, is defined in `.github/workflows/`.

@@ -982,7 +982,7 @@ gates:
       type: check
       command:
         executable: pnpm
-        args: [{ literal: run }, { literal: lint:js }]
+        args: [{ literal: run }, { literal: lint }]
       run-on:
         pull-request:
           reason: "C6: a check outside the local hooks' allowed lists runs at pull-request only."
@@ -991,6 +991,14 @@ gates:
       command:
         executable: pnpm
         args: [{ literal: audit }, { literal: --audit-level=moderate }]
+      run-on:
+        pull-request:
+          reason: "C6: a check outside the local hooks' allowed lists runs at pull-request only."
+    - id: js-toolchain
+      type: check
+      command:
+        executable: node
+        args: [{ literal: scripts/check-js-toolchain.mjs }]
       run-on:
         pull-request:
           reason: "C6: a check outside the local hooks' allowed lists runs at pull-request only."
