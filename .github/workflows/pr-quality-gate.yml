@@ -161,7 +161,7 @@ jobs:
             --entry repo-config --entry word-budget --entry quality-gates \
             --entry directory-map --entry harness-adapters --entry internal-links \
             --entry mermaid --entry worktree-layout --entry format-check \
-            --entry js-lint --entry js-audit --entry js-toolchain \
+            --entry js-lint --entry js-typecheck --entry js-audit --entry js-toolchain \
             --entry hook-transport-tests --entry architecture-tests \
             --entry contract-tests --entry artifact-tests --entry gate-wiring \
             --base "${BASE_SHA}" --head "${HEAD_SHA}"

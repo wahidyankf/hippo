@@ -6,7 +6,7 @@
   "scripts": {
     "prepare": "husky && bash scripts/generate-local-adapters.sh",
     "format:check": "./scripts/format-check.sh",
-    "lint": "oxlint -c .oxlintrc.json --deny-warnings --type-aware . && tsc -p tsconfig.json",
+    "lint": "oxlint -c .oxlintrc.json --deny-warnings --type-aware .",
     "test:quick": "./scripts/test-quick.sh",
     "test:integration": "./scripts/test-integration.sh",
     "test:e2e": "./tests/e2e/run.sh",

@@ -986,6 +986,20 @@ gates:
       run-on:
         pull-request:
           reason: "C6: a check outside the local hooks' allowed lists runs at pull-request only."
+    - id: js-typecheck
+      type: check
+      command:
+        executable: pnpm
+        args:
+          [
+            { literal: exec },
+            { literal: tsc },
+            { literal: -p },
+            { literal: tsconfig.json },
+          ]
+      run-on:
+        pull-request:
+          reason: "C6: a check outside the local hooks' allowed lists runs at pull-request only."
     - id: js-audit
       type: check
       command:
