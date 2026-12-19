@@ -193,8 +193,11 @@ HIPPO has no OSE-specific defaults; consumers supply commands, paths, ports, and
 
 ## 🛠️ Development
 
-Source contributors need Go 1.26.1 and Node.js 24. mise pins Node.js and pnpm. Git hooks need the mise shims on PATH:
-run `eval "$(mise activate zsh)"`. `pnpm run lint` runs type-aware oxlint.
+Source contributors need Go 1.26.1 and Node.js 24. mise pins Node.js and pnpm. Git hooks need mise's tools on PATH: run
+`eval "$(mise activate zsh --shims)"` in the shell startup file, which puts the shims directory on PATH for every
+process the shell starts. The default `mise activate` form changes PATH only inside an interactive shell, at each
+prompt, so a Git GUI or IDE that does not start from that shell misses it; such a client needs the shims directory on
+its PATH. `pnpm run lint` runs type-aware oxlint.
 
 ```sh
 corepack enable

@@ -38,6 +38,8 @@ script that runs its own `./hippo run`, such as `lint`, is started as `pnpm run 
 - Any other word that is not a pnpm command, such as `pnpm fakebin` or the script shorthand `pnpm lint`. pnpm runs the
   package script of that name if one exists, and otherwise a binary from `node_modules/.bin`. The guard cannot read
   package scripts, so it denies such a word. Run a script with `pnpm run <script>` and a tool with `pnpm exec <tool>`.
+- `pnpx` and `pnx`, the dlx spellings under other bin names, and `yarn`, except its `run` and `test` runners. `pn` is
+  pnpm's short bin name, so every pnpm rule above applies to `pn` too.
 - A version suffix such as `oxfmt@0.82.0`, a path, any other tool, any other flag before the tool, and a quoted tool
   name, which fails closed.
 - A compound line in which any other segment is guarded compute.
@@ -46,8 +48,9 @@ script that runs its own `./hippo run`, such as `lint`, is started as `pnpm run 
 
 **Unenforced by decision** for ad hoc runs, because a pass that skips admission harms no shared capacity. The guard and
 any native hook allow the four launcher spellings for those two tools and deny the rest. The guard checks the first word
-of each segment, so a launcher such as `xargs` or `find -exec` can hide a guarded verb; that gap predates this rule and
-stays open here.
+of each segment, and it also judges the program that `xargs` or `find -exec` launches. It does not judge a command
+string handed to `bash -c` or `sh -c`, so a guarded verb inside one runs unjudged; that gap predates this rule and stays
+open here.
 
 The guard allows the pnpm read and registry verbs, and the script runners `run`, `run-script`, `test`, `t`, `tst`,
 `start`, `stop`, `restart`, `tasks`, and `clean`. A script runner runs a package.json entry that carries its own
@@ -58,4 +61,8 @@ their help text are `outdated`, `audit`, `ignored-builds`, `view` (`v`), `search
 
 npm's branch allows `npm dedupe` and `npm link`. The guard denies `pnpm dedupe` and `pnpm link`, because pnpm's versions
 install packages and run lifecycle scripts, so pnpm is stricter here than npm. Any pnpm verb whose behaviour the guard
-has not traced is denied, which fails closed.
+has not traced is denied under `pnpm` and under its short name `pn`, which fails closed.
+
+`corepack` is judged by the program it launches. `corepack pnpm`, `corepack pn`, `corepack pnpx`, `corepack pnx`,
+`corepack yarn`, and `corepack npm` take the arm for that program, and `corepack enable` and `corepack disable` pass.
+Every other corepack subcommand, such as `prepare` or `use`, fetches a package manager, so it is denied.
