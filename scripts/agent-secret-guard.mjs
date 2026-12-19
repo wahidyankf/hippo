@@ -218,8 +218,9 @@ function main() {
   /** @type {Dict | undefined} */
   let result;
   try {
+    // The root is taken from this file's resolved path, so a symlink to it elsewhere still finds its own checkout.
     const root = realpathSync(
-      path.resolve(path.dirname(process.argv[1] ?? "."), ".."),
+      path.resolve(path.dirname(realpathSync(process.argv[1] ?? ".")), ".."),
     );
     result = decide(
       JSON.parse(readFileSync(0, "utf8")),
