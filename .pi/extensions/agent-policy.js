@@ -27,7 +27,7 @@ function opened(text) {
 }
 
 // The arguments that Pi's own tools declare. A call to one of them that carries any other argument is refused, so the
-// Policy judges the same call that Pi runs.
+// policy judges the same call that Pi runs.
 /** @type {Map<string, string[]>} */
 const declared = new Map([
   ["read", ["path", "offset", "limit"]],
@@ -44,7 +44,7 @@ const declared = new Map([
 ]);
 
 // Refusal is why the extension itself refuses a call, or "". grep runs only without an including glob; a glob that
-// Starts with ! only excludes.
+// starts with ! only excludes.
 /**
  * @param {string} tool
  * @param {Record<string, unknown>} input

@@ -1,5 +1,5 @@
 // Generate this machine's agent adapters when a Pi session starts. The script reports its own failure as one warning
-// And exits 0, and a session start never fails because of it.
+// and exits 0, and a session start never fails because of it.
 import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";

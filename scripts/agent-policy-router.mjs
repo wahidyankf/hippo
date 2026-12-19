@@ -438,7 +438,7 @@ export function normalize(payload, startupCwd = process.cwd()) {
     ({ command, cwd } = bashInvocation(input, source, command, cwd));
   }
   let value = destinationValue(input, tool);
-  const multiRoot = firstPresent(input.target_directory, input.targetDirectory);
+  const multiRoot = input.target_directory ?? input.targetDirectory;
   const nativeRead = isNativeRead(nativeName, input);
   if (nativeRead) {
     value = nativeReadEntries(input);

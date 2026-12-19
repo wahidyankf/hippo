@@ -1,5 +1,5 @@
 // Generate this machine's agent adapters when OpenCode loads this project and when it creates a session here. The script
-// Bounds its own wait, reports its failure as one warning, and exits 0, so nothing here waits for it.
+// bounds its own wait, reports its failure as one warning, and exits 0, so nothing here waits for it.
 import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
