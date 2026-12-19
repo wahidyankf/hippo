@@ -105,6 +105,58 @@ pnpm_exec_admitted() {
 	return 1
 }
 
+# npm resolves a verb as its own deref does: camelCase becomes kebab-case, an exact command or alias wins, and
+# otherwise a prefix that only one command or alias name starts with stands for that name, as `npm install-cl` stands
+# for install-clean and so for ci. These are npm 11.13.0's commands and aliases (lib/utils/cmd-list.js), each as
+# name=command.
+npm_names="
+access=access adduser=adduser audit=audit bugs=bugs cache=cache ci=ci completion=completion config=config
+dedupe=dedupe deprecate=deprecate diff=diff dist-tag=dist-tag docs=docs doctor=doctor edit=edit exec=exec
+explain=explain explore=explore find-dupes=find-dupes fund=fund get=get help=help help-search=help-search
+init=init install=install install-ci-test=install-ci-test install-test=install-test link=link ll=ll
+login=login logout=logout ls=ls org=org outdated=outdated owner=owner pack=pack ping=ping pkg=pkg
+prefix=prefix profile=profile prune=prune publish=publish query=query rebuild=rebuild repo=repo
+restart=restart root=root run=run sbom=sbom search=search set=set shrinkwrap=shrinkwrap star=star
+stars=stars start=start stop=stop team=team test=test token=token trust=trust undeprecate=undeprecate
+uninstall=uninstall unpublish=unpublish unstar=unstar update=update version=version view=view whoami=whoami
+author=owner home=docs issues=bugs info=view show=view find=search add=install unlink=uninstall
+remove=uninstall rm=uninstall r=uninstall un=uninstall rb=rebuild list=ls ln=link create=init i=install
+it=install-test cit=install-ci-test u=update up=update c=config s=search se=search tst=test t=test
+ddp=dedupe v=view run-script=run clean-install=ci clean-install-test=install-ci-test x=exec why=explain
+la=ll verison=version ic=ci innit=init in=install ins=install inst=install insta=install instal=install
+isnt=install isnta=install isntal=install isntall=install install-clean=ci isntall-clean=ci hlep=help
+dist-tags=dist-tag upgrade=update udpate=update rum=run sit=install-ci-test urn=run ogr=org add-user=adduser
+"
+
+# Prints the command npm runs for a verb, or nothing when npm knows none. A character class, not a range, finds the
+# capitals: an older bash, such as the system one hooks may run under, matches a range by locale collation.
+npm_command() {
+	local verb="$1" kebab="" letter entry found="" count=0 position
+	for ((position = 0; position < ${#verb}; position++)); do
+		letter="${verb:position:1}"
+		case "$letter" in
+		[[:upper:]]) kebab+="-$(printf '%s' "$letter" | tr '[:upper:]' '[:lower:]')" ;;
+		*) kebab+="$letter" ;;
+		esac
+	done
+	[ -n "$kebab" ] || return 0
+	for entry in $npm_names; do
+		if [ "${entry%%=*}" = "$kebab" ]; then
+			printf '%s\n' "${entry#*=}"
+			return 0
+		fi
+	done
+	for entry in $npm_names; do
+		case "${entry%%=*}" in
+		"$kebab"*)
+			found="${entry#*=}"
+			count=$((count + 1))
+			;;
+		esac
+	done
+	if [ "$count" -eq 1 ]; then printf '%s\n' "$found"; fi
+}
+
 # An intermediary that runs a program of its own is judged by that program. The words it appends come from stdin
 # or from find, so only the fixed words before them may decide. Harmless: `echo`, or one of the two tools in an
 # allowed spelling. Anything else, including no program at all, is refused.
@@ -112,7 +164,7 @@ launched_safe() {
 	case "${1:-}" in
 	echo | oxfmt | markdownlint-cli2) return 0 ;;
 	npx) unadmitted_tool --no-install no "${@:2}" ;;
-	npm) [ "${2:-}" = exec ] && unadmitted_tool --no yes "${@:3}" ;;
+	npm) [ "$(npm_command "${2:-}")" = exec ] && unadmitted_tool --no yes "${@:3}" ;;
 	pnpm) [ "${2:-}" = exec ] && pnpm_exec_admitted "${@:3}" ;;
 	*) return 1 ;;
 	esac
@@ -188,6 +240,193 @@ find_exec_safe() {
 	return 0
 }
 
+# The launchers below run another program, named after their own options. Each sets launcher_at to the index of that
+# program in its words, or launcher_refusal to what the guard refuses; neither means nothing is launched. An option a
+# launcher's list does not know may take a value that hides the program, so it is refused rather than guessed at.
+
+# mise takes global options before its subcommand. `mise exec`, also spelled `mise x`, runs the command after its
+# options and `--`. A word before `--` that is no option names a tool that mise installs first when it is missing, so
+# it is refused, as is a `-c` command string, which the guard cannot read. The subcommands that run tasks, a shell, a
+# tool stub, an image, project dependencies, or daemons are refused, and so is any word that is no mise command,
+# because mise runs the task of that name.
+mise_launch() {
+	local -a argv=("$@")
+	local i=1 word subcommand=""
+	while [ "$i" -lt "${#argv[@]}" ]; do
+		word="${argv[$i]//[\"\'\\]/}"
+		case "$word" in
+		-C | --cd | -E | --env | -j | --jobs | --log-level) i=$((i + 2)) ;;
+		-C?* | -E?* | -j?* | --cd=* | --env=* | --jobs=* | --log-level=* | -q | --quiet | -v | -vv | -vvv | --verbose | \
+			-y | --yes | --locked | --silent | --no-config | --no-env | --no-hooks | --raw)
+			i=$((i + 1))
+			;;
+		-V | --version) i=$((i + 1)) ;;
+		-h | --help) return 0 ;;
+		-*)
+			launcher_refusal="'mise $word'"
+			return 0
+			;;
+		*)
+			subcommand="$word"
+			i=$((i + 1))
+			break
+			;;
+		esac
+	done
+	case "$subcommand" in
+	"") return 0 ;;
+	exec | x) ;;
+	run | r | watch | w | en | tool-stub | test-tool | oci | deps | dep | prepare | bootstrap | bs | daemons | daemon)
+		launcher_refusal="'mise $subcommand' (it runs a program this guard cannot classify)"
+		return 0
+		;;
+	activate | alias | aliases | b | backend | backend-list | backends | bin-paths | cache | cfg | \
+		complete | completion | completions | config | deactivate | doctor | dot | dotfiles | dr | e | \
+		edit | env | env-vars | ev | fmt | g | gen | generate | help | i | implode | install | \
+		install-into | installs | latest | link | list | list-all | list-remote | ln | lock | ls | \
+		ls-remote | lsp | mcp | outdated | p | packslip | patrons | plugin | plugin-list | plugins | \
+		prune | registry | remove | reshim | rm | search | secrets | self-update | set | settings | sh | \
+		shell | shell-alias | skill | skills | sponsors | ssh | sync | t | task | tasks | token | tool | \
+		tool-alias | toml | trust | u | uninstall | unset | untrust | unuse | up | upgrade | use | v | \
+		vars | version | where | which)
+		return 0
+		;;
+	*)
+		launcher_refusal="'mise $subcommand' (a task name, which mise runs)"
+		return 0
+		;;
+	esac
+	while [ "$i" -lt "${#argv[@]}" ]; do
+		word="${argv[$i]//[\"\'\\]/}"
+		case "$word" in
+		--)
+			if [ $((i + 1)) -lt "${#argv[@]}" ]; then launcher_at=$((i + 1)); fi
+			return 0
+			;;
+		-h | --help) return 0 ;;
+		-c | -c?* | --command | --command=*)
+			launcher_refusal="'mise $subcommand -c' (a command string it cannot classify)"
+			return 0
+			;;
+		-C | --cd | -E | --env | -j | --jobs | --log-level | --allow-env | --allow-net | --allow-read | --allow-write | \
+			--secrets)
+			i=$((i + 2))
+			;;
+		-C?* | -E?* | -j?* | --cd=* | --env=* | --jobs=* | --log-level=* | --allow-env=* | --allow-net=* | --allow-read=* | \
+			--allow-write=* | --secrets=* | -q | --quiet | -v | -vv | -vvv | --verbose | -y | --yes | --locked | \
+			--silent | --deny-all | --deny-env | --deny-net | --deny-read | --deny-write | --fresh-env | --no-deps | \
+			--raw | --secrets-all)
+			i=$((i + 1))
+			;;
+		-*)
+			launcher_refusal="'mise $subcommand $word'"
+			return 0
+			;;
+		*)
+			launcher_refusal="'mise $subcommand $word' (a tool mise may install first)"
+			return 0
+			;;
+		esac
+	done
+	return 0
+}
+
+# nohup runs the command after it, with an optional `--`.
+nohup_launch() {
+	local next="${2:-}"
+	next="${next//[\"\'\\]/}"
+	case "$next" in
+	"" | --help | --version) ;;
+	--) if [ "$#" -gt 2 ]; then launcher_at=2; fi ;;
+	-*) launcher_refusal="'nohup $next'" ;;
+	*) launcher_at=1 ;;
+	esac
+}
+
+# timeout runs the command after its options and a duration.
+timeout_launch() {
+	local -a argv=("$@")
+	local i=1 word
+	while [ "$i" -lt "${#argv[@]}" ]; do
+		word="${argv[$i]//[\"\'\\]/}"
+		case "$word" in
+		--help | --version) return 0 ;;
+		--)
+			i=$((i + 1))
+			break
+			;;
+		-s | --signal | -k | --kill-after) i=$((i + 2)) ;;
+		-s?* | -k?* | --signal=* | --kill-after=* | -f | --foreground | -p | --preserve-status | -v | --verbose)
+			i=$((i + 1))
+			;;
+		-*)
+			launcher_refusal="'${argv[0]##*/} $word'"
+			return 0
+			;;
+		*) break ;;
+		esac
+	done
+	if [ $((i + 1)) -lt "${#argv[@]}" ]; then launcher_at=$((i + 1)); fi
+}
+
+# stdbuf runs the command after its buffering options.
+stdbuf_launch() {
+	local -a argv=("$@")
+	local i=1 word
+	while [ "$i" -lt "${#argv[@]}" ]; do
+		word="${argv[$i]//[\"\'\\]/}"
+		case "$word" in
+		--help | --version) return 0 ;;
+		--)
+			i=$((i + 1))
+			break
+			;;
+		-i | -o | -e | --input | --output | --error) i=$((i + 2)) ;;
+		-i?* | -o?* | -e?* | --input=* | --output=* | --error=*) i=$((i + 1)) ;;
+		-*)
+			launcher_refusal="'${argv[0]##*/} $word'"
+			return 0
+			;;
+		*) break ;;
+		esac
+	done
+	if [ "$i" -lt "${#argv[@]}" ]; then launcher_at="$i"; fi
+}
+
+# Strip prefixes that wrap a command without being one: environment assignments, the shell keywords that introduce a
+# command, and the pass-through launchers. `rtk` matters most here — every command in these repositories is typed
+# through it, so without this the first word is always `rtk` and nothing ever matches. A launcher followed by an
+# option hides the program behind that option (`env -i`, `nice -n 5`), so it is named in `wrapper` and refused
+# rather than guessed at. Reads and sets `seg`.
+strip_prefixes() {
+	local prefix
+	wrapper=""
+	while [[ "$seg" =~ ^([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*|([^[:space:]]*/)?(rtk|sudo|time|env|nice|command|exec|builtin)|if|then|else|elif|do|while|until|!|\{)[[:space:]]+ ]]; do
+		prefix="${BASH_REMATCH[1]}"
+		seg="${seg#"${BASH_REMATCH[0]}"}"
+		seg="${seg#"${seg%%[![:space:]]*}"}"
+		case "${prefix##*/}" in
+		rtk | sudo | time | env | nice | command | exec | builtin)
+			if [[ "$seg" == -* ]]; then wrapper="${prefix##*/}"; fi
+			;;
+		esac
+	done
+}
+
+# Split `seg` into the program and the words after it. Quotes and backslashes do not change the program the shell
+# runs, so they are removed before the match, and a PATH-qualified call is the same program.
+split_segment() {
+	first_raw="${seg%%[[:space:]]*}"
+	first_bare="${first_raw//[\"\'\\]/}"
+	first="${first_bare##*/}"
+	rest="${seg#"$first_raw"}"
+	rest="${rest#"${rest%%[![:space:]]*}"}"
+	second_raw="${rest%%[[:space:]]*}"
+	second="${second_raw//[\"\'\\]/}"
+	# The words of this command, for the exemptions that read their arguments and for the launchers.
+	read -ra words <<<"$seg"
+}
+
 # The boundary may legitimately appear anywhere in the line, including behind `rtk` and after a
 # `cd ... &&`. Its presence anywhere is treated as covering the line: the realistic failure this
 # guard exists to stop is a line with NO boundary at all, and a stricter per-segment parse would
@@ -211,7 +450,8 @@ fi
 # `bash -lc ...`, a Makefile target, an alias) is not in command position here and passes. That is
 # the same intermediary gap the enforcement disposition already records; text matching cannot close
 # it in principle, and closing it by matching argument text would reintroduce the false positives
-# above. The launchers xargs and find -exec are the exception: they are judged by the program they run.
+# above. The launchers xargs, find -exec, corepack, mise, nohup, timeout, and stdbuf (gtimeout and gstdbuf too) are
+# the exception: they are judged by the program they run.
 segments="$(printf '%s' "$cmd" | sed -E 's/\$\(/\n/g; s/[|;&()`]/\n/g')"
 
 while IFS= read -r seg; do
@@ -219,36 +459,39 @@ while IFS= read -r seg; do
 	seg="${seg#"${seg%%[![:space:]]*}"}"
 	[ -z "$seg" ] && continue
 
-	# Strip prefixes that wrap a command without being one: environment assignments, the shell keywords that
-	# introduce a command, and the pass-through launchers. `rtk` matters most here — every command in these
-	# repositories is typed through it, so without this the first word is always `rtk` and nothing ever matches.
-	# A launcher followed by an option hides the program behind that option (`env -i`, `nice -n 5`), so it is
-	# refused rather than guessed at.
-	wrapper=""
-	while [[ "$seg" =~ ^([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*|([^[:space:]]*/)?(rtk|sudo|time|env|nice|command|exec|builtin)|if|then|else|elif|do|while|until|!|\{)[[:space:]]+ ]]; do
-		prefix="${BASH_REMATCH[1]}"
-		seg="${seg#"${BASH_REMATCH[0]}"}"
-		seg="${seg#"${seg%%[![:space:]]*}"}"
-		case "${prefix##*/}" in
-		rtk | sudo | time | env | nice | command | exec | builtin)
-			if [[ "$seg" == -* ]]; then wrapper="${prefix##*/}"; fi
-			;;
-		esac
-	done
+	strip_prefixes
 	if [ -n "$wrapper" ]; then deny "'$wrapper' with an option" "$wrapper_hint"; fi
 	[ -z "$seg" ] && continue
+	split_segment
 
-	# Quotes and backslashes do not change the program the shell runs, so they are removed before the match.
-	first_raw="${seg%%[[:space:]]*}"
-	first_bare="${first_raw//[\"\'\\]/}"
-	first="${first_bare##*/}" # a PATH-qualified call is the same program
-	rest="${seg#"$first_raw"}"
-	rest="${rest#"${rest%%[![:space:]]*}"}"
-	second_raw="${rest%%[[:space:]]*}"
-	second="${second_raw//[\"\'\\]/}"
-
-	# The words of this command, for the exemptions that read their arguments and for the launchers.
-	read -ra words <<<"$seg"
+	# corepack, mise, nohup, timeout, and stdbuf launch another program, which takes the judgement it takes when run
+	# directly, so the segment is judged again from that program, as many times as launchers are nested. corepack's
+	# enable and disable write shims and run nothing else; every other corepack subcommand, such as prepare or use,
+	# fetches a package manager, so it is denied.
+	while :; do
+		launcher_at=""
+		launcher_refusal=""
+		case "$first" in
+		corepack)
+			case "$second" in
+			pnpm | pn | pnpx | pnx | yarn | yarnpkg | npm | npx) launcher_at=1 ;;
+			enable | disable | --version | --help | -h | -V) ;;
+			*) deny "'corepack $second'" ;;
+			esac
+			;;
+		mise) mise_launch "${words[@]}" ;;
+		nohup) nohup_launch "${words[@]}" ;;
+		timeout | gtimeout) timeout_launch "${words[@]}" ;;
+		stdbuf | gstdbuf) stdbuf_launch "${words[@]}" ;;
+		esac
+		if [ -n "$launcher_refusal" ]; then deny "$launcher_refusal" "$wrapper_hint"; fi
+		[ -n "$launcher_at" ] || break
+		seg="${words[*]:$launcher_at}"
+		strip_prefixes
+		if [ -n "$wrapper" ]; then deny "'$wrapper' with an option" "$wrapper_hint"; fi
+		split_segment
+	done
+	[ -z "$first" ] && continue
 
 	# Launchers are judged before the trivial-invocation carve-out below. A metadata-looking tail can still be the
 	# argument list that a launcher hands to a program it runs.
@@ -271,26 +514,6 @@ while IFS= read -r seg; do
 	--version | --help | -h | -V) continue ;;
 	esac
 
-	# corepack launches the package manager named after it, so that program takes the judgement it takes when run
-	# directly. Its enable and disable write shims and run nothing else; every other subcommand, such as prepare or
-	# use, fetches a package manager, so it is denied.
-	if [ "$first" = corepack ]; then
-		case "$second" in
-		pnpm | pn | pnpx | pnx | yarn | npm | npx) ;;
-		enable | disable | --version | --help | -h | -V) continue ;;
-		*) deny "'corepack $second'" ;;
-		esac
-		seg="$rest"
-		read -ra words <<<"$seg"
-		first_raw="${seg%%[[:space:]]*}"
-		first_bare="${first_raw//[\"\'\\]/}"
-		first="${first_bare##*/}"
-		rest="${seg#"$first_raw"}"
-		rest="${rest#"${rest%%[![:space:]]*}"}"
-		second_raw="${rest%%[[:space:]]*}"
-		second="${second_raw//[\"\'\\]/}"
-	fi
-
 	case "$first" in
 	npm)
 		# Named explicitly by the rule: "npm install and npm exec are not scripts and do
@@ -302,24 +525,39 @@ while IFS= read -r seg; do
 		# ancestor's lease. The run then stalls at near-zero CPU while `hippo status` still
 		# reports `normal` — a failure that reads as a hang, not as a policy error, which is
 		# why this carve-out is load-bearing rather than a convenience.
-		case "$second" in
+		#
+		# The verb is judged by the command npm resolves it to, so every alias and abbreviation of install,
+		# install-test, ci, install-ci-test, and exec is that verb.
+		case "$(npm_command "$second")" in
 		exec)
 			# `npm exec --no -- <tool>` is the admitted spelling; every other exec takes the boundary.
-			unadmitted_tool --no yes "${words[@]:2}" || deny "'npm exec'"
+			unadmitted_tool --no yes "${words[@]:2}" || deny "'npm $second'"
 			;;
-		install | ci) deny "'npm $second'" ;;
+		install | install-test | ci | install-ci-test) deny "'npm $second'" ;;
 		esac
 		;;
 	pnpx | pnx)
 		# pnpm's dlx spellings fetch and run a package, so they are denied whatever the package is.
 		deny "'$first'"
 		;;
-	yarn)
-		# yarn runs package code as npm and pnpm do. Its run and test runners run a package.json entry that carries its own
-		# boundary; every other verb, and every binary it names, takes the boundary.
+	yarn | yarnpkg)
+		# yarn, under either of its bin names, runs package code as npm and pnpm do. `yarn test` runs the test script.
+		# `yarn run <name>` runs the package.json entry of that name, which carries its own boundary, but when no script
+		# has that name yarn runs the binary of that name instead, and the guard cannot read package scripts. So
+		# `yarn run` is allowed only for the four standard test targets of rule C14 of the test and gate contract, the
+		# `lint` script this repository's package.json defines, and `test`, which `yarn test` runs. Every other verb,
+		# bare `yarn` (an install), and every other name takes the boundary.
 		case "$second" in
-		run | test) ;;
-		*) deny "'yarn $second'" ;;
+		test) ;;
+		run)
+			yarn_script="${words[2]:-}"
+			yarn_script="${yarn_script//[\"\'\\]/}"
+			case "$yarn_script" in
+			test | test:quick | test:behaviour:coverage | test:integration | test:e2e | lint) ;;
+			*) deny "'$first run $yarn_script'" "Run a package script with 'pnpm run <script>'." ;;
+			esac
+			;;
+		*) deny "'$first${second:+ $second}'" ;;
 		esac
 		;;
 	npx)
@@ -327,7 +565,8 @@ while IFS= read -r seg; do
 		unadmitted_tool --no-install no "${words[@]:1}" || deny "'npx'"
 		;;
 	pn | pnpm)
-		# pn is pnpm's short bin name and takes the same judgement. The verb is the first word after pnpm's global flags. `pnpm exec <tool>` takes the boundary unless it names an
+		# pn is pnpm's short bin name and takes the same judgement, and each refusal names the spelling that was typed.
+		# The verb is the first word after pnpm's global flags. `pnpm exec <tool>` takes the boundary unless it names an
 		# admitted tool. Verbs that add, fetch, install, change dependencies, or run package code or lifecycle scripts take
 		# it too, as `npm install` does. A word that is no pnpm command runs the package script of that name if one exists,
 		# else a binary from node_modules/.bin, so it is judged as an exec and denied unless it names an admitted tool.
@@ -337,13 +576,14 @@ while IFS= read -r seg; do
 		if [ -n "$verb_index" ]; then verb="${words[$verb_index]}"; fi
 		case "$verb" in
 		"") ;;
-		exec) pnpm_exec_admitted "${words[@]:$((verb_index + 1))}" || deny "'pnpm exec'" ;;
+		exec) pnpm_exec_admitted "${words[@]:$((verb_index + 1))}" || deny "'$first exec'" ;;
 		install | i | install-test | it | add | dlx | x | create | update | up | upgrade | fetch | rebuild | rb | remove | rm | uninstall | un | uni | ci | clean-install | ic | install-clean | pipeline | recursive | multi | m | deploy | with | store | approve-builds | approve | permissions | dedupe | link | ln | unlink | dislink | patch | patch-commit | patch-remove | edit | pack | pack-app | publish | stage | version | prune | doctor | init | shim | setup | env | runtime | rt | self-update)
-			deny "'pnpm $verb'"
+			deny "'$first $verb'"
 			;;
 		access | adduser | audit | bin | bugs | c | cache | cat-file | cat-index | catalog | change | clean | completion | config | deprecate | dist-tag | dist-tags | docs | find | find-hash | fund | get | help | home | ignored-builds | import | info | issues | la | lane | licences | licenses | list | ll | login | logout | ls | outdated | owner | owners | peers | ping | pkg | prefix | profile | purge | repo | restart | root | run | run-script | s | sbom | se | search | set | set-script | show | ss | star | stars | start | stop | t | tasks | team | test | token | tst | undeprecate | unpublish | unstar | v | view | whoami | why) ;;
 		*)
-			pnpm_exec_admitted "${words[@]:$verb_index}" || deny "'pnpm $verb', a binary rather than a pnpm command" "Use 'pnpm run $verb' for a package script, or 'pnpm exec $verb' for an admitted tool."
+			pnpm_exec_admitted "${words[@]:$verb_index}" || deny "'$first $verb', a binary rather than a pnpm command" \
+				"Use '$first run $verb' for a package script, or '$first exec $verb' for an admitted tool."
 			;;
 		esac
 		;;
