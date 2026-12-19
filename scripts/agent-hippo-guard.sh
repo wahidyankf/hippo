@@ -271,6 +271,26 @@ while IFS= read -r seg; do
 	--version | --help | -h | -V) continue ;;
 	esac
 
+	# corepack launches the package manager named after it, so that program takes the judgement it takes when run
+	# directly. Its enable and disable write shims and run nothing else; every other subcommand, such as prepare or
+	# use, fetches a package manager, so it is denied.
+	if [ "$first" = corepack ]; then
+		case "$second" in
+		pnpm | pn | pnpx | pnx | yarn | npm | npx) ;;
+		enable | disable | --version | --help | -h | -V) continue ;;
+		*) deny "'corepack $second'" ;;
+		esac
+		seg="$rest"
+		read -ra words <<<"$seg"
+		first_raw="${seg%%[[:space:]]*}"
+		first_bare="${first_raw//[\"\'\\]/}"
+		first="${first_bare##*/}"
+		rest="${seg#"$first_raw"}"
+		rest="${rest#"${rest%%[![:space:]]*}"}"
+		second_raw="${rest%%[[:space:]]*}"
+		second="${second_raw//[\"\'\\]/}"
+	fi
+
 	case "$first" in
 	npm)
 		# Named explicitly by the rule: "npm install and npm exec are not scripts and do
@@ -290,12 +310,24 @@ while IFS= read -r seg; do
 		install | ci) deny "'npm $second'" ;;
 		esac
 		;;
+	pnpx | pnx)
+		# pnpm's dlx spellings fetch and run a package, so they are denied whatever the package is.
+		deny "'$first'"
+		;;
+	yarn)
+		# yarn runs package code as npm and pnpm do. Its run and test runners run a package.json entry that carries its own
+		# boundary; every other verb, and every binary it names, takes the boundary.
+		case "$second" in
+		run | test) ;;
+		*) deny "'yarn $second'" ;;
+		esac
+		;;
 	npx)
 		# npm exec under another name; takes the boundary identically, except the no-install spelling above.
 		unadmitted_tool --no-install no "${words[@]:1}" || deny "'npx'"
 		;;
-	pnpm)
-		# The verb is the first word after pnpm's global flags. `pnpm exec <tool>` takes the boundary unless it names an
+	pn | pnpm)
+		# pn is pnpm's short bin name and takes the same judgement. The verb is the first word after pnpm's global flags. `pnpm exec <tool>` takes the boundary unless it names an
 		# admitted tool. Verbs that add, fetch, install, change dependencies, or run package code or lifecycle scripts take
 		# it too, as `npm install` does. A word that is no pnpm command runs the package script of that name if one exists,
 		# else a binary from node_modules/.bin, so it is judged as an exec and denied unless it names an admitted tool.
