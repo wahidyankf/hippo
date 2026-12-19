@@ -1,0 +1,11 @@
+# pnpm workspace settings for hippo. pnpm 12.29.0 reads these keys; `minimumReleaseAge` is in minutes.
+# A version published less than seven days ago is never resolved, so every dependency is at least a week old.
+minimumReleaseAge: 10080
+# Transitive dependencies may not come from git, a tarball URL, or a directory.
+blockExoticSubdeps: true
+# A package may not resolve to an older trust level than the one an earlier release of it had.
+trustPolicy: no-downgrade
+# A dependency's install or build script runs only when allowBuilds names it.
+strictDepBuilds: true
+# `pnpm run` refuses to start on a stale node_modules.
+verifyDepsBeforeRun: error

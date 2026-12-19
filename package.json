@@ -3,6 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "description": "Contributor-only quality tooling for hippo.",
+  "packageManager": "pnpm@12.29.0",
   "engines": {
     "node": ">=24"
   },
@@ -20,5 +21,10 @@
     "husky": "^9.1.7",
     "markdownlint-cli2": "^0.23.3",
     "prettier": "^3.9.6"
+  },
+  "commitlint": {
+    "extends": [
+      "@commitlint/config-conventional"
+    ]
   }
 }

@@ -1,0 +1,3 @@
+# Node is pinned here by mise. 24.22.3 is the patch release the repository's CI runs.
+[tools]
+node = "24.22.3"

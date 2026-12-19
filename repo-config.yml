@@ -973,7 +973,7 @@ gates:
     - id: format-check
       type: check
       command:
-        executable: npm
+        executable: pnpm
         args: [{ literal: run }, { literal: format:check }]
       run-on:
         pull-request:
@@ -1034,7 +1034,7 @@ gates:
     - id: test-integration
       type: check
       command:
-        executable: npm
+        executable: pnpm
         args: [{ literal: run }, { literal: test:integration }]
       run-on:
         pull-request:
@@ -1044,7 +1044,7 @@ gates:
     - id: test-e2e
       type: check
       command:
-        executable: npm
+        executable: pnpm
         args: [{ literal: run }, { literal: test:e2e }]
       run-on:
         main:
