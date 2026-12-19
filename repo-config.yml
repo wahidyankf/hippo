@@ -978,6 +978,22 @@ gates:
       run-on:
         pull-request:
           reason: "C6: a check outside the local hooks' allowed lists runs at pull-request only."
+    - id: js-lint
+      type: check
+      command:
+        executable: pnpm
+        args: [{ literal: run }, { literal: lint:js }]
+      run-on:
+        pull-request:
+          reason: "C6: a check outside the local hooks' allowed lists runs at pull-request only."
+    - id: js-audit
+      type: check
+      command:
+        executable: pnpm
+        args: [{ literal: audit }, { literal: --audit-level=moderate }]
+      run-on:
+        pull-request:
+          reason: "C6: a check outside the local hooks' allowed lists runs at pull-request only."
     - id: hook-transport-tests
       type: check
       command:
