@@ -912,9 +912,23 @@ async function main() {
     process.stdout.write(`${JSON.stringify(result)}\n`);
   }
 }
-if (
-  process.argv[1] &&
-  import.meta.url === pathToFileURL(process.argv[1]).href
-) {
+/**
+ * True when Node was asked to run this file. Node reports the path it was given without resolving symlinks, while
+ * import.meta.url is resolved, so the given path is resolved before the comparison.
+ * @returns {boolean}
+ */
+function isEntryPoint() {
+  if (!process.argv[1]) {
+    return false;
+  }
+  try {
+    return (
+      import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href
+    );
+  } catch {
+    return false;
+  }
+}
+if (isEntryPoint()) {
   await main();
 }
