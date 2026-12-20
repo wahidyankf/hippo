@@ -42,7 +42,11 @@ node_bin="$(node -p process.execPath)"
 fixture_git() (
 	set -e
 	local name target fixture_root git_dir top last
-	for name in ${!GIT_@}; do unset "$name"; done
+	# A temporary function assignment can reveal an outer value after the first unset.
+	for name in ${!GIT_@}; do
+		unset "$name"
+		unset "$name"
+	done
 	export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null GIT_CONFIG_NOSYSTEM=1
 	for last in "$@"; do :; done
 	if [ "$2" = init ]; then
@@ -77,6 +81,16 @@ JS
 	fi
 	"$@"
 ) || exit 1
+
+# Fixture verification reads ignore the caller's Git selectors, just like fixture writes.
+fixture_git_read() (
+	local name
+	for name in ${!GIT_@}; do
+		unset "$name"
+		unset "$name"
+	done
+	GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null GIT_CONFIG_NOSYSTEM=1 git "$@"
+)
 
 # repositoryRoot must not throw when git cannot run, as with an empty PATH: it reports no root, and the router
 # then refuses the call rather than crashing.
@@ -186,11 +200,11 @@ GIT_DIR="$odd_fixture/guard-other/.git" fixture_git git -C "$odd_fixture/guard-t
 GIT_DIR="$odd_fixture/guard-other/.git" fixture_git git -C "$odd_fixture/guard-target" \
 	worktree add -q --detach "$odd_fixture/guard-linked" 2>/dev/null
 if [ ! -d "$odd_fixture/guard-new/.git" ] || [ ! -f "$odd_fixture/guard-linked/.git" ] ||
-	[ "$(git -C "$odd_fixture/guard-target" config fixture.guard)" != expected ] ||
+	[ "$(GIT_DIR="$odd_fixture/guard-other/.git" fixture_git_read -C "$odd_fixture/guard-target" config fixture.guard)" != expected ] ||
 	! cmp -s "$odd_fixture/guard-other/.git/config" "$odd_fixture/guard-other-config" ||
 	[ -e "$odd_fixture/guard-other/.git/worktrees" ] ||
-	git -C "$odd_fixture/guard-other" config fixture.guard >/dev/null ||
-	git -C "$odd_fixture/guard-other" rev-parse --verify HEAD >/dev/null 2>&1; then
+	GIT_DIR="$odd_fixture/guard-target/.git" fixture_git_read -C "$odd_fixture/guard-other" config fixture.guard >/dev/null ||
+	GIT_DIR="$odd_fixture/guard-target/.git" fixture_git_read -C "$odd_fixture/guard-other" rev-parse --verify HEAD >/dev/null 2>&1; then
 	echo "FAIL: inherited GIT_DIR redirected fixture mutation"
 	failures=$((failures + 1))
 else
