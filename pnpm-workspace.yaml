@@ -9,9 +9,10 @@ trustPolicy: no-downgrade
 strictDepBuilds: true
 # `pnpm run` refuses to start on a stale node_modules.
 verifyDepsBeforeRun: error
-# Transitive dependencies with advisories are pinned to their first patched release, so `pnpm audit` passes at moderate.
+# Transitive dependencies with advisories are pinned to patched releases, so `pnpm audit` passes at low.
 overrides:
   fast-uri: ">=3.1.9 <4"
+  katex: "0.18.10"
   markdown-it: ">=15.0.3"
   semver: ">=7.8.6"
   smol-toml: ">=1.9.0"

@@ -1,5 +1,5 @@
-# Node and pnpm are pinned here by mise. 24.22.3 is the patch release the repository's CI runs; pnpm matches
+# Node and pnpm are pinned here by mise. 24.24.0 is the patch release the repository's CI runs; pnpm matches
 # packageManager in package.json.
 [tools]
-node = "24.22.3"
+node = "24.24.0"
 pnpm = "12.29.0"

@@ -1013,7 +1013,7 @@ gates:
       type: check
       command:
         executable: pnpm
-        args: [{ literal: audit }, { literal: --audit-level=moderate }]
+        args: [{ literal: audit }, { literal: --audit-level=low }]
       run-on:
         pull-request:
           reason: "C6: a check outside the local hooks' allowed lists runs at pull-request only."
@@ -1025,6 +1025,26 @@ gates:
       run-on:
         pull-request:
           reason: "C6: a check outside the local hooks' allowed lists runs at pull-request only."
+    - id: js-toolchain-tests
+      type: check
+      command:
+        executable: node
+        args:
+          [
+            { literal: --test },
+            { literal: scripts/check-js-toolchain.test.mjs },
+          ]
+      run-on:
+        pull-request:
+          reason: "Regression tests exercise the toolchain checker."
+    - id: format-staged-tests
+      type: check
+      command:
+        executable: bash
+        args: [{ literal: scripts/format-staged.test.sh }]
+      run-on:
+        pull-request:
+          reason: "Regression tests exercise staged formatting."
     - id: hook-transport-tests
       type: check
       command:
