@@ -16,7 +16,7 @@ for file in "$@"; do
 	.claude/agents/* | .claude/skills/* | .codex/agents/* | .opencode/agents/* | .commandcode/agents/*) ;; # generated adapters: byte-exact output of ./rhino harness adapters generate.
 	.pi/agents/* | .agents/agents/* | .rhino-adapter-transaction-* | specs/fixtures/*) ;;                  # generated adapters and fixtures that oxfmt ignores.
 	*.md | *.json | *.jsonc | *.yaml | *.yml | *.js | *.mjs | *.cjs | *.ts | *.tsx | *.jsx)
-		oxfmt --write "$file"
+		oxfmt --write --no-error-on-unmatched-pattern "$file"
 		;;
 	*.sh | hippo | .husky/commit-msg | .husky/post-checkout | .husky/post-merge | .husky/pre-commit | .husky/pre-push)
 		go tool shfmt -w "$file"

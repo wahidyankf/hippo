@@ -197,7 +197,6 @@ Source contributors need Go 1.26.1 and Node.js 24. mise pins Node.js and pnpm. G
 `eval "$(mise activate zsh --shims)"`; GUI Git clients need the shims too.
 
 ```sh
-corepack enable
 pnpm install --frozen-lockfile  # installs locked tooling, Git hooks, and agent adapters
 pnpm run test:quick             # lint (type-aware), unit tests, coverage, behavior adapters
 pnpm run test:integration       # integration suites
