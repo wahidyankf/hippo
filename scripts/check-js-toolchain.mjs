@@ -1,8 +1,9 @@
 // Checks the mechanical rules of the JavaScript Toolchain Convention over the tracked tree: the pins, the lockfile, the
 // CI install commands, the Node.js and pnpm version sources, the Dockerfile Node image, the disable directives, the
-// type-check configuration, and the oxlint categories and exception classes. The rule text is
-// in repo-governance/conventions/structure/javascript-toolchain/, whose modules 001 and 004 this repository adopts. The
-// js-toolchain gate runs this at the pull-request surface. It reads tracked files only, so a local file that Git does not track can neither pass nor fail it.
+// type-check configuration, and the oxlint categories and exception classes. Modules 001 and 004 are adopted here;
+// rules 7 to 15 are defined in modules 002 and 003 of ose-rules at commit 9e4b5cb013409216c96cfdcbf47d19d2e66498c4,
+// which this repository does not carry. The js-toolchain gate runs this at the pull-request surface. It reads tracked
+// files only, so a local file that Git does not track can neither pass nor fail it.
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";

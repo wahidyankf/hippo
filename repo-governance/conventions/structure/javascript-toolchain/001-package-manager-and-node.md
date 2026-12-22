@@ -2,7 +2,7 @@
 description: >-
   Ordered continuation of JavaScript Toolchain Convention, covering the package manager and Node.js.
 when_to_use: >-
-  Use after the parent entrypoint routes to this ordered module.
+  Use when a JavaScript project sets or checks its package manager, lockfile, or Node.js version.
 ---
 
 # JavaScript Toolchain — Package Manager and Node.js
@@ -12,6 +12,17 @@ Explicit copy of `ose-rules` commit `9e4b5cb013409216c96cfdcbf47d19d2e66498c4`
 entrypoint and the Dependency Bump Stability Policy are not adopted here, so their links are plain text.
 
 This module is adopted with [Enforcement](004-enforcement.md) only; the parent entrypoint is not adopted here.
+
+Rules 7 to 15 are defined in modules 002 and 003 of `ose-rules` at commit `9e4b5cb013409216c96cfdcbf47d19d2e66498c4`,
+[Linting and Formatting][ose-002] and [Remaining Tools, Docker, and Teaching][ose-003]. Neither module is adopted here,
+so this repository carries no text for them. The local checker, `scripts/check-js-toolchain.mjs`, enforces rules 7, 8, 9
+(retired formatters only), 13, 14, and 15. Rules 10 to 12 have no checker entry: rule 10 runs as the oxfmt gate, and
+rules 11 and 12 rest on review.
+
+[ose-002]:
+  https://github.com/wahidyankf/ose-rules/blob/9e4b5cb013409216c96cfdcbf47d19d2e66498c4/repo-governance/conventions/structure/javascript-toolchain/002-linting-and-formatting.md
+[ose-003]:
+  https://github.com/wahidyankf/ose-rules/blob/9e4b5cb013409216c96cfdcbf47d19d2e66498c4/repo-governance/conventions/structure/javascript-toolchain/003-remaining-tools-docker-and-teaching.md
 
 **1.** A project declares its package manager in the `packageManager` field of `package.json`, as one exact pnpm
 version.

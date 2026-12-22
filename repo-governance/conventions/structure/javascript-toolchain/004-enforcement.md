@@ -2,7 +2,7 @@
 description: >-
   Ordered continuation of JavaScript Toolchain Convention, covering how each rule is enforced.
 when_to_use: >-
-  Use after the parent entrypoint routes to this ordered module.
+  Use when checking how the adopted JavaScript toolchain rules are enforced.
 ---
 
 # JavaScript Toolchain — Enforcement
@@ -12,6 +12,9 @@ Explicit copy of `ose-rules` commit `9e4b5cb013409216c96cfdcbf47d19d2e66498c4`
 not adopted here, so its link is plain text.
 
 This module is adopted with [Package Manager and Node.js](001-package-manager-and-node.md) only.
+
+Rules 7 to 15 are not adopted here. The [adoption note](001-package-manager-and-node.md) in the first module names their
+source and states which of them the local checker enforces.
 
 | Rules         | Disposition    | Enforced by                                                                 |
 | ------------- | -------------- | --------------------------------------------------------------------------- |
