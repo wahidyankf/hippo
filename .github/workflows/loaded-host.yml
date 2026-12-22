@@ -39,6 +39,12 @@ jobs:
         with:
           go-version-file: go.mod
           cache-dependency-path: go.sum
+      # Restored before provisioning. The store path is fixed, so naming it needs no pnpm.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/pnpm-store
+          key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+
       - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
           version: 2026.12.6
@@ -48,6 +54,8 @@ jobs:
       - name: Retire bundled npm from managed Node
         run: python3 -I -B scripts/retire-ci-node-npm.py "$(command -v mise)"
       - run: pnpm install --frozen-lockfile --ignore-scripts
+        env:
+          PNPM_CONFIG_STORE_DIR: ${{ runner.temp }}/pnpm-store
       - name: Run the release gate under synthetic load
         env:
           HIPPO_LOAD_MULTIPLIER: ${{ inputs.multiplier || '2' }}
