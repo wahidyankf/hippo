@@ -7,22 +7,15 @@ when_to_use: >-
 
 # JavaScript Toolchain — Package Manager and Node.js
 
-Explicit copy of `ose-rules` commit `b8197ed09ffa30ba2cd4d8e240b6f9bca8f8e4f5`
-(`repo-governance/conventions/structure/javascript-toolchain/001-package-manager-and-node.md`), re-based: the parent
-entrypoint and the Dependency Bump Stability Policy are not adopted here, so their links are plain text.
+Explicit copy of `ose-rules` commit `b8197ed09ffa30ba2cd4d8e240b6f9bca8f8e4f5`, re-based: the parent entrypoint and the
+Dependency Bump Stability Policy are not adopted, so their links are plain text. The checker limits of rule 4 sit on
+[Enforcement](004-enforcement.md#checker-limits) to keep this page within the word budget.
 
-This module is adopted with [Enforcement](004-enforcement.md) only; the parent entrypoint is not adopted here.
+This module is adopted with [Enforcement](004-enforcement.md) only.
 
-Rules 7 to 15 are defined in modules 002 and 003 of `ose-rules` at commit `b8197ed09ffa30ba2cd4d8e240b6f9bca8f8e4f5`,
-[Linting and Formatting][ose-002] and [Remaining Tools, Docker, and Teaching][ose-003]. Neither module is adopted here,
-so this repository carries no text for them. The local checker, `scripts/check-js-toolchain.mjs`, enforces rules 7, 8, 9
-(retired formatters only), 13, 14, and 15. Rule 10 runs as the oxfmt gate. The checker covers part of rule 11, because
-it rejects competing formatter packages under rule 9; review checks the rest of rule 11 and all of rule 12.
-
-[ose-002]:
-  https://github.com/wahidyankf/ose-rules/blob/b8197ed09ffa30ba2cd4d8e240b6f9bca8f8e4f5/repo-governance/conventions/structure/javascript-toolchain/002-linting-and-formatting.md
-[ose-003]:
-  https://github.com/wahidyankf/ose-rules/blob/b8197ed09ffa30ba2cd4d8e240b6f9bca8f8e4f5/repo-governance/conventions/structure/javascript-toolchain/003-remaining-tools-docker-and-teaching.md
+Rules 7 to 15 are defined in modules 002 and 003 of `ose-rules` at the same commit. Neither module is adopted here, so
+this repository carries no text for them; [Enforcement](004-enforcement.md) states which rules the local checker
+enforces.
 
 **1.** A project declares its package manager in the `packageManager` field of `package.json`, as one exact pnpm
 version.
@@ -83,17 +76,7 @@ shell that this rule forbids, or the retirement step runs a command other than t
 `defaults` moves a provisioning job's steps to another shell or directory; or bundled `npm` or `npx` remains in the
 selected managed Node image.
 
-Checker limits: `js-toolchain` reads `run:` text as POSIX shell, whatever `shell:` names, and reads Dockerfile `RUN`
-lines only for Node.js sources; review owns Dockerfile installs. A step it cannot parse, such as a PowerShell backtick,
-is refused. A shell that reads standard input is refused when no heredoc body follows it, such as `curl … | bash`; its
-heredoc body is read as commands, as in `bash -s -- prod <<EOF`. Inside `((…))` a `<<` is a shift, never a heredoc.
-`bash -n`, `--version`, and `--help` run nothing and pass. Not read: a script file a step runs, a command named by a
-variable, a substitution's output, the environment (`PATH`, `BASH_ENV`), mise tasks, and actions other than `setup-node`
-and `mise-action`. Launchers read: `hippo run`, `corepack`, `env`, `timeout`, `mise`, `sudo`, `time`, `command`, `nice`,
-`nohup`, `setsid`, `ionice`, `xargs`, `exec`, `stdbuf`, `doas`, `flock`, `npx`, `pnpx`, `bunx`, `eval`, `watch`, and
-`pnpm` with `exec`, `x`, or `dlx`; a shell with `-c` runs its string. A shell string the checker must read is literal: a
-variable in its command position, such as `bash -c "$CMD"`, is refused. The checker guards against drift by honest
-authors, not deliberate evasion; review owns each unread form.
+Checker limits: see [Enforcement](004-enforcement.md#checker-limits).
 
 **5.** The pull-request gate runs `pnpm audit --audit-level=low`, and its exit code decides the gate.
 
