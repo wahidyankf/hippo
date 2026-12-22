@@ -16,8 +16,8 @@ This module is adopted with [Enforcement](004-enforcement.md) only; the parent e
 Rules 7 to 15 are defined in modules 002 and 003 of `ose-rules` at commit `9e4b5cb013409216c96cfdcbf47d19d2e66498c4`,
 [Linting and Formatting][ose-002] and [Remaining Tools, Docker, and Teaching][ose-003]. Neither module is adopted here,
 so this repository carries no text for them. The local checker, `scripts/check-js-toolchain.mjs`, enforces rules 7, 8, 9
-(retired formatters only), 13, 14, and 15. Rules 10 to 12 have no checker entry: rule 10 runs as the oxfmt gate, and
-rules 11 and 12 rest on review.
+(retired formatters only), 13, 14, and 15. Rule 10 runs as the oxfmt gate. The checker covers part of rule 11, because
+it rejects competing formatter packages under rule 9; review checks the rest of rule 11 and all of rule 12.
 
 [ose-002]:
   https://github.com/wahidyankf/ose-rules/blob/9e4b5cb013409216c96cfdcbf47d19d2e66498c4/repo-governance/conventions/structure/javascript-toolchain/002-linting-and-formatting.md
