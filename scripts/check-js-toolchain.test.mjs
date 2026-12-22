@@ -20,6 +20,12 @@ import { test } from "node:test";
 const ARCHIVE_BUFFER_BYTES = 134_217_728;
 const SHA256_HEX_LENGTH = 64;
 const root = path.resolve(import.meta.dirname, "..");
+/**
+ * @param {...string} lines
+ * @returns {string}
+ */
+const mergeFile = (...lines) =>
+  `${["name: Test", "on: push", ...lines].join("\n")}\n`;
 
 await test("the managed CI Node retirement handles npm, recovery, and untrusted paths", () => {
   const result = spawnSync(
@@ -166,6 +172,45 @@ function assertNodeProvisioning(runChecker) {
         ),
       ),
       0,
+    ],
+    [
+      "a mise upgrade that only dry-runs",
+      workflowText(
+        jobText("test", ["      - run: mise upgrade -n"], installStep),
+      ),
+      0,
+    ],
+    [
+      "a mise install of pnpm, quietly",
+      workflowText(
+        jobText("test", ["      - run: mise install -q pnpm"], installStep),
+      ),
+      0,
+    ],
+    [
+      "a mise upgrade that bumps pnpm",
+      workflowText(
+        jobText("test", ["      - run: mise upgrade --bump pnpm"], installStep),
+      ),
+      0,
+    ],
+    [
+      "a mise exec after the retirement",
+      workflowText(
+        jobText("test", setupStep, retireStep, installStep, [
+          "      - run: mise exec -- pnpm run test",
+        ]),
+      ),
+      0,
+    ],
+    [
+      "a mise bootstrap after the retirement",
+      workflowText(
+        jobText("test", setupStep, retireStep, installStep, [
+          "      - run: mise install-into node@22 /opt/node",
+        ]),
+      ),
+      1,
     ],
     [
       "the setup without retirement",
@@ -481,6 +526,842 @@ function assertNodeProvisioning(runChecker) {
     ),
     [],
   );
+
+  /** @type {[string, string, number][]} */
+  const hardenedCases = [
+    [
+      "a frozen install named after dlx",
+      workflowText(
+        jobText("test", setupStep, retireStep, [
+          "      - run: pnpm dlx somepkg install --frozen-lockfile",
+        ]),
+      ),
+      1,
+    ],
+    [
+      "a frozen install named after run",
+      workflowText(
+        jobText("test", setupStep, retireStep, [
+          "      - run: pnpm run build install --frozen-lockfile",
+        ]),
+      ),
+      1,
+    ],
+    [
+      "a frozen install named after exec",
+      workflowText(
+        jobText("test", setupStep, retireStep, [
+          "      - run: pnpm exec somepkg install --frozen-lockfile",
+        ]),
+      ),
+      1,
+    ],
+    [
+      "a frozen install after a filter value",
+      workflowText(
+        jobText("test", setupStep, retireStep, [
+          "      - run: pnpm --filter web install --frozen-lockfile",
+        ]),
+      ),
+      0,
+    ],
+    [
+      "an if: on the frozen install is allowed (F1)",
+      workflowText(
+        jobText("test", setupStep, retireStep, [
+          "      - if: always()",
+          "        run: pnpm install --frozen-lockfile",
+        ]),
+      ),
+      0,
+    ],
+    [
+      "continue-on-error on the frozen install",
+      workflowText(
+        jobText("test", setupStep, retireStep, [
+          "      - continue-on-error: true",
+          "        run: pnpm install --frozen-lockfile",
+        ]),
+      ),
+      1,
+    ],
+    [
+      "working-directory on the frozen install",
+      workflowText(
+        jobText("test", setupStep, retireStep, [
+          "      - working-directory: web",
+          "        run: pnpm install --frozen-lockfile",
+        ]),
+      ),
+      1,
+    ],
+    [
+      "npm with a prefix before ci",
+      workflowText(jobText("test", ["      - run: npm --prefix web ci"])),
+      1,
+    ],
+    [
+      "yarn behind corepack",
+      workflowText(jobText("test", ["      - run: corepack yarn install"])),
+      1,
+    ],
+    [
+      "an unfrozen mise exec install",
+      workflowText(jobText("test", ["      - run: mise exec -- pnpm install"])),
+      1,
+    ],
+    [
+      "an unfrozen mise x install with a flag",
+      workflowText(
+        jobText("test", [
+          "      - run: mise x -- pnpm install --ignore-scripts",
+        ]),
+      ),
+      1,
+    ],
+    [
+      "an unfrozen install behind nice",
+      workflowText(jobText("test", ["      - run: nice pnpm install"])),
+      1,
+    ],
+    [
+      "an unfrozen install behind a version spec",
+      workflowText(jobText("test", ["      - run: npx pnpm@9 install"])),
+      1,
+    ],
+    [
+      "an install inside a double-quoted substitution",
+      workflowText(jobText("test", ['      - run: echo "$(pnpm install)"'])),
+      1,
+    ],
+    [
+      "an install inside backticks",
+      workflowText(jobText("test", ["      - run: echo `pnpm install`"])),
+      1,
+    ],
+    [
+      "a substitution inside single quotes",
+      workflowText(
+        jobText("test", ["      - run: echo '$(pnpm install)'"], installStep),
+      ),
+      0,
+    ],
+    [
+      "a login shell with a command flag",
+      workflowText(jobText("test", ["      - run: bash -lc 'pnpm install'"])),
+      1,
+    ],
+    [
+      "a shell option before the command flag",
+      workflowText(jobText("test", ["      - run: sh -e -c 'pnpm install'"])),
+      1,
+    ],
+    [
+      "a shell payload read from a variable",
+      workflowText(jobText("test", ['      - run: bash -c "$CMD"'])),
+      1,
+    ],
+    [
+      "a mise upgrade that provisions node",
+      workflowText(jobText("test", ["      - run: mise upgrade"], installStep)),
+      1,
+    ],
+    [
+      "a mise log level before install node",
+      workflowText(
+        jobText(
+          "test",
+          ["      - run: mise --log-level debug install node"],
+          installStep,
+        ),
+      ),
+      1,
+    ],
+    [
+      "a mise log level before install pnpm",
+      workflowText(
+        jobText(
+          "test",
+          ["      - run: mise --log-level debug install pnpm"],
+          installStep,
+        ),
+      ),
+      0,
+    ],
+    [
+      "a mise output option before install node",
+      workflowText(
+        jobText(
+          "test",
+          ["      - run: mise --output json install node"],
+          installStep,
+        ),
+      ),
+      1,
+    ],
+    [
+      "an unknown mise option before install",
+      workflowText(
+        jobText(
+          "test",
+          ["      - run: mise --unknown-option value install pnpm"],
+          installStep,
+        ),
+      ),
+      1,
+    ],
+    [
+      "a launcher word that runs pnpm",
+      workflowText(jobText("test", ["      - run: pnpm exec pnpm install"])),
+      1,
+    ],
+    [
+      "corepack running pnpm install",
+      workflowText(jobText("test", ["      - run: corepack pnpm install"])),
+      1,
+    ],
+    [
+      "a mise exec with a value option",
+      workflowText(
+        jobText("test", ["      - run: mise -C web exec -- pnpm install"]),
+      ),
+      1,
+    ],
+    [
+      "a mise exec without a separator",
+      workflowText(jobText("test", ["      - run: mise x node pnpm install"])),
+      1,
+    ],
+    [
+      "a config override that unfreezes the install",
+      workflowText(
+        jobText("test", setupStep, retireStep, [
+          "      - run: pnpm install --frozen-lockfile --config.frozen-lockfile=false",
+        ]),
+      ),
+      1,
+    ],
+    [
+      "a config override that keeps the install frozen",
+      workflowText(
+        jobText("test", setupStep, retireStep, [
+          "      - run: pnpm install --config.frozen-lockfile=true --frozen-lockfile",
+        ]),
+      ),
+      0,
+    ],
+    [
+      "an eval of a pnpm install",
+      workflowText(jobText("test", ['      - run: eval "pnpm install"'])),
+      1,
+    ],
+    [
+      "an unfrozen install behind ionice",
+      workflowText(jobText("test", ["      - run: ionice -c3 pnpm install"])),
+      1,
+    ],
+  ];
+  assert.deepEqual(
+    provisioningMismatches(
+      runChecker,
+      ".github/workflows/fixture.yml",
+      hardenedCases,
+    ),
+    [],
+  );
+
+  /**
+   * @param {string[][]} steps
+   * @returns {string}
+   */
+  const oneJob = (...steps) => workflowText(jobText("test", ...steps));
+  /** @type {[string, string, number][]} */
+  const reviewCases = [
+    // F1: an if: on the frozen install skips it and runs nothing unfrozen, so the checker allows it.
+    [
+      "F1 an if: on the frozen install",
+      oneJob(setupStep, retireStep, [
+        "      - if: inputs.run == 'true'",
+        "        run: pnpm install --frozen-lockfile",
+      ]),
+      0,
+    ],
+    [
+      "F1 an if: with continue-on-error on the frozen install",
+      oneJob(setupStep, retireStep, [
+        "      - if: inputs.run == 'true'",
+        "        continue-on-error: true",
+        "        run: pnpm install --frozen-lockfile",
+      ]),
+      1,
+    ],
+    // F2: real comments and quoted heredoc bodies are not commands; unquoted heredoc substitutions are.
+    [
+      "F2 a comment-only frozen install",
+      oneJob(setupStep, retireStep, [
+        "      - run: |",
+        "          # `pnpm install --frozen-lockfile` runs later",
+        "          echo skip",
+      ]),
+      1,
+    ],
+    [
+      "F2 a comment naming an install before the real one",
+      oneJob(setupStep, retireStep, [
+        "      - run: |",
+        "          # `pnpm install` already ran above",
+        "          pnpm install --frozen-lockfile",
+      ]),
+      0,
+    ],
+    [
+      "F2 a comment with a substitution before the real install",
+      oneJob(setupStep, retireStep, [
+        "      - run: |",
+        "          # replaces $(npm ci)",
+        "          pnpm install --frozen-lockfile",
+      ]),
+      0,
+    ],
+    [
+      "F2 a comment after a command naming an install",
+      oneJob(["      - run: 'echo ok # see `pnpm install`'"]),
+      0,
+    ],
+    [
+      "F2 a comment naming mise install is not provisioning",
+      oneJob(["      - run: 'echo ok # `mise install node`'"], installStep),
+      0,
+    ],
+    [
+      "F2 an apostrophe in a comment hides no substitution",
+      oneJob([
+        "      - run: |",
+        "          # don't skip",
+        '          echo "$(pnpm install)"',
+      ]),
+      1,
+    ],
+    [
+      "F2 a quoted heredoc body is data",
+      oneJob([
+        "      - run: |",
+        "          cat <<'EOF'",
+        "          pnpm install",
+        "          EOF",
+      ]),
+      0,
+    ],
+    [
+      "F2 a quoted heredoc body with a backtick",
+      oneJob([
+        "      - run: |",
+        "          cat <<'EOF'",
+        "          echo `pnpm install`",
+        "          EOF",
+      ]),
+      0,
+    ],
+    [
+      "F2 an unquoted heredoc substitution runs",
+      oneJob([
+        "      - run: |",
+        "          cat <<EOF",
+        "          $(pnpm install)",
+        "          EOF",
+      ]),
+      1,
+    ],
+    // F3: strict-mode flags before -c, and a -c that belongs to a script.
+    [
+      "F3 bash strict flags before -c",
+      oneJob(["      - run: 'bash -euo pipefail -c \"echo ok\"'"]),
+      0,
+    ],
+    [
+      "F3 bash long and cluster flags before -c",
+      oneJob([
+        "      - run: 'bash --noprofile --norc -eo pipefail -c \"echo ok\"'",
+      ]),
+      0,
+    ],
+    [
+      "F3 a script argument named -c",
+      oneJob(["      - run: 'bash scripts/run.sh -c config.yml'"]),
+      0,
+    ],
+    // F4: an expanded shell string fails only when its literal text or a variable command could run an install.
+    [
+      "F4 eval of a mise activation",
+      oneJob(["      - run: 'eval \"$(mise activate bash)\"'"]),
+      0,
+    ],
+    [
+      "F4 an expanded payload with literal text",
+      oneJob(["      - run: 'bash -c \"echo $HOME\"'"]),
+      0,
+    ],
+    [
+      "F4 a GitHub expression in a payload",
+      oneJob([`      - run: 'sh -c "cd \${{ github.workspace }} && make"'`]),
+      0,
+    ],
+    ["F4 eval of a variable", oneJob(["      - run: 'eval \"$X\"'"]), 1],
+    // F5: shell and defaults keys cannot move a guarded step onto another shell or directory.
+    [
+      "F5 shell on the retirement step",
+      oneJob(setupStep, retireWith("shell: echo {0}"), installStep),
+      1,
+    ],
+    [
+      "F5 shell bash on the retirement step",
+      oneJob(setupStep, retireWith("shell: bash"), installStep),
+      0,
+    ],
+    [
+      "F5 shell on the frozen install",
+      oneJob(setupStep, retireStep, [
+        "      - shell: echo {0}",
+        "        run: pnpm install --frozen-lockfile",
+      ]),
+      1,
+    ],
+    [
+      "F5 job defaults shell on a provisioning job",
+      workflowText(
+        [
+          "  test:",
+          "    runs-on: ubuntu-latest",
+          "    defaults:",
+          "      run:",
+          "        shell: echo {0}",
+          "    steps:",
+          ...setupStep,
+          ...retireStep,
+          ...installStep,
+        ].join("\n"),
+      ),
+      1,
+    ],
+    [
+      "F5 job defaults working-directory on a provisioning job",
+      workflowText(
+        [
+          "  test:",
+          "    runs-on: ubuntu-latest",
+          "    defaults:",
+          "      run:",
+          "        working-directory: web",
+          "    steps:",
+          ...setupStep,
+          ...retireStep,
+          ...installStep,
+        ].join("\n"),
+      ),
+      1,
+    ],
+    // F6: tokens and separators; each line runs an unfrozen install.
+    [
+      "F6 a hash inside a word before an install",
+      oneJob(["      - run: 'echo issue#12 && pnpm install'"]),
+      1,
+    ],
+    [
+      "F6 a dollar hash before an install",
+      oneJob(["      - run: '[ $# -eq 0 ] && pnpm install'"]),
+      1,
+    ],
+    [
+      "F6 a parameter length before an install",
+      oneJob([`      - run: 'echo "n=" \${#ARR[@]}; pnpm install'`]),
+      1,
+    ],
+    [
+      "F6 a single ampersand separates",
+      oneJob(["      - run: 'sleep 1 & pnpm install'"]),
+      1,
+    ],
+    [
+      "F6 a leading redirect is not the command",
+      oneJob(["      - run: '>install.log pnpm install'"]),
+      1,
+    ],
+    [
+      "F6 an escaped quote inside double quotes",
+      oneJob([
+        String.raw`      - run: 'echo "a \" b"; pnpm install; echo "c"'`,
+      ]),
+      1,
+    ],
+    [
+      "F6 an escaped command word",
+      oneJob([String.raw`      - run: '\pnpm install'`]),
+      1,
+    ],
+    // F7: reserved words that begin a command.
+    [
+      "F7 an install after do",
+      oneJob(["      - run: 'for d in a b; do pnpm install; done'"]),
+      1,
+    ],
+    [
+      "F7 an install after else",
+      oneJob(["      - run: 'if x; then y; else pnpm install; fi'"]),
+      1,
+    ],
+    [
+      "F7 an install after while",
+      oneJob(["      - run: 'while pnpm install; do break; done'"]),
+      1,
+    ],
+    [
+      "F7 a mise install after do",
+      oneJob(["      - run: 'for t in 1; do mise install; done'"]),
+      1,
+    ],
+    // F8: shell strings and stdin behind launchers.
+    [
+      "F8 a shell behind nice",
+      oneJob(["      - run: \"nice bash -c 'pnpm install'\""]),
+      1,
+    ],
+    [
+      "F8 a shell behind nohup",
+      oneJob(["      - run: \"nohup sh -c 'pnpm install'\""]),
+      1,
+    ],
+    [
+      "F8 a shell behind xargs",
+      oneJob(["      - run: \"xargs sh -c 'pnpm install'\""]),
+      1,
+    ],
+    [
+      "F8 a shell behind exec",
+      oneJob(["      - run: \"exec bash -c 'pnpm install'\""]),
+      1,
+    ],
+    [
+      "F8 a shell behind flock",
+      oneJob(["      - run: \"flock /tmp/l sh -c 'pnpm install'\""]),
+      1,
+    ],
+    [
+      "F8 a mise x command string",
+      oneJob(["      - run: \"mise x -c 'pnpm install'\""]),
+      1,
+    ],
+    [
+      "F8 a mise exec command option",
+      oneJob(["      - run: \"mise exec --command='pnpm install'\""]),
+      1,
+    ],
+    [
+      "F8 an npx command string",
+      oneJob(["      - run: \"npx -c 'pnpm install'\""]),
+      1,
+    ],
+    [
+      "F8 a here-string into a shell",
+      oneJob(["      - run: 'bash <<< \"pnpm install\"'"]),
+      1,
+    ],
+    [
+      "F8 a pipe into a shell",
+      oneJob(["      - run: \"echo 'pnpm install' | bash\""]),
+      1,
+    ],
+    [
+      "F8 env split string",
+      oneJob(["      - run: \"env -S 'pnpm install'\""]),
+      1,
+    ],
+    // F9: the frozen install step is one command; it cannot be skipped, swallowed, or joined to another.
+    [
+      "F9 the frozen install with || true",
+      oneJob(setupStep, retireStep, [
+        "      - run: 'pnpm install --frozen-lockfile || true'",
+      ]),
+      1,
+    ],
+    [
+      "F9 the frozen install after false &&",
+      oneJob(setupStep, retireStep, [
+        "      - run: 'false && pnpm install --frozen-lockfile'",
+      ]),
+      1,
+    ],
+    [
+      "F9 an if that swallows a frozen install",
+      oneJob([
+        "      - run: 'if pnpm install --frozen-lockfile; then true; fi'",
+      ]),
+      1,
+    ],
+    [
+      "F9 the frozen install inside if false",
+      oneJob(setupStep, retireStep, [
+        "      - run: 'if false; then pnpm install --frozen-lockfile; fi'",
+      ]),
+      1,
+    ],
+    [
+      "F9 the frozen install after exit 0",
+      oneJob(setupStep, retireStep, [
+        "      - run: |",
+        "          exit 0",
+        "          pnpm install --frozen-lockfile",
+      ]),
+      1,
+    ],
+    [
+      "F9 the frozen install inside a heredoc",
+      oneJob(setupStep, retireStep, [
+        "      - run: |",
+        "          cat <<EOF",
+        "          pnpm install --frozen-lockfile",
+        "          EOF",
+      ]),
+      1,
+    ],
+    // F10: mise commands that install Node.js.
+    [
+      "F10 mise x node with no retirement",
+      oneJob(["      - run: 'mise x node@24 -- node build.js'"], installStep),
+      1,
+    ],
+    [
+      "F10 mise exec with no tool list",
+      oneJob(["      - run: 'mise exec -- node build.js'"], installStep),
+      1,
+    ],
+    [
+      "F10 mise bootstrap",
+      oneJob(["      - run: 'mise bootstrap'"], installStep),
+      1,
+    ],
+    ["F10 mise bs", oneJob(["      - run: 'mise bs'"], installStep), 1],
+    [
+      "F10 mise install-into node",
+      oneJob(
+        ["      - run: 'mise install-into node@24 /opt/node'"],
+        installStep,
+      ),
+      1,
+    ],
+    [
+      "F10 mise exec of pnpm alone",
+      oneJob([
+        "      - run: 'mise exec pnpm -- pnpm install --frozen-lockfile'",
+      ]),
+      0,
+    ],
+    // F11: a word that merely names yarn is an argument, not a command.
+    [
+      "F11 yarn as an xargs argument",
+      oneJob(["      - run: 'git ls-files | xargs grep -l yarn'"]),
+      0,
+    ],
+    [
+      "F11 yarn as a pnpm argument",
+      oneJob(["      - run: 'pnpm why yarn'"]),
+      0,
+    ],
+    // F13: hidden mise flags and dry runs install nothing.
+    [
+      "F13 mise debug global flag",
+      oneJob(["      - run: 'mise --debug ls'"], installStep),
+      0,
+    ],
+    [
+      "F13 mise trace global flag",
+      oneJob(["      - run: 'mise --trace ls'"], installStep),
+      0,
+    ],
+    [
+      "F13 mise debug before install pnpm",
+      oneJob(["      - run: 'mise --debug install pnpm'"], installStep),
+      0,
+    ],
+    [
+      "F13 mise upgrade dry run",
+      oneJob(["      - run: 'mise upgrade --dry-run'"], installStep),
+      0,
+    ],
+    // F14: redirects and tool flags do not change the tool list.
+    [
+      "F14 mise install pnpm with a redirect",
+      oneJob(["      - run: 'mise install pnpm 2>&1'"], installStep),
+      0,
+    ],
+    [
+      "F14 mise install pnpm to devnull",
+      oneJob(["      - run: 'mise install pnpm >/dev/null'"], installStep),
+      0,
+    ],
+    [
+      "F14 mise use global pnpm",
+      oneJob(["      - run: 'mise use -g pnpm@12'"], installStep),
+      0,
+    ],
+    [
+      "F14 mise install force pnpm",
+      oneJob(["      - run: 'mise install -f pnpm'"], installStep),
+      0,
+    ],
+    // F15: the frozen install behind corepack or nice.
+    [
+      "F15 corepack frozen install",
+      oneJob(setupStep, retireStep, [
+        "      - run: 'corepack pnpm install --frozen-lockfile'",
+      ]),
+      0,
+    ],
+    [
+      "F15 nice frozen install",
+      oneJob(setupStep, retireStep, [
+        "      - run: 'nice pnpm install --frozen-lockfile'",
+      ]),
+      0,
+    ],
+  ];
+  assert.deepEqual(
+    provisioningMismatches(
+      runChecker,
+      ".github/workflows/fixture.yml",
+      reviewCases,
+    ),
+    [],
+  );
+  const sharedSetup = [
+    "    - uses: jdx/mise-action@1234",
+    "      with:",
+    "        install_args: node pnpm",
+  ];
+  const sharedInstall = ["    - run: pnpm install --frozen-lockfile"];
+  const retireAnchor = [
+    "x-retire: &retire",
+    "  name: Retire bundled npm from managed Node",
+    '  run: python3 -I -B scripts/retire-ci-node-npm.py "$(command -v mise)"',
+  ];
+  /** @type {[string, string, number][]} */
+  const mergeCases = [
+    [
+      "a job merged from a retired step list",
+      mergeFile(
+        "x-retire-list: &list",
+        "  - uses: jdx/mise-action@1234",
+        "    with:",
+        "      install_args: node pnpm",
+        "  - name: Retire bundled npm from managed Node",
+        '    run: python3 -I -B scripts/retire-ci-node-npm.py "$(command -v mise)"',
+        "  - run: pnpm install --frozen-lockfile",
+        "jobs:",
+        "  test:",
+        "    runs-on: ubuntu-latest",
+        "    steps: *list",
+      ),
+      0,
+    ],
+    [
+      "a job merged from a list without retirement",
+      mergeFile(
+        "x-shared: &shared",
+        "  runs-on: ubuntu-latest",
+        "  steps:",
+        ...sharedSetup,
+        ...sharedInstall,
+        "jobs:",
+        "  test:",
+        "    <<: *shared",
+      ),
+      1,
+    ],
+    [
+      "a retirement step merged from an anchor",
+      mergeFile(
+        ...retireAnchor,
+        "x-shared: &shared",
+        "  runs-on: ubuntu-latest",
+        "  steps:",
+        ...sharedSetup,
+        "    - <<: *retire",
+        ...sharedInstall,
+        "jobs:",
+        "  test:",
+        "    <<: *shared",
+      ),
+      0,
+    ],
+    [
+      "a merged retirement step with an if: key",
+      mergeFile(
+        ...retireAnchor,
+        "  if: always()",
+        "x-shared: &shared",
+        "  runs-on: ubuntu-latest",
+        "  steps:",
+        ...sharedSetup,
+        "    - <<: *retire",
+        ...sharedInstall,
+        "jobs:",
+        "  test:",
+        "    <<: *shared",
+      ),
+      1,
+    ],
+    [
+      "a merge key naming a scalar",
+      mergeFile(
+        "jobs:",
+        "  test:",
+        "    <<: pnpm install",
+        "    runs-on: ubuntu-latest",
+      ),
+      1,
+    ],
+  ];
+  assert.deepEqual(
+    provisioningMismatches(
+      runChecker,
+      ".github/workflows/fixture.yml",
+      mergeCases,
+    ),
+    [],
+  );
+  /** @type {[string, string, number][]} */
+  const shapeCases = [
+    ["a job that is a string", mergeFile("jobs:", "  test: pnpm install"), 1],
+    [
+      "steps that are a string",
+      mergeFile(
+        "jobs:",
+        "  test:",
+        "    steps: pnpm install --frozen-lockfile",
+      ),
+      1,
+    ],
+    [
+      "a step that is a string",
+      mergeFile(
+        "jobs:",
+        "  test:",
+        "    steps:",
+        "      - pnpm install --frozen-lockfile",
+      ),
+      1,
+    ],
+    ["jobs that are a list", mergeFile("jobs:", "  - test"), 1],
+    ["an empty workflow", "", 1],
+  ];
+  assert.deepEqual(
+    provisioningMismatches(
+      runChecker,
+      ".github/workflows/fixture.yml",
+      shapeCases,
+    ),
+    [],
+  );
+
   /** @type {[string, string, number][]} */
   const compositeCases = [
     [
@@ -520,6 +1401,50 @@ function assertNodeProvisioning(runChecker) {
       runChecker,
       ".github/actions/setup-node/action.yml",
       compositeCases,
+    ),
+    [],
+  );
+
+  /** @type {[string, string, number][]} */
+  const compositeReviewCases = [
+    [
+      "F1 the super-agent composite with an if: on the install",
+      compositeText(
+        "runs:",
+        "  using: composite",
+        "  steps:",
+        "    - uses: jdx/mise-action@1234",
+        "    - name: Retire bundled npm from managed Node",
+        "      shell: bash",
+        '      run: python3 -I -B scripts/retire-ci-node-npm.py "$(command -v mise)"',
+        "    - name: Install locked dependencies",
+        "      if: inputs.run-pnpm-install == 'true'",
+        "      shell: bash",
+        "      run: pnpm install --frozen-lockfile --ignore-scripts",
+      ),
+      0,
+    ],
+    [
+      "F5 a composite retirement with shell echo",
+      compositeText(
+        "runs:",
+        "  using: composite",
+        "  steps:",
+        "    - uses: jdx/mise-action@1234",
+        "    - name: Retire bundled npm from managed Node",
+        "      shell: echo {0}",
+        '      run: python3 -I -B scripts/retire-ci-node-npm.py "$(command -v mise)"',
+        "    - run: pnpm install --frozen-lockfile",
+        "      shell: bash",
+      ),
+      1,
+    ],
+  ];
+  assert.deepEqual(
+    provisioningMismatches(
+      runChecker,
+      ".github/actions/setup-node/action.yml",
+      compositeReviewCases,
     ),
     [],
   );
@@ -571,6 +1496,62 @@ function assertShellExecutionCases(writeWorkflow, fixture, env) {
     ["timeout --signal pnpm 60 echo install", 0],
     ["echo '{ pnpm install; }'", 0],
     ["echo 'timeout 60 pnpm install'", 0],
+    ["bash --version", 0],
+    ["zsh --version", 0],
+    ["sh --help", 0],
+    ["env bash --version", 0],
+    ["bash --version | head -1", 0],
+    ["bash -n < scripts/a.sh", 0],
+    ['git ls-files "*.sh" | xargs bash -n', 0],
+    ["corepack pnpm@12.0.0 install", 1],
+    ["corepack pnpm@latest install", 1],
+    ["corepack pn@12 install", 1],
+    ["corepack pnpm@12 install --no-frozen-lockfile", 1],
+    ["corepack pnpm@12.0.0 install --frozen-lockfile", 0],
+    ["pnpm --filter web exec pnpm install", 1],
+    ["pnpm -C web exec pnpm install", 1],
+    ["pnpm --filter web exec npm ci", 1],
+    ["pnpm -C web exec yarn install", 1],
+    ["(( mask = 1 << 4 ))\n      npm ci", 1],
+    ["((npm ci))", 1],
+    ["bash -s -- prod <<EOF\n      npm ci\n      EOF", 1],
+    ["bash -s prod <<EOF\n      pnpm install\n      EOF", 1],
+    ["bash -es -- prod <<'EOF'\n      npm ci\n      EOF", 1],
+    ["bash -s -- prod <<EOF\n      echo ok\n      EOF", 0],
+    ["bash -s -c 'echo ok' <<EOF\n      npm ci\n      EOF", 0],
+    ["printf 'npm ci' | bash -s -- prod", 1],
+    ["(( x = $n << 2 ))\n      npm ci", 1],
+    [`(( x = \${n} << 2 ))\n      npm ci`, 1],
+    ["(( a[0] = 1 << 4 ))\n      npm ci", 1],
+    ["if (( flags & (1 << $bit) )); then echo on; fi\n      npm ci", 1],
+    ["for ((i=0; i<(1<<4); i++)); do :; done\n      npm ci", 1],
+    ["(( mask =\n      1 << 4 ))\n      npm ci", 1],
+    ["(( x = $(echo 2) << 2 ))\n      npm ci", 1],
+    ["(( x = $n << 2 ))\n      pnpm install --frozen-lockfile", 0],
+    ["x=$((1 << 4))\n      npm ci", 1],
+    ['(( x = "$n" << 2 ))\n      npm ci', 1],
+    ["(( x = '1' << 2 ))\n      npm ci", 1],
+    ['(( x = "a b" << 2 ))\n      npm ci', 1],
+    ['(( x = "$(echo 2)" << 2 ))\n      npm ci', 1],
+    ["(( x = '1' << 2 ))\n      pnpm install --frozen-lockfile", 0],
+    ['(( x = "$n" << 2 ))\n      pnpm install --frozen-lockfile', 0],
+    ['((npm "ci"))', 1],
+    ["(( v = 10#$major << 16 ))\n      npm ci", 1],
+    ["(( mask = 16#ff << 8 ))\n      npm ci", 1],
+    ["(( mask = 1 \\\n      << 4 ))\n      npm ci", 1],
+    ["(( v = 10#$major << 16 ))\n      pnpm install --frozen-lockfile", 1],
+    ["(( x = 2#1 << $(cat <<EOF\n      npm ci\n      EOF\n) ))", 1],
+    ["x=$((2#1 <<\n      4))\n      npm ci", 1],
+    ["(( x = 1 ))\n      cat <<EOF\n      npm ci\n      EOF", 0],
+    [
+      "(( 2#1 << 4 ))\n      echo ok\n      cat <<EOF\n      npm ci\n      EOF",
+      0,
+    ],
+    ["bash - <<EOF\n      npm ci\n      EOF", 1],
+    ["bash /dev/stdin <<EOF\n      npm ci\n      EOF", 1],
+    ["bash - <<EOF\n      echo ok\n      EOF", 0],
+    ["bash /dev/stdin <<'EOF'\n      pnpm install\n      EOF", 1],
+    ["(( mask = 1 << 4 ))\n      pnpm install --frozen-lockfile", 0],
   ];
   const shellExecutionErrors = [];
   for (const [command, expected] of shellExecutionCases) {
@@ -594,6 +1575,62 @@ function assertShellExecutionCases(writeWorkflow, fixture, env) {
     }
   }
   assert.deepEqual(shellExecutionErrors, []);
+}
+
+/**
+ * A file named action.yml or action.yaml is an action only when it parses as one, so these cases pin which files the
+ * checker reads as composite actions and which it ignores.
+ * @param {(relative: string, text: string) => {status: number | null, stderr: string}} checkTrackedFile
+ * @returns {string[]}
+ */
+function actionNameMismatches(checkTrackedFile) {
+  /** @type {[string, string, string, number][]} */
+  const cases = [
+    [
+      "an Ansible task list named action.yml",
+      "roles/demo/tasks/action.yml",
+      "- name: ping\n  ping:\n",
+      0,
+    ],
+    [
+      "a mapping named action.yaml without runs",
+      "config/action.yaml",
+      "name: demo\nvalue: 1\n",
+      0,
+    ],
+    [
+      "a multi-document file named action.yaml",
+      "docs/action.yaml",
+      "a: 1\n---\nb: 2\n",
+      0,
+    ],
+    [
+      "a workflow named action.yml",
+      ".github/workflows/action.yml",
+      workflowText(jobText("test", installStep)),
+      0,
+    ],
+    [
+      "a list under .github/actions named action.yml",
+      ".github/actions/broken/action.yml",
+      "- one\n",
+      1,
+    ],
+  ];
+  /** @type {string[]} */
+  const errors = [];
+  for (const [label, relative, text, expected] of cases) {
+    const result = checkTrackedFile(relative, text);
+    if (
+      result.status !== expected ||
+      (expected === 1 && !/rule 4:/u.test(result.stderr))
+    ) {
+      errors.push(
+        `${label}: expected ${expected}, got ${result.status}: ${result.stderr}`,
+      );
+    }
+  }
+  return errors;
 }
 
 await test("the toolchain checker accepts supported headings and rejects class f", () => {
@@ -864,7 +1901,54 @@ await test("the toolchain checker accepts supported headings and rejects class f
         env,
       });
     });
+    const looseComposite = "tools/ci/action.yml";
+    mkdirSync(path.join(fixture, "tools/ci"), { recursive: true });
+    writeFileSync(
+      path.join(fixture, looseComposite),
+      compositeText(
+        "runs:",
+        "  using: composite",
+        "  steps:",
+        "    - run: pnpm install",
+        "      shell: bash",
+      ),
+    );
+    guardedGit(["add", looseComposite]);
+    run = spawnSync(process.execPath, ["scripts/check-js-toolchain.mjs"], {
+      cwd: fixture,
+      encoding: "utf8",
+      env,
+    });
+    assert.equal(run.status, 1, run.stderr);
+    assert.match(run.stderr, /installs without --frozen-lockfile/u);
+    guardedGit(["rm", "--cached", "-q", looseComposite]);
+    rmSync(path.join(fixture, "tools"), { force: true, recursive: true });
     writeFileSync(action, actionOriginal);
+    /**
+     * @param {string} relative
+     * @param {string} text
+     * @returns {{status: number | null, stderr: string}}
+     */
+    const checkTrackedFile = (relative, text) => {
+      mkdirSync(path.dirname(path.join(fixture, relative)), {
+        recursive: true,
+      });
+      writeFileSync(path.join(fixture, relative), text);
+      guardedGit(["add", "-f", relative]);
+      const result = spawnSync(
+        process.execPath,
+        ["scripts/check-js-toolchain.mjs"],
+        {
+          cwd: fixture,
+          encoding: "utf8",
+          env,
+        },
+      );
+      guardedGit(["rm", "--cached", "-q", relative]);
+      rmSync(path.join(fixture, relative), { force: true });
+      return result;
+    };
+    assert.deepEqual(actionNameMismatches(checkTrackedFile), []);
     writeFileSync(
       workflow,
       workflowText(jobText("test", ["      - run: echo ready"])),
@@ -1445,7 +2529,6 @@ await test("the toolchain checker accepts supported headings and rejects class f
       "time echo pnpm install",
       'echo "hello && sudo pnpm install"',
       "command pnpm install --frozen-lockfile",
-      "if pnpm install --frozen-lockfile; then true; fi",
       "CI=1 pnpm install --frozen-lockfile",
       "env CI=1 pnpm install '--frozen-lockfile'",
       'echo "hello && pnpm install"',
@@ -1479,10 +2562,12 @@ await test("the toolchain checker accepts supported headings and rejects class f
       env,
     });
     assert.equal(run.status, 1, "next step remains independently checked");
+    // A frozen install shares its step with another command only in these forms, and the canonical install refuses that:
+    // the step must run the install and nothing else, so no other command can be the step's failure or its skip.
     for (const separator of ["\n\n      ", "\n        "]) {
       for (const [suffix, expected] of [
         ["", 1],
-        [" --frozen-lockfile", 0],
+        [" --frozen-lockfile", 1],
       ]) {
         writeWorkflow(
           `steps:\n  - run: >\n      echo ready${separator}pnpm install${suffix}\n`,
@@ -1511,7 +2596,9 @@ await test("the toolchain checker accepts supported headings and rejects class f
       encoding: "utf8",
       env,
     });
-    assert.equal(run.status, 0, run.stderr);
+    // A step list that holds itself is not a list of steps, so the checker fails closed on it.
+    assert.equal(run.status, 1, run.stderr);
+    assert.match(run.stderr, /rule 4:/u);
     writeWorkflow("steps:\n  - run: pnpm install --frozen-lockfile\n");
     writeFileSync(action, actionOriginal);
     const dockerfile = path.join(fixture, "Dockerfile");
@@ -1676,6 +2763,82 @@ await test("the toolchain checker accepts supported headings and rejects class f
       });
       assert.equal(run.status, 0, `${command}: ${run.stderr}`);
     }
+  } finally {
+    rmSync(fixture, { force: true, recursive: true });
+  }
+});
+
+await test("the checker reads a tracked tree whose path list exceeds one mebibyte", () => {
+  const ONE_MIB = 1_048_576;
+  const LARGE_TREE_FILES = 16_000;
+  const INDEX_DIGITS = 5;
+  const NAME_FILLER_LENGTH = 72;
+  const fixture = mkdtempSync(path.join(os.tmpdir(), "toolchain-large-"));
+  try {
+    const env = Object.fromEntries(
+      Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_")),
+    );
+    Object.assign(env, {
+      GIT_CEILING_DIRECTORIES: path.dirname(fixture),
+      GIT_CONFIG_GLOBAL: os.devNull,
+      GIT_CONFIG_SYSTEM: os.devNull,
+    });
+    const files = [
+      "package.json",
+      "pnpm-lock.yaml",
+      "pnpm-workspace.yaml",
+      ".mise.toml",
+      "tsconfig.json",
+      "repo-config.yml",
+      ".oxlintrc.json",
+      "scripts/check-js-toolchain.mjs",
+    ];
+    for (const name of files) {
+      mkdirSync(path.dirname(path.join(fixture, name)), { recursive: true });
+      copyFileSync(path.join(root, name), path.join(fixture, name));
+    }
+    mkdirSync(path.join(fixture, "node_modules"));
+    symlinkSync(
+      realpathSync(path.join(root, "node_modules/js-yaml")),
+      path.join(fixture, "node_modules/js-yaml"),
+    );
+    execFileSync("git", ["init", "--quiet", fixture], { env });
+    execFileSync("git", ["add", "--", ...files], { cwd: fixture, env });
+    const blob = execFileSync("git", ["hash-object", "-w", "--stdin"], {
+      cwd: fixture,
+      encoding: "utf8",
+      env,
+      input: "",
+    }).trim();
+    const entries = Array.from(
+      { length: LARGE_TREE_FILES },
+      (_, index) =>
+        `100644 ${blob} 0\tfiller/${String(index).padStart(INDEX_DIGITS, "0")}-${"x".repeat(NAME_FILLER_LENGTH)}.txt\n`,
+    ).join("");
+    execFileSync("git", ["update-index", "--index-info"], {
+      cwd: fixture,
+      env,
+      input: entries,
+    });
+    const listed = execFileSync("git", ["ls-files", "-z"], {
+      cwd: fixture,
+      env,
+      maxBuffer: ARCHIVE_BUFFER_BYTES,
+    });
+    assert.ok(
+      listed.length > ONE_MIB,
+      "the fixture must list more than one mebibyte of paths",
+    );
+    const run = spawnSync(
+      process.execPath,
+      ["scripts/check-js-toolchain.mjs"],
+      {
+        cwd: fixture,
+        encoding: "utf8",
+        env,
+      },
+    );
+    assert.equal(run.status, 0, run.stderr);
   } finally {
     rmSync(fixture, { force: true, recursive: true });
   }

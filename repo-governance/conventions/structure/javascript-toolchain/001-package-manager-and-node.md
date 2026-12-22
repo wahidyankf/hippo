@@ -7,22 +7,22 @@ when_to_use: >-
 
 # JavaScript Toolchain — Package Manager and Node.js
 
-Explicit copy of `ose-rules` commit `9e4b5cb013409216c96cfdcbf47d19d2e66498c4`
+Explicit copy of `ose-rules` commit `b8197ed09ffa30ba2cd4d8e240b6f9bca8f8e4f5`
 (`repo-governance/conventions/structure/javascript-toolchain/001-package-manager-and-node.md`), re-based: the parent
 entrypoint and the Dependency Bump Stability Policy are not adopted here, so their links are plain text.
 
 This module is adopted with [Enforcement](004-enforcement.md) only; the parent entrypoint is not adopted here.
 
-Rules 7 to 15 are defined in modules 002 and 003 of `ose-rules` at commit `9e4b5cb013409216c96cfdcbf47d19d2e66498c4`,
+Rules 7 to 15 are defined in modules 002 and 003 of `ose-rules` at commit `b8197ed09ffa30ba2cd4d8e240b6f9bca8f8e4f5`,
 [Linting and Formatting][ose-002] and [Remaining Tools, Docker, and Teaching][ose-003]. Neither module is adopted here,
 so this repository carries no text for them. The local checker, `scripts/check-js-toolchain.mjs`, enforces rules 7, 8, 9
 (retired formatters only), 13, 14, and 15. Rule 10 runs as the oxfmt gate. The checker covers part of rule 11, because
 it rejects competing formatter packages under rule 9; review checks the rest of rule 11 and all of rule 12.
 
 [ose-002]:
-  https://github.com/wahidyankf/ose-rules/blob/9e4b5cb013409216c96cfdcbf47d19d2e66498c4/repo-governance/conventions/structure/javascript-toolchain/002-linting-and-formatting.md
+  https://github.com/wahidyankf/ose-rules/blob/b8197ed09ffa30ba2cd4d8e240b6f9bca8f8e4f5/repo-governance/conventions/structure/javascript-toolchain/002-linting-and-formatting.md
 [ose-003]:
-  https://github.com/wahidyankf/ose-rules/blob/9e4b5cb013409216c96cfdcbf47d19d2e66498c4/repo-governance/conventions/structure/javascript-toolchain/003-remaining-tools-docker-and-teaching.md
+  https://github.com/wahidyankf/ose-rules/blob/b8197ed09ffa30ba2cd4d8e240b6f9bca8f8e4f5/repo-governance/conventions/structure/javascript-toolchain/003-remaining-tools-docker-and-teaching.md
 
 **1.** A project declares its package manager in the `packageManager` field of `package.json`, as one exact pnpm
 version.
@@ -63,16 +63,37 @@ removal, keeps Node and pnpm, and fails the job when retirement or verification 
 Reason: the bundled npm and npx are not in the project's pnpm lockfile, so the `js-audit` gate (`pnpm audit`) does not
 cover their dependency tree.
 
-Followed when: every CI install runs that command. Each job or composite action that provisions Node.js, through a
-`setup-node` step, a mise action whose `install_args` name `node` or name nothing, or a `mise install` or `mise use`
-that names `node` or nothing, runs the retirement script directly after that step and the frozen install directly after
-the retirement. The retirement step carries no `if:`, `continue-on-error:`, or `working-directory:` key, so a failed
-retirement or verification fails the job and the image holds no bundled `npm` or `npx`.
+Followed when: each CI install is the only command of its step: `pnpm install --frozen-lockfile`, with leading
+`NAME=value` assignments, optionally behind `hippo run … --`, `corepack` (with or without a version), `nice`, `timeout`,
+`env`, `sudo`, `time`, `command`, `mise exec --`, or as the command string of `bash -c` or `sh -c`. The install's step
+has no `continue-on-error:` key and no `shell:` other than `bash`. Each job or composite action that provisions Node.js,
+through a `setup-node` step, a mise action whose `install_args` name `node` or name nothing, or a `mise install`, `use`,
+`upgrade`, `bootstrap`, `bs`, or `install-into` that names `node` or nothing, runs the retirement script directly after
+that step and the frozen install directly after the retirement. The retirement step carries no `if:`,
+`continue-on-error:`, or `working-directory:` key, and no `shell:` other than `bash`. The frozen install may carry an
+`if:`, because skipping it runs nothing unfrozen; in a provisioning job it carries no `working-directory:` key. Only a
+`mise exec` or `mise x` that runs after a retirement in the same job needs none of its own; a retirement in a composite
+action does not count for the job that calls it.
 
-Violated when: a CI install omits `--frozen-lockfile` or runs `npm`, `yarn`, or a bare `pnpm install`; a job that
-provisions the image does not run the retirement step directly after provisioning and the frozen install directly after
-it; the retirement step carries an `if:`, `continue-on-error:`, or `working-directory:` key, or runs a command other
-than the retirement script; or bundled `npm` or `npx` remains in the selected managed Node image.
+Violated when: a CI install omits `--frozen-lockfile`, runs `npm`, `yarn`, or a bare `pnpm install`; an install shares
+its step with another command, or an operator, redirection, heredoc, or substitution, such as `|| true`, `&&`, or
+`if … fi`, can skip it or swallow its failure; a job that provisions the image does not run the retirement step directly
+after provisioning and the frozen install directly after it; the retirement step or the frozen install carries a key or
+shell that this rule forbids, or the retirement step runs a command other than the retirement script; a shell string or
+`defaults` moves a provisioning job's steps to another shell or directory; or bundled `npm` or `npx` remains in the
+selected managed Node image.
+
+Checker limits: `js-toolchain` reads `run:` text as POSIX shell, whatever `shell:` names, and reads Dockerfile `RUN`
+lines only for Node.js sources; review owns Dockerfile installs. A step it cannot parse, such as a PowerShell backtick,
+is refused. A shell that reads standard input is refused when no heredoc body follows it, such as `curl … | bash`; its
+heredoc body is read as commands, as in `bash -s -- prod <<EOF`. Inside `((…))` a `<<` is a shift, never a heredoc.
+`bash -n`, `--version`, and `--help` run nothing and pass. Not read: a script file a step runs, a command named by a
+variable, a substitution's output, the environment (`PATH`, `BASH_ENV`), mise tasks, and actions other than `setup-node`
+and `mise-action`. Launchers read: `hippo run`, `corepack`, `env`, `timeout`, `mise`, `sudo`, `time`, `command`, `nice`,
+`nohup`, `setsid`, `ionice`, `xargs`, `exec`, `stdbuf`, `doas`, `flock`, `npx`, `pnpx`, `bunx`, `eval`, `watch`, and
+`pnpm` with `exec`, `x`, or `dlx`; a shell with `-c` runs its string. A shell string the checker must read is literal: a
+variable in its command position, such as `bash -c "$CMD"`, is refused. The checker guards against drift by honest
+authors, not deliberate evasion; review owns each unread form.
 
 **5.** The pull-request gate runs `pnpm audit --audit-level=low`, and its exit code decides the gate.
 
