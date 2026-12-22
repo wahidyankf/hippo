@@ -37,6 +37,9 @@ jobs:
     name: Test quick
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    # The fixed store path the cache restores into, so every pnpm step in this job uses it.
+    env:
+      PNPM_CONFIG_STORE_DIR: ${{ runner.temp }}/pnpm-store
     steps:
       # The head is checked out with its history, because the gate reads the
       # explicit base and head range from the commits themselves.
@@ -67,8 +70,6 @@ jobs:
         run: python3 -I -B scripts/retire-ci-node-npm.py "$(command -v mise)"
 
       - run: pnpm install --frozen-lockfile --ignore-scripts
-        env:
-          PNPM_CONFIG_STORE_DIR: ${{ runner.temp }}/pnpm-store
 
       - name: Run the quick gate
         env:
@@ -84,6 +85,9 @@ jobs:
     name: Test integration
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    # The fixed store path the cache restores into, so every pnpm step in this job uses it.
+    env:
+      PNPM_CONFIG_STORE_DIR: ${{ runner.temp }}/pnpm-store
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -111,8 +115,6 @@ jobs:
         run: python3 -I -B scripts/retire-ci-node-npm.py "$(command -v mise)"
 
       - run: pnpm install --frozen-lockfile --ignore-scripts
-        env:
-          PNPM_CONFIG_STORE_DIR: ${{ runner.temp }}/pnpm-store
 
       - name: Run the integration target
         env:
@@ -132,6 +134,9 @@ jobs:
     name: Pull-request checks
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    # The fixed store path the cache restores into, so every pnpm step in this job uses it.
+    env:
+      PNPM_CONFIG_STORE_DIR: ${{ runner.temp }}/pnpm-store
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -159,8 +164,6 @@ jobs:
         run: python3 -I -B scripts/retire-ci-node-npm.py "$(command -v mise)"
 
       - run: pnpm install --frozen-lockfile --ignore-scripts
-        env:
-          PNPM_CONFIG_STORE_DIR: ${{ runner.temp }}/pnpm-store
 
       - name: Run the pull-request checks
         env:
