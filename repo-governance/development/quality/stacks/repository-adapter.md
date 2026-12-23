@@ -104,7 +104,8 @@ Grouped by the source that leaves the choice open; each entry reads decision: ch
 - [public-safety](../../../../scripts/public-safety/README.md) — the adopted outbound scanner and its case suite.
 - repo-scripts — `scripts/`, `tests/artifacts/`, the `./hippo` and `./rhino` wrappers, and the Git hooks. It has no
   README: [quality gates](../../quality-gates.md) names the commands, `tests/artifacts/run.sh` and the behaviour corpus
-  test it, and it carries no coverage, per Meaningful Coverage.
+  test it, and it carries no coverage, per Meaningful Coverage. Its Python helper, `scripts/retire-ci-node-npm.py`, runs
+  under `python3` from `PATH`; no pin records that tool.
 
 ## Version Sources
 

@@ -19,6 +19,9 @@ build.
 Contributor tooling is locked and installed with `pnpm install --frozen-lockfile`. A floating version is a gate that
 passes today and fails tomorrow for a reason nobody changed.
 
+`python3` is not locked. CI runs the Node retirement helper, `scripts/retire-ci-node-npm.py`, and its test under the
+`python3` on `PATH`; no pin records that tool.
+
 The pinned RHINO release in `rhino.lock` is pinned by version _and_ checksum, and resolved through a wrapper that
 verifies before executing. An unverified download in a gate is a supply chain this repository did not choose.
 
