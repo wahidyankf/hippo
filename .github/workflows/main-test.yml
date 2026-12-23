@@ -38,9 +38,6 @@ jobs:
         # darwin-tagged host code: the Linux leg cannot compile or exercise
         # those files, so only this leg proves them.
         os: [ubuntu-24.04, macos-15]
-    # The fixed store path the cache restores into, so every pnpm step in this job uses it.
-    env:
-      PNPM_CONFIG_STORE_DIR: ${{ runner.temp }}/pnpm-store
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
@@ -48,6 +45,11 @@ jobs:
         with:
           go-version-file: go.mod
           cache-dependency-path: go.sum
+
+      # A job-level env block cannot name runner.temp, so the fixed store path is exported here,
+      # before the cache restore and provisioning, and every later step reads it from GITHUB_ENV.
+      - name: Name the pnpm store
+        run: echo "PNPM_CONFIG_STORE_DIR=${RUNNER_TEMP}/pnpm-store" >> "$GITHUB_ENV"
 
       # Restored before provisioning. The store path is fixed, so naming it needs no pnpm.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
