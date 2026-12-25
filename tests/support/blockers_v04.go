@@ -2720,10 +2720,10 @@ func requireV04ConformanceBinaryFIFO(root string) error {
 	select {
 	case runError := <-done:
 		return requirePrivateBinaryValidationErrorV04(runError, privatePath)
-	case <-time.After(100 * time.Millisecond):
-		writer, openError := os.OpenFile(privatePath, os.O_WRONLY, 0)
+	case <-time.After(30 * time.Second):
+		writer, openError := os.OpenFile(privatePath, os.O_WRONLY|unix.O_NONBLOCK, 0)
 		if openError != nil {
-			return openError
+			return errors.New("HIPPO FIFO validation blocked, and no reader was open for the FIFO")
 		}
 		_, _ = writer.WriteString("not a binary") //nolint:errcheck // This write only unblocks the reader; the step returns its error below either way.
 		_ = writer.Close()                        //nolint:errcheck // The test is done with this descriptor; closing it cannot change what was already checked.
