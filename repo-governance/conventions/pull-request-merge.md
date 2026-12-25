@@ -1,6 +1,8 @@
 # Pull Request Merge
 
-The preconditions for merging. All of them, every time; there is no bypass in the ruleset and none here.
+The preconditions for merging. All of them, every time; there is no bypass in the ruleset and none here. A separate
+`code-owner-review` rule, which is not a precondition, requires a code owner's approval for every merge except one by
+the code owner's account.
 
 ## Preconditions
 
