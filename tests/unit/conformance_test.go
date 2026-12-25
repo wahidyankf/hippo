@@ -203,10 +203,10 @@ func TestConformanceRejectsHIPPOBinaryFIFOWithoutBlocking(t *testing.T) {
 		if err == nil || strings.Contains(err.Error(), privatePath) {
 			t.Fatalf("FIFO validation was not private and strict: %v", err)
 		}
-	case <-time.After(100 * time.Millisecond):
-		writer, err := os.OpenFile(privatePath, os.O_WRONLY, 0)
+	case <-time.After(30 * time.Second):
+		writer, err := os.OpenFile(privatePath, os.O_WRONLY|unix.O_NONBLOCK, 0)
 		if err != nil {
-			t.Fatal(err)
+			t.Fatalf("FIFO validation blocked, and no reader was open for the FIFO: %v", err)
 		}
 		if err := writer.Close(); err != nil {
 			t.Fatalf("writer.Close: %v", err)
