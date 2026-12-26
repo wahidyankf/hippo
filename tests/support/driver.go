@@ -197,7 +197,6 @@ type Driver struct {
 	postMerge                postMergeWiring
 	sharedDocumentationCheck bool
 	pinnedValidatorsRun      bool
-	threeHarnessProfiles     bool
 	resolution               policy.Resolution
 	thresholds               thresholdScenario
 	keys                     coordinationKeyScenario
@@ -3140,7 +3139,6 @@ var pinnedValidators = []pinnedValidator{ //nolint:gochecknoglobals // A fixed t
 	{gate: "repo-config", commands: []string{"literal: repo-config", literalValidate}},
 	{gate: "word-budget", commands: []string{"literal: governance", "literal: word-budget", literalValidate}},
 	{gate: "directory-map", commands: []string{"literal: governance", "literal: directory-map", literalValidate}},
-	{gate: "harness-adapters", commands: []string{"literal: harness", "literal: adapters", literalValidate}},
 	{gate: "internal-links", commands: []string{"literal: md", "literal: internal-link", literalValidate}},
 	{gate: "mermaid", commands: []string{"literal: md", "literal: mermaid", literalValidate}},
 }
@@ -3173,38 +3171,23 @@ func (driver *Driver) inspectDocumentationGate() error {
 		return err
 	}
 
-	// Agent adapters are generated on each machine and ignored, so a fresh clone
-	// holds none. The tracked canonical definition is what each profile projects.
-	planMaker, err := read("agents", "plan-maker.md")
-	if err != nil {
-		return err
-	}
-
 	// Hooks and hosted review have no untyped argv fallback: all callers invoke
 	// Rhino's closed v0.4 surfaces, and review binds one immutable base/head.
 	driver.sharedDocumentationCheck = strings.Contains(config, "schema: rhino/repo-config/v2") &&
 		strings.Contains(prePushHook, "--surface pre-push --push-updates-stdin") &&
 		containsAll(workflow, "--surface pull-request", `--base "${BASE_SHA}" --head "${HEAD_SHA}"`) &&
 		!strings.Contains(config, "\n        ci:")
-	return inspectDocumentationGateStep1(driver, config, planMaker)
+	return inspectDocumentationGateStep1(driver, config)
 }
 
 // inspectDocumentationGateStep1 is one step of inspectDocumentationGate.
-func inspectDocumentationGateStep1(driver *Driver, config, planMaker string) error {
+func inspectDocumentationGateStep1(driver *Driver, config string) error {
 	driver.pinnedValidatorsRun = true
 	for _, validator := range pinnedValidators {
 		driver.pinnedValidatorsRun = driver.pinnedValidatorsRun &&
 			containsAll(gateBlock(config, validator.gate), validator.commands...) &&
 			strings.Contains(gateBlock(config, validator.gate), "\n        pull-request:")
 	}
-
-	harness, _, _ := strings.Cut(config, "\npolicies:")
-	driver.threeHarnessProfiles = strings.Count(harness, "\n    - id: claude\n") == 1 &&
-		strings.Count(harness, "\n    - id: codex\n") == 1 &&
-		strings.Count(harness, "\n    - id: opencode\n") == 1 &&
-		containsAll(harness, ".claude/agents/{name}.md", ".codex/agents/{name}.toml", ".opencode/agents/{name}.md") &&
-		containsAll(harness, "\n  agents-root: agents\n", "\n  machine-local:\n") &&
-		containsAll(planMaker, "\nname: plan-maker\n")
 
 	return nil
 }
@@ -3219,13 +3202,6 @@ func (driver *Driver) requireSharedDocumentationCheck() error {
 func (driver *Driver) requirePinnedValidatorsRun() error {
 	if !driver.pinnedValidatorsRun {
 		return errors.New("the declared main and pull-request runners do not retain every owned policy validator")
-	}
-	return nil
-}
-
-func (driver *Driver) requireThreeHarnessProfiles() error {
-	if !driver.threeHarnessProfiles {
-		return errors.New("the harness declaration does not own non-overlapping Claude Codex and OpenCode profiles")
 	}
 	return nil
 }

@@ -180,14 +180,13 @@ Released tags are immutable: never rebuilt or replaced.
 **External contributions are currently closed** while the engineering patterns stabilize. Forks remain welcome under the
 MIT license.
 
-[`repo-governance/`](./repo-governance/README.md) records each contributor rule and its reason. `AGENTS.md` only indexes
-them; `CLAUDE.md` has one import directive, keeping one instruction body.
+[`AGENTS.md`](./AGENTS.md) holds the contributor rules: the public contract, testing, safety, delivery, and releases.
 
 ## 🌙 Part of Open Sharia Enterprise
 
-HIPPO is one of eight **`ose-projects`** repositories, with `ose-public`, `rhino`, `beaver-nest`, `ose-rules`,
-`py-typekit`, `ex-bdd`, and [`ose-private`](https://github.com/wahidyankf/ose-private) (Private). The label is
-navigation only — see [project context](./docs/README.md#project-context) for each one's link and relationship.
+HIPPO is one of eight **`ose-projects`** repositories, with `ose-public`, `rhino`, `ose-rules`, `py-typekit`, `ex-bdd`,
+`super-agent`, and [`ose-private`](https://github.com/wahidyankf/ose-private) (Private). The label is navigation only —
+see [project context](./docs/README.md#project-context) for each one's link and relationship.
 
 HIPPO has no OSE-specific defaults; consumers supply commands, paths, ports, and health endpoints.
 
@@ -197,7 +196,7 @@ Source contributors need Go 1.26.1, Node.js 24, and `python3`. mise pins Node.js
 on PATH: run `eval "$(mise activate zsh --shims)"`; GUI Git clients need the shims too.
 
 ```sh
-pnpm install --frozen-lockfile  # installs locked tooling, Git hooks, and agent adapters
+pnpm install --frozen-lockfile  # installs locked tooling and Git hooks
 pnpm run test:quick             # lint (type-aware), unit tests, coverage, behavior adapters
 pnpm run test:integration       # integration suites
 pnpm run test:e2e               # end-to-end suites
@@ -209,11 +208,7 @@ sibling `*-worktrees` directories are forbidden. Direct pushes are refused for e
 
 ShellCheck and documentation gates are in neither script: they run under [RHINO](https://github.com/wahidyankf/rhino) on
 pull request, while pre-push runs only the leak scan. RHINO is pinned in `rhino.lock`, and `repo-config.yml` declares
-the gates and harness profiles. Agent adapters are
-[machine-local](repo-governance/conventions/coding-harness-contract/001-machine-local-adapters.md):
-`./rhino harness adapters generate --local` creates them.
-
-Everything else is in `repo-governance/`.
+the gates.
 
 ## 📄 License
 

@@ -44,11 +44,11 @@ Read 2026-10-10:
 
 - [Command Code PR 164](https://github.com/wahidyankf/hippo/pull/164) is merged and handles local personal-state
   tracking. It is independent of this deferred fixture implementation.
-- [Quality gates](../../../repo-governance/development/quality-gates.md) require the complete architecture,
-  deterministic core coverage at 99%, and full gates on Ubuntu 24.04 and macOS 15.
-- [Test-driven development](../../../repo-governance/development/test-driven-development.md) and
-  [data safety](../../../repo-governance/conventions/public-repository-data-safety.md) govern future verification and
-  publication. Focused receipts cannot replace those gates.
+- [Quality gates][at-594afdc-quality-gates] require the complete architecture, deterministic core coverage at 99%, and
+  full gates on Ubuntu 24.04 and macOS 15.
+- [Test-driven development][at-594afdc-test-driven-development] and [data
+  safety][at-594afdc-public-repository-data-safety] govern future verification and publication. Focused receipts cannot
+  replace those gates.
 
 ## Proposed Direction
 
@@ -81,3 +81,10 @@ Success means every retained obligation has current evidence, independent review
 repository gates, with no skipped scope or unowned live resources. Promote only when an owner explicitly schedules the
 separate migration and reconciles this protected WIP with current `main`. Retire if later repository work resolves the
 obligations or the owner abandons the migration, recording which evidence supports that decision.
+
+[at-594afdc-quality-gates]:
+  https://github.com/wahidyankf/hippo/blob/594afdc2e905cf07e2806a0da7695fc0f7743e9e/repo-governance/development/quality-gates.md
+[at-594afdc-test-driven-development]:
+  https://github.com/wahidyankf/hippo/blob/594afdc2e905cf07e2806a0da7695fc0f7743e9e/repo-governance/development/test-driven-development.md
+[at-594afdc-public-repository-data-safety]:
+  https://github.com/wahidyankf/hippo/blob/594afdc2e905cf07e2806a0da7695fc0f7743e9e/repo-governance/conventions/public-repository-data-safety.md

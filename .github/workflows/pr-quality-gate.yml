@@ -131,8 +131,8 @@ jobs:
             --base "${BASE_SHA}" --head "${HEAD_SHA}"
 
   # Every other pull-request entry: the public-safety screens, the commit and
-  # message checks, the formatter replays, the repository documents and
-  # governance, the hook transport tests, the architecture and contract suites,
+  # message checks, the formatter replays, the repository documents, the hook
+  # transport tests, the architecture and contract suites,
   # the artifact checks, and the wiring rules.
   pull-request-checks:
     name: Pull-request checks
@@ -183,10 +183,9 @@ jobs:
             --entry public-safety-message --entry public-safety-tests \
             --entry format-staged --entry staged-environment \
             --entry commit-message --entry shell-lint \
-            --entry remote-dispatch-refusal --entry remote-dispatch-tests \
             --entry markdown-line-length \
-            --entry repo-config --entry word-budget --entry quality-gates \
-            --entry directory-map --entry harness-adapters --entry internal-links \
+            --entry repo-config --entry word-budget \
+            --entry directory-map --entry internal-links \
             --entry mermaid --entry worktree-layout --entry format-check \
             --entry js-lint --entry js-typecheck --entry js-audit --entry js-toolchain \
             --entry js-toolchain-tests --entry format-staged-tests \

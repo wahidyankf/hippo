@@ -12,5 +12,5 @@
     "allowImportingTsExtensions": true,
     "types": ["node"]
   },
-  "include": ["scripts/**/*", ".opencode/**/*", ".pi/**/*"]
+  "include": ["scripts/**/*"]
 }

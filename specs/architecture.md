@@ -13,7 +13,7 @@ Operators and automation invoke HIPPO, which reads host evidence, supervises the
 endpoints.
 
 ```mermaid
-flowchart LR
+flowchart TD
     accTitle: System context
     accDescr: Operators invoke HIPPO, which reads host evidence, supervises work, and probes health.
 
@@ -167,7 +167,7 @@ slices, and optional metric values before crossing the asynchronous boundary. Th
 status/watch JSON projection; display annotations ride the same snapshot for data consumers.
 
 ```mermaid
-flowchart LR
+flowchart TD
     accTitle: Observation projection
     accDescr: CLI validation flows into application observation, then the StatusView, then text or JSON streams.
 

@@ -25,17 +25,16 @@ for ignored in repo-config.local.yml agent-context.local.yml nested/agent-contex
 	}
 done
 
-# Their made-up examples and the committed adapters must remain publishable.
-for tracked in repo-config.local.example.yml agent-context.local.example.yml CLAUDE.md .claude/skills/catalog.json .agents/agent-policy.json; do
-	git check-ignore --quiet "$tracked" && {
-		echo "$tracked must remain committable" >&2
-		exit 1
-	}
-	test -f "$tracked" || {
-		echo "$tracked is missing" >&2
-		exit 1
-	}
-done
+# Their made-up examples must remain publishable.
+tracked=agent-context.local.example.yml
+git check-ignore --quiet "$tracked" && {
+	echo "$tracked must remain committable" >&2
+	exit 1
+}
+test -f "$tracked" || {
+	echo "$tracked is missing" >&2
+	exit 1
+}
 
 tracked_local=$(git ls-files '*.local.yml' '.claude/agents/**' '.codex/agents/**' '.opencode/agents/**' '.commandcode/agents/**' '.agents/agents/**' '.pi/agents/**')
 if [ -n "$tracked_local" ]; then

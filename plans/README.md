@@ -6,16 +6,15 @@ specification is right and the plan is a record of what someone once intended.
 
 Most work here needs no plan. One delivery unit, one pull request, done. A plan earns its cost when work spans several
 units or several sessions, or when the decision behind it is one a reader will later want the argument for. Writing one
-requires an explicit request, except a defect filed under
-[upstream tool defects](../repo-governance/development/upstream-tool-defects.md); see the
-[plans convention](../repo-governance/conventions/plans.md).
+requires an explicit request, except a defect filed under [upstream tool defects][at-594afdc-upstream-tool-defects]; see
+the [plans convention][at-594afdc-plans].
 
 ## The Stages
 
 A plan moves through four stage folders, from a sketched idea through two formal stages to a finished record.
 
 ```mermaid
-flowchart LR
+flowchart TD
     accTitle: Plan lifecycle stages
     accDescr: A plan moves one way from ideas to done and is never copied between stages.
 
@@ -43,9 +42,9 @@ work will disagree, and nothing says which one is current.
 ## What This Repository Plans
 
 Work it can deliver by itself. A plan whose delivery would change another repository is planned where that work is
-coordinated, and reaches this one as its own change carrying its own evidence — the same boundary
-[rules propagation](../repo-governance/workflows/quality/rules-propagation.md) draws for a rule. Planning a sibling's
-change from here would be the blind propagation that document exists to prevent.
+coordinated, and reaches this one as its own change carrying its own evidence — the same boundary [rules
+propagation][at-594afdc-rules-propagation] draws for a rule. Planning a sibling's change from here would be the blind
+propagation that document exists to prevent.
 
 ## Directory Map
 
@@ -57,7 +56,16 @@ change from here would be the blind propagation that document exists to prevent.
 ## Plan Order
 
 No live plans: `backlog/` and `in-progress/` are both empty. The legend stays so the convention is visible where plans
-will appear. The graph is updated in the same change that moves, adds, or removes a plan, per
-[Plan-Order Graph](../repo-governance/conventions/plans/012-plan-order-graph.md).
+will appear. The graph is updated in the same change that moves, adds, or removes a plan, per [Plan-Order
+Graph][at-594afdc-012-plan-order-graph].
 
 Legend: 🔜 blue = backlog; 🏗️ teal = in progress. Hexagon credentialed-machine steps do not apply here.
+
+[at-594afdc-upstream-tool-defects]:
+  https://github.com/wahidyankf/hippo/blob/594afdc2e905cf07e2806a0da7695fc0f7743e9e/repo-governance/development/upstream-tool-defects.md
+[at-594afdc-plans]:
+  https://github.com/wahidyankf/hippo/blob/594afdc2e905cf07e2806a0da7695fc0f7743e9e/repo-governance/conventions/plans.md
+[at-594afdc-rules-propagation]:
+  https://github.com/wahidyankf/hippo/blob/594afdc2e905cf07e2806a0da7695fc0f7743e9e/repo-governance/workflows/quality/rules-propagation.md
+[at-594afdc-012-plan-order-graph]:
+  https://github.com/wahidyankf/hippo/blob/594afdc2e905cf07e2806a0da7695fc0f7743e9e/repo-governance/conventions/plans/012-plan-order-graph.md
