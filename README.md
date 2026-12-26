@@ -192,8 +192,9 @@ HIPPO has no OSE-specific defaults; consumers supply commands, paths, ports, and
 
 ## 🛠️ Development
 
-Source contributors need Go 1.27.5, Node.js 24, and `python3`. mise pins Node.js and pnpm. Git hooks need mise's shims
-on PATH: run `eval "$(mise activate zsh --shims)"`; GUI Git clients need the shims too.
+Source contributors need Go 1.27.5 and mise. mise installs the Node.js, pnpm, Python, uv, and jq versions that
+`.mise.toml` pins. Git hooks need mise's shims on PATH: run `eval "$(mise activate zsh --shims)"`; GUI Git clients need
+the shims too.
 
 ```sh
 pnpm install --frozen-lockfile  # installs locked tooling and Git hooks

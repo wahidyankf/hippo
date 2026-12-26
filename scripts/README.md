@@ -1,8 +1,8 @@
 # Scripts
 
-Shell, Python, and Node helpers for HIPPO's gates, workflows, and release build. The [gate registry](../repo-config.yml)
-and the [workflows](../.github/workflows/) run these entries, and the [public-safety](public-safety/) tree holds the
-outbound screen with its own test suite.
+Shell and Node helpers for HIPPO's gates, workflows, and release build. The [gate registry](../repo-config.yml) and the
+[workflows](../.github/workflows/) run these entries, and the [public-safety](public-safety/) tree holds the outbound
+screen with its own test suite.
 
 ## Directory Map
 
@@ -13,6 +13,10 @@ outbound screen with its own test suite.
   sources, the type-check configuration, and the oxlint categories.
 - [check-js-toolchain.test.mjs](check-js-toolchain.test.mjs) — regression tests for the JavaScript toolchain checker.
 - [check-markdown-line-length.sh](check-markdown-line-length.sh) — enforces the 120-column Markdown line limit.
+- [check-tool-versions.mjs](check-tool-versions.mjs) — checks that the python3, jq, and uv commands report the versions
+  `.mise.toml` pins.
+- [check-tool-versions.test.mjs](check-tool-versions.test.mjs) — regression tests for the tool-versions checker, with
+  fake tools on PATH.
 - [check-tracked-paths.sh](check-tracked-paths.sh) — refuses a forbidden path anywhere in the Git index.
 - [check-tracked-paths.test.sh](check-tracked-paths.test.sh) — tests the tracked-path guard against the declared policy,
   one fixture repository per case.
@@ -23,12 +27,13 @@ outbound screen with its own test suite.
 - [format-staged.test.sh](format-staged.test.sh) — regression tests for staged formatting.
 - [public-safety/](public-safety/) — the outbound screen for published text, names, and content.
 - [release-archive/](release-archive/) — a Go program that writes one reproducible release archive.
-- [retire-ci-node-npm.py](retire-ci-node-npm.py) — removes the bundled npm from the CI Node image before the frozen
+- [retire-ci-node-npm.mjs](retire-ci-node-npm.mjs) — removes the bundled npm from the CI Node image before the frozen
   install.
 - [shell-files.sh](shell-files.sh) — prints the one list of shell files that the formatter and the analyser share.
 - [shell-lint.sh](shell-lint.sh) — runs the pinned ShellCheck with every optional check enabled.
 - [shellcheck.sh](shellcheck.sh) — the pinned ShellCheck wrapper that every analysis dispatches through.
-- [test-ci-node-npm.py](test-ci-node-npm.py) — tests the npm retirement script.
+- [retire-ci-node-npm.test.mjs](retire-ci-node-npm.test.mjs) — regression tests for the npm retirement script, run with
+  its coverage floor by the JavaScript toolchain tests.
 - [test-integration.sh](test-integration.sh) — the integration gate: the integration package with the race detector, and
   the integration behaviour suite.
 - [test-loaded.sh](test-loaded.sh) — the gate that runs HIPPO's own suite on a deliberately loaded host.

@@ -448,6 +448,32 @@ gates:
       run-on:
         pull-request:
           reason: "Regression tests exercise the toolchain checker."
+    - id: tool-versions
+      type: check
+      command:
+        executable: node
+        args: [{ literal: scripts/check-tool-versions.mjs }]
+      run-on:
+        pull-request:
+          reason: "C6: a check outside the local hooks' allowed lists runs at pull-request only."
+    - id: tool-versions-tests
+      type: check
+      command:
+        executable: node
+        args:
+          [
+            { literal: --test },
+            { literal: --experimental-test-coverage },
+            {
+              literal: --test-coverage-include=scripts/check-tool-versions.mjs,
+            },
+            { literal: --test-coverage-lines=99 },
+            { literal: --test-coverage-branches=99 },
+            { literal: scripts/check-tool-versions.test.mjs },
+          ]
+      run-on:
+        pull-request:
+          reason: "The tool-versions checker's tests run at pull-request, where mise installs the pinned tools."
     - id: format-staged-tests
       type: check
       command:

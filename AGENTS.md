@@ -18,7 +18,8 @@ Write clear, simple, and natural English that non-native speakers can follow, in
 
 ## Build and Test Commands
 
-Source contributors need Go (`go.mod` names the release), Node.js and pnpm (`.mise.toml` pins both), and `python3`.
+Source contributors need Go (`go.mod` names the release) and mise, which installs the Node.js, pnpm, Python, uv, and jq
+versions that `.mise.toml` pins.
 
 ```text
 pnpm install --frozen-lockfile     # locked tooling and Git hooks

@@ -57,7 +57,10 @@ jobs:
       # Retires the bundled npm and npx, which the pnpm lockfile does not cover, before the
       # frozen install. Directly after provisioning, so no step can run between them (rule 4).
       - name: Retire bundled npm from managed Node
-        run: python3 -I -B scripts/retire-ci-node-npm.py "$(command -v mise)"
+        # NODE_OPTIONS is cleared, so no preloaded code runs before the script; python3 -I gave the same isolation.
+        env:
+          NODE_OPTIONS: ""
+        run: node scripts/retire-ci-node-npm.mjs "$(command -v mise)"
       - run: pnpm install --frozen-lockfile --ignore-scripts
       - name: Run the release gate under synthetic load
         env:
