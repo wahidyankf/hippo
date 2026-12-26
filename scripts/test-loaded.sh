@@ -2,7 +2,7 @@
 set -eu
 
 root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
-cd "$root"
+cd "${root}"
 
 # HIPPO exists for hosts under contention, so its own gate has to run on one.
 # Every flake this suite has produced was a constant chosen against an idle
@@ -28,9 +28,9 @@ load_pids=""
 # Reclaim the load on every exit path. A leaked busy loop outlives the job and
 # silently poisons every later measurement taken on the same host.
 cleanup() {
-	if [ -n "$load_pids" ]; then
+	if [ -n "${load_pids}" ]; then
 		# shellcheck disable=SC2086 # The list is shell-generated pids, split on purpose.
-		kill $load_pids 2>/dev/null || true
+		kill ${load_pids} 2>/dev/null || true
 	fi
 }
 
@@ -40,9 +40,9 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 
 worker=0
-while [ "$worker" -lt "$workers" ]; do
+while [ "${worker}" -lt "${workers}" ]; do
 	(while :; do :; done) &
-	load_pids="$load_pids $!"
+	load_pids="${load_pids} $!"
 	worker=$((worker + 1))
 done
 
@@ -50,19 +50,19 @@ done
 # Under this much contention the unit and integration suites legitimately need
 # longer, and a timeout panic says nothing about the code. Raise it through
 # GOFLAGS so the shared release gate stays exactly as CI runs it elsewhere.
-GOFLAGS="${GOFLAGS:+$GOFLAGS }-timeout=${HIPPO_LOAD_TEST_TIMEOUT:-60m}"
+GOFLAGS="${GOFLAGS:+${GOFLAGS} }-timeout=${HIPPO_LOAD_TEST_TIMEOUT:-60m}"
 export GOFLAGS
 
 # With at least one busy worker per core, CPU never falls under any profile
 # ceiling, so a guarded child can never clear admission on this host. The
 # end-to-end fixtures that start one read this flag and accept only HIPPO's
 # documented deferral, which is the product working rather than a finding.
-if [ "$workers" -ge "$cores" ]; then
+if [ "${workers}" -ge "${cores}" ]; then
 	HIPPO_LOAD_SATURATED=1
 	export HIPPO_LOAD_SATURATED
 fi
 
-echo "running the release gate against $workers busy workers on $cores cores"
+echo "running the release gate against ${workers} busy workers on ${cores} cores"
 ./scripts/test-quick.sh
 ./scripts/test-integration.sh
 ./tests/e2e/run.sh

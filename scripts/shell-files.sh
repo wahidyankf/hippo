@@ -7,8 +7,8 @@
 set -eu
 
 repo_root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
-cd "$repo_root"
+cd "${repo_root}"
 
 tracked=$(git ls-files -- '*.sh')
-printf '%s\n' "$tracked" hippo rhino \
+printf '%s\n' "${tracked}" hippo rhino \
 	.husky/commit-msg .husky/pre-commit .husky/pre-push | LC_ALL=C sort -u

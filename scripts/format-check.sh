@@ -2,7 +2,7 @@
 set -eu
 
 root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
-cd "$root"
+cd "${root}"
 
 # CI checks the same Go formatter pair used by pre-commit without rewriting the
 # worktree. Shell files come from the one list the shell-lint gate analyses, so
@@ -12,9 +12,9 @@ go tool golangci-lint fmt --diff
 shell_files=$(./scripts/shell-files.sh)
 set --
 while IFS= read -r file; do
-	set -- "$@" "$file"
+	set -- "$@" "${file}"
 done <<EOF
-$shell_files
+${shell_files}
 EOF
 go tool shfmt -d -- "$@"
 pnpm exec oxfmt --check .

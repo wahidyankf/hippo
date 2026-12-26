@@ -4,5 +4,5 @@
 set -eu
 
 root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
-cd "$root"
-exec "$root/node_modules/.bin/markdownlint-cli2"
+cd "${root}"
+exec "${root}/node_modules/.bin/markdownlint-cli2"
