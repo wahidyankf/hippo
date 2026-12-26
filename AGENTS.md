@@ -36,8 +36,8 @@ directly, never under `./hippo run`. In other repositories the guard is never by
 `repo-config.yml` is the one gate registry. The husky hooks and CI dispatch it through `./rhino gate run`; when a gate
 changes, keep the `--entry` selections in `.github/workflows/` aligned. `pre-commit` formats staged files and refuses
 protected or machine-local paths, and `pre-push` runs only the leak scan. The pull-request surface runs the quick and
-integration suites, formatting, shell and JavaScript checks, and the repository checks. The `main` surface also runs the
-end-to-end suites and the vulnerability scan.
+integration suites, formatting, shell and JavaScript checks, the repository checks, and the vulnerability scan. The
+`main` surface also runs the end-to-end suites.
 
 ## Specifications and Testing
 
@@ -52,9 +52,9 @@ end-to-end suites and the vulnerability scan.
 ## Documents
 
 `README.md`, `docs/` (Diátaxis), and `CHANGELOG.md` never contradict `specs/`; update them in the change that alters
-what they describe. Plans are working records under [plans/](plans/README.md), never architecture. Keep Markdown within
-120 columns, keep every internal link resolving, draw diagrams as Mermaid that flows top to bottom with `accTitle` and
-`accDescr`, and keep this file within 1000 words.
+what they describe. Project Plans live outside this repository. Keep Markdown within 120 columns, keep every internal
+link resolving, draw diagrams as Mermaid that flows top to bottom with `accTitle` and `accDescr`, and keep this file
+within 1000 words.
 
 ## Safety Rules
 
@@ -84,7 +84,7 @@ what they describe. Plans are working records under [plans/](plans/README.md), n
 
 Every merge needs all of these:
 
-- The `Quality gate` check is green on the current head, after the pull request left draft.
+- The `quality-gate` check is green on the current head, after the pull request left draft.
 - The branch is up to date with `main`, and every review conversation is resolved.
 - The leak review of that head passed, and the merge is authorized.
 - An agent merges only a pull request that has been ready for review for at least 30 minutes. Only the owner waives
@@ -93,7 +93,7 @@ Every merge needs all of these:
 Squash, with `gh pr merge <number> --squash --match-head-commit <head>`.
 
 **Pipeline outage:** a run that is missing, cancelled, or failing because the CI service itself is down is not a pass.
-`Quality gate` is a required check, so check the service status, record what you saw, wait, and rerun; never bypass it.
+`quality-gate` is a required check, so check the service status, record what you saw, wait, and rerun; never bypass it.
 A failure that persists across unrelated changes is a defect to fix, not an outage.
 
 ## Releases

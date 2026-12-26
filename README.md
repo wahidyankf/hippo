@@ -3,7 +3,7 @@
 **Host Infrastructure Pressure & Process Orchestrator** — stop several repositories from thrashing one developer
 machine.
 
-[![Quality gate][ci-badge]](https://github.com/wahidyankf/hippo/actions/workflows/pr-quality-gate.yml)
+[![quality-gate][ci-badge]](https://github.com/wahidyankf/hippo/actions/workflows/pr-quality-gate.yml)
 [![Release][release-badge]](https://github.com/wahidyankf/hippo/releases)
 [![Go](https://img.shields.io/badge/go-1.27.5-00ADD8)](https://go.dev/)
 [![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20Linux-lightgrey)](#-install)
@@ -204,7 +204,7 @@ pnpm run test:e2e               # end-to-end suites
 
 Only `main` persists. Work reaches it through a pull request from a branch at `{repository location}/worktrees/<task>`;
 sibling `*-worktrees` directories are forbidden. Direct pushes are refused for every actor. The required check,
-`Quality gate`, is defined in `.github/workflows/`.
+`quality-gate`, is defined in `.github/workflows/`.
 
 ShellCheck and documentation gates are in neither script: they run under [RHINO](https://github.com/wahidyankf/rhino) on
 pull request, while pre-push runs only the leak scan. RHINO is pinned in `rhino.lock`, and `repo-config.yml` declares

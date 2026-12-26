@@ -60,7 +60,6 @@ policies:
     internal-link:
       exclude-sources:
         - "specs/fixtures/**"
-        - "plans/done/**"
     mermaid:
       authoring-rule: rendered
       node-label-graphemes: 32
@@ -94,7 +93,6 @@ policies:
         - "#000000"
         - "#FFFFFF"
       exclude:
-        - "plans/done/**"
         - ".git/**"
         - "**/worktrees/**"
         - "**/node_modules/**"
@@ -102,6 +100,26 @@ policies:
         - "**/coverage/**"
         - "**/playwright-report/**"
         - "**/test-results/**"
+    frontmatter:
+      surfaces:
+        - { glob: "**/*.md", require: [], forbid: [updated, created] }
+    heading-hierarchy:
+      surfaces:
+        - { glob: "**/*.md" }
+      single-h1: true
+      max-level-jump: 1
+    readme-index:
+      trees:
+        - { path: cmd, require-direct-children: true }
+        - { path: docs, require-direct-children: true }
+        - { path: internal, require-direct-children: true }
+        - { path: scripts, require-direct-children: true }
+        - { path: specs, require-direct-children: true }
+        - { path: tests, require-direct-children: true }
+    naming:
+      surfaces:
+        - { glob: "**/*.md", style: kebab-case }
+      exempt: ["**/README.md", "AGENTS.md", "CHANGELOG.md", "specs/fixtures/**"]
   governance:
     word-budget:
       count: letters-and-digits
@@ -110,7 +128,6 @@ policies:
         - { glob: "README.md", fail: 1600, warn: 1400 }
     directory-map:
       trees:
-        - { path: plans }
         - { path: specs/behaviours }
   behaviour:
     corpus:
@@ -301,6 +318,44 @@ gates:
       run-on:
         pull-request:
           reason: "C6: a check outside the local hooks' allowed lists runs at pull-request only."
+    - id: frontmatter
+      type: check
+      command:
+        executable: ./rhino
+        args: [{ literal: md }, { literal: frontmatter }, { literal: validate }]
+      run-on:
+        pull-request:
+          reason: "C6: a check outside the local hooks' allowed lists runs at pull-request only."
+    - id: heading-hierarchy
+      type: check
+      command:
+        executable: ./rhino
+        args:
+          [
+            { literal: md },
+            { literal: heading-hierarchy },
+            { literal: validate },
+          ]
+      run-on:
+        pull-request:
+          reason: "C6: a check outside the local hooks' allowed lists runs at pull-request only."
+    - id: naming
+      type: check
+      command:
+        executable: ./rhino
+        args: [{ literal: md }, { literal: naming }, { literal: validate }]
+      run-on:
+        pull-request:
+          reason: "C6: a check outside the local hooks' allowed lists runs at pull-request only."
+    - id: readme-index
+      type: check
+      command:
+        executable: ./rhino
+        args:
+          [{ literal: md }, { literal: readme-index }, { literal: validate }]
+      run-on:
+        pull-request:
+          reason: "C6: a check outside the local hooks' allowed lists runs at pull-request only."
     - id: internal-links
       type: check
       command:
@@ -478,8 +533,10 @@ gates:
         executable: go
         args: [{ literal: tool }, { literal: govulncheck }, { literal: ./... }]
       run-on:
+        pull-request:
+          reason: "C6: a known vulnerability in a called dependency is refused before merge, not only after it."
         main:
-          reason: "The vulnerability database is fetched over the network, so the scan runs on main rather than in the offline pull-request gate."
+          reason: "The main surface reruns the vulnerability scan on each merged commit, against the current database."
 
 extensions:
   software-development:

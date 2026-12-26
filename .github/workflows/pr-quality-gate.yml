@@ -133,7 +133,7 @@ jobs:
   # Every other pull-request entry: the public-safety screens, the commit and
   # message checks, the formatter replays, the repository documents, the hook
   # transport tests, the architecture and contract suites,
-  # the artifact checks, and the wiring rules.
+  # the artifact checks, the wiring rules, and the vulnerability scan.
   pull-request-checks:
     name: Pull-request checks
     runs-on: ubuntu-24.04
@@ -185,12 +185,14 @@ jobs:
             --entry commit-message --entry shell-lint \
             --entry markdown-line-length \
             --entry repo-config --entry word-budget \
-            --entry directory-map --entry internal-links \
+            --entry directory-map --entry frontmatter --entry heading-hierarchy \
+            --entry naming --entry readme-index --entry internal-links \
             --entry mermaid --entry worktree-layout --entry format-check \
             --entry js-lint --entry js-typecheck --entry js-audit --entry js-toolchain \
             --entry js-toolchain-tests --entry format-staged-tests \
             --entry hook-transport-tests --entry architecture-tests \
             --entry contract-tests --entry artifact-tests --entry gate-wiring \
+            --entry vuln-scan \
             --base "${BASE_SHA}" --head "${HEAD_SHA}"
 
   # The pinned RHINO release, verified on a clean runner. Narrower than the rest
@@ -260,7 +262,7 @@ jobs:
       checksums: ${{ steps.inventory.outputs.checksums }}
 
   quality-gate:
-    name: Quality gate
+    name: quality-gate
     # The single required status check. Branch protection names one context, so
     # adding or splitting a job above never means editing the ruleset -- and a
     # job that is added but forgotten here still cannot pass unnoticed, because

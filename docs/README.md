@@ -8,19 +8,19 @@ build and test on one machine without thrashing it.
 New to HIPPO? [Guard your first command](./tutorials/guard-your-first-command.md) takes about five minutes and ends with
 a real command running under supervision.
 
-Already know what you want to do? Jump to the [how-to guides](./how-to/README.md).
+Already know what you want to do? Jump to the [how-to guides](./how-to/).
 
 ## Find the right kind of help
 
 This documentation follows the [Diátaxis framework](https://diataxis.fr/), so you can pick material that matches the
 question you have right now.
 
-| Section                                | Use it when                                          |
-| -------------------------------------- | ---------------------------------------------------- |
-| [Tutorials](./tutorials/README.md)     | You are new and want to learn by doing               |
-| [How-to guides](./how-to/README.md)    | You have a specific goal and need the steps          |
-| [Reference](./reference/README.md)     | You need an exact flag, exit code, field, or default |
-| [Explanation](./explanation/README.md) | You want to understand why HIPPO is built this way   |
+| Section                       | Use it when                                          |
+| ----------------------------- | ---------------------------------------------------- |
+| [Tutorials](./tutorials/)     | You are new and want to learn by doing               |
+| [How-to guides](./how-to/)    | You have a specific goal and need the steps          |
+| [Reference](./reference/)     | You need an exact flag, exit code, field, or default |
+| [Explanation](./explanation/) | You want to understand why HIPPO is built this way   |
 
 The distinction that matters most: a **tutorial** teaches you something you did not know how to want, while a **how-to
 guide** helps you do something you already decided to do. If a page feels like the wrong shape for your question, the

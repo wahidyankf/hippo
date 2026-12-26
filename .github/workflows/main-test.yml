@@ -8,9 +8,9 @@ name: Main Test
 # before any release is cut, and the release workflow refuses a commit that has
 # no passing run.
 #
-# The main surface holds the entries that must not run per pull request: the
-# quick gate, the integration suites, the end-to-end suites, and the
-# vulnerability scan (HI-1). The pull-request gate keeps everything else.
+# The main surface holds the end-to-end suites, which never run per pull
+# request. It also reruns the quick gate, the integration suites, and the
+# vulnerability scan (HI-1) on each merged commit.
 on:
   push:
     branches: [main]
