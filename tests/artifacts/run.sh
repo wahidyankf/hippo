@@ -6,7 +6,7 @@ cd "${repo_root}"
 
 # Private configuration and generated state must be ignored at their exact
 # repository-relative locations.
-for ignored in hippo.local.json .env .env.local .cache/example dist/example coverage/example local-tmp/example generated-reports/example node_modules/example .husky/_/example .commandcode/taste/example .commandcode/settings.local.json; do
+for ignored in hippo.local.json .env .env.local .cache/example dist/example coverage/example local-tmp/example generated-reports/example node_modules/example .venv/example .husky/_/example .commandcode/taste/example .commandcode/settings.local.json; do
 	git check-ignore --quiet "${ignored}"
 done
 
@@ -44,13 +44,20 @@ if [ -n "${tracked_local}" ]; then
 fi
 
 # Conversely, source, specs, examples, and enforcement must remain publishable.
-for tracked in go.mod go.sum package.json pnpm-lock.yaml pnpm-workspace.yaml hippo hippo.local.json.example .husky/commit-msg .husky/pre-commit .husky/pre-push specs/behaviours/README.md scripts/format-check.sh scripts/test-integration.sh scripts/test-quick.sh scripts/build-release.sh; do
+for tracked in go.mod go.sum package.json pnpm-lock.yaml pnpm-workspace.yaml pyproject.toml uv.lock .semgrepignore hippo hippo.local.json.example .husky/commit-msg .husky/pre-commit .husky/pre-push specs/behaviours/README.md scripts/format-check.sh scripts/pip-audit.sh scripts/test-integration.sh scripts/test-quick.sh scripts/build-release.sh; do
 	git check-ignore --quiet "${tracked}" && {
 		echo "${tracked} must remain committable" >&2
 		exit 1
 	}
 	test -f "${tracked}"
 done
+
+# The Python tools run on the interpreter that .mise.toml pins, so pyproject.toml must require that exact release.
+python_pin=$(sed -n 's/^python = "\(.*\)"$/\1/p' .mise.toml)
+grep -qxF "requires-python = \"==${python_pin}\"" pyproject.toml || {
+	echo "pyproject.toml must require the Python release .mise.toml pins (${python_pin})" >&2
+	exit 1
+}
 
 # Version-four coordination, terminal, conformance, and release-hardening
 # surfaces are explicit repository artifacts rather than incidental files.

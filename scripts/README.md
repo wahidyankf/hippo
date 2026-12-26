@@ -25,8 +25,10 @@ screen with its own test suite.
 - [format-check.sh](format-check.sh) — runs the Go formatter pair in check-only mode, without rewriting the worktree.
 - [format-staged.sh](format-staged.sh) — formats exactly the paths that Rhino selects.
 - [format-staged.test.sh](format-staged.test.sh) — regression tests for staged formatting.
+- [pip-audit.sh](pip-audit.sh) — audits the hashes of the locked Python tools against the advisory database.
 - [public-safety/](public-safety/) — the outbound screen for published text, names, and content.
 - [release-archive/](release-archive/) — a Go program that writes one reproducible release archive.
+- [security-scanners/](security-scanners/) — the local Semgrep rules and their rule tests.
 - [retire-ci-node-npm.mjs](retire-ci-node-npm.mjs) — removes the bundled npm from the CI Node image before the frozen
   install.
 - [shell-files.sh](shell-files.sh) — prints the one list of shell files that the formatter and the analyser share.

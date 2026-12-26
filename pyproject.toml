@@ -1,0 +1,20 @@
+# The pinned Python tools behind the repository's dependency audit and static scan: pip-audit and Semgrep.
+# Every gate runs them as `uv run --locked <tool>` from the repository root.
+[project]
+name = "hippo-tools"
+version = "0.0.0"
+description = "Pinned dependency-audit and static-scan tools for HIPPO's gates."
+requires-python = "==3.14.11"
+dependencies = []
+
+[dependency-groups]
+dev = ["pip-audit==2.10.1", "semgrep==1.189.0"]
+
+[tool.uv]
+# Tools only: the project is never built or installed as a package.
+package = false
+# Resolve only releases uploaded before this fixed cutoff, which is fourteen days before the 2026-12-27 pin review.
+exclude-newer = "2026-12-13T00:00:00Z"
+# Resolver overrides. semgrep 1.189.0 pins mcp to 1.29.0 and bounds wcmatch below 9, and pip-audit reports advisories in both.
+# mcp 1.30.0 (uploaded 2026-09-07) and wcmatch 13.0 (uploaded 2026-12-01) carry the fixes.
+override-dependencies = ["mcp==1.30.0", "wcmatch==13.0.0"]

@@ -139,7 +139,8 @@ jobs:
   # Every other pull-request entry: the public-safety screens, the commit and
   # message checks, the formatter replays, the repository documents, the hook
   # transport tests, the architecture and contract suites,
-  # the artifact checks, the wiring rules, and the vulnerability scan.
+  # the artifact checks, the wiring rules, the vulnerability scan, and the
+  # Python dependency audit with the Semgrep scans.
   pull-request-checks:
     name: Pull-request checks
     runs-on: ubuntu-24.04
@@ -180,6 +181,10 @@ jobs:
 
       - run: pnpm install --frozen-lockfile --ignore-scripts
 
+      # The locked Python tools (pip-audit, Semgrep) come from uv.lock; uv is the version .mise.toml pins.
+      - name: Sync the locked Python tools
+        run: uv sync --locked
+
       - name: Run the pull-request checks
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
@@ -202,7 +207,8 @@ jobs:
             --entry format-staged-tests \
             --entry hook-transport-tests --entry architecture-tests \
             --entry contract-tests --entry artifact-tests --entry gate-wiring \
-            --entry vuln-scan \
+            --entry vuln-scan --entry pip-audit --entry semgrep \
+            --entry semgrep-rule-tests \
             --base "${BASE_SHA}" --head "${HEAD_SHA}"
 
   # The pinned RHINO release, verified on a clean runner. Narrower than the rest

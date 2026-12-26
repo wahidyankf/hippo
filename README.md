@@ -201,6 +201,7 @@ pnpm install --frozen-lockfile  # installs locked tooling and Git hooks
 pnpm run test:quick             # lint (type-aware), unit tests, coverage, behavior adapters
 pnpm run test:integration       # integration suites
 pnpm run test:e2e               # end-to-end suites
+uv sync --locked                # Python audit and scan tools (pip-audit, Semgrep)
 ```
 
 Only `main` persists. Work reaches it through a pull request from a branch at `{repository location}/worktrees/<task>`;

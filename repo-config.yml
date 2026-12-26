@@ -16,6 +16,7 @@ scan:
     - local-tmp
     - generated-reports
     - worktrees
+    - .venv
 
 # Where this machine's own agent context lives. The file is never committed.
 context:
@@ -563,6 +564,54 @@ gates:
           reason: "C6: a known vulnerability in a called dependency is refused before merge, not only after it."
         main:
           reason: "The main surface reruns the vulnerability scan on each merged commit, against the current database."
+
+    - id: pip-audit
+      type: check
+      command:
+        executable: sh
+        args: [{ literal: scripts/pip-audit.sh }]
+      run-on:
+        pull-request:
+          reason: "Blocking dependency audit of every locked Python tool pin against the advisory database."
+    - id: semgrep
+      type: check
+      command:
+        executable: uv
+        args:
+          [
+            { literal: run },
+            { literal: --locked },
+            { literal: semgrep },
+            { literal: scan },
+            { literal: --config },
+            { literal: scripts/security-scanners/semgrep/rules },
+            { literal: --error },
+            { literal: --metrics=off },
+            { literal: --disable-version-check },
+            { literal: . },
+          ]
+      run-on:
+        pull-request:
+          reason: "Static scan of the JavaScript and TypeScript sources with the local rules; any finding fails the gate."
+    - id: semgrep-rule-tests
+      type: check
+      command:
+        executable: uv
+        args:
+          [
+            { literal: run },
+            { literal: --locked },
+            { literal: semgrep },
+            { literal: --test },
+            { literal: --metrics=off },
+            { literal: --disable-version-check },
+            { literal: --config },
+            { literal: scripts/security-scanners/semgrep/rules },
+            { literal: scripts/security-scanners/semgrep/tests },
+          ]
+      run-on:
+        pull-request:
+          reason: "Each Semgrep rule matches its ruleid lines and none of its ok lines."
 
 extensions:
   software-development:

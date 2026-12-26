@@ -1,8 +1,8 @@
 # HIPPO: agent instructions
 
 HIPPO is a Go CLI that admits, supervises, and sheds local compute work, so that independent work on one machine shares
-it instead of fighting for it. See [README.md](README.md) for the public description. It is one of eight `ose-projects`
-repositories, a navigation label only; see [related repositories](docs/README.md#project-context).
+it instead of fighting for it. See [README.md](README.md). It is one of eight `ose-projects` repositories, a navigation
+label only; see [related repositories](docs/README.md#project-context).
 
 Write clear, simple, and natural English that non-native speakers can follow, including in replies.
 
@@ -23,6 +23,7 @@ versions that `.mise.toml` pins.
 
 ```text
 pnpm install --frozen-lockfile     # locked tooling and Git hooks
+uv sync --locked                   # scan tools
 pnpm run test:quick                # vet, strict lint, NilAway, unit tests with -race, 99% coverage
 pnpm run test:integration          # integration suites
 pnpm run test:e2e                  # end-to-end suites
@@ -31,14 +32,14 @@ pnpm run format:check              # formatters, check only
 ./rhino gate run --surface pull-request --base "$(git merge-base origin/main HEAD)" --head HEAD
 ```
 
-**HIPPO cannot guard HIPPO.** The wrapper here builds this tool from the working tree, so run hooks, tests, and gates
+**HIPPO cannot guard HIPPO.** The wrapper builds this tool from the working tree, so run hooks, tests, and gates
 directly, never under `./hippo run`. In other repositories the guard is never bypassed.
 
 `repo-config.yml` is the one gate registry. The husky hooks and CI dispatch it through `./rhino gate run`; when a gate
 changes, keep the `--entry` selections in `.github/workflows/` aligned. `pre-commit` formats staged files and refuses
 protected or machine-local paths, and `pre-push` runs only the leak scan. The pull-request surface runs the quick and
-integration suites, formatting, shell and JavaScript checks, the repository checks, and the vulnerability scan. The
-`main` surface also runs the end-to-end suites.
+integration suites, formatting, shell and JavaScript checks, the repository checks, and the vulnerability, dependency,
+and Semgrep scans. The `main` surface also runs the end-to-end suites.
 
 ## Specifications and Testing
 
@@ -76,8 +77,7 @@ within 1000 words.
 - Every change starts in a task worktree at `worktrees/<task>`, never in a sibling directory, from a fetched
   `origin/main`. Run `pnpm install --frozen-lockfile` there first, so its hooks are active. Keep history linear.
 - Commit thematically with Conventional Commits.
-- Open one pull request per delivery boundary, as a draft, with a body that says what changed, why, and how it was
-  proved.
+- Open one pull request per delivery boundary, as a draft, with a body stating what changed, why, and how it was proved.
 - Before every push and merge, a leak review of the exact head runs from a command center, such as `ose-private`. A
   review of an older head does not count.
 

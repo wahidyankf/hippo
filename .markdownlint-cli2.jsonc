@@ -17,6 +17,7 @@
   "globs": ["**/*.md"],
   "ignores": [
     "**/node_modules/**",
+    "**/.venv/**",
     ".cache/**",
     "coverage/**",
     "dist/**",
