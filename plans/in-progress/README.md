@@ -5,7 +5,7 @@ log are kept true to what has actually happened, as it happens. A checklist reco
 checklist; it was a summary written afterwards.
 
 Work starts by moving one folder out of [`../backlog/`](../backlog/README.md) without renaming it, and proceeds under
-[plan execution](../../repo-governance/workflows/plan/plan-execution.md).
+[plan execution][at-594afdc-plan-execution].
 
 Work finishes only when every required outcome, acceptance condition, verification, learning, and triggered conditional
 has been reconciled against the record. A recovery task that never fired is given a dated, evidenced `Not triggered`
@@ -16,3 +16,6 @@ that already exists, with both stage indexes updated in that one change.
 ## Directory Map
 
 This stage holds no plan folder, so this README has no siblings to map.
+
+[at-594afdc-plan-execution]:
+  https://github.com/wahidyankf/hippo/blob/594afdc2e905cf07e2806a0da7695fc0f7743e9e/repo-governance/workflows/plan/plan-execution.md

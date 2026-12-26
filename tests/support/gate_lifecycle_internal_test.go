@@ -40,8 +40,7 @@ func TestFullGateRunsAfterMergeNotOnPullRequests(t *testing.T) {
 }
 
 // TestStableLifecycleWiringIsComplete covers the removed scenario "Stable lifecycle wiring is complete". The hooks and
-// the pull-request caller dispatch only closed v0.4 surfaces, the declared runners keep every owned policy validator,
-// and the harness declaration owns three non-overlapping projections.
+// the pull-request caller dispatch only closed v0.4 surfaces, and the declared runners keep every owned policy validator.
 func TestStableLifecycleWiringIsComplete(t *testing.T) {
 	t.Parallel()
 
@@ -52,6 +51,5 @@ func TestStableLifecycleWiringIsComplete(t *testing.T) {
 	runWiringChecks(t, []wiringCheck{
 		{"the hooks and pull request caller dispatch only closed v0.4 surfaces", driver.requireSharedDocumentationCheck},
 		{"the declared main and pull request runners retain every owned policy validator", driver.requirePinnedValidatorsRun},
-		{"the harness declaration owns non-overlapping Claude Codex and OpenCode projections", driver.requireThreeHarnessProfiles},
 	})
 }

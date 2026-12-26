@@ -1,111 +1,105 @@
-# HIPPO Contributor Rules
+# HIPPO: agent instructions
 
-This file indexes the rules in [`repo-governance/`](repo-governance/README.md); it states none.
+HIPPO is a Go CLI that admits, supervises, and sheds local compute work, so that independent work on one machine shares
+it instead of fighting for it. See [README.md](README.md) for the public description. It is one of eight `ose-projects`
+repositories, a navigation label only; see [related repositories](docs/README.md#project-context).
 
-Follow [Language](repo-governance/conventions/language.md) for artifacts and English replies.
-
-Start with the [vision](repo-governance/vision/README.md) and [related repositories](docs/README.md#project-context).
+Write clear, simple, and natural English that non-native speakers can follow, including in replies.
 
 ## The Product
 
-HIPPO holds no defaults about the work it guards:
-[repository independence](repo-governance/principles/repository-independence.md).
+- HIPPO holds no defaults about the work it guards: no default command, directory, or framework special case. A caller
+  supplies what is needed, and HIPPO refuses without it rather than estimating.
+- The public contract is the exit statuses, the `hippo.area.reason` error codes, the evidence readers, configuration
+  compatibility, and the command surface. None changes without the owner's authorization. A breaking change lands with
+  its specification, documentation, and changelog in one pull request.
+- Other repositories run pinned HIPPO releases through their `./hippo` bootstrap. A released tag is never rebuilt,
+  replaced, or moved.
 
-Exit statuses, `hippo.area.reason` error codes, evidence readers, and configuration compatibility are the
-[public contract](repo-governance/development/public-contract.md); none moves without authorization.
+## Build and Test Commands
 
-## Plans
+Source contributors need Go (`go.mod` names the release), Node.js and pnpm (`.mise.toml` pins both), and `python3`.
 
-Plans are working records under [`plans/`](plans/README.md), never architecture: the
-[plans convention](repo-governance/conventions/plans.md), its
-[local rules](repo-governance/conventions/plan-lifecycle.md), and
-[specification changes](repo-governance/conventions/plan-specification-changes.md).
+```text
+pnpm install --frozen-lockfile     # locked tooling and Git hooks
+pnpm run test:quick                # vet, strict lint, NilAway, unit tests with -race, 99% coverage
+pnpm run test:integration          # integration suites
+pnpm run test:e2e                  # end-to-end suites
+pnpm run test:behaviour:coverage   # behaviour coverage, static
+pnpm run format:check              # formatters, check only
+./rhino gate run --surface pull-request --base "$(git merge-base origin/main HEAD)" --head HEAD
+```
 
-Every workflow, skill, and agent that grooms, writes, executes, or reviews a plan:
-[planning capabilities](repo-governance/development/planning-capabilities.md).
+**HIPPO cannot guard HIPPO.** The wrapper here builds this tool from the working tree, so run hooks, tests, and gates
+directly, never under `./hippo run`. In other repositories the guard is never bypassed.
 
-## Specifications
+`repo-config.yml` is the one gate registry. The husky hooks and CI dispatch it through `./rhino gate run`; when a gate
+changes, keep the `--entry` selections in `.github/workflows/` aligned. `pre-commit` formats staged files and refuses
+protected or machine-local paths, and `pre-push` runs only the leak scan. The pull-request surface runs the quick and
+integration suites, formatting, shell and JavaScript checks, and the repository checks. The `main` surface also runs the
+end-to-end suites and the vulnerability scan.
 
-`specs/` is canonical. Assess it before every change and write behaviour there first:
-[specification maintenance](repo-governance/development/specification-maintenance.md). Keep the C4 model as-built:
-[architecture specifications](repo-governance/development/architecture-specifications.md).
+## Specifications and Testing
 
-`README.md`, `docs/`, and `CHANGELOG.md` follow Diátaxis and may not contradict `specs/`:
-[documentation architecture](repo-governance/conventions/documentation-architecture.md). Every change that alters what a
-document describes runs [docs propagation](repo-governance/workflows/quality/docs-propagation.md).
+- `specs/` is canonical. Before every change, assess `specs/behaviours/` and `specs/architecture.md`, record a verified
+  no-op, and write behaviour there first.
+- Work test-first: see the test fail, make it pass, then refactor. Keep the evidence for the pull-request body.
+- One corpus runs at the unit, integration, and end-to-end boundaries. There is no unit exemption; an integration or
+  end-to-end exemption names the concrete boundary and why the scenario cannot run there.
+- Unit coverage stays at or above 99%. Never lower a floor, skip a check, or add a lint exclusion without its reason.
+- A fixture that the code ages against a clock takes its dates from that clock, never from a fixed calendar date.
 
-## Testing
+## Documents
 
-One corpus, three executing boundaries:
-[behaviour-driven development](repo-governance/development/behaviour-driven-development.md), with the outermost one in
-[end-to-end testing](repo-governance/development/end-to-end-testing.md).
+`README.md`, `docs/` (Diátaxis), and `CHANGELOG.md` never contradict `specs/`; update them in the change that alters
+what they describe. Plans are working records under [plans/](plans/README.md), never architecture. Keep Markdown within
+120 columns, keep every internal link resolving, draw diagrams as Mermaid that flows top to bottom with `accTitle` and
+`accDescr`, and keep this file within 1000 words.
 
-Red, green, refactor, with evidence of each:
-[test-driven development](repo-governance/development/test-driven-development.md) and
-[the cycle](repo-governance/workflows/quality/red-green-refactor.md). A changed scenario or binding needs
-[a manual review](repo-governance/workflows/quality/gherkin-implementation-review.md).
+## Safety Rules
 
-What runs and where: [quality gates](repo-governance/development/quality-gates.md). What must pass before a change is
-done: [software quality enforcement](repo-governance/development/software-quality-enforcement.md).
+- This repository is public. Never commit or publish credentials, host names, IP addresses, device names, local paths,
+  private infrastructure values, real host evidence, or private repository identifiers. The one exception is the name
+  and URL of `ose-private`. Use obviously synthetic values in fixtures and documents.
+- Screen pull-request and release text before posting it, with `scripts/public-safety/outbound-preflight.sh`. Only exit
+  `0` publishes.
+- Never open `.env*` files (except `.env.example`), files under `secrets/` or `credentials/`, private keys,
+  `agent-context.local.yml`, or `repo-config.local.yml`.
+- Never connect to a production data store.
+- Never bypass a hook or a gate, and never use `--no-verify`.
+- Never force push, reset, or delete an unlanded branch or a stash without the owner's approval for that one command.
 
-## Change Discipline
+## Delivery
 
-[Minimal sufficiency](repo-governance/principles/minimal-sufficiency.md) governs the size of a change;
-[code clarity](repo-governance/development/code-clarity.md) governs its shape;
-[dependency selection](repo-governance/development/dependency-selection.md) governs its dependencies.
+- Commit or push only when the owner asked for it or an approved plan step says so.
+- Every change starts in a task worktree at `worktrees/<task>`, never in a sibling directory, from a fetched
+  `origin/main`. Run `pnpm install --frozen-lockfile` there first, so its hooks are active. Keep history linear.
+- Commit thematically with Conventional Commits.
+- Open one pull request per delivery boundary, as a draft, with a body that says what changed, why, and how it was
+  proved.
+- Before every push and merge, a leak review of the exact head runs from a command center, such as `ose-private`. A
+  review of an older head does not count.
 
-Go and shell stack standards, and every local deviation: the
-[repository adapter](repo-governance/development/quality/stacks/repository-adapter.md).
+### Merge
 
-Coding work, including configuration and trivial edits: [SWE delegation](repo-governance/conventions/swe-delegation.md).
+Every merge needs all of these:
 
-A pinned RHINO or FERRET defect: [upstream tool defects](repo-governance/development/upstream-tool-defects.md).
+- The `Quality gate` check is green on the current head, after the pull request left draft.
+- The branch is up to date with `main`, and every review conversation is resolved.
+- The leak review of that head passed, and the merge is authorized.
+- An agent merges only a pull request that has been ready for review for at least 30 minutes. Only the owner waives
+  this, for one named pull request.
 
-HIPPO cannot guard HIPPO: [resource-aware development](repo-governance/development/resource-aware-development.md).
+Squash, with `gh pr merge <number> --squash --match-head-commit <head>`.
 
-## Version Control
+**Pipeline outage:** a run that is missing, cancelled, or failing because the CI service itself is down is not a pass.
+`Quality gate` is a required check, so check the service status, record what you saw, wait, and rerun; never bypass it.
+A failure that persists across unrelated changes is a defect to fix, not an outage.
 
-Only `main` persists. Work reaches it through
-[worktree to pull request](repo-governance/workflows/maintenance/worktree-to-pull-request.md), under the
-[integration path](repo-governance/conventions/integration-path.md), from `{repository location}/worktrees/<task>`—never
-a sibling `*-worktrees/` path—per [worktree location](repo-governance/conventions/worktree-location.md).
+## Releases
 
-[Thematic commits](repo-governance/conventions/thematic-commits.md), one
-[delivery boundary](repo-governance/conventions/pull-request-boundaries.md) per pull request, a
-[body](repo-governance/conventions/pull-request-body.md) a reviewer can use, and
-[merge preconditions](repo-governance/conventions/pull-request-merge.md) that hold every time.
-
-Committing and pushing need [authorization](repo-governance/conventions/commit-authorization.md). Never commit what
-[data safety](repo-governance/conventions/public-repository-data-safety.md) prohibits. A
-[leak review](repo-governance/workflows/quality/pr-leak-review.md) by the `leak-reviewer` agent precedes every push and
-merge. Follow [push hooks](repo-governance/conventions/push-hook-verification.md). Never destroy work or history without
-[approval for that one command](repo-governance/conventions/no-destructive-git-operations.md), except bounded
-[sync](repo-governance/conventions/no-destructive-git-operations/001-authorized-task-branch-sync.md) of an owned task
-branch. Keep the [working tree](repo-governance/conventions/working-tree.md) clean; poll GitHub
-[no faster than three minutes](repo-governance/conventions/github-polling.md).
-
-Releases: [release cut](repo-governance/workflows/maintenance/release-cut.md).
-
-## Harnesses
-
-One canonical instruction body, expressed per harness:
-[coding harness contract](repo-governance/conventions/coding-harness-contract.md). Agent adapters are generated on each
-machine; if they are missing, run `./rhino harness adapters generate --local`. Changing it follows
-[the change workflow](repo-governance/workflows/quality/harness-propagation.md) and
-[parity verification](repo-governance/workflows/quality/harness-parity-verification.md).
-
-## Local Context
-
-When a task needs a path outside this checkout or another machine, run `./rhino context list` per
-[use local context](repo-governance/workflows/maintenance/use-local-context.md) instead of guessing. Local files and
-agent adapters stay untracked, per [value homes](repo-governance/conventions/structure/value-homes.md).
-
-## Working Here
-
-Keep [task state in the repository](repo-governance/conventions/task-tracking.md). Run at most
-[three delegated agents at once](repo-governance/conventions/delegated-agent-concurrency.md). Agents never touch
-[production data](repo-governance/conventions/production-data-access.md).
-[Exhaust the repository before asking](repo-governance/conventions/last-resort-questions.md). Diagrams are rendered
-[Mermaid](repo-governance/conventions/markdown-visualizations.md). Markdown
-[fits 120 columns](repo-governance/conventions/markdown-line-length.md), and every internal
-[link resolves](repo-governance/conventions/markdown-links.md).
+A release needs the owner's authorization, except that a merged HIPPO defect fix may be released once its regression
+test and the `main` run of that exact commit pass, when it does not move the public contract. Cut it from a clean
+`main`, after the post-merge `Main Test` run of that commit passed on both operating systems. Screen the tag name and
+release notes first. Build assets only with `scripts/build-release.sh`, and fix a bad release by publishing the next
+version.

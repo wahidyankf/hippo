@@ -59,15 +59,14 @@ repository's role, then how it relates to HIPPO:
   pins HIPPO releases.
 - [`rhino`](https://github.com/wahidyankf/rhino) — repository hygiene. Upstream consumption both ways: HIPPO's
   contributor gates pin RHINO releases, and RHINO guards its own builds with a pinned HIPPO.
-- [`beaver-nest`](https://github.com/wahidyankf/beaver-nest) — an independent family product. Upstream consumption: it
-  pins HIPPO releases.
 - [`ose-rules`](https://github.com/wahidyankf/ose-rules) — the reference catalog of governance, planning, agent, and
-  skill artifacts. Knowledge sharing: HIPPO adopts its artifacts by explicit one-off copy and owns each copy. It also
-  pins HIPPO releases.
+  skill artifacts. Knowledge sharing: HIPPO keeps no copy of them. It pins HIPPO releases.
 - [`py-typekit`](https://github.com/wahidyankf/py-typekit) — typed functional primitives for Python. None: it is named
   here only because it is a member.
 - [`ex-bdd`](https://github.com/wahidyankf/ex-bdd) — behaviour-driven development testing for Elixir. Upstream
   consumption: it guards its local compute with a pinned HIPPO release.
+- [`super-agent`](https://github.com/wahidyankf/super-agent) — source connectors that connect harnesses and people to
+  data sources and channels. Upstream consumption: it pins HIPPO releases.
 
 Each consumer reaches HIPPO through a checksum-pinned bootstrap. Nothing crosses the other way at runtime: the HIPPO
 binary depends on none of them, and cannot guard itself.

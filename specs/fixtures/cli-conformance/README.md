@@ -9,7 +9,7 @@ when_to_use: >-
 # Command-Line Interface Conformance Corpus
 
 `assertions.json` is the machine-readable form of the
-[command-line interface convention](../../../repo-governance/conventions/command-line-interface.md). One assertion per
+[command-line interface convention][at-594afdc-command-line-interface]. One assertion per
 obligation, each with the invocation that exercises it, the observation that satisfies it, the source it rests on, and
 its verification status.
 
@@ -60,3 +60,5 @@ own failures somewhere a maintainer can find them.
 
 This tree is excluded from the repository's format and lint gates. Nothing rewrites these bytes, so they are kept
 correct by hand and by the runner that reads them.
+
+[at-594afdc-command-line-interface]: https://github.com/wahidyankf/hippo/blob/594afdc2e905cf07e2806a0da7695fc0f7743e9e/repo-governance/conventions/command-line-interface.md

@@ -8,11 +8,11 @@ That is why [`repo-config.yml`](../../repo-config.yml) excludes `plans/done/**` 
 valid target: an archived plan's outward links are allowed to have aged, and reporting them would make the act of
 finishing a plan generate findings. For what the tool does today, read [`specs/`](../../specs/README.md).
 
-Reconcile required and conditional delivery, acceptance, verification, and learnings before archiving.
-[Plan execution](../../repo-governance/workflows/plan/plan-execution.md) owns the move itself: it refuses an existing
-destination rather than merging into it, overwriting it, or adding a suffix; records completion metadata and outcomes;
-moves the folder out of [`../in-progress/`](../in-progress/README.md); updates both stage indexes in one change; and
-then verifies the archive rather than assuming it.
+Reconcile required and conditional delivery, acceptance, verification, and learnings before archiving. [Plan
+execution][at-594afdc-plan-execution] owns the move itself: it refuses an existing destination rather than merging into
+it, overwriting it, or adding a suffix; records completion metadata and outcomes; moves the folder out of
+[`../in-progress/`](../in-progress/README.md); updates both stage indexes in one change; and then verifies the archive
+rather than assuming it.
 
 ## Completed Plans
 
@@ -81,3 +81,6 @@ then verifies the archive rather than assuming it.
   for the PID readiness barrier.
 - [Strict Go linting and domain modeling](2026-10-07__strict-go-linting-and-domain-modeling/README.md) is the delivery
   record for the v0.8.5 domain types and their gates.
+
+[at-594afdc-plan-execution]:
+  https://github.com/wahidyankf/hippo/blob/594afdc2e905cf07e2806a0da7695fc0f7743e9e/repo-governance/workflows/plan/plan-execution.md

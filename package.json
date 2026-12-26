@@ -4,7 +4,7 @@
   "private": true,
   "description": "Contributor-only quality tooling for hippo.",
   "scripts": {
-    "prepare": "husky && bash scripts/generate-local-adapters.sh",
+    "prepare": "husky",
     "format:check": "./scripts/format-check.sh",
     "lint": "./hippo run --class ephemeral --resource-tier light --disk-path . -- oxlint -c .oxlintrc.json --deny-warnings --type-aware .",
     "test:quick": "./scripts/test-quick.sh",

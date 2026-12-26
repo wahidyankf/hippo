@@ -14,7 +14,7 @@ of those is an idea in a plan's clothes, and it belongs in [`../ideas/`](../idea
 reading order. Never both shapes, and never an empty companion created in advance of having something to put in it. An
 `evidence/` folder appears only once delivery has produced evidence worth committing.
 
-The contract is stated once, in the [plans convention](../../repo-governance/conventions/plans.md).
+The contract is stated once, in the [plans convention][at-594afdc-plans].
 
 ## Starting One
 
@@ -25,3 +25,6 @@ been rewritten, and starting it unread is how a plan quietly becomes fiction. Th
 ## Directory Map
 
 This stage holds no plan folder, so this README has no siblings to map.
+
+[at-594afdc-plans]:
+  https://github.com/wahidyankf/hippo/blob/594afdc2e905cf07e2806a0da7695fc0f7743e9e/repo-governance/conventions/plans.md
