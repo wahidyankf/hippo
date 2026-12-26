@@ -11,9 +11,9 @@ strictDepBuilds: true
 verifyDepsBeforeRun: error
 # Transitive dependencies with advisories are pinned to patched releases, so `pnpm audit` passes at low.
 overrides:
-  es-toolkit: ">=1.53.1 <2"
-  fast-uri: ">=3.1.9 <4"
+  es-toolkit: "1.54.0"
+  fast-uri: "3.1.9"
   katex: "0.18.10"
-  markdown-it: ">=15.0.3"
-  semver: ">=7.8.6"
-  smol-toml: ">=1.9.0"
+  markdown-it: "15.0.3"
+  semver: "7.8.6"
+  smol-toml: "1.9.1"

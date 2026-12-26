@@ -177,6 +177,14 @@ function checkPackage(files, pkg) {
       );
     }
   }
+  for (const [name, version] of Object.entries(devDependencies)) {
+    if (typeof version !== "string" || !EXACT_VERSION.test(version)) {
+      fail(
+        "1",
+        `devDependencies must pin ${name} to one exact version, not ${String(version)}`,
+      );
+    }
+  }
   const { typescript } = devDependencies;
   if (typeof typescript !== "string" || !EXACT_VERSION.test(typescript)) {
     fail(

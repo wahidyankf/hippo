@@ -2843,3 +2843,65 @@ await test("the checker reads a tracked tree whose path list exceeds one mebibyt
     rmSync(fixture, { force: true, recursive: true });
   }
 });
+
+await test("the toolchain checker refuses a devDependency that is not one exact version", () => {
+  const fixture = mkdtempSync(path.join(os.tmpdir(), "toolchain-exact-"));
+  try {
+    const env = Object.fromEntries(
+      Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_")),
+    );
+    Object.assign(env, {
+      GIT_CEILING_DIRECTORIES: path.dirname(fixture),
+      GIT_CONFIG_GLOBAL: os.devNull,
+      GIT_CONFIG_SYSTEM: os.devNull,
+    });
+    mkdirSync(path.join(fixture, "scripts"));
+    mkdirSync(path.join(fixture, "node_modules"));
+    symlinkSync(
+      realpathSync(path.join(root, "node_modules/js-yaml")),
+      path.join(fixture, "node_modules/js-yaml"),
+    );
+    copyFileSync(
+      path.join(root, "scripts/check-js-toolchain.mjs"),
+      path.join(fixture, "scripts/check-js-toolchain.mjs"),
+    );
+    writeFileSync(
+      path.join(fixture, "package.json"),
+      `${JSON.stringify(
+        {
+          packageManager: "pnpm@12.29.0",
+          scripts: { lint: "oxlint --type-aware --deny-warnings ." },
+          devDependencies: { husky: "^9.1.7", typescript: "7.0.2" },
+        },
+        null,
+        2,
+      )}\n`,
+    );
+    execFileSync("git", ["init", "--quiet", fixture], { env });
+    execFileSync(
+      "git",
+      ["add", "--", "package.json", "scripts/check-js-toolchain.mjs"],
+      {
+        cwd: fixture,
+        env,
+      },
+    );
+    const run = spawnSync(
+      process.execPath,
+      ["scripts/check-js-toolchain.mjs"],
+      {
+        cwd: fixture,
+        encoding: "utf8",
+        env,
+      },
+    );
+    assert.equal(run.status, 1, run.stdout + run.stderr);
+    assert.match(
+      run.stderr,
+      /devDependencies must pin husky to one exact version, not \^9\.1\.7/u,
+    );
+    assert.doesNotMatch(run.stderr, /typescript to one exact version/u);
+  } finally {
+    rmSync(fixture, { recursive: true, force: true });
+  }
+});

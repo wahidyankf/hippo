@@ -230,34 +230,34 @@ settings:
   excludeLinksFromLockfile: false
 
 overrides:
-  es-toolkit: '>=1.53.1 <2'
-  fast-uri: '>=3.1.9 <4'
+  es-toolkit: 1.54.0
+  fast-uri: 3.1.9
   katex: 0.18.10
-  markdown-it: '>=15.0.3'
-  semver: '>=7.8.6'
-  smol-toml: '>=1.9.0'
+  markdown-it: 15.0.3
+  semver: 7.8.6
+  smol-toml: 1.9.1
 
 importers:
 
   .:
     devDependencies:
       '@commitlint/cli':
-        specifier: ^21.2.2
+        specifier: 21.2.2
         version: 21.2.2(@types/node@24.19.4)(conventional-commits-parser@7.1.2)(typescript@7.0.2)
       '@commitlint/config-conventional':
-        specifier: ^21.2.2
+        specifier: 21.2.2
         version: 21.2.2
       '@types/node':
         specifier: 24.19.4
         version: 24.19.4
       husky:
-        specifier: ^9.1.7
+        specifier: 9.1.7
         version: 9.1.7
       js-yaml:
         specifier: 5.4.1
         version: 5.4.1
       markdownlint-cli2:
-        specifier: ^0.23.3
+        specifier: 0.23.3
         version: 0.23.3
       oxfmt:
         specifier: 0.82.0
