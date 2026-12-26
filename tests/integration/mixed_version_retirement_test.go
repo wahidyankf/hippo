@@ -16,6 +16,7 @@ import (
 )
 
 func TestMixedVersionOwnerRetirementIdentity(t *testing.T) {
+	t.Parallel()
 	mixedV085OwnerRetirementIdentity(t)
 }
 
@@ -53,6 +54,7 @@ func mixedV085OwnerRetirementIdentity(t *testing.T) {
 		{name: "nonzero owner unobserved payload", queries: 0, message: "mixed owner did not naturally exit zero: exit status 130", command: nonzero, waitError: waitError},
 	} {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
 			queries := 0
 			job := &mixedV085Owner{command: test.command, payloadPID: test.pid, waitError: test.waitError}
 			err := mixedV085OwnerRetirement(job, func(pid int) error {
@@ -90,6 +92,7 @@ func mixedV085RequireRetirementDiagnostic(t *testing.T, err error, message strin
 }
 
 func TestMixedVersionInputFileIdentity(t *testing.T) {
+	t.Parallel()
 	mixedV085InputFileIdentity(t)
 }
 
@@ -116,28 +119,47 @@ func mixedV085InputFileIdentity(t *testing.T) {
 		{"unclean", directory + "/../" + filepath.Base(directory) + "/regular", false},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			file, info, err := mixedV085OpenRegular(test.path)
-			if !test.accepted {
-				if file != nil {
-					if closeError := file.Close(); closeError != nil {
-						t.Fatal(closeError)
-					}
-				}
-				if err == nil || file != nil || info != nil {
-					t.Fatal("foreign or nonregular input accepted")
-				}
-				return
-			}
-			if err != nil {
-				t.Fatal(err)
-			}
-			data, readError := io.ReadAll(file)
-			if err := errors.Join(readError, file.Close()); err != nil {
-				t.Fatal(err)
-			}
-			if !info.Mode().IsRegular() || string(data) != "bounded receipt" {
-				t.Fatal("regular file identity/bytes changed")
-			}
+			t.Parallel()
+			mixedV085RequireInputVerdict(t, test.path, test.accepted)
 		})
+	}
+}
+
+// mixedV085RequireInputVerdict requires a path to be refused with nothing left open, or accepted with its exact bytes.
+func mixedV085RequireInputVerdict(t *testing.T, path string, accepted bool) {
+	t.Helper()
+	file, info, err := mixedV085OpenRegular(path)
+	if !accepted {
+		mixedV085RequireRefusal(t, file, info, err)
+		return
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	mixedV085RequireReceipt(t, file, info)
+}
+
+// mixedV085RequireRefusal requires a refused path to leave no file open and no identity behind.
+func mixedV085RequireRefusal(t *testing.T, file *os.File, info os.FileInfo, err error) {
+	t.Helper()
+	if file != nil {
+		if closeError := file.Close(); closeError != nil {
+			t.Fatal(closeError)
+		}
+	}
+	if err == nil || file != nil || info != nil {
+		t.Fatal("foreign or nonregular input accepted")
+	}
+}
+
+// mixedV085RequireReceipt requires an accepted regular file to read back its exact bytes and identity.
+func mixedV085RequireReceipt(t *testing.T, file *os.File, info os.FileInfo) {
+	t.Helper()
+	data, readError := io.ReadAll(file)
+	if joined := errors.Join(readError, file.Close()); joined != nil {
+		t.Fatal(joined)
+	}
+	if !info.Mode().IsRegular() || string(data) != "bounded receipt" {
+		t.Fatal("regular file identity/bytes changed")
 	}
 }

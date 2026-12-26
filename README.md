@@ -5,7 +5,7 @@ machine.
 
 [![Quality gate][ci-badge]](https://github.com/wahidyankf/hippo/actions/workflows/pr-quality-gate.yml)
 [![Release][release-badge]](https://github.com/wahidyankf/hippo/releases)
-[![Go](https://img.shields.io/badge/go-1.26.1-00ADD8)](https://go.dev/)
+[![Go](https://img.shields.io/badge/go-1.27.5-00ADD8)](https://go.dev/)
 [![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20Linux-lightgrey)](#-install)
 [![License](https://img.shields.io/badge/license-MIT-blue)](./LICENSE)
 
@@ -192,7 +192,7 @@ HIPPO has no OSE-specific defaults; consumers supply commands, paths, ports, and
 
 ## 🛠️ Development
 
-Source contributors need Go 1.26.1, Node.js 24, and `python3`. mise pins Node.js and pnpm. Git hooks need mise's shims
+Source contributors need Go 1.27.5, Node.js 24, and `python3`. mise pins Node.js and pnpm. Git hooks need mise's shims
 on PATH: run `eval "$(mise activate zsh --shims)"`; GUI Git clients need the shims too.
 
 ```sh

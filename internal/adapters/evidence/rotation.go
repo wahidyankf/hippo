@@ -115,8 +115,10 @@ func newWriter(port system.System, path string, limits Limits) (*Writer, error) 
 			return readError
 		}
 
-		// The marker holds two integers, which encoding/json always encodes, so Marshal reports no error here.
-		encoded, _ := json.Marshal(activeMarker{SchemaVersion: 1, PID: port.Processes.Getpid()}) //nolint:errcheck // The marker holds two integers, which encoding/json always encodes.
+		encoded, marshalError := json.Marshal(activeMarker{SchemaVersion: 1, PID: port.Processes.Getpid()})
+		if marshalError != nil {
+			return fmt.Errorf("encode evidence marker: %w", marshalError)
+		}
 
 		return port.Files.WriteFile(marker, append(encoded, '\n'), system.OwnerReadWrite)
 	})

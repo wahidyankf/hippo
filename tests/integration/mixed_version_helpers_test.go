@@ -3,8 +3,6 @@
 package integration_test
 
 import (
-	"bytes"
-	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -15,30 +13,12 @@ import (
 	"path/filepath"
 	"syscall"
 	"testing"
-	"time"
 )
 
 type mixedV085Owner struct {
-	command             *exec.Cmd
-	cancel              context.CancelFunc
-	done                chan struct{}
-	release, token      string
-	payloadPID          int
-	startedAt, readyAt  time.Time
-	output, diagnostics mixedV085Capture
-	waitError           error
-}
-
-type mixedV085Capture struct{ buffer bytes.Buffer }
-
-func (capture *mixedV085Capture) Bytes() []byte { return capture.buffer.Bytes() }
-func (capture *mixedV085Capture) Len() int      { return capture.buffer.Len() }
-
-func (capture *mixedV085Capture) Write(data []byte) (int, error) {
-	if len(data) > 8*1024*1024-capture.Len() {
-		return 0, errors.New("mixed command stream exceeds eight MiB")
-	}
-	return capture.buffer.Write(data)
+	command    *exec.Cmd
+	payloadPID int
+	waitError  error
 }
 
 func mixedV085OwnerRetirement(job *mixedV085Owner, inspect func(int) error) error {
@@ -103,12 +83,17 @@ func mixedV085OpenRegular(path string) (*os.File, os.FileInfo, error) {
 		return nil, nil, errors.Join(errors.New("mixed input must be a regular file"), root.Close())
 	}
 	file, openError := root.Open(name)
-	if err := errors.Join(openError, root.Close()); err != nil {
+	if joined := errors.Join(openError, root.Close()); joined != nil {
 		if file != nil {
-			err = errors.Join(err, file.Close())
+			joined = errors.Join(joined, file.Close())
 		}
-		return nil, nil, err
+		return nil, nil, joined
 	}
+	return mixedV085VerifyOpened(file, info)
+}
+
+// mixedV085VerifyOpened keeps the opened file only when it is the regular file that the lstat named.
+func mixedV085VerifyOpened(file *os.File, info os.FileInfo) (*os.File, os.FileInfo, error) {
 	opened, err := file.Stat()
 	if err != nil {
 		return nil, nil, errors.Join(err, file.Close())

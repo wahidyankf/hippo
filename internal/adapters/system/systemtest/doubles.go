@@ -442,12 +442,12 @@ func (files *Files) createTemp(dir, pattern string) (system.File, error) { //nol
 
 func tempName(pattern string, counter int) string {
 	number := strconv.Itoa(counter)
-	index := strings.LastIndex(pattern, "*")
-	if index < 0 {
+	before, after, found := strings.CutLast(pattern, "*")
+	if !found {
 		return pattern + number
 	}
 
-	return pattern[:index] + number + pattern[index+1:]
+	return before + number + after
 }
 
 // openDirectory opens the directory named by name. A name that is not a directory of the tree is not found.

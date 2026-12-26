@@ -1305,11 +1305,13 @@ func goModReleaseV04(repository string) (string, error) {
 
 // requireV04ReleasePinnedToolchain builds a release on a host whose own Go
 // settings would change the binary, once with the go line alone and once with
-// a toolchain line, and requires every go invocation to see the go.mod release
-// and none of the host's settings.
+// a toolchain line naming a different, newer release, and requires every go
+// invocation to see the go.mod release and none of the host's settings. The
+// two releases differ, so the toolchain case proves the builder prefers the
+// toolchain line over the go line.
 func requireV04ReleasePinnedToolchain(root string) error {
 	host := requireV04ReleasePinnedToolchainStep1(root)
-	for _, toolchainLine := range []string{"", "go1.26.9"} {
+	for _, toolchainLine := range []string{"", "go1.27.6"} {
 		caseRoot := filepath.Join(root, "go-line")
 		if toolchainLine != "" {
 			caseRoot = filepath.Join(root, "toolchain-line")
@@ -1416,7 +1418,7 @@ func pinFixtureToolchainV04Step1(fixtureRoot *os.Root, toolchain, repository str
 	if err = fixtureRoot.Close(); err != nil {
 		return "", err
 	}
-	if _, err = runGitV04(repository, "-c", "user.name=HIPPO fixture", "-c", "user.email=fixture@example.invalid", "commit", "-q", "-am", "pin fixture toolchain"); err != nil {
+	if _, err = runGitV04(repository, "-c", "user.name=HIPPO fixture", "-c", "user.email=fixture@example.invalid", "commit", "-q", "--allow-empty", "-am", "pin fixture toolchain"); err != nil {
 		return "", err
 	}
 	head, err := runGitV04(repository, "rev-parse", "HEAD")

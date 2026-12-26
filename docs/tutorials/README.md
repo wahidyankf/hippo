@@ -16,7 +16,7 @@ the faster route.
 ## What you need
 
 - macOS or Linux on `amd64` or `arm64`. Native Windows is not supported.
-- Go 1.26.1, if you are running from a source checkout.
+- Go 1.27.5, if you are running from a source checkout.
 
 Neither tutorial requires a release download; both use the tracked `./hippo` bootstrap, which compiles and caches the
 CLI on first use.

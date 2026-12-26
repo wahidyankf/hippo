@@ -398,9 +398,9 @@ func TestReleaseContractEntryMonitorValidatesBeforeConfiguration(t *testing.T) {
 	cases := []application.ReleaseMonitorRequest{
 		{DurationMs: -1},
 		{DurationMs: math.MaxInt64},
-		{MonitorConfig: application.MonitorConfig{ServicePorts: []int{0}}},
-		{MonitorConfig: application.MonitorConfig{ServicePorts: []int{65536}}},
-		{MonitorConfig: application.MonitorConfig{OutputPath: "-", SummaryPath: "-"}},
+		{ServicePorts: []int{0}},
+		{ServicePorts: []int{65536}},
+		{OutputPath: "-", SummaryPath: "-"},
 	}
 	for index, request := range cases {
 		t.Run(strconv.Itoa(index), func(t *testing.T) {
@@ -432,7 +432,7 @@ func TestReleaseContractEntryMonitorMapsStreamsDeadlineAndInvocationErrors(t *te
 
 			fixture := newObservationFixture()
 			output := &bytes.Buffer{}
-			request := application.ReleaseMonitorRequest{MonitorConfig: application.MonitorConfig{OutputPath: "raw", SummaryPath: "summary", ServicePorts: []int{1, 65535}}, DurationMs: 1000, Stdout: output}
+			request := application.ReleaseMonitorRequest{OutputPath: "raw", SummaryPath: "summary", ServicePorts: []int{1, 65535}, DurationMs: 1000, Stdout: output}
 			if raw {
 				request.OutputPath = "-"
 			} else {
