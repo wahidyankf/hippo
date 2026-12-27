@@ -73,34 +73,52 @@ lists=$(mktemp -d "${TMPDIR:-/tmp}/public-safety-lists.XXXXXX") || {
 trap 'rm -rf "$lists"' EXIT INT TERM
 list_count=0
 
+# Entries that the most recent add_paths call listed, whether or not each is a file.
+tracked_listed=0
+staged_listed=0
+last_listed=0
+
+scan_error() {
+	# scan_error <reason>: a scan that cannot run or cannot be trusted stops here, blocked.
+	printf '[public-safety] blocked scan-error %s\n' "$1" >&2
+	exit 2
+}
+
 add_paths() {
 	# add_paths <command...>: the command prints NUL-delimited paths. Every
 	# existing file is content, and every path is a name: a name is outbound
 	# material too, and a directory named after something private leaks whether
-	# or not any file inside it does.
-	local files names f
+	# or not any file inside it does. A listing that cannot run is a scan error,
+	# never an empty list: an empty list from a command that could not run would
+	# screen nothing and report clean. A listed file that cannot be read is a
+	# scan error too, never a file that goes unscreened.
+	local files names listing f
 	list_count=$((list_count + 1))
 	files="${lists}/files-${list_count}"
 	names="${lists}/names-${list_count}"
+	listing="${lists}/listing-${list_count}"
+	"$@" >"${listing}" || scan_error "cannot list paths with $1"
+	last_listed=0
 	while IFS= read -r -d '' f; do
-		[[ -f "${f}" ]] && printf '%s\0' "${f}" >&3
+		last_listed=$((last_listed + 1))
+		if [[ -f "${f}" ]]; then
+			[[ -r "${f}" ]] || scan_error "cannot read a listed file"
+			printf '%s\0' "${f}" >&3
+		fi
 		printf '%s\0' "${f}" >&4
-	done < <("$@" || true) 3>"${files}" 4>"${names}"
+	done <"${listing}" 3>"${files}" 4>"${names}"
 	[[ -s "${files}" ]] && args+=(--file-list "${files}")
 	[[ -s "${names}" ]] && args+=(--names-list "${names}")
 }
 
 add_tracked_tree() {
 	add_paths git ls-files -z
+	tracked_listed=${last_listed}
 }
 
 add_staged() {
 	add_paths git diff --cached --name-only -z --diff-filter=ACMR
-}
-
-range_error() {
-	printf '[public-safety] blocked scan-error %s\n' "$1" >&2
-	exit 2
+	staged_listed=${last_listed}
 }
 
 added_lines() {
@@ -142,9 +160,9 @@ add_range_history() {
 	local base=$1 head=$2 commits commit parent empty_tree status old new out
 	local -a diff_cmd statuses
 	[[ "${base}" =~ ^[0-9a-fA-F]{7,64}$ && "${head}" =~ ^[0-9a-fA-F]{7,64}$ ]] ||
-		range_error "range input is not a commit ID"
-	commits=$(git rev-list --reverse "${base}..${head}") || range_error "cannot list the range's commits"
-	empty_tree=$(git hash-object -t tree /dev/null) || range_error "cannot resolve the empty tree"
+		scan_error "range input is not a commit ID"
+	commits=$(git rev-list --reverse "${base}..${head}") || scan_error "cannot list the range's commits"
+	empty_tree=$(git hash-object -t tree /dev/null) || scan_error "cannot resolve the empty tree"
 
 	history="${lists}/history"
 	list_count=$((list_count + 1))
@@ -160,24 +178,24 @@ add_range_history() {
 			diff_cmd=(diff "${parent}" "${commit}")
 		fi
 		git "${diff_cmd[@]}" -M --name-status -z --diff-filter=ACMR >"${lists}/changed" ||
-			range_error "cannot list a commit's changes"
+			scan_error "cannot list a commit's changes"
 		while IFS= read -r -d '' status; do
-			IFS= read -r -d '' old || range_error "a commit's change list is truncated"
+			IFS= read -r -d '' old || scan_error "a commit's change list is truncated"
 			new=${old}
 			if [[ "${status}" == R* ]]; then
-				IFS= read -r -d '' new || range_error "a commit's change list is truncated"
+				IFS= read -r -d '' new || scan_error "a commit's change list is truncated"
 			fi
 			printf '%s\0%s\0' "${old}" "${new}" >>"${names}"
 			out="${history}/${commit:0:12}/${new}"
-			mkdir -p "$(dirname -- "${out}")" || range_error "cannot stage a commit's additions"
+			mkdir -p "$(dirname -- "${out}")" || scan_error "cannot stage a commit's additions"
 			git "${diff_cmd[@]}" -M -U0 --no-color --no-ext-diff --no-textconv \
 				-- ":(literal)${old}" ":(literal)${new}" | added_lines >"${out}"
 			statuses=("${PIPESTATUS[@]}")
-			[[ ${statuses[0]} -eq 0 ]] || range_error "cannot read a commit's additions"
+			[[ ${statuses[0]} -eq 0 ]] || scan_error "cannot read a commit's additions"
 			if [[ ${statuses[1]} -eq 3 ]]; then
-				git cat-file blob "${commit}:${new}" >"${out}" || range_error "cannot read a binary addition"
+				git cat-file blob "${commit}:${new}" >"${out}" || scan_error "cannot read a binary addition"
 			elif [[ ${statuses[1]} -ne 0 ]]; then
-				range_error "cannot stage a commit's additions"
+				scan_error "cannot stage a commit's additions"
 			fi
 			if [[ -s "${out}" ]]; then
 				printf '%s\0' "${commit:0:12}/${new}" >>"${files}"
@@ -225,7 +243,7 @@ range_messages() {
 		exit 2
 	}
 	range="${base}..${head}"
-	git log --format=%B "${range}"
+	git log --format=%B "${range}" || scan_error "cannot read the range's messages"
 }
 
 # ------------------------------------------------------------------------------
@@ -250,6 +268,10 @@ pre-commit)
 	run_leaf baseline || exit $?
 	add_staged
 	run_leaf diff || exit $?
+	# An empty tracked tree is legitimate only when something is staged. A commit with neither screens
+	# nothing, so it is a scan error. A commit with a tree and no staged change (an empty commit) passes,
+	# because the tree was screened above.
+	[[ $((tracked_listed + staged_listed)) -gt 0 ]] || scan_error "pre-commit lists no tracked or staged path to screen"
 	;;
 
 pre-push)
@@ -259,7 +281,8 @@ pre-push)
 	}
 	args+=(--text "${PUBLIC_SAFETY_BASE}" --text "${PUBLIC_SAFETY_HEAD}")
 	run_leaf ref || exit $?
-	args+=(--text "$(range_messages "${PUBLIC_SAFETY_BASE}" "${PUBLIC_SAFETY_HEAD}")")
+	messages=$(range_messages "${PUBLIC_SAFETY_BASE}" "${PUBLIC_SAFETY_HEAD}") || exit $?
+	args+=(--text "${messages}")
 	run_leaf commit || exit $?
 	add_range_history "${PUBLIC_SAFETY_BASE}" "${PUBLIC_SAFETY_HEAD}"
 	run_leaf diff || exit $?
@@ -277,27 +300,30 @@ pull-request)
 		}
 		args+=(--text "${PUBLIC_SAFETY_BASE}" --text "${PUBLIC_SAFETY_HEAD}")
 		run_leaf ref || exit $?
-		args+=(--text "$(range_messages "${PUBLIC_SAFETY_BASE}" "${PUBLIC_SAFETY_HEAD}")")
+		messages=$(range_messages "${PUBLIC_SAFETY_BASE}" "${PUBLIC_SAFETY_HEAD}") || exit $?
+		args+=(--text "${messages}")
 		run_leaf commit || exit $?
 		add_range_history "${PUBLIC_SAFETY_BASE}" "${PUBLIC_SAFETY_HEAD}"
 		run_leaf diff || exit $?
 		run_history_leaf diff || exit $?
 	else
 		ref_text=$(current_ref)
-		head_message=$(git log -1 --format=%B HEAD)
+		head_message=$(git log -1 --format=%B HEAD) || scan_error "cannot read the checked-out commit's message"
 		args+=(--text "${ref_text}" --text "${head_message}")
 		run_leaf ref || exit $?
 		add_tracked_tree
+		[[ ${tracked_listed} -gt 0 ]] || scan_error "the tracked tree lists no file to screen"
 		run_leaf baseline || exit $?
 	fi
 	;;
 
 main)
 	ref_text=$(current_ref)
-	head_message=$(git log -1 --format=%B HEAD)
+	head_message=$(git log -1 --format=%B HEAD) || scan_error "cannot read the checked-out commit's message"
 	args+=(--text "${ref_text}" --text "${head_message}")
 	run_leaf ref || exit $?
 	add_tracked_tree
+	[[ ${tracked_listed} -gt 0 ]] || scan_error "the tracked tree lists no file to screen"
 	run_leaf baseline || exit $?
 	;;
 *)

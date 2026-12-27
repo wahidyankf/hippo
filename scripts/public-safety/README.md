@@ -41,6 +41,10 @@ is not screened again.
 `pre-commit` screens the whole tracked tree, not only the change. A leak that is already committed does not become safe
 because this particular commit did not introduce it.
 
+A listing that cannot run is a scan error, never an empty input that reads as clean: an index that Git cannot read, a
+tracked tree that lists no file on a surface that must screen one, and a commit message that Git cannot print. A listed
+file that cannot be read is a scan error too.
+
 ## The Leaf
 
 ```bash
@@ -145,6 +149,10 @@ bash scripts/public-safety/tests/run.sh 080        # one case by name fragment
 - `150-hostname-trailing-underscore` — an underscore continues a hostname token; real hostnames still block
 - `160-range-history` — a range is screened commit by commit; untouched content and `~/` paths still pass
 - `170-canary-fails-closed` — missing detection, disclosure, or scanner failure blocks and cleans up
+- `180-a-scanner-cache-never-exposes-a-scanner-without-its-stamp` — a cached scanner needs its stamp to run
+- `190-listing-failure-fails-closed` — an unreadable index or commit message is a scan error, not clean
+- `200-empty-listing-fails-closed` — a tracked tree that lists no file is a scan error; empty commits pass
+- `210-unreadable-listed-file-fails-closed` — a tracked file that cannot be read blocks every screening surface
 
 Every probe value is assembled at run time from fragments, so no string this repository's own gate would flag exists in
 any test file — a test that hardcoded one would block the commit that added it. `assert_absent` reports only a length on
