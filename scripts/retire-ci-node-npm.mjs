@@ -36,6 +36,8 @@ const SEMVER = /^(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)$/u;
 const MARKER_NAME = ".ci-npm-retirement-pending";
 const NPM_COMMANDS = ["npm", "npx"];
 const RESHIM_TIMEOUT_MS = 60_000;
+// The removal below relies on how Node 24 unlinks each entry of a tree without following a link. Only that major removes.
+const RECURSIVE_REMOVAL_NODE_MAJOR = 24;
 const RETIRED = "bundled npm retired";
 const PRIVATE_DIRECTORY = 0o700;
 // The permission bits and the file type bits together: 0o10000.
@@ -55,6 +57,17 @@ function refuse(message) {
   const error = new Error(message);
   error.name = "";
   throw error;
+}
+
+/**
+ * Refuses unless the running Node is the major whose recursive removal leaves links unfollowed.
+ * @param {string} version - The running Node version, such as 24.24.0.
+ */
+function assertRecursiveRemovalNode(version) {
+  const major = Number(/^(?<major>\d+)\./u.exec(version)?.groups?.major);
+  if (major !== RECURSIVE_REMOVAL_NODE_MAJOR) {
+    refuse("unexpected Node major for recursive removal");
+  }
 }
 
 /**
@@ -560,6 +573,7 @@ function findLaunchers(expected, wrappers, openTarget) {
  * @param {string} state.pkg - The npm package directory.
  * @param {string} state.quarantine - Where the package is moved.
  * @param {(shim: string) => void} state.removeShim - Removes one shim that links to mise.
+ * @param {string} state.nodeVersion - The running Node version, which must be the audited major before anything changes.
  */
 function removeNpm({
   mise,
@@ -569,8 +583,10 @@ function removeNpm({
   marker,
   quarantine,
   launchers,
+  nodeVersion,
   removeShim,
 }) {
+  assertRecursiveRemovalNode(nodeVersion);
   if (!exists(marker)) {
     mkdirSync(marker, { mode: PRIVATE_DIRECTORY });
     // The umask can narrow the mode that mkdir sets, so the mode is set again.
@@ -584,8 +600,9 @@ function removeNpm({
   }
   // No availability check guards this removal, unlike the original's rmtree check. On POSIX, Node 24's recursive rmSync
   // runs std::filesystem::remove_all, which opens each subdirectory with O_NOFOLLOW relative to its parent and unlinks
-  // entries relative to it, so a link is removed rather than followed. The quarantine sits in the owner-only marker
-  // under owner-checked parents, so other users cannot enter it or rename within it.
+  // entries relative to it, so a link is removed rather than followed. That is why the running Node major is checked
+  // before anything changes. The quarantine sits in the owner-only marker under owner-checked parents, so other users
+  // cannot enter it or rename within it.
   if (exists(quarantine)) {
     rmSync(quarantine, { recursive: true });
   }
@@ -613,6 +630,7 @@ function removeNpm({
  * @param {(shim: string) => void} [options.removeShim] - Removes one shim; the real unlink when omitted.
  * @param {(target: string, flags: number) => number} [options.openTarget] - Opens a repair target; the real open
  *   when omitted.
+ * @param {string} [options.nodeVersion] - The running Node version; the process's own version when omitted.
  * @returns {string} The success message.
  */
 export function retire({
@@ -622,6 +640,7 @@ export function retire({
   wrappers = WRAPPERS,
   removeShim = unlinkSync,
   openTarget = openSync,
+  nodeVersion = process.versions.node,
 }) {
   const [mise, ...extra] = argv;
   if (extra.length > 0 || mise === undefined || !isAbsolute(mise)) {
@@ -651,6 +670,7 @@ export function retire({
       launchers,
       marker,
       mise,
+      nodeVersion,
       pkg,
       quarantine,
       removeShim,

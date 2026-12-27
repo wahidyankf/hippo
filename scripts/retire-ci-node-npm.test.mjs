@@ -280,13 +280,15 @@ class Fixture {
    * @param {(shim: string) => void} [removeShim] - The shim removal in place of the real one.
    * @param {(target: string, flags: number) => number} [openTarget] - The open of a repair target in place of the
    *   real one.
+   * @param {string} [nodeVersion] - The Node version that runs the removal; the running Node when omitted.
    * @returns {string} The success message.
    */
-  retireInProcess(wrappers, removeShim, openTarget) {
+  retireInProcess(wrappers, removeShim, openTarget, nodeVersion) {
     return retire({
       argv: [this.mise],
       cwd: this.home,
       env: { ...this.env, TEST_SELECTION: JSON.stringify([this.selection()]) },
+      nodeVersion,
       openTarget,
       removeShim,
       wrappers,
@@ -1122,4 +1124,34 @@ await test("a launcher link to another target, or a launcher that is not an npm 
     label,
   }));
   await subtests(t, cases);
+});
+
+await test("an unexpected Node major refuses before any removal", async (t) => {
+  const f = new Fixture(t);
+  const cases = ["22.22.0", "25.0.0", "v24.24.0", "not a version"].map(
+    (version) => ({
+      check: () => {
+        assert.throws(
+          () => f.retireInProcess(undefined, undefined, undefined, version),
+          { message: "unexpected Node major for recursive removal" },
+        );
+        f.assertIntact();
+        assert.equal(
+          present(path.join(f.image, ".ci-npm-retirement-pending")),
+          false,
+        );
+      },
+      label: version,
+    }),
+  );
+  await subtests(t, cases);
+});
+
+await test("the audited Node major retires the bundled npm at any minor and patch", (t) => {
+  const f = new Fixture(t);
+  assert.equal(
+    f.retireInProcess(undefined, undefined, undefined, "24.0.1"),
+    RETIRED,
+  );
+  f.assertRetired();
 });
