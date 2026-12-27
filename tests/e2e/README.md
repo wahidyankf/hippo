@@ -9,12 +9,20 @@ After the mixed-version leaf, the suite runs the compiled tests in this director
 end-to-end behaviour corpus through `TestE2EBehaviours` in `tests/bdd`, which skips every `@e2e-exempt` scenario.
 
 `hippo-old.lock` pins v0.8.4 and `hippo-v0100.lock` pins v0.10.0, each with a full commit and four host archive
-checksums. Each preparation selects the current host, acquires the official release archive over HTTPS, checks its
-pinned checksum before extraction, and executes that extracted binary's `version --json`. The selected Go tool strictly
-parses the actual receipt; its schema, version, and full commit must match the selected immutable release. Both
-preparations reject unexpected stderr or altered raw version output. The gate's shape check requires exactly one owned
-v0.8.4 preparation before any test command. `hippo-v085.lock` and `v085-release.sh` remain under their own preparation
-test in `tests/support`; `run.sh` does not run them.
+checksums. The official archives those two locks name are committed in `tests/e2e/archives/`, so neither preparation
+fetches at run time. Each preparation selects the current host, copies its pinned archive, checks the copy's checksum
+before extraction, and executes that extracted binary's `version --json`. The selected Go tool strictly parses the
+actual receipt; its schema, version, and full commit must match the selected immutable release. Both preparations reject
+unexpected stderr or altered raw version output. The gate's shape check requires exactly one owned v0.8.4 preparation
+before any test command. `hippo-v085.lock` and `v085-release.sh` remain under their own preparation test in
+`tests/support`; `run.sh` does not run them.
+
+`TestEndToEndPathNeverFetchesAtRunTime` in `tests/support` scans every script in this directory and in
+`tests/support/hostprobe/` for `curl`, `wget`, `http://`, and `https://`. It fails if `run.sh`, `mixed-version.sh`,
+`old-release.sh`, `v0100-release.sh`, or `hostprobe/prepare.sh` is missing from the scan, because the suite runs or
+sources each of them. `v085-release.sh` is the one deliberate exception. No end-to-end suite runs it, and only its own
+preparation test exercises it, so it keeps its official HTTPS download. The test also fails if that script stops
+fetching, so the exception cannot go stale.
 
 The mixed-version leaf is an end-to-end layer, not a pull-request job. `tests/e2e/run.sh` runs it as part of the suite,
 with the same candidate and preparation, after each merge on `main`. Release artifact inputs never become product
@@ -41,8 +49,8 @@ HIPPO_E2E_V0100_ARCHIVE=/absolute/hippo_v0.10.0_darwin_arm64.tar.gz \
 ./tests/e2e/run.sh
 ```
 
-Omitting either archive variable downloads that release from its official immutable URL. An empty, relative, missing, or
-symlink archive path fails. Inherited binary, digest, receipt, current candidate, or alternate pin cannot replace either
-release archive. Supplied archives remain untouched. Every outcome removes owned current and release artifacts through
-the E2E gate trap. The gate caller admits and finitely supervises preparation and test processes; each download has its
-own 120-second bound.
+Omitting either archive variable copies that release from `tests/e2e/archives/`. A missing, symlinked, or
+digest-mismatched pinned archive fails its preparation, and nothing is fetched in its place. An empty, relative,
+missing, or symlink archive path fails. Inherited binary, digest, receipt, current candidate, or alternate pin cannot
+replace either release archive. Supplied archives remain untouched. Every outcome removes owned current and release
+artifacts through the E2E gate trap. The gate caller admits and finitely supervises preparation and test processes.

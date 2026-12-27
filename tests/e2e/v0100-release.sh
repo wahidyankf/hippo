@@ -45,6 +45,7 @@ public_v0100_release_prepare() {
 		;;
 	*) ;;
 	esac
+	public_v0100_release_asset=hippo_v0.10.0_$(printf '%s' "${public_v0100_release_platform}" | tr '-' '_').tar.gz
 	if [ "${HIPPO_E2E_V0100_ARCHIVE+set}" = set ]; then
 		case "${HIPPO_E2E_V0100_ARCHIVE}" in
 		/*) ;;
@@ -59,10 +60,12 @@ public_v0100_release_prepare() {
 		fi
 		cp "${HIPPO_E2E_V0100_ARCHIVE}" "${public_v0100_release_archive}"
 	else
-		public_v0100_release_asset=hippo_v0.10.0_$(printf '%s' "${public_v0100_release_platform}" | tr '-' '_').tar.gz
-		curl --fail --location --proto '=https' --proto-redir '=https' --connect-timeout 15 --max-time 120 \
-			--output "${public_v0100_release_archive}" \
-			"https://github.com/wahidyankf/hippo/releases/download/v0.10.0/${public_v0100_release_asset}"
+		public_v0100_release_pinned=${public_v0100_release_root}/tests/e2e/archives/${public_v0100_release_asset}
+		if [ ! -f "${public_v0100_release_pinned}" ] || [ -L "${public_v0100_release_pinned}" ]; then
+			echo 'v0.10.0 release archive is missing or not a regular file in tests/e2e/archives' >&2
+			return 1
+		fi
+		cp "${public_v0100_release_pinned}" "${public_v0100_release_archive}"
 	fi
 	public_v0100_release_actual=$(public_host_helper_hash "${public_v0100_release_archive}")
 	if [ "${public_v0100_release_actual}" != "${public_v0100_release_digest}" ]; then

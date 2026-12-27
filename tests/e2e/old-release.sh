@@ -45,6 +45,7 @@ public_old_release_prepare() {
 		;;
 	*) ;;
 	esac
+	public_old_release_asset=hippo_v0.8.4_$(printf '%s' "${public_old_release_platform}" | tr '-' '_').tar.gz
 	if [ "${HIPPO_E2E_OLD_ARCHIVE+set}" = set ]; then
 		case "${HIPPO_E2E_OLD_ARCHIVE}" in
 		/*) ;;
@@ -59,10 +60,12 @@ public_old_release_prepare() {
 		fi
 		cp "${HIPPO_E2E_OLD_ARCHIVE}" "${public_old_release_archive}"
 	else
-		public_old_release_asset=hippo_v0.8.4_$(printf '%s' "${public_old_release_platform}" | tr '-' '_').tar.gz
-		curl --fail --location --proto '=https' --proto-redir '=https' --connect-timeout 15 --max-time 120 \
-			--output "${public_old_release_archive}" \
-			"https://github.com/wahidyankf/hippo/releases/download/v0.8.4/${public_old_release_asset}"
+		public_old_release_pinned=${public_old_release_root}/tests/e2e/archives/${public_old_release_asset}
+		if [ ! -f "${public_old_release_pinned}" ] || [ -L "${public_old_release_pinned}" ]; then
+			echo 'old release archive is missing or not a regular file in tests/e2e/archives' >&2
+			return 1
+		fi
+		cp "${public_old_release_pinned}" "${public_old_release_archive}"
 	fi
 	public_old_release_actual=$(public_host_helper_hash "${public_old_release_archive}")
 	if [ "${public_old_release_actual}" != "${public_old_release_digest}" ]; then
