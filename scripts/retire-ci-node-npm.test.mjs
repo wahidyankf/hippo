@@ -10,6 +10,8 @@ import {
   lstatSync,
   mkdirSync,
   mkdtempSync,
+  openSync,
+  readFileSync,
   readlinkSync,
   realpathSync,
   renameSync,
@@ -35,6 +37,7 @@ const MODE_FILE = 0o644;
 const MODE_PRIVATE = 0o700;
 const MODE_GROUP_WRITABLE = 0o775;
 const MODE_OTHER_WRITABLE = 0o757;
+const MODE_WORLD_WRITABLE = 0o777;
 const MODE_GROUP_WRITABLE_FILE = 0o664;
 const MODE_LOCKED = 0o000;
 
@@ -275,13 +278,16 @@ class Fixture {
   /**
    * @param {Set<string>} [wrappers] - An allow-list in place of the shipped one.
    * @param {(shim: string) => void} [removeShim] - The shim removal in place of the real one.
+   * @param {(target: string, flags: number) => number} [openTarget] - The open of a repair target in place of the
+   *   real one.
    * @returns {string} The success message.
    */
-  retireInProcess(wrappers, removeShim) {
+  retireInProcess(wrappers, removeShim, openTarget) {
     return retire({
       argv: [this.mise],
       cwd: this.home,
       env: { ...this.env, TEST_SELECTION: JSON.stringify([this.selection()]) },
+      openTarget,
       removeShim,
       wrappers,
     });
@@ -419,6 +425,71 @@ await test("an other-writable owned image is repaired", (t) => {
   assert.equal(modeOf(f.image), MODE_EXECUTABLE);
 });
 
+await test("a repair target that no one else can write is not opened", (t) => {
+  const f = new Fixture(t);
+  /** @type {string[]} */
+  const opened = [];
+  /**
+   * @param {string} target - The repair target.
+   * @param {number} flags - The open flags.
+   * @returns {number} The descriptor.
+   */
+  const recordOpen = (target, flags) => {
+    opened.push(target);
+    return openSync(target, flags);
+  };
+  assert.equal(f.retireInProcess(undefined, undefined, recordOpen), RETIRED);
+  assert.equal(opened.includes(f.image), false);
+});
+
+await test("a repair target swapped for another object between its check and its open is refused", (t) => {
+  const f = new Fixture(t);
+  chmodSync(f.image, MODE_GROUP_WRITABLE);
+  const checked = statSync(f.image);
+  const moved = `${f.image}.moved`;
+  /**
+   * @param {string} target - The repair target.
+   * @param {number} flags - The open flags.
+   * @returns {number} The descriptor.
+   */
+  const swapBeforeOpen = (target, flags) => {
+    if (target === f.image) {
+      renameSync(f.image, moved);
+      makeDirectory(f.image);
+      chmodSync(f.image, MODE_GROUP_WRITABLE);
+    }
+    return openSync(target, flags);
+  };
+  assert.throws(() => f.retireInProcess(undefined, undefined, swapBeforeOpen), {
+    message: "permission repair target changed",
+  });
+  assert.equal(statSync(moved).ino, checked.ino);
+  assert.equal(modeOf(moved), MODE_GROUP_WRITABLE);
+  assert.notEqual(statSync(f.image).ino, checked.ino);
+  assert.equal(modeOf(f.image), MODE_GROUP_WRITABLE);
+});
+
+await test("a repair target whose mode changes between its check and its open is refused unchanged", (t) => {
+  const f = new Fixture(t);
+  chmodSync(f.image, MODE_GROUP_WRITABLE);
+  /**
+   * @param {string} target - The repair target.
+   * @param {number} flags - The open flags.
+   * @returns {number} The descriptor.
+   */
+  const changeBeforeOpen = (target, flags) => {
+    if (target === f.image) {
+      chmodSync(f.image, MODE_WORLD_WRITABLE);
+    }
+    return openSync(target, flags);
+  };
+  assert.throws(
+    () => f.retireInProcess(undefined, undefined, changeBeforeOpen),
+    { message: "permission repair target changed" },
+  );
+  assert.equal(modeOf(f.image), MODE_WORLD_WRITABLE);
+});
+
 await test("a foreign launcher refuses before any change", (t) => {
   const f = new Fixture(t);
   unlinkSync(path.join(f.image, "bin/npm"));
@@ -537,6 +608,29 @@ await test("a failed reshim leaves a marker that the next run retries", (t) => {
   assert.equal(present(marker), false);
 });
 
+await test("a fresh marker is owner-only 0700 whatever the umask", (t) => {
+  const f = new Fixture(t);
+  const marker = path.join(f.image, ".ci-npm-retirement-pending");
+  f.writeMise({ reshim: "exit 9" });
+  const result = spawnSync(
+    "/bin/sh",
+    [
+      "-c",
+      'umask 277 && exec "$0" "$1" "$2"',
+      process.execPath,
+      SCRIPT,
+      f.mise,
+    ],
+    {
+      cwd: f.home,
+      encoding: "utf8",
+      env: { ...f.env, TEST_SELECTION: JSON.stringify([f.selection()]) },
+    },
+  );
+  refused(result);
+  assert.equal(modeOf(marker), MODE_PRIVATE);
+});
+
 await test("a partial quarantine is recovered", (t) => {
   const f = new Fixture(t);
   const marker = path.join(f.image, ".ci-npm-retirement-pending");
@@ -549,6 +643,22 @@ await test("a partial quarantine is recovered", (t) => {
   unlinkSync(path.join(marker, "npm/package.json"));
   succeeded(f.runScript());
   assert.equal(present(marker), false);
+});
+
+await test("symlinks inside the removed npm tree are removed without being followed", (t) => {
+  const f = new Fixture(t);
+  const pkg = path.join(f.image, "lib/node_modules/npm");
+  const outsideDir = makeDirectory(path.join(f.home, "outside"));
+  const sentinel = path.join(outsideDir, "sentinel");
+  writeFixture(sentinel, "outside directory");
+  const outsideFile = path.join(f.home, "outside-file");
+  writeFixture(outsideFile, "outside file");
+  symlinkSync(outsideDir, path.join(pkg, "dir-link"));
+  symlinkSync(outsideFile, path.join(pkg, "file-link"));
+  succeeded(f.runScript());
+  f.assertRetired();
+  assert.equal(readFileSync(sentinel, "utf8"), "outside directory");
+  assert.equal(readFileSync(outsideFile, "utf8"), "outside file");
 });
 
 // The cases below reach the argument, environment, path, and selection checks that the original suite did not reach.

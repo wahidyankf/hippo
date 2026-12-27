@@ -5,6 +5,7 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   accessSync,
+  chmodSync,
   closeSync,
   constants,
   fchmodSync,
@@ -221,30 +222,42 @@ function ownedDirectory(target) {
 }
 
 /**
- * Clears the group and the other write bits of an owned object. The object is opened without following a link, and its
- * status is read from the open descriptor, so the checks and the change apply to the same object. The flags occupy
- * distinct bits, so adding them gives the same value as combining them.
+ * Clears the group and the other write bits of an owned object. The object is checked without following a link, and an
+ * object that no one else can write is left alone. Otherwise it is opened without following a link, and the descriptor
+ * must report the same object and mode as the check, so the change applies to the object that was checked. The flags
+ * occupy distinct bits, so adding them gives the same value as combining them.
  * @param {string} target - The file or directory.
  * @param {boolean} [directory] - Whether the object must be a directory; otherwise a file with one name.
+ * @param {(target: string, flags: number) => number} [openTarget] - Opens the target; the real open when omitted.
  */
-function repairOwnedMode(target, directory = false) {
-  const fd = openSync(
+function repairOwnedMode(target, directory = false, openTarget = openSync) {
+  const checked = lstatSync(target);
+  const validType = directory ? checked.isDirectory() : checked.isFile();
+  if (
+    !validType ||
+    checked.uid !== currentUid() ||
+    (!directory && checked.nlink !== 1)
+  ) {
+    refuse("unsafe permission repair target");
+  }
+  if (!writableByOthers(checked.mode)) {
+    return;
+  }
+  const fd = openTarget(
     target,
     constants.O_RDONLY + constants.O_NOFOLLOW + constants.O_NONBLOCK,
   );
   try {
     const info = fstatSync(fd);
-    const validType = directory ? info.isDirectory() : info.isFile();
     if (
-      !validType ||
-      info.uid !== currentUid() ||
-      (!directory && info.nlink !== 1)
+      info.dev !== checked.dev ||
+      info.ino !== checked.ino ||
+      info.mode !== checked.mode ||
+      info.uid !== checked.uid
     ) {
-      refuse("unsafe permission repair target");
+      refuse("permission repair target changed");
     }
-    if (writableByOthers(info.mode)) {
-      fchmodSync(fd, withoutGroupOtherWrite(info.mode));
-    }
+    fchmodSync(fd, withoutGroupOtherWrite(checked.mode));
   } finally {
     closeSync(fd);
   }
@@ -390,14 +403,15 @@ function checkWhere(mise, env, installPath, expected) {
  * @param {string} data - The mise data directory.
  * @param {string} expected - The version's install directory.
  * @param {string} version - The selected version.
+ * @param {(target: string, flags: number) => number} openTarget - Opens a repair target.
  */
-function checkOwnedTree(data, expected, version) {
+function checkOwnedTree(data, expected, version, openTarget) {
   ownedDirectory(data);
   let current = data;
   for (const part of ["installs", "node", version]) {
     current = path.join(current, part);
     if (part === version) {
-      repairOwnedMode(current, true);
+      repairOwnedMode(current, true, openTarget);
     }
     ownedDirectory(current);
   }
@@ -485,8 +499,9 @@ function checkRecovery({ pkg, marker, quarantine }) {
  * @param {string} launcher - A regular file in the Node bin directory.
  * @param {string} name - The launcher's command name.
  * @param {ReadonlySet<string>} wrappers - The digests of the launchers that may be retired.
+ * @param {(target: string, flags: number) => number} openTarget - Opens a repair target.
  */
-function checkWrapper(launcher, name, wrappers) {
+function checkWrapper(launcher, name, wrappers, openTarget) {
   const info = lstatSync(launcher);
   if (
     name !== "npm" ||
@@ -502,16 +517,17 @@ function checkWrapper(launcher, name, wrappers) {
   if (!wrappers.has(digest)) {
     refuse("unexpected launcher");
   }
-  repairOwnedMode(launcher);
+  repairOwnedMode(launcher, false, openTarget);
 }
 
 /**
  * The launchers of the version that retirement removes.
  * @param {string} expected - The version's install directory.
  * @param {ReadonlySet<string>} wrappers - The digests of the launchers that may be retired.
+ * @param {(target: string, flags: number) => number} openTarget - Opens a repair target.
  * @returns {string[]} The launcher paths found.
  */
-function findLaunchers(expected, wrappers) {
+function findLaunchers(expected, wrappers, openTarget) {
   /** @type {string[]} */
   const launchers = [];
   for (const name of NPM_COMMANDS) {
@@ -523,7 +539,7 @@ function findLaunchers(expected, wrappers) {
         refuse("unexpected launcher link");
       }
     } else if (exists(launcher)) {
-      checkWrapper(launcher, name, wrappers);
+      checkWrapper(launcher, name, wrappers, openTarget);
     } else {
       continue;
     }
@@ -557,6 +573,8 @@ function removeNpm({
 }) {
   if (!exists(marker)) {
     mkdirSync(marker, { mode: PRIVATE_DIRECTORY });
+    // The umask can narrow the mode that mkdir sets, so the mode is set again.
+    chmodSync(marker, PRIVATE_DIRECTORY);
   }
   for (const launcher of launchers) {
     unlinkSync(launcher);
@@ -564,6 +582,10 @@ function removeNpm({
   if (exists(pkg)) {
     renameSync(pkg, quarantine);
   }
+  // No availability check guards this removal, unlike the original's rmtree check. On POSIX, Node 24's recursive rmSync
+  // runs std::filesystem::remove_all, which opens each subdirectory with O_NOFOLLOW relative to its parent and unlinks
+  // entries relative to it, so a link is removed rather than followed. The quarantine sits in the owner-only marker
+  // under owner-checked parents, so other users cannot enter it or rename within it.
   if (exists(quarantine)) {
     rmSync(quarantine, { recursive: true });
   }
@@ -589,6 +611,8 @@ function removeNpm({
  * @param {NodeJS.ProcessEnv} options.env - The environment.
  * @param {ReadonlySet<string>} [options.wrappers] - The launcher allow-list; the shipped one when omitted.
  * @param {(shim: string) => void} [options.removeShim] - Removes one shim; the real unlink when omitted.
+ * @param {(target: string, flags: number) => number} [options.openTarget] - Opens a repair target; the real open
+ *   when omitted.
  * @returns {string} The success message.
  */
 export function retire({
@@ -597,6 +621,7 @@ export function retire({
   cwd,
   wrappers = WRAPPERS,
   removeShim = unlinkSync,
+  openTarget = openSync,
 }) {
   const [mise, ...extra] = argv;
   if (extra.length > 0 || mise === undefined || !isAbsolute(mise)) {
@@ -606,14 +631,14 @@ export function retire({
   const { version, installPath } = selectedNode(mise, env, cwd);
   const expected = path.join(data, "installs", "node", version);
   checkWhere(mise, env, installPath, expected);
-  checkOwnedTree(data, expected, version);
+  checkOwnedTree(data, expected, version, openTarget);
   checkNodeBinary(expected, version, env);
   const pkg = path.join(expected, "lib/node_modules/npm");
   const marker = path.join(expected, MARKER_NAME);
   const quarantine = path.join(marker, "npm");
   checkRecovery({ marker, pkg, quarantine });
   const shims = inspectShims(data, mise);
-  const launchers = findLaunchers(expected, wrappers);
+  const launchers = findLaunchers(expected, wrappers, openTarget);
   if (
     launchers.length > 0 ||
     exists(pkg) ||
