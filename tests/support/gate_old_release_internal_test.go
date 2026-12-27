@@ -32,7 +32,8 @@ func TestBDDGateOldReleasePreparationChecksEveryHostAndRefusal(t *testing.T) {
 		{"executable identity mismatch", "Darwin", "arm64", "identity", 1},
 		{"identity stderr", "Darwin", "arm64", "stderr", 1},
 		{"identity failure retained", "Darwin", "arm64", "version-exit", 73},
-		{"download failure retained", "Darwin", "arm64", "download", 73},
+		{"pinned archive missing", "Darwin", "arm64", "pinned-missing", 1},
+		{"pinned archive symlink", "Darwin", "arm64", "pinned-symlink", 1},
 		{"unsupported host", "Unsupported", "arm64", "", 1},
 		{"malformed lock", "Darwin", "arm64", "lock", 1},
 		{"supplied archive succeeds", "Darwin", "arm64", "offline", 0},
@@ -83,7 +84,7 @@ func runBDDGateReleaseFixture(t *testing.T, system, architecture, failure string
 			t.Error(err)
 		}
 	})
-	for _, directory := range []string{"bin", "tests/e2e", "owned-e2e"} {
+	for _, directory := range []string{"bin", "tests/e2e", "tests/e2e/archives", "owned-e2e"} {
 		if err := os.MkdirAll(filepath.Join(root, directory), 0o700); err != nil {
 			t.Fatal(err)
 		}
@@ -108,6 +109,7 @@ func runBDDGateReleaseFixture(t *testing.T, system, architecture, failure string
 		}
 	}
 	runBDDGateReleaseFixtureStep2(t, v085, adaptV085, owner, write)
+	writePinnedArchiveFixture(t, fixtureRoot, root, failure, system, architecture, release)
 	return runBDDGateReleaseFixtureStep1(t, failure, write, root, system, architecture, v085, adaptV085, release)
 }
 
@@ -174,10 +176,8 @@ func runBDDGateReleaseFixtureStep2(t *testing.T, v085 bool, adaptV085 *strings.R
 
 func requireReleasePreparationObservations(t *testing.T, root, failure, release string, v085 bool, code int) {
 	t.Helper()
+	requireNoDownloadAttempt(t, root, failure, v085)
 	if strings.HasPrefix(failure, "offline") {
-		if _, err := os.Stat(filepath.Join(root, "curl.argv")); !errors.Is(err, os.ErrNotExist) {
-			t.Fatalf("supplied archive branch attempted a download: %v", err)
-		}
 		if data, err := os.ReadFile(filepath.Join(root, "supplied archive.tar.gz")); err != nil || string(data) != "recorded supplied archive\n" {
 			t.Fatalf("preparation mutated supplied archive: %q: %v", data, err)
 		}
@@ -192,19 +192,80 @@ func requireReleasePreparationObservations(t *testing.T, root, failure, release 
 			t.Fatalf("real parser runtime was not registered before binding: %s: %v", parser, err)
 		}
 	}
-	requireReleasePreparationObservationsChecks(t, code, failure, root, release)
+	requireReleasePreparationObservationsChecks(t, code, failure, root, release, v085)
+}
+
+// requireNoDownloadAttempt requires every preparation except the v0.8.5 online one to make no download.
+func requireNoDownloadAttempt(t *testing.T, root, failure string, v085 bool) {
+	t.Helper()
+	if v085 && !strings.HasPrefix(failure, "offline") {
+		return
+	}
+	if _, err := os.Stat(filepath.Join(root, "curl.argv")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("preparation attempted a download or cannot be checked: %v", err)
+	}
 }
 
 // requireReleasePreparationObservationsChecks is the checks requireReleasePreparationObservations makes.
-func requireReleasePreparationObservationsChecks(t *testing.T, code int, failure, root, release string) {
+func requireReleasePreparationObservationsChecks(t *testing.T, code int, failure, root, release string, v085 bool) {
 	t.Helper()
 
-	if code == 0 && !strings.HasPrefix(failure, "offline") {
+	if code != 0 || strings.HasPrefix(failure, "offline") {
+		return
+	}
+	if v085 {
 		argv, err := os.ReadFile(filepath.Join(root, "curl.argv"))
 		if err != nil || !strings.Contains(string(argv), "https://github.com/wahidyankf/hippo/releases/download/"+release+"/hippo_"+release+"_") || !strings.Contains(string(argv), "--max-time\n120\n") || !strings.Contains(string(argv), "--proto-redir\n=https\n") {
 			t.Fatalf("bounded immutable HTTPS registration changed: %s: %v", argv, err)
 		}
+		return
 	}
+	copied, err := os.ReadFile(filepath.Join(root, "cp.argv"))
+	if err != nil || !strings.Contains(string(copied), filepath.Join(root, "tests", "e2e", "archives", "hippo_"+release+"_")) {
+		t.Fatalf("default preparation did not copy the pinned in-repo archive: %s: %v", copied, err)
+	}
+}
+
+// writePinnedArchiveFixture places the repository's pinned archive for the host,
+// where the preparation reads it. A missing or symlinked pin is its own fixture, so
+// the preparation must refuse it without any download.
+func writePinnedArchiveFixture(t *testing.T, fixtureRoot *os.Root, root, failure, system, architecture, release string) {
+	t.Helper()
+	asset, ok := fixturePinnedArchiveAsset(system, architecture, release)
+	if !ok {
+		return
+	}
+	pinned := filepath.Join("tests", "e2e", "archives", asset)
+	switch failure {
+	case "pinned-missing":
+		return
+	case "pinned-symlink":
+		if err := fixtureRoot.WriteFile("recorded pinned archive.tar.gz", []byte("recorded pinned archive\n"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(filepath.Join(root, "recorded pinned archive.tar.gz"), filepath.Join(root, pinned)); err != nil {
+			t.Fatal(err)
+		}
+	default:
+		if err := fixtureRoot.WriteFile(pinned, []byte("recorded pinned archive\n"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// fixturePinnedArchiveAsset names the official release archive for a host, as the preparations select it.
+func fixturePinnedArchiveAsset(system, architecture, release string) (string, bool) {
+	platforms := map[string]string{
+		"Darwin:arm64":  "darwin_arm64",
+		"Darwin:x86_64": "darwin_amd64",
+		"Linux:aarch64": "linux_arm64",
+		"Linux:x86_64":  "linux_amd64",
+	}
+	platform, ok := platforms[system+":"+architecture]
+	if !ok {
+		return "", false
+	}
+	return "hippo_" + release + "_" + platform + ".tar.gz", true
 }
 
 func selectOfflineReleaseArchive(t *testing.T, root, failure, archive string) string {
@@ -240,6 +301,7 @@ done
 	write("bin/cp", `#!/bin/sh
 set -eu
 [ "$FIXTURE_FAILURE" != offline-copy ] || exit 73
+printf '%s\n' "$@" >"$FIXTURE_ROOT/cp.argv"
 exec /bin/cp "$@"
 `)
 	write("bin/go", `#!/bin/sh

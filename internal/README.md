@@ -13,10 +13,10 @@ importing adapters or bootstrap.
 
 ## Directory Map
 
-- [adapters/](adapters/README.md) — configuration, host, runtime, evidence, health, CLI, and conformance effects.
-- [application/](application/README.md) — execution, observation, release, and conformance use cases and their ports.
-- [bootstrap/](bootstrap/README.md) — concrete adapter composition for command entry points.
-- [domain/](domain/README.md) — pure coordination reducers and evidence aggregation.
+- [adapters/](adapters/) — configuration, host, runtime, evidence, health, CLI, and conformance effects.
+- [application/](application/) — execution, observation, release, and conformance use cases and their ports.
+- [bootstrap/](bootstrap/) — concrete adapter composition for command entry points.
+- [domain/](domain/) — pure coordination reducers and evidence aggregation.
 - [identity/](identity/) — strict decoding and validation of privacy-safe run identity values.
 - [policy/](policy/) — host sample values, capacity profiles, and admission decisions.
 - [status/](status/) — named failures, exit statuses, and portable interruption values.

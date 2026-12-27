@@ -7,6 +7,13 @@ never rebuilt or replaced.
 Entries are reconstructed from the repository's own history. For the complete commit list of any release, see its
 [comparison on GitHub](https://github.com/wahidyankf/hippo/releases).
 
+## [Unreleased]
+
+### Changed
+
+- HIPPO now builds with Go 1.27.5, which needs macOS 13 Ventura or later, so `darwin` releases after `v0.14.0` and
+  source builds no longer run on macOS 12. Stay on `v0.14.0` on a macOS 12 host. Linux is not affected.
+
 ## [v0.14.0] — 2026-11-29
 
 ### Added

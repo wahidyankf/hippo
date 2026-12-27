@@ -24,9 +24,9 @@ var harnessInputs = map[string]bool{ //nolint:gochecknoglobals // A fixed table 
 	"HIPPO_BDD_ADAPTER":                  true, // the boundary the behaviour suite executes at
 	bddSuiteVariable:                     true, // the executing suite selected by the behaviour harness
 	"HIPPO_E2E_TEMP_PARENT":              true, // where tests/e2e/run.sh builds its binary
-	"HIPPO_E2E_OLD_ARCHIVE":              true, // cached immutable v0.8.4 archive, verified by the E2E preparer
+	"HIPPO_E2E_OLD_ARCHIVE":              true, // archive override for the v0.8.4 preparation, checksum-verified
 	"HIPPO_E2E_V085_ARCHIVE":             true, // cached immutable v0.8.5 archive, independently verified
-	"HIPPO_E2E_V0100_ARCHIVE":            true, // cached immutable v0.10.0 archive, independently verified
+	"HIPPO_E2E_V0100_ARCHIVE":            true, // archive override for the v0.10.0 preparation, checksum-verified
 	"HIPPO_GO_BINARY":                    true, // the Go toolchain tests/e2e/run.sh invokes
 	"HIPPO_PUBLIC_HOST_HELPER":           true, // prebuilt external collector fixture, never the subject
 	"HIPPO_PUBLIC_HOST_HELPER_SHA256":    true, // exact artifact selected by the harness

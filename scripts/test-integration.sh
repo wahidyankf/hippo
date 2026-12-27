@@ -9,7 +9,7 @@ set -eu
 # supervision. Network denial is not enforced here yet.
 
 root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
-cd "$root"
+cd "${root}"
 
 # A Git hook running inside a linked worktree exports GIT_DIR. The fixtures below
 # create repositories by path, so the inherited variables must not reach them.
@@ -21,7 +21,7 @@ trap public_host_helper_cleanup EXIT
 trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
-public_host_helper_prepare "$root"
+public_host_helper_prepare "${root}"
 
 go test -race -count=1 ./tests/integration \
 	-skip '^(TestUnitBehaviours|TestIntegrationBehaviours|TestE2EBehaviours|TestFeatureCompliance)$'

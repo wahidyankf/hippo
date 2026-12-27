@@ -33,7 +33,7 @@ func TestReleaseEntryMonitorLoadsConfigurationAndOwnsInvocationPreparation(t *te
 
 	fixture := newObservationFixture()
 	invoked := 0
-	code, err := releaseEntryServices(fixture).MonitorRelease(context.Background(), application.ReleaseMonitorRequest{MonitorConfig: application.MonitorConfig{OutputPath: "raw", SummaryPath: "summary", DeploymentRoot: "deployment"}}, func(_ context.Context, config application.MonitorConfig) error {
+	code, err := releaseEntryServices(fixture).MonitorRelease(context.Background(), application.ReleaseMonitorRequest{OutputPath: "raw", SummaryPath: "summary", DeploymentRoot: "deployment"}, func(_ context.Context, config application.MonitorConfig) error {
 		invoked++
 		if config.Collector != fixture {
 			t.Error("collector was not supplied by application")

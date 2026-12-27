@@ -25,7 +25,7 @@ func TestLoadedGateDeclaresSaturationOnlyWhenEveryCoreIsBusy(t *testing.T) {
 		t.Fatalf("product code reads the saturation declaration: %v", err)
 	}
 
-	relaxed := &Driver{loadedGateScript: replaceOnce(t, driver.loadedGateScript, `-ge "$cores"`, `-gt "$cores"`)}
+	relaxed := &Driver{loadedGateScript: replaceOnce(t, driver.loadedGateScript, `-ge "${cores}"`, `-gt "${cores}"`)}
 	if err := relaxed.requireSaturationCoversEveryCore(); err == nil {
 		t.Fatal("a declaration that is not gated on every core was accepted")
 	}

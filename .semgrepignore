@@ -1,0 +1,2 @@
+# The rule test inputs are intentionally insecure: each line in them is a deliberate match for one rule and must hold its bad pattern.
+scripts/security-scanners/semgrep/tests/

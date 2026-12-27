@@ -124,6 +124,21 @@ function parseRecord(text) {
 }
 
 /**
+ * The lint script must run the type-aware pass and refuse warnings.
+ * @param {Readonly<Record<string, unknown>>} pkg
+ */
+function checkLintScript(pkg) {
+  const { lint } = recordOf(pkg.scripts);
+  if (
+    typeof lint !== "string" ||
+    !lint.includes("--type-aware") ||
+    !lint.includes("--deny-warnings")
+  ) {
+    fail("7", "the lint script must pass --type-aware and --deny-warnings");
+  }
+}
+
+/**
  * @param {readonly string[]} files
  * @param {Readonly<Record<string, unknown>>} pkg
  */
@@ -160,20 +175,21 @@ function checkPackage(files, pkg) {
       fail("6", `${name} is tracked`);
     }
   }
-  const { lint } = recordOf(pkg.scripts);
-  if (
-    typeof lint !== "string" ||
-    !lint.includes("--type-aware") ||
-    !lint.includes("--deny-warnings")
-  ) {
-    fail("7", "the lint script must pass --type-aware and --deny-warnings");
-  }
+  checkLintScript(pkg);
   const devDependencies = recordOf(pkg.devDependencies);
   for (const name of Object.keys(devDependencies)) {
     if (FORMATTER_PACKAGE.test(name)) {
       fail(
         "9",
         `devDependencies names ${name}, a formatter or linter the convention retires`,
+      );
+    }
+  }
+  for (const [name, version] of Object.entries(devDependencies)) {
+    if (typeof version !== "string" || !EXACT_VERSION.test(version)) {
+      fail(
+        "1",
+        `devDependencies must pin ${name} to one exact version, not ${String(version)}`,
       );
     }
   }
@@ -2489,7 +2505,7 @@ function checkNodeInput(inputs, name) {
 
 // The retirement step of rule 4 runs the repository's script as its only command.
 const RETIREMENT_RUN =
-  'python3 -I -B scripts/retire-ci-node-npm.py "$(command -v mise)"';
+  'node scripts/retire-ci-node-npm.mjs "$(command -v mise)"';
 // Keys that skip the retirement step or run it elsewhere, so the step carries none of them.
 const RETIREMENT_SKIP_KEYS = ["if", "continue-on-error", "working-directory"];
 // The frozen install follows the retirement step, which follows the provisioning step.

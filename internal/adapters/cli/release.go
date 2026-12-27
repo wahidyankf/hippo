@@ -28,5 +28,5 @@ func (application Application) releaseAssess(_ context.Context, options releaseA
 }
 
 func (application Application) releaseMonitor(ctx context.Context, options releaseMonitorOptions) (int, error) {
-	return application.ReleaseServices.MonitorRelease(ctx, app.ReleaseMonitorRequest{ConfigPath: options.configPath, DurationMs: options.durationMs, Stdout: application.Stdout, MonitorConfig: app.MonitorConfig{OutputPath: options.outputPath, SummaryPath: options.summaryPath, DeploymentRoot: options.deploymentRoot, HealthURL: options.healthURL, RoutedOrigin: options.routedOrigin, ServicePorts: options.servicePorts}}, application.MonitorRelease)
+	return application.ReleaseServices.MonitorRelease(ctx, app.ReleaseMonitorRequest{ConfigPath: options.configPath, DurationMs: options.durationMs, Stdout: application.Stdout, OutputPath: options.outputPath, SummaryPath: options.summaryPath, DeploymentRoot: options.deploymentRoot, HealthURL: options.healthURL, RoutedOrigin: options.routedOrigin, ServicePorts: options.servicePorts}, application.MonitorRelease)
 }

@@ -28,7 +28,7 @@ const capacityDeferralReason = "hippo: [" + string(status.CodeLimitCapacityDefer
 // loadedGateSaturation is the only form the declaration may take: set when, and
 // only when, the busy workers cover every core.
 var loadedGateSaturation = regexp.MustCompile(
-	`if \[ "\$workers" -ge "\$cores" \]; then\s+HIPPO_LOAD_SATURATED=1\s+export HIPPO_LOAD_SATURATED\s+fi`,
+	`if \[ "\$\{?workers\}?" -ge "\$\{?cores\}?" \]; then\s+HIPPO_LOAD_SATURATED=1\s+export HIPPO_LOAD_SATURATED\s+fi`,
 )
 
 // acceptsSaturatedDeferralV04 is the whole decision the loaded fixtures make. A

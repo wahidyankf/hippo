@@ -3,9 +3,9 @@
 **Host Infrastructure Pressure & Process Orchestrator** — stop several repositories from thrashing one developer
 machine.
 
-[![Quality gate][ci-badge]](https://github.com/wahidyankf/hippo/actions/workflows/pr-quality-gate.yml)
+[![quality-gate][ci-badge]](https://github.com/wahidyankf/hippo/actions/workflows/pr-quality-gate.yml)
 [![Release][release-badge]](https://github.com/wahidyankf/hippo/releases)
-[![Go](https://img.shields.io/badge/go-1.26.1-00ADD8)](https://go.dev/)
+[![Go](https://img.shields.io/badge/go-1.27.5-00ADD8)](https://go.dev/)
 [![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20Linux-lightgrey)](#-install)
 [![License](https://img.shields.io/badge/license-MIT-blue)](./LICENSE)
 
@@ -59,6 +59,8 @@ Longer version: [Why HIPPO exists](./docs/explanation/why-hippo-exists.md).
 
 Download a tagged archive for `darwin` or `linux` on `amd64` or `arm64`, and verify it against the release
 `checksums.txt`. **Pin both the tag and the expected SHA-256; never follow `main` at runtime.**
+
+Source builds and `darwin` releases after v0.14.0 need macOS 13 or later.
 
 ```sh
 VERSION=v0.14.0
@@ -192,19 +194,21 @@ HIPPO has no OSE-specific defaults; consumers supply commands, paths, ports, and
 
 ## 🛠️ Development
 
-Source contributors need Go 1.26.1, Node.js 24, and `python3`. mise pins Node.js and pnpm. Git hooks need mise's shims
-on PATH: run `eval "$(mise activate zsh --shims)"`; GUI Git clients need the shims too.
+Source contributors need Go 1.27.5 and mise. mise installs the Node.js, pnpm, Python, uv, and jq versions that
+`.mise.toml` pins. Git hooks need mise's shims on PATH: run `eval "$(mise activate zsh --shims)"`; GUI Git clients need
+the shims too.
 
 ```sh
 pnpm install --frozen-lockfile  # installs locked tooling and Git hooks
 pnpm run test:quick             # lint (type-aware), unit tests, coverage, behavior adapters
 pnpm run test:integration       # integration suites
 pnpm run test:e2e               # end-to-end suites
+uv sync --locked                # Python audit and scan tools (pip-audit, Semgrep)
 ```
 
 Only `main` persists. Work reaches it through a pull request from a branch at `{repository location}/worktrees/<task>`;
 sibling `*-worktrees` directories are forbidden. Direct pushes are refused for every actor. The required check,
-`Quality gate`, is defined in `.github/workflows/`.
+`quality-gate`, is defined in `.github/workflows/`.
 
 ShellCheck and documentation gates are in neither script: they run under [RHINO](https://github.com/wahidyankf/rhino) on
 pull request, while pre-push runs only the leak scan. RHINO is pinned in `rhino.lock`, and `repo-config.yml` declares

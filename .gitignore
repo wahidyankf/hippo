@@ -30,6 +30,7 @@
 /worktrees/
 *.log
 /node_modules/
+/.venv/
 /.husky/_/
 
 # HIPPO build and runtime inputs

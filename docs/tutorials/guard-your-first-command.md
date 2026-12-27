@@ -11,7 +11,7 @@ pipeline intact.
 You need:
 
 - **macOS or Linux** on `amd64` or `arm64`. Native Windows is not supported.
-- **Go 1.26.1** if you are running from a source checkout, which is what we will do here.
+- **Go 1.27.5** if you are running from a source checkout, which is what we will do here.
 
 We are going to work inside the HIPPO repository itself, using the tracked `./hippo` bootstrap. That script compiles the
 CLI once, caches it, and then hands off to the compiled binary — so the first command is slower than the rest.

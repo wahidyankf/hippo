@@ -24,7 +24,7 @@ var testRunningScripts = []string{ //nolint:gochecknoglobals // A fixed table th
 
 // goTestInvocation finds a `go test` command, including the end-to-end
 // script's configurable Go binary.
-var goTestInvocation = regexp.MustCompile(`(^|\s)(go|"\$go_binary") test\s`)
+var goTestInvocation = regexp.MustCompile(`(^|\s)(go|"\$go_binary"|"\$\{go_binary\}") test\s`)
 
 // gatedTestPatterns returns the package patterns the gates pass to `go test`
 // with tests enabled, joining continued shell lines first.
@@ -137,7 +137,7 @@ func (parser *gateWordParser) finish() bool {
 		return true
 	}
 	value := parser.word.String()
-	if parser.dynamic && value != "$go_binary" && value != "HIPPO_BIN=$temporary_dir/hippo" {
+	if parser.dynamic && !slices.Contains([]string{"$go_binary", "${go_binary}", "HIPPO_BIN=$temporary_dir/hippo", "HIPPO_BIN=${temporary_dir}/hippo"}, value) {
 		return false
 	}
 	parser.words = append(parser.words, value)
@@ -256,7 +256,7 @@ func gateTestCommands(script string) ([]gateTestCommand, bool) {
 			return nil, false
 		}
 		call, index := gateTestCommandsStep1(words)
-		if index+1 >= len(words) || (words[index] != "go" && words[index] != "$go_binary") || words[index+1] != "test" {
+		if index+1 >= len(words) || (words[index] != "go" && words[index] != "$go_binary" && words[index] != "${go_binary}") || words[index+1] != "test" {
 			return nil, false
 		}
 		call.args = words[index+2:]

@@ -12,6 +12,9 @@ Exact, information-oriented facts about HIPPO. Look things up here; learn elsewh
 - [Resource policy](./resource-policy.md) — profiles, task classes, resource tiers, and safe capacity.
 - [Shared state root](./state-root.md) — where runtime state lives and what each file is for.
 - [JSON and evidence formats](./json-schemas.md) — status, identity, history, receipt, and evidence schemas.
+- [Gate inventory](./gate-inventory.md) — every check, where it runs, its command, its tests, and the security rules.
+- [Stack adoption](./stack-adoption.md) — the pinned tool versions and each deviation from the shared baseline.
+- [Security waivers and overrides](./security-waivers.md) — active waivers, dependency overrides, and suppressions.
 
 ## Also canonical
 

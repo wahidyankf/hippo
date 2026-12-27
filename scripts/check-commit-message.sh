@@ -4,9 +4,9 @@
 # argument, so callers cannot replace the declared semantic input.
 set -euo pipefail
 
-[[ ${RHINO_GATE_MESSAGE+x} ]] || {
+[[ -n ${RHINO_GATE_MESSAGE+x} ]] || {
 	printf '[commit-message] Rhino supplied no declared message\n' >&2
 	exit 2
 }
 
-printf '%s\n' "$RHINO_GATE_MESSAGE" | pnpm exec commitlint
+printf '%s\n' "${RHINO_GATE_MESSAGE}" | pnpm exec commitlint

@@ -155,6 +155,7 @@
     "node_modules/**",
     "worktrees/**",
     "local-tmp/**",
-    "specs/fixtures/**"
+    "specs/fixtures/**",
+    "scripts/security-scanners/semgrep/tests/**"
   ]
 }

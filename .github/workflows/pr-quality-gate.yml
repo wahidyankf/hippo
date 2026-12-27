@@ -69,7 +69,10 @@ jobs:
       # Retires the bundled npm and npx, which the pnpm lockfile does not cover, before the
       # frozen install. Directly after provisioning, so no step can run between them (rule 4).
       - name: Retire bundled npm from managed Node
-        run: python3 -I -B scripts/retire-ci-node-npm.py "$(command -v mise)"
+        # NODE_OPTIONS is cleared, so no preloaded code runs before the script; python3 -I gave the same isolation.
+        env:
+          NODE_OPTIONS: ""
+        run: node scripts/retire-ci-node-npm.mjs "$(command -v mise)"
 
       - run: pnpm install --frozen-lockfile --ignore-scripts
 
@@ -116,7 +119,10 @@ jobs:
       # Retires the bundled npm and npx, which the pnpm lockfile does not cover, before the
       # frozen install. Directly after provisioning, so no step can run between them (rule 4).
       - name: Retire bundled npm from managed Node
-        run: python3 -I -B scripts/retire-ci-node-npm.py "$(command -v mise)"
+        # NODE_OPTIONS is cleared, so no preloaded code runs before the script; python3 -I gave the same isolation.
+        env:
+          NODE_OPTIONS: ""
+        run: node scripts/retire-ci-node-npm.mjs "$(command -v mise)"
 
       - run: pnpm install --frozen-lockfile --ignore-scripts
 
@@ -133,7 +139,8 @@ jobs:
   # Every other pull-request entry: the public-safety screens, the commit and
   # message checks, the formatter replays, the repository documents, the hook
   # transport tests, the architecture and contract suites,
-  # the artifact checks, and the wiring rules.
+  # the artifact checks, the wiring rules, the vulnerability scan, and the
+  # Python dependency audit with the Semgrep scans.
   pull-request-checks:
     name: Pull-request checks
     runs-on: ubuntu-24.04
@@ -167,9 +174,16 @@ jobs:
       # Retires the bundled npm and npx, which the pnpm lockfile does not cover, before the
       # frozen install. Directly after provisioning, so no step can run between them (rule 4).
       - name: Retire bundled npm from managed Node
-        run: python3 -I -B scripts/retire-ci-node-npm.py "$(command -v mise)"
+        # NODE_OPTIONS is cleared, so no preloaded code runs before the script; python3 -I gave the same isolation.
+        env:
+          NODE_OPTIONS: ""
+        run: node scripts/retire-ci-node-npm.mjs "$(command -v mise)"
 
       - run: pnpm install --frozen-lockfile --ignore-scripts
+
+      # The locked Python tools (pip-audit, Semgrep) come from uv.lock; uv is the version .mise.toml pins.
+      - name: Sync the locked Python tools
+        run: uv sync --locked
 
       - name: Run the pull-request checks
         env:
@@ -185,12 +199,16 @@ jobs:
             --entry commit-message --entry shell-lint \
             --entry markdown-line-length \
             --entry repo-config --entry word-budget \
-            --entry directory-map --entry internal-links \
+            --entry directory-map --entry frontmatter --entry heading-hierarchy \
+            --entry naming --entry readme-index --entry internal-links \
             --entry mermaid --entry worktree-layout --entry format-check \
             --entry js-lint --entry js-typecheck --entry js-audit --entry js-toolchain \
-            --entry js-toolchain-tests --entry format-staged-tests \
+            --entry js-toolchain-tests --entry tool-versions --entry tool-versions-tests \
+            --entry format-staged-tests \
             --entry hook-transport-tests --entry architecture-tests \
             --entry contract-tests --entry artifact-tests --entry gate-wiring \
+            --entry vuln-scan --entry pip-audit --entry semgrep \
+            --entry semgrep-rule-tests \
             --base "${BASE_SHA}" --head "${HEAD_SHA}"
 
   # The pinned RHINO release, verified on a clean runner. Narrower than the rest
@@ -260,11 +278,11 @@ jobs:
       checksums: ${{ steps.inventory.outputs.checksums }}
 
   quality-gate:
-    name: Quality gate
+    name: quality-gate
     # The single required status check. Branch protection names one context, so
-    # adding or splitting a job above never means editing the ruleset -- and a
-    # job that is added but forgotten here still cannot pass unnoticed, because
-    # `needs` fails the aggregate when any dependency does.
+    # adding or splitting a job above never means editing the ruleset. The
+    # aggregate checks only the jobs listed in `needs`, so a job added above but
+    # left out of this list can fail without blocking the merge: add it here too.
     needs:
       [
         test-quick,

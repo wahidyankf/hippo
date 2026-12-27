@@ -1,6 +1,6 @@
 // Markdown is read in terminal editors without a renderer, so this config
 // enforces only the 120-column line limit; oxfmt owns every other layout
-// choice. Archived plans, the changelog, and fixture bytes are exempt.
+// choice. The changelog and fixture bytes are exempt.
 {
   "config": {
     "default": false,
@@ -17,13 +17,13 @@
   "globs": ["**/*.md"],
   "ignores": [
     "**/node_modules/**",
+    "**/.venv/**",
     ".cache/**",
     "coverage/**",
     "dist/**",
     "generated-reports/**",
     "local-tmp/**",
     "worktrees/**",
-    "plans/done/**",
     "specs/fixtures/**",
     "CHANGELOG.md",
     // Generated machine-local agent adapters; Rhino owns their bytes.

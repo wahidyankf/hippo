@@ -1,0 +1,13 @@
+rules:
+  - id: js-new-function-nonliteral
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      new Function compiles its arguments as code. Pass only string literals, or a table of functions chosen by name.
+    metadata:
+      cwe: "CWE-95: Improper Neutralization of Directives in Dynamically Evaluated Code"
+    patterns:
+      - pattern: new Function(..., $ARG, ...)
+      - metavariable-regex:
+          metavariable: $ARG
+          regex: '^(?!"(?:[^"\\\n]|\\.)*"$)(?!''(?:[^''\\\n]|\\.)*''$)'

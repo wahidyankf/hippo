@@ -23,8 +23,9 @@ func TestStatusTextNamesTheSwapAllowanceOnlyWhileCountingIsOn(t *testing.T) {
 	}
 
 	var counting bytes.Buffer
-	counted := application.StatusView{}
-	counted.SwapAllowanceBytes = new(4 * policy.GiB)
+	counted := application.StatusView{
+		SwapAllowanceBytes: new(4 * policy.GiB),
+	}
 	if _, err := renderStatus(&counting, false, counted); err != nil {
 		t.Fatal(err)
 	}
