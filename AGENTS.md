@@ -1,7 +1,7 @@
 # HIPPO: agent instructions
 
 HIPPO is a Go CLI that admits, supervises, and sheds local compute work, so that independent work on one machine shares
-it instead of fighting for it. See [README.md](README.md). It is one of eight `ose-projects` repositories, a navigation
+it instead of fighting for it. See [README.md](README.md). It is one of seven `ose-projects` repositories, a navigation
 label only; see [related repositories](docs/README.md#project-context).
 
 Write clear, simple, and natural English that non-native speakers can follow, including in replies.
