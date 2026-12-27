@@ -54,3 +54,52 @@ write_synthetic_terms() {
 write_inert_credential() {
 	printf '%s%s%s%s%s%s\n' 'ghp' '_' '8nW3cP6aB' '4yL9dU2xD' '7eS0qJ5rG' '1tM8vK3fZ' >"$1"
 }
+
+# Git fixtures. A fixture reads no repository the host exports, no global or system configuration, and
+# nothing above the case's temporary directory, and it writes only inside that directory. A case calls
+# isolate_fixture_git before its first fixture command, and fixture_guard before each write to a fixture.
+isolate_fixture_git() {
+	: "${CASE_TMP:?set by run.sh before it sources this library}"
+	local variable
+	while IFS= read -r variable; do
+		unset "${variable}"
+	done < <(git rev-parse --local-env-vars 2>/dev/null || true)
+	unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
+	GIT_CEILING_DIRECTORIES="${CASE_TMP}"
+	GIT_CONFIG_GLOBAL=/dev/null
+	GIT_CONFIG_NOSYSTEM=1
+	export GIT_CEILING_DIRECTORIES GIT_CONFIG_GLOBAL GIT_CONFIG_NOSYSTEM
+}
+
+fixture_guard() {
+	# fixture_guard <path>: succeeds only for an absolute path inside the case's temporary directory, with no
+	# relative segment. The nearest existing ancestor is resolved, so a link cannot lead a write outside it.
+	local target=$1 base dir
+	: "${CASE_TMP:?set by run.sh before it sources this library}"
+	case "${target}" in
+	/*) ;;
+	*)
+		echo "    refusing a relative fixture path" >&2
+		return 1
+		;;
+	esac
+	case "${target}/" in
+	*/../* | */./*)
+		echo "    refusing a fixture path with a relative segment" >&2
+		return 1
+		;;
+	*) ;;
+	esac
+	base=$(CDPATH='' cd -- "${CASE_TMP}" && pwd -P) || return 1
+	dir=${target}
+	while [[ ! -d "${dir}" ]]; do
+		dir=$(dirname -- "${dir}")
+	done
+	dir=$(CDPATH='' cd -- "${dir}" && pwd -P) || return 1
+	case "${dir}/" in
+	"${base}/"*) return 0 ;;
+	*) ;;
+	esac
+	echo "    refusing to write a fixture outside the test's temporary directory" >&2
+	return 1
+}

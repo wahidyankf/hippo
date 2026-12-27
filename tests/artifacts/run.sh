@@ -106,3 +106,12 @@ test "$(sed -n '1p' go.mod || true)" = 'module github.com/wahidyankf/hippo'
 # The worktree layout check refuses every wording that prescribes a sibling
 # *-worktrees directory, and passes the convention that forbids one.
 ./tests/artifacts/worktree-layout.sh
+
+# The layout fixtures ignore the host's global Git configuration: a global ignore rule that hides their instruction
+# file must not change the answer.
+poison=$(mktemp "${TMPDIR:-/tmp}/hippo-artifacts-gitconfig.XXXXXX")
+ignore=$(mktemp "${TMPDIR:-/tmp}/hippo-artifacts-ignore.XXXXXX")
+trap 'rm -f -- "$poison" "$ignore"' EXIT HUP INT TERM
+printf 'instructions.md\n' >"${ignore}"
+printf '[core]\n\texcludesFile = %s\n' "${ignore}" >"${poison}"
+GIT_CONFIG_GLOBAL="${poison}" ./tests/artifacts/worktree-layout.sh

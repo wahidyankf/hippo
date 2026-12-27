@@ -153,6 +153,7 @@ bash scripts/public-safety/tests/run.sh 080        # one case by name fragment
 - `190-listing-failure-fails-closed` — an unreadable index or commit message is a scan error, not clean
 - `200-empty-listing-fails-closed` — a tracked tree that lists no file is a scan error; empty commits pass
 - `210-unreadable-listed-file-fails-closed` — a tracked file that cannot be read blocks every screening surface
+- `220-git-fixture-isolation` — a fixture reads no host Git configuration and writes only in its own directory
 
 Every probe value is assembled at run time from fragments, so no string this repository's own gate would flag exists in
 any test file — a test that hardcoded one would block the commit that added it. `assert_absent` reports only a length on

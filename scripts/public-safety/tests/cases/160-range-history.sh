@@ -7,7 +7,9 @@ run() {
 	: "${CASE_TMP:?set by run.sh before it sources this case}"
 	: "${PUBLIC_SAFETY_ROOT:?set by run.sh before it sources this case}"
 	local repo home_path base clean_head leaky_head merge_head out rc
+	isolate_fixture_git
 	repo="${CASE_TMP}/repo"
+	fixture_guard "${repo}" || return 1
 	mkdir -p "${repo}/scripts/public-safety" || return 1
 	cp "${PUBLIC_SAFETY_ROOT}/scripts/public-safety/check.sh" \
 		"${PUBLIC_SAFETY_ROOT}/scripts/public-safety/outbound-preflight.sh" \

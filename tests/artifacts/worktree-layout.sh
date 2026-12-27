@@ -14,9 +14,31 @@ trap 'rm -rf -- "$work"' EXIT HUP INT TERM
 # one, so a temporary directory behind a symbolic link must be resolved first.
 work=$(CDPATH='' cd -- "${work}" && pwd -P)
 
+# Every fixture repository is written under $work, and Git reads neither a host repository nor a host
+# configuration: the ceiling stops repository discovery at $work, and the global and system configuration are null.
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR
+GIT_CEILING_DIRECTORIES=${work}
+GIT_CONFIG_GLOBAL=/dev/null
+GIT_CONFIG_NOSYSTEM=1
+export GIT_CEILING_DIRECTORIES GIT_CONFIG_GLOBAL GIT_CONFIG_NOSYSTEM
+
 # check_text <case> <expected exit> <tracked Markdown text>
 check_text() {
+	case "$1" in
+	'' | */* | .*)
+		echo "worktree layout, $1: a fixture name must be one plain path segment" >&2
+		exit 1
+		;;
+	*) ;;
+	esac
 	tree="${work}/$1"
+	case "${tree}" in
+	"${work}"/?*) ;;
+	*)
+		echo "worktree layout, $1: refusing a fixture outside the scratch directory" >&2
+		exit 1
+		;;
+	esac
 	mkdir -p "${tree}/scripts"
 	cp "${repo_root}/scripts/check-worktree-layout.sh" "${tree}/scripts/check-worktree-layout.sh"
 	printf '/worktrees/\n' >"${tree}/.gitignore"
