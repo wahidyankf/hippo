@@ -60,6 +60,8 @@ Longer version: [Why HIPPO exists](./docs/explanation/why-hippo-exists.md).
 Download a tagged archive for `darwin` or `linux` on `amd64` or `arm64`, and verify it against the release
 `checksums.txt`. **Pin both the tag and the expected SHA-256; never follow `main` at runtime.**
 
+Source builds and `darwin` releases after v0.14.0 need macOS 13 or later.
+
 ```sh
 VERSION=v0.14.0
 OS=$(uname -s | tr '[:upper:]' '[:lower:]')
