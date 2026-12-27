@@ -17,4 +17,4 @@ rules:
           - pattern: cp.execSync($CMD, ...)
       - metavariable-regex:
           metavariable: $CMD
-          regex: ^[^"']
+          regex: '^(?!"(?:[^"\\\n]|\\.)*"$)(?!''(?:[^''\\\n]|\\.)*''$)'

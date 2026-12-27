@@ -17,4 +17,4 @@ rules:
           - pattern: runInContext($CODE, ...)
       - metavariable-regex:
           metavariable: $CODE
-          regex: ^[^"']
+          regex: '^(?!"(?:[^"\\\n]|\\.)*"$)(?!''(?:[^''\\\n]|\\.)*''$)'

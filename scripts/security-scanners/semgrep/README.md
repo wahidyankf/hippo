@@ -10,7 +10,7 @@ that must not. The `semgrep-rule-tests` gate runs the tests, and the `semgrep` g
 | Rule                                  | Catches                                                                     |
 | ------------------------------------- | --------------------------------------------------------------------------- |
 | `js-eval-nonliteral`                  | `eval` of a value that is not a string literal                              |
-| `js-new-function-nonliteral`          | `new Function` with a body that is not a string literal                     |
+| `js-new-function-nonliteral`          | `new Function` with an argument that is not a string literal                |
 | `js-vm-nonliteral`                    | `vm` run functions with code that is not a string literal                   |
 | `js-child-process-nonliteral-command` | `exec` and `execSync` with a command that is not a string literal           |
 | `js-shell-true`                       | spawn options with `shell: true`                                            |
