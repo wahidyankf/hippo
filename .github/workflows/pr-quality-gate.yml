@@ -280,9 +280,9 @@ jobs:
   quality-gate:
     name: quality-gate
     # The single required status check. Branch protection names one context, so
-    # adding or splitting a job above never means editing the ruleset -- and a
-    # job that is added but forgotten here still cannot pass unnoticed, because
-    # `needs` fails the aggregate when any dependency does.
+    # adding or splitting a job above never means editing the ruleset. The
+    # aggregate checks only the jobs listed in `needs`, so a job added above but
+    # left out of this list can fail without blocking the merge: add it here too.
     needs:
       [
         test-quick,
