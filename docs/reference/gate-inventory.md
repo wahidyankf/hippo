@@ -46,6 +46,7 @@ name with that suffix.
 | hook-transport-tests  | pr       | tracked-path guard | `check-tracked-paths.test.sh`    | is the test suite      |
 | architecture-tests    | pr       | Go import layers   | `go test ./tests/architecture`   | is the test suite      |
 | contract-tests        | pr       | behaviour adapters | `go test -race ./tests/contract` | is the test suite      |
+| exemption-proof       | pr       | behaviour specs    | `go run ./tests/exemptionproof`  | is the test suite      |
 | artifact-tests        | pr       | ignores, assets    | `tests/artifacts/run.sh`         | is the test suite      |
 | gate-wiring           | pr       | hooks, workflows   | `rhino gate wiring validate`     | in RHINO               |
 | test-integration      | pr, main | integration tests  | `pnpm run test:integration`      | is the test suite      |

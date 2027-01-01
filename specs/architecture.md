@@ -398,8 +398,14 @@ while a `release monitor` that reaches its own duration exits `0`.
 
 Executable behavior is specified in [`behaviours/`](behaviours/README.md). The unit adapter executes the complete
 recursive corpus without exemptions. Local integration and compiled-binary E2E adapters remain strict; every boundary
-exemption is exact and records both the blocked boundary and its reason. The E2E adapter runs only a binary stamped
-`v0.0.0-test`: it keeps an inherited `HIPPO_BIN` that carries that stamp, as the one `tests/e2e/run.sh` builds does, and
-otherwise builds the working tree with the stamp itself, because an enclosing guard exports its own binary under that
-name and a bare `go test ./...` exports none. C4 views describe structure and responsibility; Gherkin remains
-authoritative for observable behavior.
+exemption is exact and records both the blocked boundary and its reason. A scenario that only one system's inputs can
+present is bound to that system instead, with an exact inventory of its own, and the Linux and macOS legs of the `main`
+workflow together are the end-to-end level. The E2E adapter runs only a binary stamped `v0.0.0-test`: it keeps an
+inherited `HIPPO_BIN` that carries that stamp, as the one `tests/e2e/run.sh` builds does, and otherwise builds the
+working tree with the stamp itself, because an enclosing guard exports its own binary under that name and a bare
+`go test ./...` exports none. C4 views describe structure and responsibility; Gherkin remains authoritative for
+observable behavior.
+
+Each exemption also names an alternative proof, `test:unit / <name>` or `test:integration / <name>`. The exemption-proof
+check (`tests/exemptionproof`) resolves it to a Go test, or to a scenario that a test file of that level binds and that
+the level does not exempt. The same check keeps the e2e reasons table and the exemption tags in step with the corpus.

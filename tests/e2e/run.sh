@@ -42,5 +42,6 @@ HIPPO_BIN="${temporary_dir}/hippo" "${go_binary}" test -tags=mixedversion -count
 	-run '^TestMixedVersionV0100VeryHeavyCompatibility$' ./tests/integration
 HIPPO_BIN="${temporary_dir}/hippo" "${go_binary}" test -count=1 ./tests/e2e \
 	-skip '^(TestUnitBehaviours|TestIntegrationBehaviours|TestE2EBehaviours|TestFeatureCompliance)$'
-HIPPO_BDD_SUITE=e2e HIPPO_BIN="${temporary_dir}/hippo" "${go_binary}" test -count=1 \
+# The behaviour corpus runs real binaries in real time, which outlasts go test's ten-minute default.
+HIPPO_BDD_SUITE=e2e HIPPO_BIN="${temporary_dir}/hippo" "${go_binary}" test -count=1 -timeout=20m \
 	-run '^TestE2EBehaviours$' ./tests/bdd

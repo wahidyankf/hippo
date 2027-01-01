@@ -43,6 +43,9 @@ func (driver *Driver) ledgerCapacityBindings() []contract.StepBinding {
 // holdSmallerPoolOwnerV011 gives the scenario a fresh shared root and a live owner
 // that holds the smaller pool, so the epoch's capacity is that smaller pool.
 func (driver *Driver) holdSmallerPoolOwnerV011() error {
+	if driver.mode == contract.E2E {
+		return driver.holdCompiledSmallerPool()
+	}
 	if err := driver.emptyCoordinationRoot(); err != nil {
 		return err
 	}
@@ -65,6 +68,9 @@ func (driver *Driver) holdSmallerPoolOwnerV011() error {
 // requestLargerPoolMinimumV011 asks for the second client's minimum with no wait, so
 // the outcome is the attempt's own: a deferral, or an admission once the root is free.
 func (driver *Driver) requestLargerPoolMinimumV011() error {
+	if driver.mode == contract.E2E {
+		return driver.requestCompiledLargerPool()
+	}
 	root := driver.leaseRoot
 	session, err := runtimewiring.AcquireReservation(
 		context.Background(), root, "", policy.TaskService, "balanced", "",
@@ -79,6 +85,9 @@ func (driver *Driver) requestLargerPoolMinimumV011() error {
 }
 
 func (driver *Driver) requireLargerPoolDeferredV011() error {
+	if driver.mode == contract.E2E {
+		return driver.requireCompiledLargerPoolDeferred()
+	}
 	if driver.sharedPool.admitted != nil {
 		return errors.New("the second client was admitted, want a capacity deferral")
 	}
@@ -97,6 +106,9 @@ func (driver *Driver) requireLargerPoolDeferredV011() error {
 }
 
 func (driver *Driver) requireSharedRootReadableV011() error {
+	if driver.mode == contract.E2E {
+		return driver.requireCompiledSharedRootReadable()
+	}
 	totals, err := guard.ReservationStatus(context.Background(), driver.leaseRoot)
 	if err != nil {
 		return err
@@ -109,6 +121,9 @@ func (driver *Driver) requireSharedRootReadableV011() error {
 }
 
 func (driver *Driver) releaseSmallerPoolOwnerV011() error {
+	if driver.mode == contract.E2E {
+		return driver.releaseCompiledSmallerPool()
+	}
 	if driver.admissionSession == nil {
 		return errors.New("no live owner holds the shared root")
 	}
@@ -119,6 +134,9 @@ func (driver *Driver) releaseSmallerPoolOwnerV011() error {
 }
 
 func (driver *Driver) requireLargerPoolAdmittedV011() error {
+	if driver.mode == contract.E2E {
+		return driver.requireCompiledLargerPoolAdmitted()
+	}
 	if driver.sharedPool.admitted == nil {
 		return fmt.Errorf("the second client was not admitted after the owner released: %w", driver.sharedPool.err)
 	}

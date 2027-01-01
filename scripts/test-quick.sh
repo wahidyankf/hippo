@@ -42,7 +42,7 @@ go tool nilaway -include-pkgs=github.com/wahidyankf/hippo -pretty-print=false ./
 # Every package's own tests, with the race detector. The scenario "Every package
 # with tests runs in a gate" fails if a package holding tests falls outside
 # these patterns.
-go test -race -count=1 ./cmd/... ./internal/... ./tests/support ./tests/support/hostprobe ./tests/support/oldidentity ./tests/unit ./tests/coverage ./tests/bdd \
+go test -race -count=1 ./cmd/... ./internal/... ./tests/support ./tests/support/hostprobe ./tests/support/oldidentity ./tests/unit ./tests/coverage ./tests/exemptionproof ./tests/bdd \
 	-skip '^(TestUnitBehaviours|TestIntegrationBehaviours|TestE2EBehaviours|TestFeatureCompliance)$'
 HIPPO_BDD_SUITE=unit go test -race -count=1 -run '^TestUnitBehaviours$' ./tests/bdd
 # Resolve the complete composed registry without executing a corpus or candidate.
@@ -53,13 +53,13 @@ HIPPO_BDD_ADAPTER=e2e go test -count=1 -run '^TestFeatureCompliance$' ./tests/bd
 # go list reports for the authored production tree, minus the named test-support packages, so a new package under
 # cmd, internal, or scripts/release-archive is measured without editing this script. The unit run instruments that set
 # with -coverpkg, and the floor applies to every package and to the aggregate; a package below it is named by the step.
-listed=$(go list ./cmd/... ./internal/... ./scripts/release-archive)
+listed=$(go list ./cmd/... ./internal/... ./scripts/release-archive ./tests/exemptionproof)
 packages=$(printf '%s\n' "${listed}" | grep -v -e '/internal/adapters/system/systemtest$' | paste -sd, -)
 mkdir -p coverage
-go test -count=1 -coverpkg=./cmd/...,./internal/...,./scripts/release-archive \
+go test -count=1 -coverpkg=./cmd/...,./internal/...,./scripts/release-archive,./tests/exemptionproof \
 	-coverprofile=coverage/unit.out \
 	-skip '^(TestIntegrationBehaviours|TestE2EBehaviours|TestFeatureCompliance)$' \
-	./tests/unit ./tests/bdd ./cmd/... ./internal/... ./scripts/release-archive
+	./tests/unit ./tests/bdd ./cmd/... ./internal/... ./scripts/release-archive ./tests/exemptionproof
 go run ./tests/coverage --profile coverage/unit.out --packages "${packages}" --minimum 99
 
 # test:behaviour:coverage, the static check; it runs no test (C14). It runs last, after the unit coverage floor.

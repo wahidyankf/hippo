@@ -26,14 +26,12 @@ Feature: Public HIPPO CLI
       | malformed | 125  |
       | future    | 125  |
 
-  # Exemption(e2e): a compiled binary run cannot plant, hold, or time the coordination records that owners and waiters share; alternative-proof: test:integration
-  @e2e-exempt
   Scenario: Status exposes privacy-safe labeled owner rows
     Given a labeled reservation owner in the shared queue
     When JSON status is filtered by its source and worktree tag
     Then the matching owner row exposes tier and labels without private paths
 
-  # Exemption(e2e): a compiled binary run cannot age, seed, or count evidence files in its shared root; alternative-proof: test:integration
+  # Exemption(e2e): a compiled binary run cannot age, seed, or count evidence files in its shared root; alternative-proof: test:integration / History filters current labeled summaries
   @e2e-exempt
   Scenario: History filters current labeled summaries
     Given current summaries from two labeled sources
@@ -50,14 +48,14 @@ Feature: Public HIPPO CLI
       | outcome    | future-outcome |
       | task class | batch          |
 
-  # Exemption(e2e): a compiled binary run cannot age, seed, or count evidence files in its shared root; alternative-proof: test:integration
+  # Exemption(e2e): a compiled binary run cannot age, seed, or count evidence files in its shared root; alternative-proof: test:integration / An unreadable history archive is not reported as a refused write
   @e2e-exempt
   Scenario: An unreadable history archive is not reported as a refused write
     Given a history archive that is not valid gzip
     When history is queried for thirty days
     Then it exits 125 naming hippo.evidence.unreadable and leaves the archive bytes unchanged
 
-  # Exemption(e2e): requires injected stable host samples and deterministic cancellation timing; alternative-proof: test:quick
+  # Exemption(e2e): requires injected stable host samples and deterministic cancellation timing; alternative-proof: test:unit / Watch emits only changed admission snapshots
   @e2e-exempt
   Scenario: Watch emits only changed admission snapshots
     Given stable host and queue state for watch
@@ -74,7 +72,7 @@ Feature: Public HIPPO CLI
       | SIGINT  | 130    |
       | SIGTERM | 143    |
 
-  # Exemption(e2e): requires an injected collector that is interrupted part way through one host sample; alternative-proof: test:quick
+  # Exemption(e2e): requires an injected collector that is interrupted part way through one host sample; alternative-proof: test:unit / A signal while an observer collects a sample ends it with the signal status
   @e2e-exempt
   Scenario Outline: A signal while an observer collects a sample ends it with the signal status
     Given stable host state for <command> sampling
@@ -86,7 +84,7 @@ Feature: Public HIPPO CLI
       | watch   |
       | monitor |
 
-  # Exemption(e2e): requires an injected release capture that observes its own cancellation instead of live health endpoints; alternative-proof: test:integration
+  # Exemption(e2e): requires an injected release capture that observes its own cancellation instead of live health endpoints; alternative-proof: test:integration / Release monitoring reports a signal but not its own duration
   @e2e-exempt
   Scenario Outline: Release monitoring reports a signal but not its own duration
     Given a release capture that runs until it is stopped
@@ -103,8 +101,6 @@ Feature: Public HIPPO CLI
     When JSON status is requested for that coordination root
     Then status reports the coordination error instead of schema five zero totals
 
-  # Exemption(e2e): requires a peer holding the shared coordination lock for a bounded window, which no compiled binary invocation can arrange; alternative-proof: test:integration
-  @e2e-exempt
   Scenario: JSON status waits out a busy coordination root
     Given a coordination root whose lock is briefly held by a peer
     When JSON status is requested while that peer still holds the lock
@@ -266,7 +262,7 @@ Feature: Public HIPPO CLI
     When release summary assessment is requested from standard input
     Then the release evidence is accepted on standard output
 
-  # Exemption(e2e): requires deterministic repeated and changing host states that cannot be injected through the compiled binary; alternative-proof: test:quick
+  # Exemption(e2e): requires deterministic repeated and changing host states that cannot be injected through the compiled binary; alternative-proof: test:unit / Development monitor emits machine-readable transitions
   @e2e-exempt
   Scenario: Development monitor emits machine-readable transitions
     Given repeated and changing resource states
@@ -278,7 +274,7 @@ Feature: Public HIPPO CLI
     When release monitoring is requested
     Then the command exits 2 naming hippo.args.invalid for the missing generic health URL
 
-  # Exemption(e2e): requires a monitoring deadline that has already passed when the command starts, which cannot be injected through the compiled binary; alternative-proof: test:quick
+  # Exemption(e2e): requires a monitoring deadline that has already passed when the command starts, which cannot be injected through the compiled binary; alternative-proof: test:unit / Release monitoring refuses missing health inputs before its deadline
   @e2e-exempt
   Scenario: Release monitoring refuses missing health inputs before its deadline
     Given release monitor output paths without endpoint inputs
@@ -302,14 +298,14 @@ Feature: Public HIPPO CLI
       | a negative duration          |
       | an out-of-range service port |
 
-  # Exemption(e2e): requires injected health probes and deterministic cancellation unavailable to the compiled binary fixture; alternative-proof: test:quick
+  # Exemption(e2e): requires injected health probes and deterministic cancellation unavailable to the compiled binary fixture; alternative-proof: test:unit / Release raw evidence streams to standard output
   @e2e-exempt
   Scenario: Release raw evidence streams to standard output
     Given a bounded release monitor with raw standard output
     When release monitoring completes
     Then raw JSON lines use standard output and the summary remains a file
 
-  # Exemption(e2e): requires injected health probes and deterministic cancellation unavailable to the compiled binary fixture; alternative-proof: test:quick
+  # Exemption(e2e): requires injected health probes and deterministic cancellation unavailable to the compiled binary fixture; alternative-proof: test:unit / Release summary streams to standard output
   @e2e-exempt
   Scenario: Release summary streams to standard output
     Given a bounded release monitor with summary standard output
@@ -321,7 +317,7 @@ Feature: Public HIPPO CLI
     When release monitoring is requested
     Then the command rejects mixed standard output before collecting evidence
 
-  # Exemption(e2e): requires an injected failing writer unavailable through the compiled binary process boundary; alternative-proof: test:integration
+  # Exemption(e2e): requires an injected failing writer unavailable through the compiled binary process boundary; alternative-proof: test:integration / Release streaming propagates downstream failure
   @e2e-exempt
   Scenario: Release streaming propagates downstream failure
     Given a release raw stream whose downstream writer fails
@@ -333,14 +329,14 @@ Feature: Public HIPPO CLI
     When the removed TUI command is requested
     Then the diagnostic names the removed command and exits with code 2
 
-  # Exemption(e2e): requires an owned command/frame fixture that changes display annotations while retaining stable observation evidence; alternative-proof: test:quick
+  # Exemption(e2e): requires an owned command/frame fixture that changes display annotations while retaining stable observation evidence; alternative-proof: test:unit / A display annotation adds no field to status
   @e2e-exempt
   Scenario: A display annotation adds no field to status
     Given stable observation evidence whose display annotation changes between requests
     When JSON status and watch inspect that evidence
     Then status retains schema version 5 without display annotation fields
 
-  # Exemption(e2e): requires an owned command/frame fixture that changes display annotations while retaining stable observation evidence; alternative-proof: test:quick
+  # Exemption(e2e): requires an owned command/frame fixture that changes display annotations while retaining stable observation evidence; alternative-proof: test:unit / A changed display annotation does not make watch emit another snapshot
   @e2e-exempt
   Scenario: A changed display annotation does not make watch emit another snapshot
     Given stable observation evidence whose display annotation changes between requests
@@ -453,15 +449,13 @@ Feature: Public HIPPO CLI
     Then it exits 125 naming hippo.host.unreadable and the child never starts
 
   # Behaviour: HI-CLI-020
-  # Exemption(e2e): a compiled binary run cannot plant, hold, or time the coordination records that owners and waiters share; alternative-proof: test:integration
-  @e2e-exempt
   Scenario: Text status prints a summary line and one privacy-safe row per owner and waiter
     Given a labeled reservation owner in the shared queue
     When text status is requested for that shared root
     Then text status prints a summary line and one row for the labeled owner without private paths
 
   # Behaviour: HI-CLI-031
-  # Exemption(e2e): a compiled binary prints only changed snapshots, so a stable host shows no second snapshot whose wait can be timed from outside; alternative-proof: test:integration
+  # Exemption(e2e): a compiled binary prints only changed snapshots, so a stable host shows no second snapshot whose wait can be timed from outside; alternative-proof: test:integration / Watch pauses for its interval between snapshots
   @e2e-exempt
   Scenario Outline: Watch pauses for its interval between snapshots
     Given stable host and queue state for watch
@@ -474,7 +468,7 @@ Feature: Public HIPPO CLI
       | no --interval flag | 5s     |
 
   # Behaviour: HI-CLI-042
-  # Exemption(e2e): requires deterministic repeated and changing host states that cannot be injected through the compiled binary; alternative-proof: test:integration
+  # Exemption(e2e): requires deterministic repeated and changing host states that cannot be injected through the compiled binary; alternative-proof: test:integration / Text monitor prints the initial state and one line per transition
   @e2e-exempt
   Scenario: Text monitor prints the initial state and one line per transition
     Given repeated and changing resource states
@@ -523,7 +517,7 @@ Feature: Public HIPPO CLI
 
   # Behaviour: HI-EXT-004
   # Behaviour: HI-ERR-002
-  # Exemption(e2e): a compiled binary cannot be made to fault inside its own sampler, so an unhandled fault cannot be injected through it; alternative-proof: test:integration
+  # Exemption(e2e): a compiled binary cannot be made to fault inside its own sampler, so an unhandled fault cannot be injected through it; alternative-proof: test:integration / An internal fault exits 2 naming hippo.internal.failure
   @e2e-exempt
   Scenario: An internal fault exits 2 naming hippo.internal.failure
     Given a host sampler that faults during a reading
@@ -545,7 +539,7 @@ Feature: Public HIPPO CLI
     Then the history of that run names fixture-identity and does not name default-identity
 
   # Behaviour: HI-ENV-008
-  # Exemption(e2e): a compiled monitor reports no endpoint it was given, and a live health service that would show them cannot be fixed by the scenario; alternative-proof: test:integration
+  # Exemption(e2e): a compiled monitor reports no endpoint it was given, and a live health service that would show them cannot be fixed by the scenario; alternative-proof: test:integration / HIPPO_HEALTH_URL and HIPPO_ROUTED_ORIGIN supply the release monitor flags they default
   @e2e-exempt
   Scenario: HIPPO_HEALTH_URL and HIPPO_ROUTED_ORIGIN supply the release monitor flags they default
     Given HIPPO_HEALTH_URL names a health endpoint and HIPPO_ROUTED_ORIGIN names a routed origin
@@ -559,7 +553,7 @@ Feature: Public HIPPO CLI
     Then the release summary reports the memory of that service as above zero
 
   # Behaviour: HI-ERR-020
-  # Exemption(e2e): requires synthetic disk, capacity, and critical pressure evidence that the compiled binary cannot inject; alternative-proof: test:integration
+  # Exemption(e2e): requires synthetic disk, capacity, and critical pressure evidence that the compiled binary cannot inject; alternative-proof: test:integration / Only capacity deferral and pressure shed are retryable in the failure body
   @e2e-exempt
   Scenario Outline: Only capacity deferral and pressure shed are retryable in the failure body
     Given <condition>
@@ -574,7 +568,7 @@ Feature: Public HIPPO CLI
       | a mistyped flag on the run command                           | hippo.args.invalid            | false     |
 
   # Behaviour: HI-EVD-011
-  # Exemption(e2e): requires synthetic disk and critical pressure samples that the compiled binary cannot inject; alternative-proof: test:integration
+  # Exemption(e2e): requires synthetic disk and critical pressure samples that the compiled binary cannot inject; alternative-proof: test:integration / Status JSON publishes the legacy integer exit code for a stopped profile
   @e2e-exempt
   Scenario Outline: Status JSON publishes the legacy integer exit code for a stopped profile
     Given <host>
@@ -587,8 +581,6 @@ Feature: Public HIPPO CLI
       | a status host whose capacity is deferred by critical pressure  | 75   |
 
   # Behaviour: HI-ENV-002
-  # Exemption(e2e): the default root is observable only through evidence a run writes into the host's real home; alternative-proof: test:quick
-  @e2e-exempt
   Scenario Outline: The default state root is under XDG_STATE_HOME or HOME, or the Library directory on macOS
     Given <state>
     When the default state root is resolved with HIPPO_ROOT unset

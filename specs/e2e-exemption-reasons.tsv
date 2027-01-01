@@ -1,0 +1,10 @@
+the behaviour belongs to the ./hippo bootstrap script, which compiles the binary before it starts, so no invocation of the binary reaches it	valid: the bootstrap script runs outside the binary under test and owns the build cache
+the behaviour belongs to scripts/build-release.sh and its release assets, which no invocation of the compiled binary builds, validates, or opens	valid: a release is produced and inspected by a script that the binary neither contains nor starts
+the binary counts host CPUs through the operating system, which a caller can narrow but never raise, so the scenario's host capacity cannot be presented	valid: no input of the binary supplies a CPU count above the host's
+the launcher reads its own oom_score_adj from the real /proc, which no invocation can redirect or make unreadable	valid: no setting moves the proc root the launcher reads, and hiding the real one needs privilege
+a caller cannot lower its own oom_score_adj without privilege	valid: the kernel refuses an unprivileged caller a lower oom_score_adj than it inherited
+a compiled binary cannot be made to fault inside its own sampler, so an unhandled fault cannot be injected through it	valid: no input, file, or signal makes the binary fault inside its own code
+macOS offers a caller no input that sets physical memory, so only Linux kernel evidence presents this host	valid: a Mac reads its physical memory by system call, and no probe, flag, or setting changes what it returns
+the swap allowance, memory PSI, and cgroup limits are Linux kernel evidence, which the macOS collector does not read	valid: the macOS collector opens no kernel evidence file and has no probe for these readings
+degraded admission and compressor pressure need a macOS reading, and the Linux collector reports no compressor evidence	valid: the Linux collector fills no compressor field, and the degraded admission rule accepts a macOS sample only
+the scenario's host is a macOS one, which only the macOS collector reports	valid: a sample names its platform from the collector that was compiled, which no input changes

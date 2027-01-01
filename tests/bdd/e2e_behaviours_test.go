@@ -9,12 +9,40 @@ import (
 // The end-to-end adapter skips every @e2e-exempt scenario, so a feature that holds one is
 // referenced scenario by scenario: a whole-file `*` would mark each exempt scenario stale (B06).
 // Each exempt scenario is covered by its exemption comment in the feature file instead.
+// A scenario bound to one system is referenced like any other: the leg of that system runs it.
 // @scenario specs/behaviours/admission.feature: Unreadable host evidence names its own reason
+// @scenario specs/behaviours/admission.feature: Healthy consecutive samples admit work
+// @scenario specs/behaviours/admission.feature: Stable macOS warning admits degraded work
+// @scenario specs/behaviours/admission.feature: Growing pressure defers degraded work
+// @scenario specs/behaviours/admission.feature: Strict work never uses degraded admission
+// @scenario specs/behaviours/admission.feature: A configured profile derived from balanced admits degraded work
+// @scenario specs/behaviours/admission.feature: A configured profile outside balanced's lineage never uses degraded admission
+// @scenario specs/behaviours/admission.feature: Balanced work falls back on a small runner
+// @scenario specs/behaviours/admission.feature: The last-resort floor follows the minimal lineage
+// @scenario specs/behaviours/admission.feature: Exhausted storage requires cleanup
+// @scenario specs/behaviours/admission.feature: Swap-out growth is normalized to the policy window
+// @scenario specs/behaviours/admission.feature: Swap headroom counts as memory while the host is within its allowance
+// @scenario specs/behaviours/admission.feature: Without swap counting the same host is critical on memory
+// @scenario specs/behaviours/admission.feature: Swap use beyond the allowance is reported without changing the state
+// @scenario specs/behaviours/admission.feature: Critical memory pressure stays critical within the allowance
+// @scenario specs/behaviours/admission.feature: Swap-out growth is left to memory PSI while counting is on
+// @scenario specs/behaviours/admission.feature: A RAM-proportional warning fires below the percent threshold
+// @scenario specs/behaviours/admission.feature: A RAM-proportional warning honors its floor
+// @scenario specs/behaviours/admission.feature: A RAM-proportional critical fires above the fixed critical floor
+// @scenario specs/behaviours/admission.feature: Swap-out pressure within the swap multiple is waived
+// @scenario specs/behaviours/admission.feature: The swap multiple never waives critical memory pressure
+// @scenario specs/behaviours/admission.feature: The swap multiple keeps the over-allowance advisory
+// @scenario specs/behaviours/admission.feature: Compressor growth requires both payload and growth
+// @scenario specs/behaviours/admission.feature: A strict transaction does not silently downgrade
+// @scenario specs/behaviours/admission.feature: Swap in use above the declared value is a warning
+// @scenario specs/behaviours/admission.feature: Swap in use exactly at the declared value is normal
+// @scenario specs/behaviours/admission.feature: Without the key, deep swap is not a state
 // @scenario specs/behaviours/admission.feature: A schema-2 file that names countSwap is refused at load
 // @scenario specs/behaviours/admission.feature: A memoryPolicy percent outside 0 to 100 or a negative floor is refused at load
 // @scenario specs/behaviours/admission.feature: A swapUsedMaxMultiple that is not positive is refused at load
 // @scenario specs/behaviours/admission.feature: A profile that weakens an immutable safety floor is refused at load
 // @scenario specs/behaviours/conformance.feature: A signal ends a conformance run with the signal status
+// @scenario specs/behaviours/portability.feature: *
 // @scenario specs/behaviours/evidence.feature: A refused evidence root stops a run before launch
 // @scenario specs/behaviours/evidence.feature: A refused coordination write stops a run before launch
 // @scenario specs/behaviours/evidence.feature: Status reports a coordination lock it cannot open as a refused write
@@ -126,6 +154,68 @@ import (
 // @scenario specs/behaviours/reservations.feature: A coordination mode other than reservation is refused, and a schema-1 file with coordination too
 // @scenario specs/behaviours/reservations.feature: A maximum memory below 256 MiB or more than 20 active owners is refused at load
 // @scenario specs/behaviours/reservations.feature: The third owner opens only when overlapping completed runs meet the promotion evidence
+// @scenario specs/behaviours/reservations.feature: Active exclusive compatibility blocks reservation takeover
+// @scenario specs/behaviours/reservations.feature: Malformed compatibility state remains fail closed during takeover
+// @scenario specs/behaviours/reservations.feature: Unsupported compatibility heavy-owner schema remains actionable
+// @scenario specs/behaviours/reservations.feature: Malformed compatibility service session remains fail closed during takeover
+// @scenario specs/behaviours/reservations.feature: Unreadable compatibility session inventory blocks reservation takeover
+// @scenario specs/behaviours/reservations.feature: Failed stale heavy cleanup blocks reservation takeover
+// @scenario specs/behaviours/reservations.feature: Unsupported coordination marker schema is a protocol mismatch
+// @scenario specs/behaviours/reservations.feature: Unsupported reservation ledger schema is a protocol mismatch
+// @scenario specs/behaviours/reservations.feature: Schema three refuses live legacy entries as a protocol mismatch
+// @scenario specs/behaviours/reservations.feature: A resource tier refuses an admission wait it would ignore
+// @scenario specs/behaviours/reservations.feature: A ledger with an invalid or duplicate owner token fails admission closed and keeps its bytes
+// @scenario specs/behaviours/reservations.feature: A ledger with an unknown workload class fails admission closed and keeps its bytes
+// @scenario specs/behaviours/reservations.feature: A ledger with duplicate or out-of-order sequences fails admission closed and keeps its bytes
+// @scenario specs/behaviours/reservations.feature: A ledger with negative or inconsistent vectors fails admission closed and keeps its bytes
+// @scenario specs/behaviours/reservations.feature: A ledger with vectors that overflow when added fails admission closed and keeps its bytes
+// @scenario specs/behaviours/reservations.feature: A ledger with allocated totals above capacity fails admission closed and keeps its bytes
+// @scenario specs/behaviours/reservations.feature: A ledger with an impossible owner and waiter structure fails admission closed and keeps its bytes
+// @scenario specs/behaviours/reservations.feature: Unknown identity errors never prune reservation accounting
+// @scenario specs/behaviours/reservations.feature: Missing live reservation accounting cannot initialize empty
+// @scenario specs/behaviours/reservations.feature: Status rejects overflowing aggregate waiter demand
+// @scenario specs/behaviours/reservations.feature: Maximum-width admission cannot wrap vector capacity
+// @scenario specs/behaviours/reservations.feature: Stale identity cannot retain or inherit capacity
+// @scenario specs/behaviours/reservations.feature: A reservation queue at its highest position restarts only after its stale epoch empties
+// @scenario specs/behaviours/execution.feature: An exclusive session advertises exclusive coordination
+// @scenario specs/behaviours/execution.feature: Releasing the final exclusive session removes the coordination marker
+// @scenario specs/behaviours/public-cli.feature: Status exposes privacy-safe labeled owner rows
+// @scenario specs/behaviours/public-cli.feature: Text status prints a summary line and one privacy-safe row per owner and waiter
+// @scenario specs/behaviours/reservations.feature: Every development class consumes reservation capacity
+// @scenario specs/behaviours/reservations.feature: Vector admission is atomic
+// @scenario specs/behaviours/reservations.feature: Temporary exhaustion defers the waiter through its deadline with exit 124
+// @scenario specs/behaviours/reservations.feature: A capacity deferral writes a never-started receipt even when the wait budget is nearly spent
+// @scenario specs/behaviours/reservations.feature: A request larger than a shrunk shared pool is deferred without poisoning the root
+// @scenario specs/behaviours/reservations.feature: FIFO head cannot be bypassed by a smaller request
+// @scenario specs/behaviours/reservations.feature: Inherited sessions reuse their fixed allocation
+// @scenario specs/behaviours/reservations.feature: Shared owner limits remain conservative across configurations
+// @scenario specs/behaviours/reservations.feature: Active reservation capacity cannot shrink below live commitments
+// @scenario specs/behaviours/reservations.feature: Development summaries retain the lifetime peak owner count
+// @scenario specs/behaviours/reservations.feature: Development summaries retain owners between host samples
+// @scenario specs/behaviours/execution.feature: A failed child keeps its own exit code
+// @scenario specs/behaviours/execution.feature: Canonical concurrency remains ecosystem neutral
+// @scenario specs/behaviours/execution.feature: Consumers select their concurrency environment mappings
+// @scenario specs/behaviours/execution.feature: Invalid concurrency mappings fail before child execution
+// @scenario specs/behaviours/execution.feature: Guarded child streams remain composable
+// @scenario specs/behaviours/execution.feature: An interrupted guard signals once and then force-stops the child
+// @scenario specs/behaviours/execution.feature: A supervision failure reaps the guarded child before releasing ownership
+// @scenario specs/behaviours/reservations.feature: Fixed allocations clamp concurrency mappings
+// @scenario specs/behaviours/reservations.feature: Hidden lifetime launch mode requires a parent capability
+// @scenario specs/behaviours/reservations.feature: Supervisor death cannot release a live child reservation
+// @scenario specs/behaviours/reservations.feature: Port ownership survives supervisor-only death
+// @scenario specs/behaviours/reservations.feature: Schema-one ownership survives supervisor-only death
+// @scenario specs/behaviours/reservations.feature: A cancelled queued run leaves the queue although the coordination lock is briefly held
+// @scenario specs/behaviours/reservations.feature: A cancelled queued run keeps its queue place when cleanup cannot take the lock
+// @scenario specs/behaviours/reservations.feature: A forced stop retires a detached descendant before the guard returns
+// @scenario specs/behaviours/reservations.feature: A failed run retires a detached descendant
+// @scenario specs/behaviours/reservations.feature: A clean exit leaves a detached descendant running with one warning
+// @scenario specs/behaviours/admission.feature: A host lost after launch stays a supervision failure
+// @scenario specs/behaviours/execution.feature: A long-lived service never holds the heavy-work lease
+// @scenario specs/behaviours/execution.feature: Concurrent services keep their own inheritable sessions
+// @scenario specs/behaviours/execution.feature: An inherited session runs without reacquiring the lease
+// @scenario specs/behaviours/execution.feature: A service port held by a live owner defers the contender
+// @scenario specs/behaviours/public-cli.feature: JSON status waits out a busy coordination root
+// @scenario specs/behaviours/public-cli.feature: The default state root is under XDG_STATE_HOME or HOME, or the Library directory on macOS
 // @scenario specs/behaviours/resource-tiers.feature: *
 // @scenario specs/behaviours/terminal.feature: *
 

@@ -138,7 +138,7 @@ jobs:
 
   # Every other pull-request entry: the public-safety screens, the commit and
   # message checks, the formatter replays, the repository documents, the hook
-  # transport tests, the architecture and contract suites,
+  # transport tests, the architecture, contract, and exemption-proof suites,
   # the artifact checks, the wiring rules, the vulnerability scan, and the
   # Python dependency audit with the Semgrep scans.
   pull-request-checks:
@@ -206,7 +206,8 @@ jobs:
             --entry js-toolchain-tests --entry tool-versions --entry tool-versions-tests \
             --entry format-staged-tests \
             --entry hook-transport-tests --entry architecture-tests \
-            --entry contract-tests --entry artifact-tests --entry gate-wiring \
+            --entry contract-tests --entry exemption-proof \
+            --entry artifact-tests --entry gate-wiring \
             --entry vuln-scan --entry pip-audit --entry semgrep \
             --entry semgrep-rule-tests \
             --base "${BASE_SHA}" --head "${HEAD_SHA}"

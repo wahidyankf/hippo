@@ -43,6 +43,9 @@ func (driver *Driver) stageStateHome(condition string) error {
 }
 
 func (driver *Driver) resolveDefaultStateRoot() error {
+	if driver.mode == contract.E2E {
+		return driver.resolveCompiledStateRoot()
+	}
 	if driver.addCLI.stateEnvironment == nil {
 		return errors.New("no state environment was staged")
 	}
@@ -55,6 +58,9 @@ func (driver *Driver) resolveDefaultStateRoot() error {
 // names. macOS keeps its evidence under Library, and every other platform uses
 // XDG_STATE_HOME when it is set, else the local state directory under HOME.
 func (driver *Driver) requireDefaultStateRoot() error {
+	if driver.mode == contract.E2E {
+		return driver.requireCompiledStateRoot()
+	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return err
