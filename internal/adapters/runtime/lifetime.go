@@ -406,7 +406,7 @@ func abandonPayload(sup launcherSupervision, command *exec.Cmd, processGroup int
 	if sup.tree {
 		stop := &stopRecord{}
 		stop.mark(sup.now())
-		_, _ = superviseTree(sup, processGroup, stop, func() error { return terminal.restore(system.Production) }) //nolint:errcheck // The payload failed to start; supervision only stops and reaps what started.
+		_, _ = superviseTree(sup, processGroup, stop, terminal.restoreProduction) //nolint:errcheck // The payload failed to start; supervision only stops and reaps what started.
 
 		return
 	}
@@ -415,69 +415,85 @@ func abandonPayload(sup launcherSupervision, command *exec.Cmd, processGroup int
 	_ = terminal.restore(system.Production)         //nolint:errcheck // Restoring the terminal is best effort while the launcher unwinds.
 }
 
-// forwardSignalsToGroup forwards the launcher's signals to the payload's group and marks the stop for each one. drain
-// waits until every signal buffered so far has been forwarded and marked. end stops the forwarder once the caller is
+// signalForwarder routes the launcher's signals to the payload's group, and marks the stop for each signal it forwards. It
+// runs on its own goroutine until it is ended. drain and end are how the supervision syncs with it.
+type signalForwarder struct {
+	signals  <-chan os.Signal
+	group    int
+	stop     *stopRecord
+	drains   chan chan struct{}
+	ends     chan struct{}
+	finished chan struct{}
+}
+
+// forwardSignalsToGroup starts forwarding the launcher's signals to the payload's group and marks the stop for each one.
+// drain waits until every signal buffered so far has been forwarded and marked. end stops the forwarder once the caller is
 // done. Between the two, signals keep being forwarded, so a signal that arrives during a later retirement pass still
 // reaches the group.
-func forwardSignalsToGroup(forwardedSignals <-chan os.Signal, processGroup int, stop *stopRecord) (drain, end func()) {
-	drains := make(chan chan struct{})
-	ends := make(chan struct{})
-	finished := make(chan struct{})
-	forward := func(forwardedSignal os.Signal) {
-		signalValue, ok := forwardedSignal.(syscall.Signal)
-		if !ok {
+func forwardSignalsToGroup(signals <-chan os.Signal, group int, stop *stopRecord) (func(), func()) {
+	forwarder := &signalForwarder{
+		signals: signals, group: group, stop: stop,
+		drains: make(chan chan struct{}), ends: make(chan struct{}), finished: make(chan struct{}),
+	}
+	go forwarder.run()
+
+	return forwarder.drain, forwarder.end
+}
+
+func (forwarder *signalForwarder) run() {
+	defer close(forwarder.finished)
+	for {
+		select {
+		case received, open := <-forwarder.signals:
+			if !open {
+				return
+			}
+			forwarder.forward(received)
+		case reply := <-forwarder.drains:
+			forwarder.flush()
+			close(reply)
+		case <-forwarder.ends:
+			forwarder.flush()
+
 			return
 		}
-		// The group is signalled before the stop is marked, so a supervisor that sees the stop knows the group has its signal.
-		_ = syscall.Kill(-processGroup, signalValue) //nolint:errcheck // The group may already have exited, and a signal to a gone group changes nothing.
-		stop.mark(time.Now())
 	}
-	flush := func() {
-		for {
-			select {
-			case forwardedSignal, open := <-forwardedSignals:
-				if !open {
-					return
-				}
-				forward(forwardedSignal)
-			default:
-				return
-			}
-		}
-	}
-	go func() {
-		defer close(finished)
-		for {
-			select {
-			case forwardedSignal, open := <-forwardedSignals:
-				if !open {
-					return
-				}
-				forward(forwardedSignal)
-			case reply := <-drains:
-				flush()
-				close(reply)
-			case <-ends:
-				flush()
+}
 
-				return
-			}
-		}
-	}()
-	drain = func() {
-		reply := make(chan struct{})
-		select {
-		case drains <- reply:
-			<-reply
-		case <-finished:
-		}
+func (forwarder *signalForwarder) forward(received os.Signal) {
+	signalValue, ok := received.(syscall.Signal)
+	if !ok {
+		return
 	}
-	end = func() {
-		close(ends)
-		<-finished
-	}
+	// The group is signalled before the stop is marked, so a supervisor that sees the stop knows the group has its signal.
+	_ = syscall.Kill(-forwarder.group, signalValue) //nolint:errcheck // The group may already have exited, and a signal to a gone group changes nothing.
+	forwarder.stop.mark(time.Now())
+}
 
-	return drain, end
+// flush forwards every signal already buffered, and returns without waiting for more.
+func (forwarder *signalForwarder) flush() {
+	for len(forwarder.signals) > 0 {
+		forwarder.forward(<-forwarder.signals)
+	}
+}
+
+func (forwarder *signalForwarder) drain() {
+	reply := make(chan struct{})
+	select {
+	case forwarder.drains <- reply:
+		<-reply
+	case <-forwarder.finished:
+	}
+}
+
+func (forwarder *signalForwarder) end() {
+	close(forwarder.ends)
+	<-forwarder.finished
+}
+
+// restoreProduction gives the terminal back to the launcher's session, as the supervision needs when the payload is reaped.
+func (terminal *terminalForeground) restoreProduction() error {
+	return terminal.restore(system.Production)
 }
 
 // superviseForwarded supervises the payload while the launcher forwards its own signals to the payload's group. Before the
@@ -493,7 +509,7 @@ func superviseForwarded(sup launcherSupervision, command *exec.Cmd, processGroup
 	if err != nil || !sup.tree || (!stop.requested() && len(forwarded) == 0) {
 		return code, err
 	}
-	_, err = superviseTree(sup, processGroup, stop, func() error { return terminal.restore(system.Production) })
+	_, err = superviseTree(sup, processGroup, stop, terminal.restoreProduction)
 
 	return code, err
 }

@@ -920,7 +920,7 @@ func TestForwarderKeepsRoutingSignalsUntilItEnds(t *testing.T) {
 	forwarded := make(chan os.Signal, 2)
 	stop := &stopRecord{}
 	drain, end := forwardSignalsToGroup(forwarded, group, stop)
-	defer end()
+	t.Cleanup(end)
 	drain()
 	if stop.requested() {
 		t.Fatal("a stop was marked before any signal arrived")
@@ -941,4 +941,20 @@ func TestForwarderKeepsRoutingSignalsUntilItEnds(t *testing.T) {
 	if !later.requested() {
 		t.Fatal("a signal sent after a drain was not forwarded; the forwarder stopped routing")
 	}
+}
+
+// TestForwarderEndsWhenItsSignalsClose: a forwarder whose channel closes finishes on its own, so draining it afterwards
+// returns at once instead of waiting for a signal.
+func TestForwarderEndsWhenItsSignalsClose(t *testing.T) {
+	t.Parallel()
+
+	signals := make(chan os.Signal)
+	drain, end := forwardSignalsToGroup(signals, 1<<30, &stopRecord{})
+	close(signals)
+	// Each drain gives the forwarder one more chance to see the closed channel; 100 chances leave no practical room for it to
+	// keep running, and the drain after it ends returns at once.
+	for range 100 {
+		drain()
+	}
+	end()
 }

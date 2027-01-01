@@ -4,7 +4,7 @@ package support
 
 import (
 	"os"
-	"os/exec"
+	"os/exec" //nolint:depguard // The test runs the real payload script, which starts and detaches a real sleep.
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -21,7 +21,7 @@ func TestDetachedPayloadEndsOnlyAfterTheDescendantLeavesItsGroup(t *testing.T) {
 	pidPath := filepath.Join(t.TempDir(), "detached-pid")
 	slowDetach := "sh -c 'sleep 0.3; exec setsid \"$@\"' sh"
 	script, _ := detachedRunScriptUsing(slowDetach, pidPath, detachedClean)
-	if err := exec.Command("/bin/sh", "-c", script).Run(); err != nil {
+	if err := exec.CommandContext(t.Context(), "/bin/sh", "-c", script).Run(); err != nil {
 		t.Fatalf("payload: %v", err)
 	}
 	data, err := os.ReadFile(pidPath)

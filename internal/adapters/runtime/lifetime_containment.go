@@ -151,6 +151,15 @@ func readProcInfo(procRoot string, pid int) (procInfo, error) {
 	return parseProcInfo(pid, string(data))
 }
 
+// settleZombie clears the zombie mark from a leader whose main thread exited while other threads still run.
+func settleZombie(procRoot string, info procInfo) procInfo {
+	if info.zombie && threadAlive(procRoot, info.pid) {
+		info.zombie = false
+	}
+
+	return info
+}
+
 // threadAlive reports whether a process whose leader reads as a zombie still has a thread that has not exited. When the
 // main thread exits first, the leader's record stays a zombie while the process runs its other threads.
 func threadAlive(procRoot string, pid int) bool {
@@ -192,9 +201,7 @@ func sweepDescendants(sup launcherSupervision) ([]procInfo, error) {
 		if parseError != nil {
 			continue // The record is unreadable; a live process is seen again by the next sweep.
 		}
-		if info.zombie && threadAlive(sup.procRoot, pid) {
-			info.zombie = false
-		}
+		info = settleZombie(sup.procRoot, info)
 		children[info.ppid] = append(children[info.ppid], info)
 	}
 	var found []procInfo

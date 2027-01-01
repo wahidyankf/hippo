@@ -410,3 +410,26 @@ func TestSweepKeepsAZombieLeaderWithALiveThreadAlive(t *testing.T) {
 		t.Fatalf("detached count = %d, want the live leader counted once; members = %+v", got, members)
 	}
 }
+
+// TestSettleZombieClearsOnlyALeaderWithALiveThread: a zombie leader whose threads have all ended stays a zombie, and a
+// thread whose record has already gone is skipped rather than counted.
+func TestSettleZombieClearsOnlyALeaderWithALiveThread(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	const leaderPID = 300
+	leader := procInfo{pid: leaderPID, ppid: fakeLauncherPID, pgrp: leaderPID, start: 3, zombie: true}
+	tasks := filepath.Join(root, strconv.Itoa(leaderPID), "task")
+	if err := os.MkdirAll(filepath.Join(tasks, strconv.Itoa(leaderPID)), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(tasks, strconv.Itoa(leaderPID), "stat"), []byte(statRecord(leader)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(tasks, "301"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if got := settleZombie(root, leader); !got.zombie {
+		t.Fatalf("settleZombie cleared a leader whose only thread ended: %+v", got)
+	}
+}
