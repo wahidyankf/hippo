@@ -23,3 +23,8 @@ jobs:
           git fetch -q --depth 1 origin e8a767ae7e66ae03f34df0d727c915d17ed6af2f
           git show FETCH_HEAD:.github/workflows/main-test.yml >.github/workflows/main-test.yml
       - run: ./scripts/test-quick.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: diag-coverage
+          path: coverage/unit.out
