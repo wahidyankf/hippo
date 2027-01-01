@@ -422,6 +422,27 @@ Feature: Shared vector reservations
 
   # Exemption(e2e): a compiled binary run cannot hold, signal, kill, or time its own child process groups on demand; alternative-proof: test:integration
   @e2e-exempt
+  Scenario: A forced stop retires a detached descendant before the guard returns
+    Given a reserved child that leaves a detached descendant outside its process group and runs until stopped
+    When its owning guard is stopped
+    Then the detached descendant has ended before the guard returns
+
+  # Exemption(e2e): a compiled binary run cannot hold, signal, kill, or time its own child process groups on demand; alternative-proof: test:integration
+  @e2e-exempt
+  Scenario: A failed run retires a detached descendant
+    Given a reserved child that leaves a detached descendant outside its process group and exits with code 3
+    When the guard reports the child exit
+    Then the guard exits with code 3 and the detached descendant has ended before it returns
+
+  # Exemption(e2e): a compiled binary run cannot hold, signal, kill, or time its own child process groups on demand; alternative-proof: test:integration
+  @e2e-exempt
+  Scenario: A clean exit leaves a detached descendant running with one warning
+    Given a reserved child that leaves a detached descendant outside its process group and exits zero
+    When the guard reports the child exit
+    Then the detached descendant keeps running and standard error names one outlived process
+
+  # Exemption(e2e): a compiled binary run cannot hold, signal, kill, or time its own child process groups on demand; alternative-proof: test:integration
+  @e2e-exempt
   Scenario: A stalled lifetime activation handshake is bounded
     Given a lifetime launcher that stalls before reporting payload activation
     When its owning guard reaches the activation deadline

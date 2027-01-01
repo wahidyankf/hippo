@@ -187,7 +187,7 @@ func terminateAndWait(
 	default:
 	}
 
-	signalError := signalGroup(port, lifetime.processGroup, syscall.SIGTERM)
+	signalError := requestStop(port, lifetime, syscall.SIGTERM)
 	timer := time.NewTimer(grace)
 	defer timer.Stop()
 

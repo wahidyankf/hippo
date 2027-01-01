@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"os/exec" //nolint:depguard // Lifetime supervision, descriptor inheritance and process groups only show with real processes.
+	"os/signal"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -2007,8 +2008,10 @@ func inheritedCoordinationDescriptors(private map[string]struct{}) int {
 //nolint:paralleltest // The test changes the test process's own process group.
 func TestLifetimeIdentityPayloadHelper(t *testing.T) {
 	if os.Getenv("HIPPO_LIFETIME_IDENTITY_KEEPER") == "1" { //nolint:nestif // This isolated helper owns its descendant startup, report, and bounded teardown.
+		// The keeper ignores TERM like its shell, so only the retirement grace can end it.
+		signal.Ignore(syscall.SIGTERM)
 		// The descendant must outlive this helper test function, so its context never cancels.
-		descendant := exec.CommandContext(context.WithoutCancel(t.Context()), "/bin/sh", "-c", "while :; do sleep 1; done")
+		descendant := exec.CommandContext(context.WithoutCancel(t.Context()), "/bin/sh", "-c", "trap '' TERM; while :; do sleep 1; done")
 		if err := descendant.Start(); err != nil {
 			t.Fatal(err)
 		}
@@ -2320,6 +2323,8 @@ reportPipeFull:
 	)
 	command.Env = withEnvironment(command.Env, "HIPPO_IDENTITY_KEEPER_PIDS", keeperPIDsPath)
 	command.Env = withEnvironment(command.Env, "HIPPO_IDENTITY_KEEPER_RELEASE", keeperReleasePath)
+	// A one-second grace keeps the retained window observable: the keeper ignores TERM, so it outlives the window.
+	command.Env = withEnvironment(command.Env, lifetimeGraceEnvironment, "1000000000")
 	command.ExtraFiles = []*os.File{reportWriter, capabilityReader, session.identityLock, lease.identityLock}
 	if err = command.Start(); err != nil {
 		t.Fatal(err)
@@ -2528,6 +2533,7 @@ func TestRunFailedActivationReportRetainsLauncherIdentity(t *testing.T) { //noli
 	policyValue.AdmissionWindow = evidenceDecidesAdmission
 	policyValue.LeaseWait = 50 * time.Millisecond
 	policyValue.SampleInterval = 10 * time.Millisecond
+	policyValue.TerminationGrace = time.Second
 	plan := ReservationPlan{
 		Capacity:  ReservationVector{CPU: 1, MemoryBytes: 256 * policy.MiB},
 		Requested: ReservationVector{CPU: 1, MemoryBytes: 256 * policy.MiB},

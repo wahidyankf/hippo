@@ -14,6 +14,15 @@ Entries are reconstructed from the repository's own history. For the complete co
 - HIPPO now builds with Go 1.27.5, which needs macOS 13 Ventura or later, so `darwin` releases after `v0.14.0` and
   source builds no longer run on macOS 12. Stay on `v0.14.0` on a macOS 12 host. Linux is not affected.
 
+### Fixed
+
+- On Linux, a run that is shed, stopped by a budget or limit, signalled, cancelled, or ends with a non-zero exit no
+  longer leaves processes behind. Descendants that left the command group with `setsid`, a timeout wrapper, or a double
+  fork are terminated with `SIGTERM` and then `SIGKILL` after the termination grace, and the reservation is held until
+  none remains. A zero exit leaves such detached descendants running and writes one warning line to standard error with
+  their count. The launcher also raises a negative `oom_score_adj` to 0 before the command starts, so the command no
+  longer inherits protection from its caller. macOS and other platforms keep their previous behaviour.
+
 ## [v0.14.0] — 2026-11-29
 
 ### Added

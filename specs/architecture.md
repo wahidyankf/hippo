@@ -314,6 +314,8 @@ while a `release monitor` that reaches its own duration exits `0`.
   until positive group retirement. Unknown or unreaped retirement stays fail closed, while a positively stale identity
   is reclaimed even when the diagnostic PID has been reused. New schema-1 ownership follows the same lifetime; legacy
   zero-metadata PID records remain conservative. Inherited tokens must still identify a live locked owner.
+- On Linux, a forced stop or a non-zero payload exit also retires the live descendants of the launcher before the
+  reservation is released. A zero exit leaves detached descendants running and writes one warning line.
 - Reservation mode cannot replace active schema-1 exclusive state, and compatibility mode cannot replace reservation
   state. Both valid live protocol conflicts preserve the existing mode and return `125` naming
   `hippo.coordination.protocol-mismatch` before child creation. Schema 3 likewise returns that status while live
@@ -328,10 +330,11 @@ while a `release monitor` that reaches its own duration exits `0`.
   reclaimed automatically. A valid owner, session, coordination marker, or reservation ledger with an unsupported
   positive schema returns `125` naming `hippo.coordination.protocol-mismatch`. Both paths preserve bytes; an operator
   must confirm that no owner remains, restore accessibility, or upgrade the client before retrying.
-- A guard signals only the process group of its own reservation or compatibility session. Remote selectors only mark and
-  observe an owner; they never signal a foreign group and cannot select another victim while a live marked owner
-  remains. HIPPO never sheds unrelated user, repository, proxy, or production processes. Transactional owners are
-  excluded from ordinary selection and eligible last only at the configured emergency floor.
+- A guard signals only the process group of its own reservation or compatibility session, and on Linux the live
+  descendants of its launcher. Remote selectors only mark and observe an owner; they never signal a foreign group and
+  cannot select another victim while a live marked owner remains. HIPPO never sheds unrelated user, repository, proxy,
+  or production processes. Transactional owners are excluded from ordinary selection and eligible last only at the
+  configured emergency floor.
 - Child stdin, stdout, and stderr remain caller-owned and distinct from guard diagnostics. Foreground terminal transfer
   applies only when inherited stdin is the controlling foreground TTY and is always restored. Consumers opt into tool
   concurrency mappings by valid environment name; no build system is compiled into the core.

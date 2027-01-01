@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"strconv"
 	"sync"
 	"syscall"
 	"time"
@@ -57,6 +58,8 @@ type supervisedLifetime struct {
 	// usage is a pointer because Engine.Stop copies the struct by value; the
 	// copy shares this record, which the wait goroutine writes exactly once.
 	usage *childUsage
+	// signalLauncher delivers a signal to the launcher itself. It is set only where the launcher supervises descendants.
+	signalLauncher func(os.Signal) error
 }
 
 // childUsage is the rusage of the launcher the guard reaped. The launcher's
@@ -294,6 +297,7 @@ func launcherCommand(config RunConfig, executable string, environment []string, 
 	command := exec.Command(launcher, arguments...) //nolint:noctx,gosec // The supervised lifetime owns the launcher: it signals the process group and reaps it, which a context kill of the leader alone would bypass.
 	command.Env = withEnvironment(environment, lifetimeLauncherEnvironment, "1")
 	command.Env = withEnvironment(command.Env, lifetimeCapabilityEnvironment, capability)
+	command.Env = withEnvironment(command.Env, lifetimeGraceEnvironment, strconv.FormatInt(int64(config.Policy.TerminationGrace), 10))
 	command.Stdin, command.Stdout, command.Stderr = config.ChildStdin, config.ChildStdout, config.ChildStderr
 
 	return command
@@ -303,6 +307,9 @@ func launcherCommand(config RunConfig, executable string, environment []string, 
 func watchSupervisedLifetime(command *exec.Cmd) *supervisedLifetime {
 	usage := &childUsage{}
 	lifetime := &supervisedLifetime{command: command, exited: make(chan error, 1), usage: usage}
+	if launcherSupervisesDescendants {
+		lifetime.signalLauncher = func(signal os.Signal) error { return command.Process.Signal(signal) }
+	}
 	go func() {
 		waitError := command.Wait()
 		// The usage is recorded before the exit is sent, so the send orders it.
@@ -311,6 +318,19 @@ func watchSupervisedLifetime(command *exec.Cmd) *supervisedLifetime {
 	}()
 
 	return lifetime
+}
+
+// requestStop asks the run to stop. A launcher that supervises descendants receives the request itself, so it can
+// record a forced stop and retire the whole tree; any other launcher gets the signal on its payload group, as before.
+func requestStop(port system.System, lifetime *supervisedLifetime, signal syscall.Signal) error {
+	if lifetime.signalLauncher == nil {
+		return signalGroup(port, lifetime.processGroup, signal)
+	}
+	if err := lifetime.signalLauncher(signal); err != nil && !errors.Is(err, os.ErrProcessDone) && !errors.Is(err, syscall.ESRCH) {
+		return err
+	}
+
+	return nil
 }
 
 func processGroupAlive(processGroup int) (bool, error) {
@@ -339,10 +359,18 @@ func waitForProcessGroupRetirement(processGroup int) error {
 }
 
 func runLifetimeLauncher(workingDirectory, executable string, arguments []string) int {
-	return runLifetimeLauncherFiles(
-		os.NewFile(lifetimeReportDescriptor, "hippo-lifetime-report"),
-		os.NewFile(lifetimeCapabilityDescriptor, "hippo-lifetime-capability"),
-		workingDirectory, executable, arguments,
+	sup := productionSupervision()
+	grace, err := launcherGrace(os.Environ())
+	if err != nil {
+		warnf(os.Stderr, "%v", err)
+
+		return 1
+	}
+	sup.grace = grace
+
+	return runLifetimeLauncherSupervised(
+		sup, os.NewFile(lifetimeReportDescriptor, "hippo-lifetime-report"),
+		os.NewFile(lifetimeCapabilityDescriptor, "hippo-lifetime-capability"), workingDirectory, executable, arguments,
 	)
 }
 
@@ -362,6 +390,7 @@ func payloadCommand(workingDirectory, executable string, arguments []string) *ex
 	command.Dir = workingDirectory
 	command.Env = withoutEnvironment(os.Environ(), lifetimeLauncherEnvironment)
 	command.Env = withoutEnvironment(command.Env, lifetimeCapabilityEnvironment)
+	command.Env = withoutEnvironment(command.Env, lifetimeGraceEnvironment)
 	command.Stdin, command.Stdout, command.Stderr = os.Stdin, os.Stdout, os.Stderr
 	command.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 
@@ -369,22 +398,27 @@ func payloadCommand(workingDirectory, executable string, arguments []string) *ex
 }
 
 // abandonPayload stops and reaps a payload whose start the launcher could not report, and restores the terminal.
-func abandonPayload(command *exec.Cmd, processGroup int, terminal *terminalForeground) {
+func abandonPayload(sup launcherSupervision, command *exec.Cmd, processGroup int, terminal *terminalForeground) {
 	_ = syscall.Kill(-processGroup, syscall.SIGKILL) //nolint:errcheck // The payload failed to start; these only stop and reap whatever did start.
 	_ = command.Wait()                               //nolint:errcheck // The payload failed to start; these only stop and reap whatever did start.
-	_ = waitForProcessGroupRetirement(processGroup)  //nolint:errcheck // The payload failed to start; these only stop and reap whatever did start.
-	_ = terminal.restore(system.Production)          //nolint:errcheck // Restoring the terminal is best effort while the launcher unwinds.
+	if sup.tree {
+		_ = retireDescendants(sup, time.Now()) //nolint:errcheck // The payload failed to start; these only stop and reap whatever did start.
+	} else {
+		_ = waitForProcessGroupRetirement(processGroup) //nolint:errcheck // The payload failed to start; these only stop and reap whatever did start.
+	}
+	_ = terminal.restore(system.Production) //nolint:errcheck // Restoring the terminal is best effort while the launcher unwinds.
 }
 
 // forwardSignalsToGroup forwards each signal the launcher receives to the payload's process group until the
 // channel closes, and closes the returned channel when it stops.
-func forwardSignalsToGroup(forwardedSignals <-chan os.Signal, processGroup int) <-chan struct{} {
+func forwardSignalsToGroup(forwardedSignals <-chan os.Signal, processGroup int, stop *stopRecord) <-chan struct{} {
 	forwardingDone := make(chan struct{})
 	go func() {
 		defer close(forwardingDone)
 		for forwardedSignal := range forwardedSignals {
 			signalValue, ok := forwardedSignal.(syscall.Signal)
 			if ok {
+				stop.mark(time.Now())
 				_ = syscall.Kill(-processGroup, signalValue) //nolint:errcheck // The group may already have exited, and a signal to a gone group changes nothing.
 			}
 		}
@@ -396,27 +430,23 @@ func forwardSignalsToGroup(forwardedSignals <-chan os.Signal, processGroup int) 
 // runLifetimeLauncherFiles is the launcher body behind its descriptor binding:
 // file descriptors 3 and 4 only exist across the exec boundary, so the binding
 // stays in runLifetimeLauncher while everything after it is directly testable.
-func runLifetimeLauncherFiles(
-	report, capabilityReader *os.File, workingDirectory, executable string, arguments []string,
+func runLifetimeLauncherFiles(report, capabilityReader *os.File, workingDirectory, executable string) int {
+	return runLifetimeLauncherSupervised(launcherSupervision{}, report, capabilityReader, workingDirectory, executable, nil)
+}
+
+// runLifetimeLauncherSupervised is the launcher body behind its descriptor binding. The supervision decides how far
+// the launcher reaches beyond the payload group; the zero value is the legacy launcher.
+func runLifetimeLauncherSupervised(
+	sup launcherSupervision, report, capabilityReader *os.File, workingDirectory, executable string, arguments []string,
 ) int {
 	if report == nil || capabilityReader == nil {
 		return 1
 	}
 	defer func() { _ = report.Close() }()           //nolint:errcheck // The launcher is finished with this pipe end and exits next; a close failure changes nothing.
 	defer func() { _ = capabilityReader.Close() }() //nolint:errcheck // The launcher is finished with this pipe end and exits next; a close failure changes nothing.
-	if !launcherCapabilityMatches(capabilityReader) {
-		_ = reportLifetimeHandshake(report, lifetimeHandshake{Failure: "launcher capability failed"}) //nolint:errcheck // The launcher is already failing; a report it cannot deliver leaves the parent to see the exit.
-
+	if !launcherReady(sup, report, capabilityReader) {
 		return 1
 	}
-	_ = capabilityReader.Close() //nolint:errcheck // The launcher is finished with this pipe end and exits next; a close failure changes nothing.
-	// The launcher exclusively owns its report channel and advisory-lock
-	// descriptions. None may cross the next exec boundary into arbitrary
-	// payload code, where a forged handshake or explicit unlock could corrupt
-	// supervision and kernel ownership.
-	syscall.CloseOnExec(lifetimeReportDescriptor)
-	syscall.CloseOnExec(lifetimeFirstLockDescriptor)
-	syscall.CloseOnExec(lifetimeSecondLockDescriptor)
 
 	forwardedSignals := make(chan os.Signal, forwardedSignalBuffer)
 	signal.Notify(forwardedSignals, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
@@ -433,16 +463,17 @@ func runLifetimeLauncherFiles(
 	}
 	processGroup := command.Process.Pid
 	if err := reportLifetimeHandshake(report, lifetimeHandshake{ProcessGroup: processGroup}); err != nil {
-		abandonPayload(command, processGroup, terminal)
+		abandonPayload(sup, command, processGroup, terminal)
 
 		return 1
 	}
 	_ = report.Close() //nolint:errcheck // The launcher is finished with this pipe end and exits next; a close failure changes nothing.
 
-	forwardingDone := forwardSignalsToGroup(forwardedSignals, processGroup)
+	stop := &stopRecord{}
+	forwardingDone := forwardSignalsToGroup(forwardedSignals, processGroup, stop)
 
 	waitError := command.Wait()
-	retirementError := waitForProcessGroupRetirement(processGroup)
+	retirementError := retireAfterPayload(sup, processGroup, stop, waitError)
 	signal.Stop(forwardedSignals)
 	close(forwardedSignals)
 	<-forwardingDone
@@ -452,4 +483,37 @@ func runLifetimeLauncherFiles(
 	}
 
 	return waitStatusCode(waitError)
+}
+
+// launcherReady checks the capability, closes the descriptors the payload must not hold, and prepares the launcher
+// process that the payload inherits from. It reports a failure to the parent and returns false when the launcher
+// cannot proceed.
+func launcherReady(sup launcherSupervision, report, capabilityReader *os.File) bool {
+	if !launcherCapabilityMatches(capabilityReader) {
+		_ = reportLifetimeHandshake(report, lifetimeHandshake{Failure: "launcher capability failed"}) //nolint:errcheck // The launcher is already failing; a report it cannot deliver leaves the parent to see the exit.
+
+		return false
+	}
+	_ = capabilityReader.Close() //nolint:errcheck // The launcher is finished with this pipe end and exits next; a close failure changes nothing.
+	// The launcher exclusively owns its report channel and advisory-lock
+	// descriptions. None may cross the next exec boundary into arbitrary
+	// payload code, where a forged handshake or explicit unlock could corrupt
+	// supervision and kernel ownership.
+	syscall.CloseOnExec(lifetimeReportDescriptor)
+	syscall.CloseOnExec(lifetimeFirstLockDescriptor)
+	syscall.CloseOnExec(lifetimeSecondLockDescriptor)
+	// Orphans must reparent here, not to init, before the payload can create any.
+	if sup.subreaper != nil {
+		if err := sup.subreaper(); err != nil {
+			_ = reportLifetimeHandshake(report, lifetimeHandshake{Failure: "launcher could not become a child subreaper"}) //nolint:errcheck // The launcher is already failing; a report it cannot deliver leaves the parent to see the exit.
+
+			return false
+		}
+	}
+	// The payload inherits this process's oom_score_adj at fork, so the raise comes before the start.
+	if sup.oomScorePath != "" {
+		raiseNegativeOOMScore(sup.oomScorePath, sup.warn)
+	}
+
+	return true
 }

@@ -2,8 +2,8 @@
 
 ## The rule
 
-**A guard signals only the process group of its own reservation or compatibility session.** Nothing in HIPPO ever sends
-a signal to a process group it did not start.
+**A guard signals only the process group of its own reservation or compatibility session, and on Linux the processes
+that descend from its launcher.** Nothing in HIPPO ever sends a signal to a process group or process it did not start.
 
 Every other design decision in this document exists to make that rule survivable.
 
@@ -70,6 +70,31 @@ those would return capacity to the ledger while the work was still consuming the
 So group retirement, not leader exit, is what ends ownership:
 
 > Normal or nonzero leader exit is not group retirement. The launcher waits for the complete group to disappear.
+
+## Descendants that leave the group (Linux)
+
+A payload can start processes that leave its process group: a `setsid` call, a timeout wrapper that moves itself, or a
+double fork whose parent exits. Those processes escape the group, but they still descend from the launcher.
+
+On Linux the launcher marks itself a child subreaper, so every orphaned descendant reparents to it and stays findable.
+The launcher then:
+
+- after a forced stop (a pressure shed, a budget or limit stop, a signal to the guard, or cancellation), sends `SIGTERM`
+  to each live descendant, sends `SIGKILL` to any that remain after the termination grace, and holds the reservation
+  until none is left;
+- after a non-zero payload exit, does the same, so a failed run leaves nothing behind;
+- after a zero exit, waits for the rest of the payload group as before, leaves detached descendants running, and writes
+  one warning line to standard error with their count.
+
+Each signal goes through a pidfd that the launcher checks against the descendant start time and parent before it sends
+the signal. A process identifier that the kernel reused for an unrelated process therefore never receives it.
+
+Before the payload starts, the launcher raises a negative `oom_score_adj` to 0, because a payload would otherwise
+inherit protection from its caller. Lowering a score needs privilege, but raising one does not. A score that cannot be
+read or written produces one warning, and the run continues.
+
+Other platforms keep the previous behaviour: there is no subreaper and no descendant tracking, and only the payload
+group is signalled.
 
 ## Foreground terminal ownership
 
