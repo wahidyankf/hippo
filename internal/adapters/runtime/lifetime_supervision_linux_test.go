@@ -1,6 +1,7 @@
 package runtime //nolint:testpackage // The containment tests drive the unexported launcher seams, as run_test.go does.
 
 import (
+	"os"
 	"os/exec" //nolint:depguard // Real processes are the subject: they test the group, pidfd, and subreaper seams.
 	"syscall"
 	"testing"
@@ -33,4 +34,39 @@ func TestSetChildSubreaperBecomesASubreaper(t *testing.T) {
 		t.Fatalf("setChildSubreaper: %v", err)
 	}
 	t.Cleanup(func() { _ = unix.Prctl(unix.PR_SET_CHILD_SUBREAPER, 0, 0, 0, 0) }) //nolint:errcheck // Teardown clears the flag this test set.
+}
+
+func TestPinnedSignalSkipsAVanishedPidAndRespectsTheVerifier(t *testing.T) {
+	t.Parallel()
+
+	if err := pinnedSignal(1<<30, func() bool { return true }, syscall.SIGTERM); err != nil {
+		t.Fatalf("pin of an absent pid: %v", err)
+	}
+	child := exec.CommandContext(t.Context(), "/bin/sleep", "30")
+	if err := child.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = child.Process.Kill(); _ = child.Wait() }) //nolint:errcheck // Teardown only: the child is this test's own.
+	if err := pinnedSignal(child.Process.Pid, func() bool { return false }, syscall.SIGTERM); err != nil {
+		t.Fatalf("pin with a refusing verifier: %v", err)
+	}
+	if syscall.Kill(child.Process.Pid, 0) != nil {
+		t.Fatal("a refused pin signalled the process")
+	}
+	if err := pinnedSignal(child.Process.Pid, func() bool { return true }, syscall.SIGTERM); err != nil {
+		t.Fatalf("pin with a verified process: %v", err)
+	}
+	if err := child.Wait(); err == nil {
+		t.Fatal("verified SIGTERM did not end the child")
+	}
+}
+
+func TestProductionSupervisionIsTheLinuxLauncher(t *testing.T) {
+	t.Parallel()
+
+	sup := productionSupervision()
+	if !sup.tree || sup.subreaper == nil || sup.pin == nil || sup.procRoot != "/proc" ||
+		sup.self != os.Getpid() || sup.oomScorePath != "/proc/self/oom_score_adj" {
+		t.Fatalf("production supervision = %+v, want the Linux launcher", sup)
+	}
 }
