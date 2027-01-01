@@ -6,7 +6,8 @@
 // the build time unless told otherwise, so the same binary archived on Linux
 // and on macOS produced different checksums. Go's archive/tar and
 // compress/gzip are the same code on every host, and the release script pins
-// the Go toolchain that builds this program.
+// the Go toolchain that builds this program. The same code does not give the
+// same bytes on every CPU by itself; compress explains what it does about that.
 package main
 
 import (
@@ -16,6 +17,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/wahidyankf/hippo/internal/adapters/system"
@@ -72,10 +74,7 @@ func write(files system.FileSystem, binary string, modified time.Time, output st
 // the joined error keeps every failure that occurred.
 func encode(data []byte, modified time.Time) ([]byte, error) {
 	var buffer bytes.Buffer
-	compressed := gzip.NewWriter(&buffer)
-	compressed.OS = unixOS
-
-	archive := tar.NewWriter(compressed)
+	archive := tar.NewWriter(&buffer)
 	header := &tar.Header{
 		Typeflag: tar.TypeReg,
 		Name:     "hippo",
@@ -90,7 +89,34 @@ func encode(data []byte, modified time.Time) ([]byte, error) {
 	if err == nil {
 		_, err = archive.Write(data)
 	}
-	err = errors.Join(err, archive.Close())
+	if err = errors.Join(err, archive.Close()); err != nil {
+		return nil, err
+	}
+
+	return compress(buffer.Bytes())
+}
+
+// flushedBlockBytes is how much input compress hands the compressor before it flushes. It must stay below
+// compress/flate's 65535-byte window, so that no block is ever emitted outside a flush.
+const flushedBlockBytes = 32 << 10
+
+// compress returns data as one gzip member whose bytes are the same on every CPU.
+//
+// compress/flate decides whether a block may reuse the previous Huffman table from a float32 size estimate. The Go
+// compiler fuses a multiply and an add on arm64 (and amd64 v3) but not on baseline amd64, so the estimate, and with it
+// the output, differed between the Linux release runner and a macOS rebuild. A flushed block never offers its table to
+// the next one, so flushing after every chunk keeps that estimate out of the output. Matches still reach back across
+// flushes, and each flush costs a few bytes.
+func compress(data []byte) ([]byte, error) {
+	var buffer bytes.Buffer
+	compressed := gzip.NewWriter(&buffer)
+	compressed.OS = unixOS
+
+	var err error
+	for chunk := range slices.Chunk(data, flushedBlockBytes) {
+		_, writeError := compressed.Write(chunk)
+		err = errors.Join(err, writeError, compressed.Flush())
+	}
 	err = errors.Join(err, compressed.Close())
 
 	return buffer.Bytes(), err

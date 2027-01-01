@@ -1578,7 +1578,7 @@ func stalledLifetimeHandshakeRetainsOwnershipUntilLauncherExitStep1(t *testing.T
 		t.Fatal(err)
 	}
 	lifetime, launchError := startSupervisedLifetimeWithLauncher(
-		system.Production, context.Background(), RunConfig{ChildStdin: release}, "/bin/true", os.Environ(), launcher,
+		system.Production, context.Background(), RunConfig{ChildStdin: release}, "true", os.Environ(), launcher,
 		10*time.Millisecond, session.identityLock, lease.identityLock,
 	)
 	if closeError := release.Close(); closeError != nil {
@@ -1594,7 +1594,7 @@ func stalledLifetimeHandshakeRetainsOwnershipUntilLauncherExitStep1(t *testing.T
 func TestLifetimeLauncherRequiresParentCapability(t *testing.T) {
 	t.Parallel()
 
-	if lifetimeLauncherInputsAuthorized([]string{"hippo", lifetimeLauncherArgument, "", "/bin/true"}, []string{
+	if lifetimeLauncherInputsAuthorized([]string{"hippo", lifetimeLauncherArgument, "", "true"}, []string{
 		lifetimeLauncherEnvironment + "=1",
 		lifetimeCapabilityEnvironment + "=0123456789abcdef0123456789abcdef",
 	}, false, false) {

@@ -18,6 +18,9 @@ Entries are reconstructed from the repository's own history. For the complete co
 
 ### Fixed
 
+- A release commit rebuilt on another CPU now gives the same archive bytes. The compressor in Go 1.27 wrote different
+  bytes on arm64 than on amd64 for some binaries, so a macOS rebuild could differ from the published Linux build. The
+  release archiver now flushes the compressor every 32 KiB. The binary inside each archive is unchanged.
 - On Linux, a run that is shed, stopped by a budget or limit, signalled, cancelled, or ends with a non-zero exit no
   longer leaves processes behind. Descendants that left the command group with `setsid`, a timeout wrapper, or a double
   fork are terminated with `SIGTERM` and then `SIGKILL` once their own termination grace has passed, and a member of the

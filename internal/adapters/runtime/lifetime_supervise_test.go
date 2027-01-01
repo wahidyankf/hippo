@@ -305,7 +305,7 @@ func TestLauncherRefusesWithoutPidfdBeforeStartingThePayload(t *testing.T) {
 		probe:     func() error { return errors.New("pidfd_open: function not implemented") },
 		warn:      io.Discard,
 	}
-	if code := runLifetimeLauncherSupervised(sup, report, capability, t.TempDir(), "/bin/true", nil); code != 1 {
+	if code := runLifetimeLauncherSupervised(sup, report, capability, t.TempDir(), "true", nil); code != 1 {
 		t.Fatalf("launcher exit = %d, want 1 without pidfd support", code)
 	}
 	var handshake lifetimeHandshake
@@ -502,7 +502,7 @@ func TestAbandonPayloadRestoresTheTerminalOnceTheGroupIsReaped(t *testing.T) {
 	const group = 1 << 30
 	kernel := newFakeKernel(t, procInfo{pid: group, ppid: fakeLauncherPID, pgrp: group, start: 9})
 	kernel.dieOn[group] = syscall.SIGKILL
-	command := exec.CommandContext(t.Context(), "/bin/true")
+	command := exec.CommandContext(t.Context(), "true") // Found on PATH: macOS keeps it in /usr/bin.
 	if err := command.Start(); err != nil {
 		t.Fatal(err)
 	}

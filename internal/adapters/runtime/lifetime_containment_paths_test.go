@@ -85,7 +85,7 @@ func TestLauncherGraceRefusesANegativeDuration(t *testing.T) {
 func TestAbandonPayloadRetiresDescendantsOfATreeSupervisor(t *testing.T) {
 	kernel := newFakeKernel(t, procInfo{pid: 101, ppid: 100, pgrp: 101, start: 1})
 	kernel.dieOn[101] = syscall.SIGTERM
-	command := exec.CommandContext(t.Context(), "/bin/true")
+	command := exec.CommandContext(t.Context(), "true") // Found on PATH: macOS keeps it in /usr/bin.
 	if err := command.Start(); err != nil {
 		t.Fatal(err)
 	}
