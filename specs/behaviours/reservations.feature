@@ -420,26 +420,27 @@ Feature: Shared vector reservations
     When the inherited direct leader exits zero
     Then its reservation and port evidence remain until the inherited process group retires
 
+  # Descendant retirement is Linux-only: other platforms signal only the payload group and leave detached descendants running.
   # Exemption(e2e): a compiled binary run cannot hold, signal, kill, or time its own child process groups on demand; alternative-proof: test:integration
   @e2e-exempt
   Scenario: A forced stop retires a detached descendant before the guard returns
     Given a reserved child that leaves a detached descendant outside its process group and runs until stopped
     When its owning guard is stopped
-    Then the detached descendant has ended before the guard returns
+    Then the detached descendant has ended before the guard returns on Linux and keeps running on other platforms
 
   # Exemption(e2e): a compiled binary run cannot hold, signal, kill, or time its own child process groups on demand; alternative-proof: test:integration
   @e2e-exempt
   Scenario: A failed run retires a detached descendant
     Given a reserved child that leaves a detached descendant outside its process group and exits with code 3
     When the guard reports the child exit
-    Then the guard exits with code 3 and the detached descendant has ended before it returns
+    Then the guard exits with code 3 and the detached descendant has ended before it returns on Linux and keeps running on other platforms
 
   # Exemption(e2e): a compiled binary run cannot hold, signal, kill, or time its own child process groups on demand; alternative-proof: test:integration
   @e2e-exempt
   Scenario: A clean exit leaves a detached descendant running with one warning
     Given a reserved child that leaves a detached descendant outside its process group and exits zero
     When the guard reports the child exit
-    Then the detached descendant keeps running and standard error names one outlived process
+    Then the detached descendant keeps running, and standard error names one outlived process on Linux and nothing on other platforms
 
   # Exemption(e2e): a compiled binary run cannot hold, signal, kill, or time its own child process groups on demand; alternative-proof: test:integration
   @e2e-exempt

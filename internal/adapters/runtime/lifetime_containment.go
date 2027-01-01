@@ -51,7 +51,7 @@ type launcherSupervision struct {
 	procRoot string
 	self     int
 	// pin delivers sig to pid only while verify holds, with the process pinned so that a reused pid cannot receive it.
-	pin   func(pid int, verify func() bool, sig syscall.Signal) error
+	pin   func(pid int, verify func() bool, sig syscall.Signal) (bool, error)
 	grace time.Duration
 	now   func() time.Time
 	sleep func(time.Duration)
@@ -121,6 +121,12 @@ func raiseNegativeOOMScore(path string, warn io.Writer) {
 	if err = os.WriteFile(path, []byte("0"), 0); err != nil {
 		warnf(warn, "could not raise oom_score_adj: %v", err)
 	}
+}
+
+// ShieldPayloadStart is the exported seam the behaviour corpus uses to exercise a payload start: it runs start with the
+// launcher's oom_score_adj under root held at zero, as a launcher does for its payload, and writes warnings to warn.
+func ShieldPayloadStart(root string, warn io.Writer, start func() error) error {
+	return startPayloadShielded(launcherSupervision{oomScoreRoot: root, self: os.Getpid(), warn: warn}, start)
 }
 
 // RaiseNegativeOOMScore is the exported seam the behaviour corpus uses to exercise the raise.
@@ -210,7 +216,8 @@ func sweepDescendants(sup launcherSupervision) ([]procInfo, error) {
 
 // deliverToDescendant sends sig to target if, at the moment of delivery, the same process still descends from the
 // launcher. Its parent must be the launcher or a member of the current sweep.
-func deliverToDescendant(sup launcherSupervision, target procInfo, members []procInfo, sig syscall.Signal) error {
+// It reports whether the signal was delivered; a process that was verified away or has ended is not marked as signalled.
+func deliverToDescendant(sup launcherSupervision, target procInfo, members []procInfo, sig syscall.Signal) (bool, error) {
 	holds := func() bool {
 		fresh, err := readProcInfo(sup.procRoot, target.pid)
 		if err != nil || fresh.start != target.start {

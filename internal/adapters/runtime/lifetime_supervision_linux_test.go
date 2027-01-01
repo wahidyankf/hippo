@@ -13,7 +13,7 @@ import (
 func TestPinnedSignalFailsClosedOnAPidfdFailure(t *testing.T) {
 	t.Parallel()
 
-	if err := pinnedSignal(0, func() bool { return true }, syscall.SIGTERM); err == nil {
+	if _, err := pinnedSignal(0, func() bool { return true }, syscall.SIGTERM); err == nil {
 		t.Fatal("pidfd open of pid 0 = nil, want the open failure")
 	}
 	child := exec.CommandContext(t.Context(), "/bin/sleep", "30")
@@ -21,7 +21,7 @@ func TestPinnedSignalFailsClosedOnAPidfdFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = child.Process.Kill(); _ = child.Wait() }) //nolint:errcheck // Teardown only: the child is this test's own.
-	if err := pinnedSignal(child.Process.Pid, func() bool { return true }, syscall.Signal(0x7fff)); err == nil {
+	if _, err := pinnedSignal(child.Process.Pid, func() bool { return true }, syscall.Signal(0x7fff)); err == nil {
 		t.Fatal("pidfd signal with an invalid number = nil, want the send failure")
 	}
 }
@@ -39,7 +39,7 @@ func TestSetChildSubreaperBecomesASubreaper(t *testing.T) {
 func TestPinnedSignalSkipsAVanishedPidAndRespectsTheVerifier(t *testing.T) {
 	t.Parallel()
 
-	if err := pinnedSignal(1<<30, func() bool { return true }, syscall.SIGTERM); err != nil {
+	if _, err := pinnedSignal(1<<30, func() bool { return true }, syscall.SIGTERM); err != nil {
 		t.Fatalf("pin of an absent pid: %v", err)
 	}
 	child := exec.CommandContext(t.Context(), "/bin/sleep", "30")
@@ -47,13 +47,13 @@ func TestPinnedSignalSkipsAVanishedPidAndRespectsTheVerifier(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = child.Process.Kill(); _ = child.Wait() }) //nolint:errcheck // Teardown only: the child is this test's own.
-	if err := pinnedSignal(child.Process.Pid, func() bool { return false }, syscall.SIGTERM); err != nil {
+	if _, err := pinnedSignal(child.Process.Pid, func() bool { return false }, syscall.SIGTERM); err != nil {
 		t.Fatalf("pin with a refusing verifier: %v", err)
 	}
 	if syscall.Kill(child.Process.Pid, 0) != nil {
 		t.Fatal("a refused pin signalled the process")
 	}
-	if err := pinnedSignal(child.Process.Pid, func() bool { return true }, syscall.SIGTERM); err != nil {
+	if _, err := pinnedSignal(child.Process.Pid, func() bool { return true }, syscall.SIGTERM); err != nil {
 		t.Fatalf("pin with a verified process: %v", err)
 	}
 	if err := child.Wait(); err == nil {
@@ -85,5 +85,25 @@ func TestProbePidfdRefusesAProcessTheKernelCannotOpen(t *testing.T) {
 
 	if err := probePidfdOf(-1); err == nil {
 		t.Fatal("probe of an invalid pid = nil, want the pidfd refusal")
+	}
+}
+
+// TestPinnedSignalReportsAProcessThatEndedBeforeTheSignal: a process that ends after its pidfd opens and before the signal is
+// not signalled, and is reported as not delivered.
+func TestPinnedSignalReportsAProcessThatEndedBeforeTheSignal(t *testing.T) {
+	t.Parallel()
+
+	child := exec.CommandContext(t.Context(), "/bin/sleep", "60")
+	if err := child.Start(); err != nil {
+		t.Fatal(err)
+	}
+	delivered, err := pinnedSignal(child.Process.Pid, func() bool {
+		_ = child.Process.Kill() //nolint:errcheck // The child is ended here on purpose, between the open and the signal.
+		_ = child.Wait()         //nolint:errcheck // Its exit status is not the subject of this test.
+
+		return true
+	}, syscall.SIGTERM)
+	if err != nil || delivered {
+		t.Fatalf("pinnedSignal = %t, %v; want an ended process reported as not delivered", delivered, err)
 	}
 }

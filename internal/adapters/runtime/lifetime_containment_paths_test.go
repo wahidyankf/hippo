@@ -78,9 +78,9 @@ func TestDeliverPropagatesThePinFailure(t *testing.T) {
 
 	kernel := newFakeKernel(t, procInfo{pid: 101, ppid: 100, pgrp: 101, start: 1})
 	sup := kernel.supervision()
-	sup.pin = func(int, func() bool, syscall.Signal) error { return errors.New("pin refused") }
+	sup.pin = func(int, func() bool, syscall.Signal) (bool, error) { return false, errors.New("pin refused") }
 	target := procInfo{pid: 101, ppid: 100, pgrp: 101, start: 1}
-	if err := deliverToDescendant(sup, target, []procInfo{target}, syscall.SIGTERM); err == nil {
+	if _, err := deliverToDescendant(sup, target, []procInfo{target}, syscall.SIGTERM); err == nil {
 		t.Fatal("deliver with a refused pin = nil, want the pin failure")
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -22,26 +23,28 @@ const lifetimeBackoffFactor = 2
 
 // treeSupervisor drives one payload's process tree to the end of its run. It reaps every exited child, keeps the
 // payload's wait status, and once the run is forced it signals the members of the tree until the kernel reports that
-// no child is left.
+// no child is left. The terminal goes back to the launcher once the payload's group is quiet, or at once when the run is
+// forced.
 type treeSupervisor struct {
 	sup           launcherSupervision
 	group         int
 	stop          *stopRecord
 	restore       func() error
 	restoreError  error
+	restored      bool
 	reaped        bool
 	status        syscall.WaitStatus
 	forced        bool
 	forcedAt      time.Time
 	termAt        map[procKey]time.Time
-	killed        map[procKey]bool
+	killedAt      map[procKey]time.Time
 	namedWarnings map[string]bool
 }
 
 func newTreeSupervisor(sup launcherSupervision, group int, stop *stopRecord, restore func() error) *treeSupervisor {
 	return &treeSupervisor{
 		sup: sup, group: group, stop: stop, restore: restore,
-		termAt: map[procKey]time.Time{}, killed: map[procKey]bool{}, namedWarnings: map[string]bool{},
+		termAt: map[procKey]time.Time{}, killedAt: map[procKey]time.Time{}, namedWarnings: map[string]bool{},
 	}
 }
 
@@ -75,9 +78,17 @@ func (state *treeSupervisor) reapExited() (bool, bool) {
 		progressed = true
 		if pid == state.group && !state.reaped {
 			state.reaped, state.status = true, status
-			state.restoreError = state.restore()
 		}
 	}
+}
+
+// restoreTerminal gives the terminal back once, and only after the payload has been reaped.
+func (state *treeSupervisor) restoreTerminal() {
+	if !state.reaped || state.restored {
+		return
+	}
+	state.restored = true
+	state.restoreError = state.restore()
 }
 
 // force starts the forced path once. Its deadline is the first stop's instant, or the moment the run was forced.
@@ -92,16 +103,16 @@ func (state *treeSupervisor) force(now time.Time) {
 }
 
 // memberSignal chooses the signal a member of the tree is due, if any. A member gets SIGTERM the first time it is seen
-// before the deadline, and SIGKILL once its own grace from that SIGTERM has passed. A member first seen after the
-// deadline gets SIGKILL at once. A member of the payload group gets no SIGTERM once a stop has been marked, because the
-// stop's own signal already reached the group.
+// before the deadline, and SIGKILL once its own grace from that SIGTERM has passed. A member first seen after the deadline
+// gets SIGKILL at once. A member of the payload group that appears after a stop gets no SIGTERM, because the stop's
+// signal reached only the members that existed when it was sent; it gets its own grace, or SIGKILL once the deadline passes.
 func (state *treeSupervisor) memberSignal(process procInfo, now, deadline time.Time) (syscall.Signal, bool) {
 	key := procKey{pid: process.pid, start: process.start}
 	termAt, termed := state.termAt[key]
 	switch {
 	case termed:
 		return syscall.SIGKILL, now.Sub(termAt) >= state.sup.grace
-	case process.pgrp == state.group && state.stop.requested():
+	case process.pgrp == state.group && state.stop.requested() && now.Before(deadline):
 		state.termAt[key] = now
 
 		return 0, false
@@ -113,36 +124,47 @@ func (state *treeSupervisor) memberSignal(process procInfo, now, deadline time.T
 }
 
 // signalMembers signals each member of the tree that is due, and reports whether any signal was delivered. Zombies are
-// signalled too: a thread group whose leader exited still runs its other threads. A failed delivery is named once.
+// signalled too: a thread group whose leader exited still runs its other threads. A member is marked only when its signal
+// was delivered. A failed delivery is named once, and a member that outlives its SIGKILL by its grace is named once as
+// possibly in uninterruptible sleep; the launcher keeps waiting for both.
 func (state *treeSupervisor) signalMembers(members []procInfo, now time.Time) bool {
 	deadline := state.forcedAt.Add(state.sup.grace)
 	sent := false
 	for _, process := range members {
 		key := procKey{pid: process.pid, start: process.start}
-		if state.killed[key] {
+		if killedAt, killed := state.killedAt[key]; killed {
+			if now.Sub(killedAt) >= state.sup.grace && !process.zombie {
+				state.warnOncef(fmt.Sprintf("stuck:%d", process.pid), "process %d descending from the command is still running %v after SIGKILL and may be in uninterruptible sleep; the run keeps its reservation until it ends", process.pid, state.sup.grace)
+			}
+
 			continue
 		}
 		sig, due := state.memberSignal(process, now, deadline)
 		if !due {
 			continue
 		}
-		if err := deliverToDescendant(state.sup, process, members, sig); err != nil {
+		delivered, err := deliverToDescendant(state.sup, process, members, sig)
+		if err != nil {
 			state.warnOncef(fmt.Sprintf("signal:%d", process.pid), "process %d descending from the command could not be signalled (%v); the run keeps its reservation until it ends", process.pid, err)
 
+			continue
+		}
+		if !delivered {
 			continue
 		}
 		sent = true
 		if sig == syscall.SIGTERM {
 			state.termAt[key] = now
 		} else {
-			state.killed[key] = true
+			state.killedAt[key] = now
 		}
 	}
 
 	return sent
 }
 
-// retire sweeps the tree and signals what it found. A failed sweep is named once; the loop tries again.
+// retire sweeps the tree and signals what it found. A failed sweep is named once; the loop tries again. Retirement that
+// runs past the grace is named once, and the launcher keeps waiting.
 func (state *treeSupervisor) retire(now time.Time) bool {
 	members, err := sweepDescendants(state.sup)
 	if err != nil {
@@ -150,8 +172,26 @@ func (state *treeSupervisor) retire(now time.Time) bool {
 
 		return false
 	}
+	signalled := state.signalMembers(members, now)
+	if now.After(state.forcedAt.Add(state.sup.grace)) {
+		if live := liveCount(members); live > 0 {
+			state.warnOncef("overrun", "retirement has run past the termination grace of %v with %d processes still descending from the command; the run keeps waiting for them, and a tree that starts new processes faster than they are signalled keeps it waiting", state.sup.grace, live)
+		}
+	}
 
-	return state.signalMembers(members, now)
+	return signalled
+}
+
+// liveCount counts the tree's processes that are not zombies.
+func liveCount(members []procInfo) int {
+	count := 0
+	for _, process := range members {
+		if !process.zombie {
+			count++
+		}
+	}
+
+	return count
 }
 
 // groupHasMember reports whether any process of the tree still belongs to the payload's group. A zombie counts: a
@@ -191,6 +231,8 @@ func (state *treeSupervisor) forceIfNeeded(now time.Time) {
 func (state *treeSupervisor) step(now time.Time) (bool, bool) {
 	state.forceIfNeeded(now)
 	if state.forced {
+		state.restoreTerminal()
+
 		return state.retire(now), false
 	}
 	if !state.reaped {
@@ -208,13 +250,22 @@ func (state *treeSupervisor) step(now time.Time) (bool, bool) {
 
 		return false, false
 	case groupHasMember(members, state.group):
+		// The terminal stays with the group while it runs, so a background member can still read it.
 		return false, false
 	}
+	state.restoreTerminal()
 	if detached := detachedCount(members, state.group); detached > 0 {
 		warnf(state.sup.warn, "%s", outlivedWarning(detached))
 	}
 
 	return false, true
+}
+
+// finish ends the supervision: the terminal goes back if the payload was reaped, and the payload's status is returned.
+func (state *treeSupervisor) finish() (syscall.WaitStatus, error) {
+	state.restoreTerminal()
+
+	return state.status, state.restoreError
 }
 
 // superviseTree runs the tree until the run may end. A forced run ends only when the kernel reports no child: that is the
@@ -226,22 +277,23 @@ func superviseTree(sup launcherSupervision, group int, stop *stopRecord, restore
 	for {
 		reaped, children := state.reapExited()
 		if !children {
-			return state.status, state.restoreError
+			return state.finish()
 		}
 		signalled, done := state.step(sup.now())
 		if done {
-			return state.status, state.restoreError
+			return state.finish()
 		}
 		interval = nextPollInterval(interval, reaped || signalled)
 		sup.sleep(interval)
 	}
 }
 
-// detachedCount counts the tree members outside the payload's group.
+// detachedCount counts the live tree members outside the payload's group. A zombie is not left running: it has ended and
+// waits for its parent to reap it.
 func detachedCount(members []procInfo, group int) int {
 	count := 0
 	for _, process := range members {
-		if process.pgrp != group {
+		if process.pgrp != group && !process.zombie {
 			count++
 		}
 	}
@@ -268,14 +320,42 @@ func superviseLifetime(sup launcherSupervision, command *exec.Cmd, processGroup 
 	return statusCode(status), err
 }
 
-// raisePayloadOOMScore raises the payload's own oom_score_adj, never the launcher's. The payload starts with the score
-// the launcher had, so a short window exists between its start and this raise; without privilege the launcher cannot
-// lower its own score to close it.
-func raisePayloadOOMScore(sup launcherSupervision, pid int) {
+// startPayloadShielded starts the payload while the launcher holds no negative oom_score_adj. A payload copies its
+// launcher's score when it forks, so the launcher raises its own negative score to zero for the start and restores the
+// original once start returns, whatever start reports. Raising needs no privilege, and restoring the original value is
+// allowed because the kernel refuses only a value below the minimum a privileged process set.
+func startPayloadShielded(sup launcherSupervision, start func() error) error {
 	if sup.oomScoreRoot == "" {
-		return
+		return start()
 	}
-	raiseNegativeOOMScore(filepath.Join(sup.oomScoreRoot, strconv.Itoa(pid), "oom_score_adj"), sup.warn)
+	path := filepath.Join(sup.oomScoreRoot, strconv.Itoa(sup.self), "oom_score_adj")
+	data, err := os.ReadFile(path) //nolint:gosec // G304: the path names this launcher's own oom_score_adj file, not caller input.
+	if err != nil {
+		warnf(sup.warn, "could not read oom_score_adj: %v", err)
+
+		return start()
+	}
+	original, err := strconv.Atoi(strings.TrimSpace(string(data)))
+	if err != nil {
+		warnf(sup.warn, "could not parse oom_score_adj: %v", err)
+
+		return start()
+	}
+	if original >= 0 {
+		return start()
+	}
+	if err = os.WriteFile(path, []byte("0"), 0); err != nil {
+		warnf(sup.warn, "could not raise oom_score_adj: %v", err)
+
+		return start()
+	}
+	defer func() {
+		if restoreError := os.WriteFile(path, []byte(strconv.Itoa(original)), 0); restoreError != nil {
+			warnf(sup.warn, "could not restore the launcher's oom_score_adj: %v", restoreError)
+		}
+	}()
+
+	return start()
 }
 
 // pauseOrWake sleeps for the duration, or returns early when a child exits or a stop arrives.

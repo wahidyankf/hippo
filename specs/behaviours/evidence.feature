@@ -106,13 +106,14 @@ Feature: Bounded runtime evidence
     And JSON history is requested for thirty days
     Then the history row outcome reads task-failed and records at least 0.8 seconds of child CPU
 
+  # On Linux the launcher reaps the orphaned helper and records its CPU; elsewhere the helper is not reaped and the row records none.
   # Exemption(e2e): requires synthetic critical pressure that the compiled binary cannot inject; alternative-proof: test:integration
   @e2e-exempt
   Scenario: A shed run records the child usage of the descendants it reaped
     Given an empty evidence root for guarded runs
     When a guarded child starts a CPU-busy grandchild that the guard never waits for and critical pressure sheds it
     And JSON history is requested for thirty days
-    Then the history row reads pressure-shed and records at least 0.5 seconds of child CPU
+    Then the history row reads pressure-shed and records the child CPU its reaped descendants used
 
   Scenario: Compacting a summary keeps its child usage
     Given a passed run from the previous day that recorded its child usage

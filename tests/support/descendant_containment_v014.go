@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"syscall"
@@ -18,7 +19,7 @@ import (
 )
 
 // containmentBindings binds the scenarios that prove no process descending from a guarded child outlives the run it
-// was part of, and that a launcher raises the payload's negative oom_score_adj after it starts.
+// was part of, and that a payload starts with no negative oom_score_adj from its launcher.
 func (driver *Driver) containmentBindings() []contract.StepBinding {
 	prepare, assert := driver.prepareV04Scenario, driver.assertV04Scenario
 
@@ -26,17 +27,17 @@ func (driver *Driver) containmentBindings() []contract.StepBinding {
 		step(`^a reserved child that leaves a detached descendant outside its process group and runs until stopped$`,
 			prepare("detached stop", func(root string) error { return requireV04DetachedDescendant(root, "stop") })),
 		step(`^its owning guard is stopped$`, driver.exerciseReservationScenarioV04),
-		step(`^the detached descendant has ended before the guard returns$`, assert("detached stop")),
+		step(`^the detached descendant has ended before the guard returns on Linux and keeps running on other platforms$`, assert("detached stop")),
 		step(`^a reserved child that leaves a detached descendant outside its process group and exits with code 3$`,
 			prepare("detached failure", func(root string) error { return requireV04DetachedDescendant(root, "fail") })),
 		step(`^the guard reports the child exit$`, driver.exerciseReservationScenarioV04),
-		step(`^the guard exits with code 3 and the detached descendant has ended before it returns$`, assert("detached failure")),
+		step(`^the guard exits with code 3 and the detached descendant has ended before it returns on Linux and keeps running on other platforms$`, assert("detached failure")),
 		step(`^a reserved child that leaves a detached descendant outside its process group and exits zero$`,
 			prepare("detached clean", func(root string) error { return requireV04DetachedDescendant(root, "clean") })),
-		step(`^the detached descendant keeps running and standard error names one outlived process$`, assert("detached clean")),
-		step(`^a caller whose oom_score_adj is -1000$`, prepare("oom raise", requireV04OOMRaise)),
+		step(`^the detached descendant keeps running, and standard error names one outlived process on Linux and nothing on other platforms$`, assert("detached clean")),
+		step(`^a caller whose oom_score_adj is -1000$`, prepare("oom start", requireV04OOMStart)),
 		step(`^the launcher prepares its payload start$`, driver.exerciseReservationScenarioV04),
-		step(`^the inherited oom_score_adj is 0 with no warning$`, assert("oom raise")),
+		step(`^the payload starts at oom_score_adj 0 and the caller keeps -1000 with no warning$`, assert("oom start")),
 		step(`^a caller whose oom_score_adj cannot be read$`, prepare("oom unreadable", requireV04OOMUnreadable)),
 		step(`^the launcher warns once and does not fail the run$`, assert("oom unreadable")),
 	}
@@ -67,7 +68,7 @@ func requireV04DetachedDescendant(root, mode string) error {
 		return err
 	}
 
-	return assessDetachedExit(mode, descendant, run, wantCode, stderr.String())
+	return assessDetachedExit(runtime.GOOS, mode, descendant, run, wantCode, stderr.String())
 }
 
 // The modes name the outcome a detached-descendant check drives.
@@ -77,9 +78,19 @@ const (
 	detachedClean = "clean"
 )
 
+// detachCommand starts its argument in a new session. Linux has setsid(1); other platforms have no such command, so perl's
+// POSIX::setsid does the same job there.
+func detachCommand() string {
+	if runtime.GOOS == linuxPlatform {
+		return "setsid"
+	}
+
+	return `perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV'`
+}
+
 // detachedRunScript is the payload that leaves a sleeping descendant outside its group, then stops, fails, or exits 0.
 func detachedRunScript(pidPath, mode string) (string, int) {
-	script := fmt.Sprintf("setsid sleep 300 </dev/null >/dev/null 2>&1 & echo $! > %[1]s.tmp; mv %[1]s.tmp %[1]s", pidPath)
+	script := fmt.Sprintf("%[2]s sleep 300 </dev/null >/dev/null 2>&1 & echo $! > %[1]s.tmp; mv %[1]s.tmp %[1]s", pidPath, detachCommand())
 	switch mode {
 	case detachedStop:
 		return script + "; exec sleep 300", 0
@@ -125,8 +136,10 @@ func killDetachedIfAlive(pid int) {
 	}
 }
 
-// assessDetachedExit judges the guard's exit and the descendant's fate for one mode.
-func assessDetachedExit(mode string, descendant int, run v04GuardResult, wantCode int, stderr string) error {
+// assessDetachedExit judges the guard's exit and the descendant's fate for one mode on the named platform. On Linux the
+// launcher retires the descendant; elsewhere only the payload's group is signalled, so the descendant keeps running and
+// no warning names it.
+func assessDetachedExit(goos, mode string, descendant int, run v04GuardResult, wantCode int, stderr string) error {
 	if mode != detachedStop {
 		if run.err != nil {
 			return fmt.Errorf("guard error: %w", run.err)
@@ -134,6 +147,16 @@ func assessDetachedExit(mode string, descendant int, run v04GuardResult, wantCod
 		if run.code != wantCode {
 			return fmt.Errorf("guard exit = %d, want code %d", run.code, wantCode)
 		}
+	}
+	if goos != linuxPlatform {
+		if syscall.Kill(descendant, 0) != nil {
+			return errors.New("detached descendant was stopped on a platform that signals only the payload group")
+		}
+		if strings.Contains(stderr, "outlived") {
+			return fmt.Errorf("standard error = %q, want no outlived line outside Linux", stderr)
+		}
+
+		return nil
 	}
 	if mode == detachedClean {
 		return assessDetachedCleanExit(descendant, stderr)
@@ -191,32 +214,60 @@ func awaitDetachedGone(pid int) bool {
 	}
 }
 
-// requireV04OOMRaise checks that a negative caller score is raised to zero with no warning.
-func requireV04OOMRaise(root string) error {
-	path := filepath.Join(root, "oom_score_adj")
-	if err := os.WriteFile(path, []byte("-1000\n"), 0o600); err != nil {
+// requireV04OOMStart runs a payload start under a caller score of -1000 and checks that the payload starts at zero, that the
+// caller's score is restored after the start, and that nothing is warned.
+func requireV04OOMStart(root string) error {
+	score := filepath.Join(root, strconv.Itoa(os.Getpid()), "oom_score_adj")
+	if err := os.MkdirAll(filepath.Dir(score), 0o700); err != nil {
+		return err
+	}
+	if err := os.WriteFile(score, []byte("-1000\n"), 0o600); err != nil {
 		return err
 	}
 	var warnings bytes.Buffer
-	runtimeadapter.RaiseNegativeOOMScore(path, &warnings)
-	data, err := os.ReadFile(path)
+	atStart := ""
+	err := runtimeadapter.ShieldPayloadStart(root, &warnings, func() error {
+		data, readError := os.ReadFile(score)
+		atStart = strings.TrimSpace(string(data))
+
+		return readError
+	})
 	if err != nil {
 		return err
 	}
-	if strings.TrimSpace(string(data)) != "0" {
-		return fmt.Errorf("oom_score_adj = %q after the raise, want 0", data)
+	if atStart != "0" {
+		return fmt.Errorf("payload start saw oom_score_adj %q, want 0", atStart)
+	}
+	after, err := os.ReadFile(score)
+	if err != nil {
+		return err
+	}
+	if strings.TrimSpace(string(after)) != "-1000" {
+		return fmt.Errorf("caller oom_score_adj = %q after the start, want -1000 restored", after)
 	}
 	if warnings.Len() != 0 {
-		return fmt.Errorf("the raise warned: %q", warnings.String())
+		return fmt.Errorf("the start warned: %q", warnings.String())
 	}
 
 	return nil
 }
 
-// requireV04OOMUnreadable checks that an unreadable score yields exactly one warning and no failure.
+// requireV04OOMUnreadable starts a payload whose caller score cannot be read: the start still happens, and exactly one
+// warning is written.
 func requireV04OOMUnreadable(root string) error {
 	var warnings bytes.Buffer
-	runtimeadapter.RaiseNegativeOOMScore(filepath.Join(root, "absent", "oom_score_adj"), &warnings)
+	started := false
+	err := runtimeadapter.ShieldPayloadStart(filepath.Join(root, "absent"), &warnings, func() error {
+		started = true
+
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("the start failed: %w", err)
+	}
+	if !started {
+		return errors.New("the payload did not start")
+	}
 	if lines := strings.Count(warnings.String(), "\n"); lines != 1 {
 		return fmt.Errorf("warnings = %q, want one line", warnings.String())
 	}

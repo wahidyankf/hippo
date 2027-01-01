@@ -71,24 +71,29 @@ func setChildSubreaper() error {
 	return nil
 }
 
-// pinnedSignal delivers sig to pid only while verify holds. The pidfd names one process for the whole call, so a pid
-// the kernel reuses between verify and the signal cannot receive it. A kernel without pidfd fails the stop closed.
-func pinnedSignal(pid int, verify func() bool, sig syscall.Signal) error {
+// pinnedSignal delivers sig to pid only while verify holds, and reports whether it did. The pidfd names one process for
+// the whole call, so a pid the kernel reuses between verify and the signal cannot receive it. A process that has ended, or
+// that verify refuses, is not signalled and is reported as not delivered. A kernel without pidfd fails the stop closed.
+func pinnedSignal(pid int, verify func() bool, sig syscall.Signal) (bool, error) {
 	pidfd, err := unix.PidfdOpen(pid, 0)
 	if err != nil {
 		if errors.Is(err, unix.ESRCH) {
-			return nil
+			return false, nil
 		}
 
-		return fmt.Errorf("open pidfd for process %d: %w", pid, err)
+		return false, fmt.Errorf("open pidfd for process %d: %w", pid, err)
 	}
 	defer func() { _ = unix.Close(pidfd) }() //nolint:errcheck // Closing the pidfd only releases the descriptor.
 	if !verify() {
-		return nil
+		return false, nil
 	}
-	if err = unix.PidfdSendSignal(pidfd, sig, nil, 0); err != nil && !errors.Is(err, unix.ESRCH) {
-		return fmt.Errorf("signal process %d: %w", pid, err)
+	if err = unix.PidfdSendSignal(pidfd, sig, nil, 0); err != nil {
+		if errors.Is(err, unix.ESRCH) {
+			return false, nil
+		}
+
+		return false, fmt.Errorf("signal process %d: %w", pid, err)
 	}
 
-	return nil
+	return true, nil
 }

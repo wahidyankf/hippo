@@ -434,6 +434,24 @@ func forwardSignalsToGroup(forwardedSignals <-chan os.Signal, processGroup int, 
 	return forwardingDone
 }
 
+// superviseForwarded supervises the payload while the launcher forwards its own signals to the payload's group. The
+// forwarder is stopped and joined after the supervision decides, which drains every signal still buffered. A stop the
+// forwarder marks only then is not lost: a second pass forces retirement of what the clean exit left running.
+func superviseForwarded(sup launcherSupervision, command *exec.Cmd, processGroup int, terminal *terminalForeground, forwarded chan os.Signal) (int, error) {
+	stop := &stopRecord{wake: sup.wake}
+	forwardingDone := forwardSignalsToGroup(forwarded, processGroup, stop)
+	code, err := superviseLifetime(sup, command, processGroup, stop, terminal)
+	signal.Stop(forwarded)
+	close(forwarded)
+	<-forwardingDone
+	if err != nil || !sup.tree || !stop.requested() {
+		return code, err
+	}
+	_, err = superviseTree(sup, processGroup, stop, func() error { return terminal.restore(system.Production) })
+
+	return code, err
+}
+
 // runLifetimeLauncherFiles is the launcher body behind its descriptor binding:
 // file descriptors 3 and 4 only exist across the exec boundary, so the binding
 // stays in runLifetimeLauncher while everything after it is directly testable.
@@ -464,14 +482,13 @@ func runLifetimeLauncherSupervised(
 	command := payloadCommand(workingDirectory, executable, arguments)
 	terminal := prepareTerminalForeground(system.Production, os.Stdin)
 	terminal.configure(command.SysProcAttr)
-	if err := command.Start(); err != nil {
+	if err := startPayloadShielded(sup, command.Start); err != nil {
 		_ = reportLifetimeHandshake(report, lifetimeHandshake{Failure: "payload start failed"}) //nolint:errcheck // The launcher is already failing; a report it cannot deliver leaves the parent to see the exit.
 		_ = terminal.restore(system.Production)                                                 //nolint:errcheck // Restoring the terminal is best effort while the launcher unwinds.
 
 		return 1
 	}
 	processGroup := command.Process.Pid
-	raisePayloadOOMScore(sup, processGroup)
 	if err := reportLifetimeHandshake(report, lifetimeHandshake{ProcessGroup: processGroup}); err != nil {
 		abandonPayload(sup, command, processGroup, terminal)
 
@@ -479,12 +496,7 @@ func runLifetimeLauncherSupervised(
 	}
 	_ = report.Close() //nolint:errcheck // The launcher is finished with this pipe end and exits next; a close failure changes nothing.
 
-	stop := &stopRecord{wake: sup.wake}
-	forwardingDone := forwardSignalsToGroup(forwardedSignals, processGroup, stop)
-	code, supervisionError := superviseLifetime(sup, command, processGroup, stop, terminal)
-	signal.Stop(forwardedSignals)
-	close(forwardedSignals)
-	<-forwardingDone
+	code, supervisionError := superviseForwarded(sup, command, processGroup, terminal, forwardedSignals)
 	if supervisionError != nil {
 		return 1
 	}

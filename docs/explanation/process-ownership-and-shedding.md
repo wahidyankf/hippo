@@ -84,29 +84,38 @@ While the payload runs, the launcher reaps each child that exits, so an orphan n
 wait status is kept for the run's exit code. The launcher then:
 
 - after a forced stop (a pressure shed, a budget or limit stop, a signal to the guard, or cancellation), or after a
-  non-zero payload exit, signals every member of the tree: `SIGTERM` once when it is first seen, then `SIGKILL` once its
-  own grace from that `SIGTERM` has passed. A member first seen after the stop's deadline gets `SIGKILL` at once.
-  Zombies are signalled too, because a process whose main thread exited can still run threads. The launcher does not
-  exit until the kernel reports that no child is left, so the reservation is held until nothing remains;
-- after a zero exit, waits for the rest of the payload group as before, leaves detached descendants running, and writes
-  one warning line to standard error with their count. A stop that arrives during that wait switches to the forced
-  behaviour above. A payload that traps the stop signal and then exits zero is a clean exit, so its detached descendants
-  are left running;
-- when a process cannot be signalled, for example because it is in uninterruptible sleep or a privileged process changed
-  its credentials, names its pid once on standard error and keeps waiting for it. The reservation stays held until the
-  process ends.
+  non-zero payload exit, signals every member of the tree: `SIGTERM` the first time it is seen, then `SIGKILL` once its
+  own grace from that `SIGTERM` has passed. A member first seen after the stop's deadline gets `SIGKILL` at once, and
+  that includes a member of the payload group that appears after the stop. Zombies are signalled too, because a process
+  whose main thread exited can still run threads. The launcher does not exit until the kernel reports that no child is
+  left, so the reservation is held until nothing remains. A payload that traps the stop signal and then exits zero is
+  still forced: its detached descendants are retired too;
+- after a zero exit with no stop, waits for the rest of the payload group as before, leaves detached descendants
+  running, and writes one warning line to standard error with their count. Zombies are not counted, because they have
+  ended. A stop that the launcher receives before or during that wait makes the run forced;
+- when retirement runs past the termination grace, writes one warning line saying so, and keeps waiting. The launcher
+  cannot outrun a process tree that replaces each process faster than it signals them. Such a tree keeps the run open
+  for as long as it keeps doing so, and the launcher does not give up;
+- when a process outlives its `SIGKILL` by its grace, for example one in uninterruptible sleep, names its pid once on
+  standard error and keeps waiting for it. A process that cannot be signalled at all, for example because a privileged
+  process changed its credentials, is named once in the same way. The reservation stays held until the process ends.
+
+The terminal stays with the payload's group while any member of that group runs, and goes back to the launcher once the
+group is quiet, so a background member that reads the terminal is not stopped. A forced run gives it back at once.
 
 Each signal goes through a pidfd that the launcher checks against the descendant's start time and its parent's start
 time before it sends the signal. A process identifier that the kernel reused for an unrelated process therefore never
-receives it.
+receives it. A process the check refuses is not marked as signalled, so it gets its own `SIGTERM` when it can be
+reached.
 
-After the payload starts, the launcher raises the payload's own negative `oom_score_adj` to 0, because a payload would
-otherwise inherit protection from its caller. The launcher keeps its own score. Lowering a score needs privilege, but
-raising one does not. A score that cannot be read or written produces one warning, and the run continues. A payload
-keeps its caller's score for a short window before that raise.
+The payload starts with no negative `oom_score_adj`. A payload copies its launcher's score when it forks, so the
+launcher raises its own negative score to 0 for the start and restores the original value once the start returns,
+whether or not it succeeded. The payload and everything it forks therefore get 0. Raising needs no privilege, and
+restoring the original is allowed because the kernel refuses only values below a minimum that a privileged process set.
+A score that cannot be read or written produces one warning, and the run continues.
 
-Other platforms keep the previous behaviour: there is no subreaper and no descendant tracking, and only the payload
-group is signalled.
+Other platforms keep the previous behaviour: there is no subreaper and no descendant tracking, only the payload group is
+signalled, a zero exit leaves detached descendants running without a warning, and the CPU of an orphan is not recorded.
 
 ## Foreground terminal ownership
 

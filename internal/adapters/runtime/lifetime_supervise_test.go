@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec" //nolint:depguard // The legacy and abandon paths reap a real payload, so these tests start one.
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -123,11 +124,11 @@ func TestSuperviseTreeNamesAnUnsignallableMemberOnceAndKeepsWaiting(t *testing.T
 	sup.warn = warned
 	pinned := sup.pin
 	refusals := 4
-	sup.pin = func(pid int, verify func() bool, sig syscall.Signal) error {
+	sup.pin = func(pid int, verify func() bool, sig syscall.Signal) (bool, error) {
 		if pid == 102 && refusals > 0 {
 			refusals--
 
-			return errors.New("operation not permitted")
+			return false, errors.New("operation not permitted")
 		}
 
 		return pinned(pid, verify, sig)
@@ -285,35 +286,11 @@ func TestDeliverRefusesAParentWhoseStartChanged(t *testing.T) {
 	)
 	target := procInfo{pid: 102, ppid: 101, pgrp: 101, start: 9}
 	members := []procInfo{{pid: 101, ppid: fakeLauncherPID, pgrp: 101, start: 5}, target}
-	if err := deliverToDescendant(kernel.supervision(), target, members, syscall.SIGTERM); err != nil {
+	if _, err := deliverToDescendant(kernel.supervision(), target, members, syscall.SIGTERM); err != nil {
 		t.Fatalf("deliver: %v", err)
 	}
 	if len(kernel.sent) != 0 {
 		t.Fatalf("sent = %+v through a parent with a changed start, want none", kernel.sent)
-	}
-}
-
-// TestRaisePayloadOOMScoreLeavesTheLaunchersScoreAlone: only the payload's oom_score_adj is raised.
-func TestRaisePayloadOOMScoreLeavesTheLaunchersScoreAlone(t *testing.T) {
-	t.Parallel()
-
-	root := t.TempDir()
-	for _, pid := range []string{"42", "100"} {
-		if err := os.MkdirAll(filepath.Join(root, pid), 0o700); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(root, pid, "oom_score_adj"), []byte("-1000\n"), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	raisePayloadOOMScore(launcherSupervision{oomScoreRoot: root, warn: io.Discard}, 42)
-	payload, _ := os.ReadFile(filepath.Join(root, "42", "oom_score_adj"))   //nolint:errcheck // The comparison checks the read.
-	launcher, _ := os.ReadFile(filepath.Join(root, "100", "oom_score_adj")) //nolint:errcheck // The comparison checks the read.
-	if strings.TrimSpace(string(payload)) != "0" {
-		t.Fatalf("payload score = %q, want -1000 raised to 0", payload)
-	}
-	if strings.TrimSpace(string(launcher)) != "-1000" {
-		t.Fatalf("launcher score = %q, want it untouched", launcher)
 	}
 }
 
@@ -536,13 +513,6 @@ func TestAbandonPayloadRestoresTheTerminalOnceTheGroupIsReaped(t *testing.T) {
 	}
 }
 
-// TestRaisePayloadOOMScoreWithoutARootChangesNothing: a supervision without an oom root leaves every score alone.
-func TestRaisePayloadOOMScoreWithoutARootChangesNothing(t *testing.T) {
-	t.Parallel()
-
-	raisePayloadOOMScore(launcherSupervision{warn: io.Discard}, 42)
-}
-
 // TestSuperviseTreeKeepsWaitingForAMemberThatSurvivesKill: a member that outlives its SIGKILL is signalled once and
 // waited for, not signalled again on every pass.
 func TestSuperviseTreeKeepsWaitingForAMemberThatSurvivesKill(t *testing.T) {
@@ -568,4 +538,356 @@ func TestSuperviseTreeKeepsWaitingForAMemberThatSurvivesKill(t *testing.T) {
 	if kills != 1 {
 		t.Fatalf("SIGKILL count = %d, want one for the member that survived it", kills)
 	}
+}
+
+// TestSuperviseTreeRestoresTheTerminalOnlyOnceTheGroupIsQuiet: a payload that exits zero can leave a background member of
+// its group running, and that member may still read the terminal. The terminal stays with the group until the group is
+// quiet, so the member is not stopped by SIGTTIN when the launcher gives the terminal back.
+func TestSuperviseTreeRestoresTheTerminalOnlyOnceTheGroupIsQuiet(t *testing.T) {
+	t.Parallel()
+
+	kernel := newFakeKernel(t,
+		procInfo{pid: 101, ppid: fakeLauncherPID, pgrp: 101, start: 1},
+		procInfo{pid: 102, ppid: 101, pgrp: 101, start: 2},
+	)
+	sup := withSleepHook(kernel.supervision(), func(sleeps int) {
+		switch sleeps {
+		case 1:
+			kernel.exit(101)
+		case 4:
+			kernel.exit(102)
+		}
+	})
+	restores, memberAliveAtRestore := 0, false
+	restore := func() error {
+		restores++
+		_, memberAliveAtRestore = kernel.procs[102]
+
+		return nil
+	}
+	if _, err := superviseTree(sup, 101, &stopRecord{}, restore); err != nil {
+		t.Fatalf("supervise: %v", err)
+	}
+	if restores != 1 {
+		t.Fatalf("terminal restores = %d, want exactly one", restores)
+	}
+	if memberAliveAtRestore {
+		t.Fatal("the terminal was restored while a background member of the payload group still ran")
+	}
+}
+
+// TestSuperviseTreeSignalsAGroupMemberFirstSeenAfterTheDeadlineAtOnce: the stop's SIGTERM reached only the payload group
+// members that existed when it was sent. A group member first seen after the deadline gets SIGKILL at once, as any other
+// member does, so a TERM-ignoring chain inside the group cannot outlast its grace.
+func TestSuperviseTreeSignalsAGroupMemberFirstSeenAfterTheDeadlineAtOnce(t *testing.T) {
+	t.Parallel()
+
+	kernel := newFakeKernel(t,
+		procInfo{pid: 101, ppid: fakeLauncherPID, pgrp: 101, start: 1},
+		procInfo{pid: 102, ppid: 101, pgrp: 101, start: 2},
+	)
+	kernel.dieOn[101] = syscall.SIGKILL
+	kernel.dieOn[102] = syscall.SIGKILL
+	start := kernel.clock
+	stop := &stopRecord{}
+	stop.mark(kernel.clock.Add(-time.Hour))
+	if _, err := superviseTree(kernel.supervision(), 101, stop, func() error { return nil }); err != nil {
+		t.Fatalf("supervise: %v", err)
+	}
+	for _, sent := range kernel.sent {
+		if sent.pid == 102 {
+			if sent.sig != syscall.SIGKILL || !sent.at.Equal(start) {
+				t.Fatalf("first signal to the group member = %v at %v, want an immediate SIGKILL at the first sweep", sent.sig, sent.at.Sub(start))
+			}
+
+			return
+		}
+	}
+	t.Fatalf("the group member was never signalled; signals = %+v", kernel.sent)
+}
+
+// TestSuperviseTreeWarnsAboutLiveDetachedProcessesOnly: a zombie whose parent is a detached process that has not reaped it
+// is not a process left running, so the clean exit's warning counts the live detached process alone.
+func TestSuperviseTreeWarnsAboutLiveDetachedProcessesOnly(t *testing.T) {
+	t.Parallel()
+
+	kernel := newFakeKernel(t,
+		procInfo{pid: 101, ppid: fakeLauncherPID, pgrp: 101, start: 1},
+		procInfo{pid: 102, ppid: fakeLauncherPID, pgrp: 102, start: 2},
+		procInfo{pid: 103, ppid: 102, pgrp: 102, start: 3, zombie: true},
+	)
+	warned := &bytes.Buffer{}
+	sup := withSleepHook(kernel.supervision(), func(sleeps int) {
+		if sleeps == 1 {
+			kernel.exit(101)
+		}
+	})
+	sup.warn = warned
+	if _, err := superviseTree(sup, 101, &stopRecord{}, func() error { return nil }); err != nil {
+		t.Fatalf("supervise: %v", err)
+	}
+	if !strings.Contains(warned.String(), "1 process descending from the command outlived it") {
+		t.Fatalf("warning = %q, want one live detached process", warned.String())
+	}
+}
+
+// TestSuperviseTreeNamesAMemberThatSurvivesKillAndWarnsPastTheGrace: a member that outlives its SIGKILL, as a process in
+// uninterruptible sleep does, is named once on standard error once its grace has passed. Retirement that runs past the
+// grace is named once as well, and the launcher keeps waiting for both.
+func TestSuperviseTreeNamesAMemberThatSurvivesKillAndWarnsPastTheGrace(t *testing.T) {
+	t.Parallel()
+
+	kernel := newFakeKernel(t, procInfo{pid: 102, ppid: fakeLauncherPID, pgrp: 102, start: 2})
+	warned := &bytes.Buffer{}
+	sup := withSleepHook(kernel.supervision(), func(sleeps int) {
+		if sleeps == 200 {
+			kernel.exit(102)
+		}
+	})
+	sup.warn = warned
+	stop := &stopRecord{}
+	stop.mark(kernel.clock)
+	if _, err := superviseTree(sup, 101, stop, func() error { return nil }); err != nil {
+		t.Fatalf("supervise: %v", err)
+	}
+	if count := strings.Count(warned.String(), "process 102"); count != 1 {
+		t.Fatalf("warnings = %q, want the surviving member named once", warned.String())
+	}
+	if !strings.Contains(warned.String(), "uninterruptible sleep") {
+		t.Fatalf("warnings = %q, want the surviving member named as possibly in uninterruptible sleep", warned.String())
+	}
+	if count := strings.Count(warned.String(), "past the termination grace"); count != 1 {
+		t.Fatalf("warnings = %q, want the overrun named once", warned.String())
+	}
+}
+
+// TestPayloadStartsWithNoNegativeOOMScore: the payload copies the launcher's oom_score_adj when it forks, so a score the
+// launcher holds negative must not be the one the payload forks with. The launcher raises its own score to zero for the
+// start, and restores the original once the payload has started. A process the payload forks at once therefore gets zero.
+func TestPayloadStartsWithNoNegativeOOMScore(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	score := filepath.Join(root, strconv.Itoa(fakeLauncherPID), "oom_score_adj")
+	if err := os.MkdirAll(filepath.Dir(score), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(score, []byte("-1000\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	sup := launcherSupervision{oomScoreRoot: root, self: fakeLauncherPID, warn: io.Discard}
+	read := func() string {
+		data, err := os.ReadFile(score)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		return strings.TrimSpace(string(data))
+	}
+	atStart := ""
+	if err := startPayloadShielded(sup, func() error {
+		atStart = read()
+
+		return nil
+	}); err != nil {
+		t.Fatalf("start: %v", err)
+	}
+	if atStart != "0" {
+		t.Fatalf("launcher score when the payload started = %q, want 0 so the payload inherits no negative score", atStart)
+	}
+	if after := read(); after != "-1000" {
+		t.Fatalf("launcher score after the start = %q, want the original -1000 restored", after)
+	}
+}
+
+// TestPayloadStartFailureStillRestoresTheLauncherScore: a payload that fails to start does not leave the launcher at zero.
+func TestPayloadStartFailureStillRestoresTheLauncherScore(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	score := filepath.Join(root, strconv.Itoa(fakeLauncherPID), "oom_score_adj")
+	if err := os.MkdirAll(filepath.Dir(score), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(score, []byte("-500\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	sup := launcherSupervision{oomScoreRoot: root, self: fakeLauncherPID, warn: io.Discard}
+	want := errors.New("no such executable")
+	if err := startPayloadShielded(sup, func() error { return want }); !errors.Is(err, want) {
+		t.Fatalf("start error = %v, want %v", err, want)
+	}
+	if data, _ := os.ReadFile(score); strings.TrimSpace(string(data)) != "-500" { //nolint:errcheck // The comparison checks the content.
+		t.Fatalf("launcher score after a failed start = %q, want -500 restored", data)
+	}
+}
+
+// TestSuperviseTreeMarksAMemberOnlyWhenItsSignalWasSent: a member the verifier refuses was not signalled, so it is not marked
+// as termed. Its first signal once the verifier allows it is SIGTERM, not a SIGKILL after a grace it never started.
+func TestSuperviseTreeMarksAMemberOnlyWhenItsSignalWasSent(t *testing.T) {
+	t.Parallel()
+
+	kernel := newFakeKernel(t, procInfo{pid: 102, ppid: fakeLauncherPID, pgrp: 102, start: 2})
+	kernel.dieOn[102] = syscall.SIGTERM
+	sup := kernel.supervision()
+	pinned := sup.pin
+	refusals := 3
+	sup.pin = func(pid int, verify func() bool, sig syscall.Signal) (bool, error) {
+		if pid == 102 && refusals > 0 {
+			refusals--
+
+			return false, nil
+		}
+
+		return pinned(pid, verify, sig)
+	}
+	stop := &stopRecord{}
+	stop.mark(kernel.clock)
+	if _, err := superviseTree(sup, 101, stop, func() error { return nil }); err != nil {
+		t.Fatalf("supervise: %v", err)
+	}
+	if len(kernel.sent) == 0 || kernel.sent[0].sig != syscall.SIGTERM {
+		t.Fatalf("signals = %+v, want the first delivered signal to be SIGTERM", kernel.sent)
+	}
+}
+
+// TestLateForwardedStopStillRetiresADetachedDescendant: the payload exits zero and the supervision decides a clean exit,
+// while a stop is still buffered in the forwarded signals. The stop is not lost: the detached descendant is retired.
+func TestLateForwardedStopStillRetiresADetachedDescendant(t *testing.T) {
+	t.Parallel()
+
+	// A group no real process holds, so the forwarder's group signal reaches nothing.
+	const group = 1 << 30
+	kernel := newFakeKernel(t,
+		procInfo{pid: group, ppid: fakeLauncherPID, pgrp: group, start: 9},
+		procInfo{pid: 103, ppid: fakeLauncherPID, pgrp: 103, start: 3},
+	)
+	kernel.dieOn[103] = syscall.SIGTERM
+	sup := withSleepHook(kernel.supervision(), func(sleeps int) {
+		if sleeps == 1 {
+			kernel.exit(group)
+		}
+	})
+	sup.warn = io.Discard
+	forwarded := make(chan os.Signal, 2)
+	forwarded <- syscall.SIGTERM
+	code, err := superviseForwarded(sup, &exec.Cmd{}, group, prepareTerminalForeground(system.Production, os.Stdin), forwarded)
+	if err != nil || code != 0 {
+		t.Fatalf("superviseForwarded = %d, %v; want exit 0 and no error", code, err)
+	}
+	if _, sent := signalAt(kernel, 103, syscall.SIGTERM); !sent {
+		t.Fatalf("the buffered stop did not retire the detached descendant; signals = %+v", kernel.sent)
+	}
+}
+
+// shieldRoot writes the launcher's score file under a fresh root, unless content is nil, and returns the supervision and
+// the file's path with the buffer its warnings go to.
+func shieldRoot(t *testing.T, content *string) (launcherSupervision, string, *bytes.Buffer) {
+	t.Helper()
+	root := t.TempDir()
+	score := filepath.Join(root, strconv.Itoa(fakeLauncherPID), "oom_score_adj")
+	if content != nil {
+		if err := os.MkdirAll(filepath.Dir(score), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(score, []byte(*content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	warned := &bytes.Buffer{}
+
+	return launcherSupervision{oomScoreRoot: root, self: fakeLauncherPID, warn: warned}, score, warned
+}
+
+// TestPayloadStartRunsWhateverTheScoreWarningOnce: a score that cannot be read or parsed is warned once and the payload still
+// starts; a score that is already not negative is left alone, with no warning.
+func TestPayloadStartRunsWhateverTheScoreWarningOnce(t *testing.T) {
+	t.Parallel()
+
+	junk, zero := "not a number\n", "500\n"
+	for _, test := range []struct {
+		name, want string
+		content    *string
+	}{
+		{name: "unreadable", want: "could not read oom_score_adj"},
+		{name: "unparsable", want: "could not parse oom_score_adj", content: &junk},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			sup, _, warned := shieldRoot(t, test.content)
+			started := false
+			if err := startPayloadShielded(sup, func() error { started = true; return nil }); err != nil {
+				t.Fatalf("start: %v", err)
+			}
+			if !started || strings.Count(warned.String(), test.want) != 1 {
+				t.Fatalf("started = %t, warnings = %q; want the payload started and %q warned once", started, warned.String(), test.want)
+			}
+		})
+	}
+	t.Run("not negative", func(t *testing.T) {
+		t.Parallel()
+
+		sup, score, warned := shieldRoot(t, &zero)
+		if err := startPayloadShielded(sup, func() error { return nil }); err != nil {
+			t.Fatalf("start: %v", err)
+		}
+		if data, _ := os.ReadFile(score); string(data) != zero || warned.Len() != 0 { //nolint:errcheck // The comparison checks the content.
+			t.Fatalf("score = %q, warnings = %q; want 500 kept and no warning", data, warned.String())
+		}
+	})
+}
+
+// TestPayloadStartWarnsWhenTheRaiseOrTheRestoreIsRefused: a score file the launcher cannot write is warned once, and the
+// payload starts anyway. A root user writes any file, so the refusal cannot be arranged there and the test skips.
+func TestPayloadStartWarnsWhenTheRaiseOrTheRestoreIsRefused(t *testing.T) {
+	t.Parallel()
+
+	if os.Geteuid() == 0 {
+		t.Skip("root writes a read-only score file, so a refused write cannot be arranged")
+	}
+	negative := "-1000\n"
+	t.Run("raise refused", func(t *testing.T) {
+		t.Parallel()
+
+		sup, score, warned := shieldRoot(t, &negative)
+		if err := os.Chmod(score, 0o400); err != nil {
+			t.Fatal(err)
+		}
+		started := false
+		if err := startPayloadShielded(sup, func() error { started = true; return nil }); err != nil || !started {
+			t.Fatalf("start = %v, started = %t; want the payload to start", err, started)
+		}
+		if strings.Count(warned.String(), "could not raise oom_score_adj") != 1 {
+			t.Fatalf("warnings = %q, want the refused raise named once", warned.String())
+		}
+	})
+	t.Run("restore refused", func(t *testing.T) {
+		t.Parallel()
+
+		sup, score, warned := shieldRoot(t, &negative)
+		if err := startPayloadShielded(sup, func() error {
+			return os.Chmod(score, 0o400)
+		}); err != nil {
+			t.Fatalf("start: %v", err)
+		}
+		if strings.Count(warned.String(), "could not restore the launcher's oom_score_adj") != 1 {
+			t.Fatalf("warnings = %q, want the refused restore named once", warned.String())
+		}
+	})
+}
+
+// TestShieldSeamsRunTheStartAndWarnOnAnAbsentScore: the exported seams run the start even when the score is absent.
+func TestShieldSeamsRunTheStartAndWarnOnAnAbsentScore(t *testing.T) {
+	t.Parallel()
+
+	var warned bytes.Buffer
+	started := false
+	if err := ShieldPayloadStart(filepath.Join(t.TempDir(), "absent"), &warned, func() error { started = true; return nil }); err != nil || !started {
+		t.Fatalf("ShieldPayloadStart = %v, started = %t; want the start to run", err, started)
+	}
+	if strings.Count(warned.String(), "could not read oom_score_adj") != 1 {
+		t.Fatalf("warnings = %q, want the unreadable score named once", warned.String())
+	}
+	RaiseNegativeOOMScore(filepath.Join(t.TempDir(), "absent"), io.Discard)
 }

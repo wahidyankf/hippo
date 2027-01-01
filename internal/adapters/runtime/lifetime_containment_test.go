@@ -113,16 +113,16 @@ func (kernel *fakeKernel) supervision() launcherSupervision {
 	return launcherSupervision{
 		reap: kernel.reap,
 		tree: true, procRoot: kernel.root, self: kernel.self, grace: time.Second, warn: io.Discard,
-		pin: func(pid int, verify func() bool, sig syscall.Signal) error {
+		pin: func(pid int, verify func() bool, sig syscall.Signal) (bool, error) {
 			if !verify() {
-				return nil
+				return false, nil
 			}
 			kernel.sent = append(kernel.sent, signalRecord{pid: pid, sig: sig, at: kernel.clock})
 			if kernel.dieOn[pid] == sig {
 				kernel.exit(pid)
 			}
 
-			return nil
+			return true, nil
 		},
 		now: func() time.Time { return kernel.clock },
 		sleep: func(duration time.Duration) {
@@ -264,7 +264,7 @@ func TestDeliverSendsToTheVerifiedDescendant(t *testing.T) {
 
 	kernel := newFakeKernel(t, procInfo{pid: 101, ppid: 100, pgrp: 101, start: 500})
 	target := procInfo{pid: 101, ppid: 100, pgrp: 101, start: 500}
-	if err := deliverToDescendant(kernel.supervision(), target, []procInfo{target}, syscall.SIGTERM); err != nil {
+	if _, err := deliverToDescendant(kernel.supervision(), target, []procInfo{target}, syscall.SIGTERM); err != nil {
 		t.Fatalf("deliver: %v", err)
 	}
 	if len(kernel.sent) != 1 || kernel.sent[0].pid != 101 || kernel.sent[0].sig != syscall.SIGTERM {
@@ -277,7 +277,7 @@ func TestDeliverRefusesAReusedProcessIdentifier(t *testing.T) {
 
 	kernel := newFakeKernel(t, procInfo{pid: 101, ppid: 100, pgrp: 101, start: 999})
 	target := procInfo{pid: 101, ppid: 100, pgrp: 101, start: 500}
-	if err := deliverToDescendant(kernel.supervision(), target, []procInfo{target}, syscall.SIGKILL); err != nil {
+	if _, err := deliverToDescendant(kernel.supervision(), target, []procInfo{target}, syscall.SIGKILL); err != nil {
 		t.Fatalf("deliver: %v", err)
 	}
 	if len(kernel.sent) != 0 {
@@ -290,7 +290,7 @@ func TestDeliverRefusesAProcessOutsideTheRun(t *testing.T) {
 
 	kernel := newFakeKernel(t, procInfo{pid: 101, ppid: 200, pgrp: 101, start: 500})
 	target := procInfo{pid: 101, ppid: 100, pgrp: 101, start: 500}
-	if err := deliverToDescendant(kernel.supervision(), target, []procInfo{target}, syscall.SIGKILL); err != nil {
+	if _, err := deliverToDescendant(kernel.supervision(), target, []procInfo{target}, syscall.SIGKILL); err != nil {
 		t.Fatalf("deliver: %v", err)
 	}
 	if len(kernel.sent) != 0 {
@@ -303,7 +303,7 @@ func TestDeliverSkipsAGoneProcess(t *testing.T) {
 
 	kernel := newFakeKernel(t)
 	target := procInfo{pid: 101, ppid: 100, pgrp: 101, start: 500}
-	if err := deliverToDescendant(kernel.supervision(), target, []procInfo{target}, syscall.SIGTERM); err != nil {
+	if _, err := deliverToDescendant(kernel.supervision(), target, []procInfo{target}, syscall.SIGTERM); err != nil {
 		t.Fatalf("deliver to a gone process: %v", err)
 	}
 	if len(kernel.sent) != 0 {

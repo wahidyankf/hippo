@@ -77,7 +77,7 @@ Feature: Guarded process execution
   Scenario: A payload never inherits a negative oom score from its caller
     Given a caller whose oom_score_adj is -1000
     When the launcher prepares its payload start
-    Then the inherited oom_score_adj is 0 with no warning
+    Then the payload starts at oom_score_adj 0 and the caller keeps -1000 with no warning
 
   # Exemption(e2e): an unreadable proc file cannot be arranged through the compiled binary; alternative-proof: test:quick
   @e2e-exempt
