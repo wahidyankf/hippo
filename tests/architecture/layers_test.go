@@ -66,6 +66,7 @@ func placements() []placement {
 		{"internal/bootstrap", wiringRole},
 		{"cmd/*", entryRole},
 		{"scripts/release-archive", toolRole},
+		{"tests/exemptionproof", toolRole},
 		{"tests/**", testOnlyRole},
 	}
 }

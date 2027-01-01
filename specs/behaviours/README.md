@@ -6,6 +6,10 @@ a concrete boundary that cannot execute the scenario safely or faithfully. Every
 exact approved inventory and name both its boundary and reason, so a new, removed, renamed, incomplete, or unknown
 exemption fails behavior compliance.
 
+Each exemption also names an alternative proof, a `test:unit` or `test:integration` reference to a Go test or to a
+scenario that a test file of that level binds. `tests/exemptionproof` checks every reference, and the pull-request gate
+runs it.
+
 ## Directory Map
 
 - [`admission.feature`](admission.feature) specifies admission and resource classification.

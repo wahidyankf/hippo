@@ -520,6 +520,14 @@ gates:
       run-on:
         pull-request:
           reason: "C6: a check outside the local hooks' allowed lists runs at pull-request only."
+    - id: exemption-proof
+      type: check
+      command:
+        executable: go
+        args: [{ literal: run }, { literal: ./tests/exemptionproof }]
+      run-on:
+        pull-request:
+          reason: "C6: a check outside the local hooks' allowed lists runs at pull-request only."
     - id: artifact-tests
       type: check
       command:
