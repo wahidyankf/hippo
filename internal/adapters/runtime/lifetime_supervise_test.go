@@ -502,7 +502,7 @@ func TestAbandonPayloadRestoresTheTerminalOnceTheGroupIsReaped(t *testing.T) {
 	const group = 1 << 30
 	kernel := newFakeKernel(t, procInfo{pid: group, ppid: fakeLauncherPID, pgrp: group, start: 9})
 	kernel.dieOn[group] = syscall.SIGKILL
-	command := exec.CommandContext(t.Context(), "/bin/true")
+	command := exec.CommandContext(t.Context(), "true") // Found on PATH: macOS keeps it in /usr/bin.
 	if err := command.Start(); err != nil {
 		t.Fatal(err)
 	}
