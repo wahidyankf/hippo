@@ -272,7 +272,7 @@ func TestLauncherGraceReadsTheEnvironment(t *testing.T) {
 
 func TestPayloadCommandDropsTheGraceVariable(t *testing.T) {
 	t.Setenv(lifetimeGraceEnvironment, "1")
-	command := payloadCommand(t.TempDir(), "/bin/true", nil)
+	command := payloadCommand(t.TempDir(), "true", nil)
 	for _, entry := range command.Env {
 		if strings.HasPrefix(entry, lifetimeGraceEnvironment+"=") {
 			t.Fatalf("payload environment carries the grace variable: %q", entry)
@@ -320,7 +320,7 @@ func TestLauncherRefusesWhenItCannotBecomeASubreaper(t *testing.T) {
 	sup := launcherSupervision{
 		subreaper: func() error { return errors.New("no subreaper") }, warn: io.Discard,
 	}
-	if code := runLifetimeLauncherSupervised(sup, report, capability, t.TempDir(), "/bin/true", nil); code != 1 {
+	if code := runLifetimeLauncherSupervised(sup, report, capability, t.TempDir(), "true", nil); code != 1 {
 		t.Fatalf("launcher exit = %d, want 1 without a subreaper", code)
 	}
 	var handshake lifetimeHandshake

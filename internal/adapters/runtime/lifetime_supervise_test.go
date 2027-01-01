@@ -305,7 +305,7 @@ func TestLauncherRefusesWithoutPidfdBeforeStartingThePayload(t *testing.T) {
 		probe:     func() error { return errors.New("pidfd_open: function not implemented") },
 		warn:      io.Discard,
 	}
-	if code := runLifetimeLauncherSupervised(sup, report, capability, t.TempDir(), "/bin/true", nil); code != 1 {
+	if code := runLifetimeLauncherSupervised(sup, report, capability, t.TempDir(), "true", nil); code != 1 {
 		t.Fatalf("launcher exit = %d, want 1 without pidfd support", code)
 	}
 	var handshake lifetimeHandshake
