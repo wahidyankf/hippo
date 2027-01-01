@@ -72,6 +72,20 @@ Feature: Guarded process execution
       | 124  |
       | 125  |
 
+  # Exemption(e2e): a caller cannot lower its own oom_score_adj without privilege; alternative-proof: test:quick
+  @e2e-exempt
+  Scenario: A payload never inherits a negative oom score from its caller
+    Given a caller whose oom_score_adj is -1000
+    When the launcher prepares its payload start
+    Then the payload starts at oom_score_adj 0 and the caller keeps -1000 with no warning
+
+  # Exemption(e2e): an unreadable proc file cannot be arranged through the compiled binary; alternative-proof: test:quick
+  @e2e-exempt
+  Scenario: An unreadable oom score warns once without failing the run
+    Given a caller whose oom_score_adj cannot be read
+    When the launcher prepares its payload start
+    Then the launcher warns once and does not fail the run
+
   # Exemption(e2e): a compiled binary run cannot hold, signal, kill, or time its own child process groups on demand; alternative-proof: test:integration
   @e2e-exempt
   Scenario: Canonical concurrency remains ecosystem neutral

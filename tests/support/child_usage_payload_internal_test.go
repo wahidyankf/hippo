@@ -45,13 +45,10 @@ func processRows(t *testing.T) []processRow {
 	return rows
 }
 
-// The shed scenario promises a lower bound: its helper's CPU is never in the
-// run's recorded usage, because the guard waits for the shell and never for
-// the helper. A helper the shell itself started would break that promise
-// whenever the helper died while the shell was still alive, since the shell
-// would reap it and its CPU would travel into the shell's own usage. That
-// happens when a group signal reaches the helper before the shell, which a
-// loaded host makes common. So the helper must never be the shell's child.
+// The shed scenario records the CPU of the descendants the launcher reaps, so the helper's CPU reaches the run's usage
+// once the launcher reaps it. The helper must never be the shell's child: a shell that reaped the helper would take its
+// CPU into its own usage before the run could count it, and a group signal that reaches the helper first makes that
+// common on a loaded host.
 //
 //nolint:paralleltest // The test installs or sends process-wide signals that a parallel test would receive.
 func TestUnreapedRoundHelperIsNotTheShellsChild(t *testing.T) {

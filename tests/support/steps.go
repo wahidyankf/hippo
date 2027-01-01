@@ -21,6 +21,7 @@ func (driver *Driver) Bindings() []contract.StepBinding {
 		driver.reservationBindings(),
 		driver.executionBindings(),
 		driver.executionInheritanceBindings(),
+		driver.containmentBindings(),
 		driver.terminalBindings(),
 		driver.evidenceBindings(),
 		driver.publicCLIBindings(),

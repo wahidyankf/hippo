@@ -242,7 +242,7 @@ func floorLauncherFiles(
 		os.Stdin = oldStdin
 		_ = devNull.Close() //nolint:errcheck // Closing at teardown only releases the descriptor; the test has already checked what it needed.
 	}()
-	return runLifetimeLauncherFiles(report, capability, t.TempDir(), executable, nil)
+	return runLifetimeLauncherFiles(report, capability, t.TempDir(), executable)
 }
 
 func floorLauncherReport(t *testing.T, reader *os.File) string {
@@ -259,7 +259,7 @@ func floorLauncherReport(t *testing.T, reader *os.File) string {
 
 //nolint:paralleltest // The test installs or sends process-wide signals that a parallel test would receive.
 func TestFloorRunLifetimeLauncherFilesRefusesNil(t *testing.T) {
-	if code := runLifetimeLauncherFiles(nil, nil, t.TempDir(), "true", nil); code != 1 {
+	if code := runLifetimeLauncherFiles(nil, nil, t.TempDir(), "true"); code != 1 {
 		t.Fatalf("launcher files(nil, nil) = %d, want 1", code)
 	}
 	reportReader, reportWriter, err := os.Pipe()
@@ -270,7 +270,7 @@ func TestFloorRunLifetimeLauncherFilesRefusesNil(t *testing.T) {
 		_ = reportReader.Close() //nolint:errcheck // Closing at teardown only releases the descriptor; the test has already checked what it needed.
 		_ = reportWriter.Close() //nolint:errcheck // Closing at teardown only releases the descriptor; the test has already checked what it needed.
 	}()
-	if code := runLifetimeLauncherFiles(reportWriter, nil, t.TempDir(), "true", nil); code != 1 {
+	if code := runLifetimeLauncherFiles(reportWriter, nil, t.TempDir(), "true"); code != 1 {
 		t.Fatalf("launcher files(report, nil) = %d, want 1", code)
 	}
 	capabilityReader, capabilityWriter, err := os.Pipe()
@@ -281,7 +281,7 @@ func TestFloorRunLifetimeLauncherFilesRefusesNil(t *testing.T) {
 		_ = capabilityReader.Close() //nolint:errcheck // Closing at teardown only releases the descriptor; the test has already checked what it needed.
 		_ = capabilityWriter.Close() //nolint:errcheck // Closing at teardown only releases the descriptor; the test has already checked what it needed.
 	}()
-	if code := runLifetimeLauncherFiles(nil, capabilityReader, t.TempDir(), "true", nil); code != 1 {
+	if code := runLifetimeLauncherFiles(nil, capabilityReader, t.TempDir(), "true"); code != 1 {
 		t.Fatalf("launcher files(nil, capability) = %d, want 1", code)
 	}
 }

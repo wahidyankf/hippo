@@ -2,8 +2,8 @@
 
 ## The rule
 
-**A guard signals only the process group of its own reservation or compatibility session.** Nothing in HIPPO ever sends
-a signal to a process group it did not start.
+**A guard signals only the process group of its own reservation or compatibility session, and on Linux the processes
+that descend from its launcher.** Nothing in HIPPO ever sends a signal to a process group or process it did not start.
 
 Every other design decision in this document exists to make that rule survivable.
 
@@ -70,6 +70,54 @@ those would return capacity to the ledger while the work was still consuming the
 So group retirement, not leader exit, is what ends ownership:
 
 > Normal or nonzero leader exit is not group retirement. The launcher waits for the complete group to disappear.
+
+## Descendants that leave the group (Linux)
+
+A payload can start processes that leave its process group: a `setsid` call, a timeout wrapper that moves itself, or a
+double fork whose parent exits. Those processes escape the group, but they still descend from the launcher.
+
+On Linux the launcher marks itself a child subreaper, so every orphaned descendant reparents to it and stays findable.
+Before the payload starts, the launcher checks that the kernel supports pidfd (Linux 5.3 or later). Without it the run
+refuses with a message, and no command starts.
+
+While the payload runs, the launcher reaps each child that exits, so an orphan never stays a zombie. The payload's own
+wait status is kept for the run's exit code. The launcher then:
+
+- after a forced stop (a pressure shed, a budget or limit stop, a signal to the guard, or cancellation), or after a
+  non-zero payload exit, signals every member of the tree: `SIGTERM` the first time it is seen, then `SIGKILL` once its
+  own grace from that `SIGTERM` has passed. A member first seen after the stop's deadline gets `SIGKILL` at once, and
+  that includes a member of the payload group that appears after the stop. Zombies are signalled too, because a process
+  whose main thread exited can still run threads. The launcher does not exit until the kernel reports that no child is
+  left, so the reservation is held until nothing remains. A payload that traps the stop signal and then exits zero is
+  still forced: its detached descendants are retired too;
+- after a zero exit with no stop, waits for the rest of the payload group as before, leaves detached descendants
+  running, and writes one warning line to standard error with their count. Zombies are not counted, because they have
+  ended, except a process whose main thread exited while its other threads still run. A stop that the launcher receives
+  before or during that wait makes the run forced;
+- when retirement is still running one second past the termination grace (a settle margin, so a process killed on time
+  is not named), writes one warning line saying so, and keeps waiting. The launcher cannot outrun a process tree that
+  replaces each process faster than it signals them. Such a tree keeps the run open for as long as it keeps doing so,
+  and the launcher does not give up;
+- when a process outlives its `SIGKILL` by its grace, for example one in uninterruptible sleep, names its pid once on
+  standard error and keeps waiting for it. A process that cannot be signalled at all, for example because a privileged
+  process changed its credentials, is named once in the same way. The reservation stays held until the process ends.
+
+The terminal stays with the payload's group while any member of that group runs, and goes back to the launcher once the
+group is quiet, so a background member that reads the terminal is not stopped. A forced run gives it back at once.
+
+Each signal goes through a pidfd that the launcher checks against the descendant's start time and its parent's start
+time before it sends the signal. A process identifier that the kernel reused for an unrelated process therefore never
+receives it. A process the check refuses is not marked as signalled, so it gets its own `SIGTERM` when it can be
+reached.
+
+The payload starts with no negative `oom_score_adj`. A payload copies its launcher's score when it forks, so the
+launcher raises its own negative score to 0 for the start and restores the original value once the start returns,
+whether or not it succeeded. The payload and everything it forks therefore get 0. Raising needs no privilege, and
+restoring the original is allowed because the kernel refuses only values below a minimum that a privileged process set.
+A score that cannot be read or written produces one warning, and the run continues.
+
+Other platforms keep the previous behaviour: there is no subreaper and no descendant tracking, only the payload group is
+signalled, a zero exit leaves detached descendants running without a warning, and the CPU of an orphan is not recorded.
 
 ## Foreground terminal ownership
 

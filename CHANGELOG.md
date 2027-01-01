@@ -11,8 +11,29 @@ Entries are reconstructed from the repository's own history. For the complete co
 
 ### Changed
 
+- On Linux, the child CPU a shed or cancelled run records now includes the descendants it reaped, so it can be larger
+  than before. Other platforms record none of the orphans they leave behind.
 - HIPPO now builds with Go 1.27.5, which needs macOS 13 Ventura or later, so `darwin` releases after `v0.14.0` and
   source builds no longer run on macOS 12. Stay on `v0.14.0` on a macOS 12 host. Linux is not affected.
+
+### Fixed
+
+- On Linux, a run that is shed, stopped by a budget or limit, signalled, cancelled, or ends with a non-zero exit no
+  longer leaves processes behind. Descendants that left the command group with `setsid`, a timeout wrapper, or a double
+  fork are terminated with `SIGTERM` and then `SIGKILL` once their own termination grace has passed, and a member of the
+  command group that appears after a stop is killed at once once the grace has passed. The launcher reaps its children
+  until the kernel reports none left, so a fork chain or an orphan cannot outlive the run, and the reservation is held
+  while any descendant is alive. A process that outlives `SIGKILL` or cannot be signalled is named once on standard
+  error, and the run keeps waiting for it. If retirement is still running one second past the termination grace, the run
+  writes one warning and keeps waiting. A signal that arrives during a second retirement pass still reaches the group. A
+  zero exit leaves detached descendants running and writes one warning line with their count, and zombies are not
+  counted, except a process whose main thread exited while other threads still run. A stop that a payload traps and
+  answers with exit code zero still retires its descendants. A background member of the command's group can keep reading
+  the terminal after the command exits, because the terminal returns to the launcher only once the group is quiet. Linux
+  runs need pidfd support (Linux 5.3 or later), which the launcher checks before the command starts; without it the run
+  refuses with that reason and starts nothing. The command starts with no negative `oom_score_adj`: the launcher raises
+  its own negative score to `0` for the start and restores it afterwards, so the launcher keeps its protection. macOS
+  and other platforms keep their previous behaviour.
 
 ## [v0.14.0] — 2026-11-29
 

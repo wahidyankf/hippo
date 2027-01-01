@@ -314,6 +314,10 @@ while a `release monitor` that reaches its own duration exits `0`.
   until positive group retirement. Unknown or unreaped retirement stays fail closed, while a positively stale identity
   is reclaimed even when the diagnostic PID has been reused. New schema-1 ownership follows the same lifetime; legacy
   zero-metadata PID records remain conservative. Inherited tokens must still identify a live locked owner.
+- On Linux, a forced stop or a non-zero payload exit also retires every descendant of the launcher before the
+  reservation is released. The launcher reaps until the kernel reports no child, and never exits while one remains. A
+  zero exit leaves detached descendants running and writes one warning line. Linux runs need pidfd support, checked
+  before the payload starts.
 - Reservation mode cannot replace active schema-1 exclusive state, and compatibility mode cannot replace reservation
   state. Both valid live protocol conflicts preserve the existing mode and return `125` naming
   `hippo.coordination.protocol-mismatch` before child creation. Schema 3 likewise returns that status while live
@@ -328,10 +332,11 @@ while a `release monitor` that reaches its own duration exits `0`.
   reclaimed automatically. A valid owner, session, coordination marker, or reservation ledger with an unsupported
   positive schema returns `125` naming `hippo.coordination.protocol-mismatch`. Both paths preserve bytes; an operator
   must confirm that no owner remains, restore accessibility, or upgrade the client before retrying.
-- A guard signals only the process group of its own reservation or compatibility session. Remote selectors only mark and
-  observe an owner; they never signal a foreign group and cannot select another victim while a live marked owner
-  remains. HIPPO never sheds unrelated user, repository, proxy, or production processes. Transactional owners are
-  excluded from ordinary selection and eligible last only at the configured emergency floor.
+- A guard signals only the process group of its own reservation or compatibility session, and on Linux the live
+  descendants of its launcher. Remote selectors only mark and observe an owner; they never signal a foreign group and
+  cannot select another victim while a live marked owner remains. HIPPO never sheds unrelated user, repository, proxy,
+  or production processes. Transactional owners are excluded from ordinary selection and eligible last only at the
+  configured emergency floor.
 - Child stdin, stdout, and stderr remain caller-owned and distinct from guard diagnostics. Foreground terminal transfer
   applies only when inherited stdin is the controlling foreground TTY and is always restored. Consumers opt into tool
   concurrency mappings by valid environment name; no build system is compiled into the core.
@@ -347,7 +352,8 @@ while a `release monitor` that reaches its own duration exits `0`.
   paths, credentials, or user payloads.
 - A lifetime summary and its history row carry the waited child tree's CPU and launch-to-reap wall time as two optional
   scalars. The runtime adapter takes them from the reaped launcher's rusage, which folds in each waited descendant. Shed
-  and cancelled runs give a lower bound, and unmeasured runs omit both. Aggregates never carry them.
+  and cancelled runs count every descendant they reaped, and a zero exit does not count the detached descendants it
+  leaves running. Unmeasured runs omit both. Aggregates never carry them.
 - Status and development summaries use schema 5. Status includes privacy-safe owner/waiter rows, tier, deadline, legacy
   count, and promotion decision; schema-1 sessions appear as legacy active owners, with the heavy record deduplicated
   from its matching session. Exclusive observation holds the shared lock without pruning or rewriting compatibility
