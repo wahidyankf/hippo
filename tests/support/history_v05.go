@@ -22,6 +22,7 @@ import (
 	"github.com/wahidyankf/hippo/internal/adapters/system"
 	"github.com/wahidyankf/hippo/internal/policy"
 	"github.com/wahidyankf/hippo/internal/status"
+	"github.com/wahidyankf/hippo/tests/contract"
 )
 
 const (
@@ -33,6 +34,9 @@ const (
 )
 
 func (driver *Driver) labeledReservationOwnerV05() error {
+	if driver.mode == contract.E2E {
+		return driver.holdCompiledLabeledOwner()
+	}
 	if err := driver.emptyCoordinationRoot(); err != nil {
 		return err
 	}
@@ -61,12 +65,15 @@ func (driver *Driver) labeledReservationOwnerV05() error {
 }
 
 func (driver *Driver) filteredLabeledStatusV05() error {
+	if driver.mode == contract.E2E {
+		return driver.filteredCompiledLabeledStatus()
+	}
 	stdout, stderr := &bytes.Buffer{}, &bytes.Buffer{}
 	code, err := bootstrap.WithDefaults(system.Production, cli.Application{
 		Stdout: stdout, Stderr: stderr, Environment: []string{"HIPPO_ROOT=" + driver.leaseRoot},
 		Collector: &sequenceCollector{samples: driver.samples}, Sleep: func(time.Duration) {},
 	}).Run(context.Background(), []string{
-		"status", jsonFlag, "--source", hippoFixtureName, tagFlagName, "checkout=worktree",
+		"status", jsonFlag, sourceFlagName, hippoFixtureName, tagFlagName, "checkout=worktree",
 	})
 	driver.exitCode, driver.output, driver.errorOutput = code, stdout.String(), stderr.String()
 

@@ -26,8 +26,6 @@ Feature: Public HIPPO CLI
       | malformed | 125  |
       | future    | 125  |
 
-  # Exemption(e2e): a compiled binary run cannot plant, hold, or time the coordination records that owners and waiters share; alternative-proof: test:integration / Status exposes privacy-safe labeled owner rows
-  @e2e-exempt
   Scenario: Status exposes privacy-safe labeled owner rows
     Given a labeled reservation owner in the shared queue
     When JSON status is filtered by its source and worktree tag
@@ -103,8 +101,6 @@ Feature: Public HIPPO CLI
     When JSON status is requested for that coordination root
     Then status reports the coordination error instead of schema five zero totals
 
-  # Exemption(e2e): requires a peer holding the shared coordination lock for a bounded window, which no compiled binary invocation can arrange; alternative-proof: test:integration / JSON status waits out a busy coordination root
-  @e2e-exempt
   Scenario: JSON status waits out a busy coordination root
     Given a coordination root whose lock is briefly held by a peer
     When JSON status is requested while that peer still holds the lock
@@ -453,8 +449,6 @@ Feature: Public HIPPO CLI
     Then it exits 125 naming hippo.host.unreadable and the child never starts
 
   # Behaviour: HI-CLI-020
-  # Exemption(e2e): a compiled binary run cannot plant, hold, or time the coordination records that owners and waiters share; alternative-proof: test:integration / Text status prints a summary line and one privacy-safe row per owner and waiter
-  @e2e-exempt
   Scenario: Text status prints a summary line and one privacy-safe row per owner and waiter
     Given a labeled reservation owner in the shared queue
     When text status is requested for that shared root
@@ -587,8 +581,6 @@ Feature: Public HIPPO CLI
       | a status host whose capacity is deferred by critical pressure  | 75   |
 
   # Behaviour: HI-ENV-002
-  # Exemption(e2e): the default root is observable only through evidence a run writes into the host's real home; alternative-proof: test:unit / The default state root is under XDG_STATE_HOME or HOME, or the Library directory on macOS
-  @e2e-exempt
   Scenario Outline: The default state root is under XDG_STATE_HOME or HOME, or the Library directory on macOS
     Given <state>
     When the default state root is resolved with HIPPO_ROOT unset

@@ -259,6 +259,11 @@ func (driver *Driver) hostLostAfterLaunchV082() error {
 }
 
 func (driver *Driver) sampleAfterLaunchV082() error {
+	if driver.mode == contract.E2E {
+		driver.leaseRoot = driver.interruption.root
+
+		return driver.loseCompiledHostEvidence()
+	}
 	// One probe and the consecutive admission samples; the host then stops
 	// answering while the child runs.
 	collector := &failingAfter{sample: driver.samples[0], healthy: policy.DefaultPolicy().ConsecutiveCPUSamples + 1}
@@ -277,6 +282,9 @@ func (driver *Driver) sampleAfterLaunchV082() error {
 }
 
 func (driver *Driver) requireSupervisionLostV082() error {
+	if driver.mode == contract.E2E {
+		return driver.requireCompiledSupervisionLost()
+	}
 	if driver.exitCode != status.GuardFailed || !strings.Contains(driver.errorOutput, "hippo: ["+string(status.CodeSupervisionFailed)+"]") {
 		return fmt.Errorf("exit %d, want %d naming %s: %q",
 			driver.exitCode, status.GuardFailed, status.CodeSupervisionFailed, driver.errorOutput)

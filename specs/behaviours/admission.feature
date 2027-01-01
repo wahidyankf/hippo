@@ -236,8 +236,6 @@ Feature: Resource-aware admission
       | run           |
       | release check |
 
-  # Exemption(e2e): requires injected host evidence that becomes unreadable only after the child has started; alternative-proof: test:unit / A host lost after launch stays a supervision failure
-  @e2e-exempt
   Scenario: A host lost after launch stays a supervision failure
     Given an admitted child whose host evidence becomes unreadable while it runs
     When the guard samples the host after launch

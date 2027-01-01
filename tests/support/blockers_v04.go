@@ -2242,7 +2242,7 @@ func requireV04ConformanceCallerSessionIsolation(root string) error {
 		return err
 	}
 	protocolEnvironment := map[string]string{
-		"HIPPO_SESSION": caller.Token, "HIPPO_PROFILE": profileBalanced,
+		sessionVariable: caller.Token, "HIPPO_PROFILE": profileBalanced,
 		"HIPPO_CONCURRENCY": "1", "HIPPO_RESERVED_MEMORY_BYTES": strconv.FormatInt(256*policy.MiB, 10),
 		"HIPPO_DEFAULT_CONFIG":   filepath.Join(caseRoot, "caller-repository-default.json"),
 		"HIPPO_DEFAULT_IDENTITY": filepath.Join(caseRoot, "caller-repository-identity.json"),

@@ -1,15 +1,11 @@
 Feature: Guarded process execution
   The guard serializes heavy work, keeps long-lived services outside that lease, and owns only the process it launches.
 
-  # Exemption(e2e): a compiled binary run cannot plant, hold, or time the coordination records that owners and waiters share; alternative-proof: test:integration / An exclusive session advertises exclusive coordination
-  @e2e-exempt
   Scenario: An exclusive session advertises exclusive coordination
     Given an empty shared coordination root
     When exclusive heavy work acquires a guarded session
     Then the shared root advertises exclusive coordination
 
-  # Exemption(e2e): a compiled binary run cannot plant, hold, or time the coordination records that owners and waiters share; alternative-proof: test:integration / Releasing the final exclusive session removes the coordination marker
-  @e2e-exempt
   Scenario: Releasing the final exclusive session removes the coordination marker
     Given an empty shared coordination root
     When exclusive heavy work acquires a guarded session
@@ -34,29 +30,21 @@ Feature: Guarded process execution
     Then the second owner is deferred with exit 124 naming hippo.limit.capacity-deferred
     And the deferral names the process holding the lease
 
-  # Exemption(e2e): would replace or contend with live process ownership outside the isolated binary fixture; alternative-proof: test:integration / A long-lived service never holds the heavy-work lease
-  @e2e-exempt
   Scenario: A long-lived service never holds the heavy-work lease
     Given a live service session owns its resource lease
     When heavy work requests the lease
     Then the heavy owner acquires the lease immediately
 
-  # Exemption(e2e): would replace or contend with live process ownership outside the isolated binary fixture; alternative-proof: test:integration / Concurrent services keep their own inheritable sessions
-  @e2e-exempt
   Scenario: Concurrent services keep their own inheritable sessions
     Given two live service sessions on separate ports
     When each service child validates its inherited session
     Then both inherited sessions remain valid
 
-  # Exemption(e2e): requires synthetic inherited session state unavailable to an isolated binary fixture; alternative-proof: test:integration / An inherited session runs without reacquiring the lease
-  @e2e-exempt
   Scenario: An inherited session runs without reacquiring the lease
     Given a valid inherited resource session
     When a guarded child exits successfully
     Then the child exits successfully and the inherited session remains owned
 
-  # Exemption(e2e): a compiled binary run cannot hold, signal, kill, or time its own child process groups on demand; alternative-proof: test:integration / A failed child keeps its own exit code
-  @e2e-exempt
   Scenario: A failed child keeps its own exit code
     Given an admitted guarded command
     When the guarded child exits with code 17
@@ -79,56 +67,42 @@ Feature: Guarded process execution
     When the launcher prepares its payload start
     Then the payload starts at oom_score_adj 0 and the caller keeps -1000 with no warning
 
-  # Exemption(e2e): an unreadable proc file cannot be arranged through the compiled binary; alternative-proof: test:unit / An unreadable oom score warns once without failing the run
+  # Exemption(e2e): the launcher reads its own oom_score_adj from the real /proc, which no invocation can redirect or make unreadable; alternative-proof: test:unit / An unreadable oom score warns once without failing the run
   @e2e-exempt
   Scenario: An unreadable oom score warns once without failing the run
     Given a caller whose oom_score_adj cannot be read
     When the launcher prepares its payload start
     Then the launcher warns once and does not fail the run
 
-  # Exemption(e2e): a compiled binary run cannot hold, signal, kill, or time its own child process groups on demand; alternative-proof: test:integration / Canonical concurrency remains ecosystem neutral
-  @e2e-exempt
   Scenario: Canonical concurrency remains ecosystem neutral
     Given an admitted command without consumer concurrency mappings
     When the guarded child inspects its environment
     Then only canonical HIPPO concurrency variables are added
 
-  # Exemption(e2e): a compiled binary run cannot hold, signal, kill, or time its own child process groups on demand; alternative-proof: test:integration / Consumers select their concurrency environment mappings
-  @e2e-exempt
   Scenario: Consumers select their concurrency environment mappings
     Given an admitted command with explicit consumer concurrency mappings
     When the guarded child inspects its environment
     Then missing mappings receive resolved concurrency and caller values remain unchanged
 
-  # Exemption(e2e): a compiled binary run cannot hold, signal, kill, or time its own child process groups on demand; alternative-proof: test:integration / Invalid concurrency mappings fail before child execution
-  @e2e-exempt
   Scenario: Invalid concurrency mappings fail before child execution
     Given invalid and reserved consumer concurrency mappings
     When each mapped guarded command is requested
     Then every command is rejected before its child starts
 
-  # Exemption(e2e): a compiled binary run cannot hold, signal, kill, or time its own child process groups on demand; alternative-proof: test:integration / Guarded child streams remain composable
-  @e2e-exempt
   Scenario: Guarded child streams remain composable
     Given an admitted guarded child with piped input and separate output streams
     When the guarded child copies all three standard streams
     Then stdin reaches the child and stdout and stderr remain separate
 
-  # Exemption(e2e): a compiled binary run cannot hold, signal, kill, or time its own child process groups on demand; alternative-proof: test:integration / An interrupted guard signals once and then force-stops the child
-  @e2e-exempt
   Scenario: An interrupted guard signals once and then force-stops the child
     Given an admitted child that ignores termination
     When the guard is interrupted
     Then the child is signalled once and force-stopped within the grace
 
-  # Exemption(e2e): would replace or contend with live process ownership outside the isolated binary fixture; alternative-proof: test:integration / A service port held by a live owner defers the contender
-  @e2e-exempt
   Scenario: A service port held by a live owner defers the contender
     Given a service port already leased by a live owner
     When another service requests that same port
     Then the contender is deferred with exit 124 naming hippo.limit.capacity-deferred instead of failing
-  # Exemption(e2e): a compiled binary run cannot hold, signal, kill, or time its own child process groups on demand; alternative-proof: test:integration / A supervision failure reaps the guarded child before releasing ownership
-  @e2e-exempt
   Scenario: A supervision failure reaps the guarded child before releasing ownership
     Given an admitted child that ignores termination during a collector failure
     When guarded supervision loses host evidence

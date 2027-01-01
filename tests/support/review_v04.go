@@ -25,6 +25,8 @@ import (
 	"github.com/wahidyankf/hippo/internal/adapters/system"
 	evidencedomain "github.com/wahidyankf/hippo/internal/domain/evidence"
 	"github.com/wahidyankf/hippo/internal/policy"
+	"github.com/wahidyankf/hippo/internal/status"
+	"github.com/wahidyankf/hippo/tests/contract"
 )
 
 const reviewReservationMarker = `{"schemaVersion":1,"mode":"reservation"}`
@@ -44,6 +46,9 @@ func (driver *Driver) malformedServiceCompatibilityV04() error {
 }
 
 func (driver *Driver) inspectMalformedServiceCompatibilityV04() error {
+	if driver.mode == contract.E2E {
+		return driver.requestCompiledCompatibility(boundarySchemaTwo, reservationArguments()...)
+	}
 	driver.v04Session, driver.v04Error = runtimewiring.AcquireReservation(
 		context.Background(), driver.evidenceRoot, "", policy.TaskEphemeral, profileBalanced, "",
 		v04Plan(1, 256*policy.MiB), 20, 0,
@@ -53,6 +58,9 @@ func (driver *Driver) inspectMalformedServiceCompatibilityV04() error {
 }
 
 func (driver *Driver) requireMalformedServiceCompatibilityV04() error {
+	if driver.mode == contract.E2E {
+		return driver.requireCompiledRefusalKeeps(status.CodeSupervisionFailed, driver.configPath)
+	}
 	if driver.v04Session != nil || driver.v04Error == nil ||
 		guard.IsCoordinationDeferred(driver.v04Error) || guard.IsCoordinationProtocolMismatch(driver.v04Error) {
 		return fmt.Errorf("malformed service compatibility state did not fail closed: session=%+v error=%w", driver.v04Session, driver.v04Error)
@@ -144,12 +152,19 @@ func (driver *Driver) prepareCorruptReservationLedgerV04(kind string) error {
 }
 
 func (driver *Driver) inspectCorruptReservationLedgerV04() error {
+	// The end-to-end outcome step runs status and admission itself.
+	if driver.mode == contract.E2E {
+		return nil
+	}
 	_, driver.v04Error = guard.ReservationStatus(context.Background(), driver.evidenceRoot)
 
 	return nil
 }
 
 func (driver *Driver) requireCorruptReservationLedgerV04(kind string) error {
+	if driver.mode == contract.E2E {
+		return driver.requireCompiledCorruptLedger(kind)
+	}
 	if driver.corruptionKind != kind {
 		return fmt.Errorf("prepared corruption %q, want %q", driver.corruptionKind, kind)
 	}
@@ -196,6 +211,14 @@ func requireV04MaximumWidthAdmission(root string) error {
 func (driver *Driver) mixedOwnerLimitsV04() error { return driver.preparePendingV04() }
 
 func (driver *Driver) requestLooserOwnerLimitV04() error {
+	if driver.mode == contract.E2E {
+		return driver.requestCompiledLooserOwnerLimit()
+	}
+
+	return driver.requestLooserOwnerLimitInProcessV04()
+}
+
+func (driver *Driver) requestLooserOwnerLimitInProcessV04() error {
 	root := driver.evidenceRoot
 	plan := v04Plan(1, 256*policy.MiB)
 	owner, err := runtimewiring.AcquireReservation(context.Background(), root, "", policy.TaskService, profileBalanced, "", plan, 20, 0)
@@ -970,6 +993,14 @@ const peakOwnerChildScript = `printf started > "$PEAK_CHILD_STARTED"; while [ ! 
 func (driver *Driver) risingOwnerCountV04() error { return driver.preparePendingV04() }
 
 func (driver *Driver) sampleLifetimeOwnerPeakV04() error {
+	if driver.mode == contract.E2E {
+		return driver.sampleCompiledOwnerPeak()
+	}
+
+	return driver.sampleLifetimeOwnerPeakInProcessV04()
+}
+
+func (driver *Driver) sampleLifetimeOwnerPeakInProcessV04() error {
 	collector := &peakReviewCollector{
 		root: driver.evidenceRoot, started: filepath.Join(driver.evidenceRoot, "peak-child-started"),
 		released: filepath.Join(driver.evidenceRoot, "peak-child-released"),

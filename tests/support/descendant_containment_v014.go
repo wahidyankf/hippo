@@ -25,15 +25,15 @@ func (driver *Driver) containmentBindings() []contract.StepBinding {
 
 	return []contract.StepBinding{
 		step(`^a reserved child that leaves a detached descendant outside its process group and runs until stopped$`,
-			prepare("detached stop", func(root string) error { return requireV04DetachedDescendant(root, "stop") })),
+			prepare("detached stop", driver.detachedAction("stop"))),
 		step(`^its owning guard is stopped$`, driver.exerciseReservationScenarioV04),
 		step(`^the detached descendant has ended before the guard returns on Linux and keeps running on other platforms$`, assert("detached stop")),
 		step(`^a reserved child that leaves a detached descendant outside its process group and exits with code 3$`,
-			prepare("detached failure", func(root string) error { return requireV04DetachedDescendant(root, "fail") })),
+			prepare("detached failure", driver.detachedAction("fail"))),
 		step(`^the guard reports the child exit$`, driver.exerciseReservationScenarioV04),
 		step(`^the guard exits with code 3 and the detached descendant has ended before it returns on Linux and keeps running on other platforms$`, assert("detached failure")),
 		step(`^a reserved child that leaves a detached descendant outside its process group and exits zero$`,
-			prepare("detached clean", func(root string) error { return requireV04DetachedDescendant(root, "clean") })),
+			prepare("detached clean", driver.detachedAction("clean"))),
 		step(`^the detached descendant keeps running, and standard error names one outlived process on Linux and nothing on other platforms$`, assert("detached clean")),
 		step(`^a caller whose oom_score_adj is -1000$`, prepare("oom start", requireV04OOMStart)),
 		step(`^the launcher prepares its payload start$`, driver.exerciseReservationScenarioV04),

@@ -22,14 +22,14 @@ Feature: Shared vector reservations
       | a configured profile that extends constrained | 2      |
       | a configured profile that extends minimal     | 1      |
 
-  # Exemption(e2e): requires maximum-width synthetic CPU and memory capacity unavailable through the compiled binary; alternative-proof: test:unit / Automatic shares at maximum CPU and memory keep their exact four-share and two-share ceilings
+  # Exemption(e2e): the binary counts host CPUs through the operating system, which a caller can narrow but never raise, so the scenario's host capacity cannot be presented; alternative-proof: test:unit / Automatic shares at maximum CPU and memory keep their exact four-share and two-share ceilings
   @e2e-exempt
   Scenario: Automatic shares at maximum CPU and memory keep their exact four-share and two-share ceilings
     Given maximum representable CPU and memory capacity for balanced and constrained profiles
     When automatic fair-share reservations are calculated
     Then both vector dimensions retain their exact four-share and two-share ceilings
 
-  # Exemption(e2e): requires synthetic host CPU counts unavailable through the compiled binary; alternative-proof: test:unit / Automatic CPU capacity is every host CPU up to the configured maximum
+  # Exemption(e2e): the binary counts host CPUs through the operating system, which a caller can narrow but never raise, so the scenario's host capacity cannot be presented; alternative-proof: test:unit / Automatic CPU capacity is every host CPU up to the configured maximum
   @e2e-exempt
   Scenario Outline: Automatic CPU capacity is every host CPU up to the configured maximum
     Given a host with <cpus> available CPUs and <setting>
@@ -43,7 +43,7 @@ Feature: Shared vector reservations
       | 12   | a maximum CPU setting of 16 | 12       |
       | 1    | no maximum CPU setting      | 1        |
 
-  # Exemption(e2e): requires synthetic host CPU counts unavailable through the compiled binary; alternative-proof: test:unit / Profile concurrency offers every host CPU
+  # Exemption(e2e): the binary counts host CPUs through the operating system, which a caller can narrow but never raise, so the scenario's host capacity cannot be presented; alternative-proof: test:unit / Profile concurrency offers every host CPU
   @e2e-exempt
   Scenario Outline: Profile concurrency offers every host CPU
     Given a host with <cpus> available CPUs
@@ -55,8 +55,6 @@ Feature: Shared vector reservations
       | 12   | 12          |
       | 1    | 1           |
 
-  # Exemption(e2e): a compiled binary run cannot plant, hold, or time the coordination records that owners and waiters share; alternative-proof: test:integration / Every development class consumes reservation capacity
-  @e2e-exempt
   Scenario: Every development class consumes reservation capacity
     Given enough capacity for one owner of each development class
     When service ephemeral and transactional sessions are admitted
@@ -90,8 +88,6 @@ Feature: Shared vector reservations
     When each unsafe reservation is validated
     Then a caller asking for a negative CPU count sees exit 2 naming hippo.args.invalid before enqueue
 
-  # Exemption(e2e): a compiled binary run cannot plant, hold, or time the coordination records that owners and waiters share; alternative-proof: test:integration / Vector admission is atomic
-  @e2e-exempt
   Scenario: Vector admission is atomic
     Given remaining capacity fits only one dimension of a request
     When that CPU and memory vector requests admission
@@ -104,22 +100,16 @@ Feature: Shared vector reservations
     When impossible capacity is requested
     Then admission requires replanning with exit 125 naming hippo.policy.replan-required instead of waiting
 
-  # Exemption(e2e): a compiled binary run cannot plant, hold, or time the coordination records that owners and waiters share; alternative-proof: test:integration / Temporary exhaustion defers the waiter through its deadline with exit 124
-  @e2e-exempt
   Scenario: Temporary exhaustion defers the waiter through its deadline with exit 124
     Given a live owner temporarily consumes the remaining capacity
     When another fitting reservation waits through its deadline
     Then the waiter remains FIFO head through its deadline and is deferred with exit 124 naming hippo.limit.capacity-deferred
 
-  # Exemption(e2e): a compiled binary run cannot plant, hold, or time the coordination records that owners and waiters share; alternative-proof: test:integration / A capacity deferral writes a never-started receipt even when the wait budget is nearly spent
-  @e2e-exempt
   Scenario: A capacity deferral writes a never-started receipt even when the wait budget is nearly spent
     Given a live owner temporarily consumes the remaining capacity
     When another fitting reservation waits through its deadline
     Then the deferral writes a never-started receipt even when the wait's budget is nearly spent
 
-  # Exemption(e2e): a compiled binary run cannot plant, hold, or time the coordination records that owners and waiters share; alternative-proof: test:integration / A request larger than a shrunk shared pool is deferred without poisoning the root
-  @e2e-exempt
   Scenario: A request larger than a shrunk shared pool is deferred without poisoning the root
     Given a live owner holds a shared root whose pool is smaller than a second client's pool
     When the second client requests a minimum that only its own pool can hold
@@ -139,29 +129,21 @@ Feature: Shared vector reservations
     When a guarded run waiting for that lock receives SIGINT
     Then the run exits 130 with no hippo diagnostic, its child never starts, and its receipt records never-started admission-cancelled
 
-  # Exemption(e2e): a compiled binary run cannot plant, hold, or time the coordination records that owners and waiters share; alternative-proof: test:integration / FIFO head cannot be bypassed by a smaller request
-  @e2e-exempt
   Scenario: FIFO head cannot be bypassed by a smaller request
     Given a large waiter is ahead of a smaller waiter
     When capacity becomes sufficient only for the smaller waiter
     Then neither waiter bypasses the live FIFO head
 
-  # Exemption(e2e): a compiled binary run cannot plant, hold, or time the coordination records that owners and waiters share; alternative-proof: test:integration / A reservation queue at its highest position restarts only after its stale epoch empties
-  @e2e-exempt
   Scenario: A reservation queue at its highest position restarts only after its stale epoch empties
     Given reservation epochs with a queue at its highest position and live and stale identities
     When another reservation requests admission in each epoch
     Then the live epoch stays byte-unchanged while the stale empty epoch restarts safely
 
-  # Exemption(e2e): a compiled binary run cannot plant, hold, or time the coordination records that owners and waiters share; alternative-proof: test:integration / Inherited sessions reuse their fixed allocation
-  @e2e-exempt
   Scenario: Inherited sessions reuse their fixed allocation
     Given a live reserved session with an inheritable token
     When a nested guarded command uses that token
     Then no second reservation is created and allocation cannot expand
 
-  # Exemption(e2e): a compiled binary run cannot hold, signal, kill, or time its own child process groups on demand; alternative-proof: test:integration / Fixed allocations clamp concurrency mappings
-  @e2e-exempt
   Scenario: Fixed allocations clamp concurrency mappings
     Given a session allocated two CPU units and 512 MiB
     When missing lower higher and malformed concurrency mappings are evaluated
@@ -174,78 +156,56 @@ Feature: Shared vector reservations
     When every mapping is validated against a fixed reservation allocation
     Then every HIPPO mapping replans before child execution and the arbitrary worker mapping remains valid
 
-  # Exemption(e2e): a compiled binary run cannot plant, hold, or time the coordination records that owners and waiters share; alternative-proof: test:integration / Stale identity cannot retain or inherit capacity
-  @e2e-exempt
   Scenario: Stale identity cannot retain or inherit capacity
     Given stale owner records including a reused diagnostic PID
     When reservation ownership is reconciled
     Then only a matching live process identity retains capacity or inheritance
 
-  # Exemption(e2e): a compiled binary run cannot plant, hold, or time the coordination records that owners and waiters share; alternative-proof: test:integration / Active exclusive compatibility blocks reservation takeover
-  @e2e-exempt
   Scenario: Active exclusive compatibility blocks reservation takeover
     Given a live schema one exclusive compatibility session
     When reservation-mode admission is requested
     Then it rejects with exit 125 naming hippo.coordination.protocol-mismatch without changing compatibility state
 
-  # Exemption(e2e): a compiled binary run cannot plant, hold, or time the coordination records that owners and waiters share; alternative-proof: test:integration / Malformed compatibility state remains fail closed during takeover
-  @e2e-exempt
   Scenario: Malformed compatibility state remains fail closed during takeover
     Given malformed compatibility heavy state without a mode marker
     When reservation-mode admission inspects that state
     Then it fails with exit 125 naming hippo.supervision.failed and leaves the malformed state unchanged
 
-  # Exemption(e2e): a compiled binary run cannot plant, hold, or time the coordination records that owners and waiters share; alternative-proof: test:integration / Unsupported compatibility heavy-owner schema remains actionable
-  @e2e-exempt
   Scenario: Unsupported compatibility heavy-owner schema remains actionable
     Given compatibility heavy state with an unsupported owner schema
     When exclusive admission and the heavy-lease diagnostic inspect that state
     Then admission reports exit 125 naming hippo.coordination.protocol-mismatch without mutation and the diagnostic reports private recovery guidance
 
-  # Exemption(e2e): a compiled binary run cannot plant, hold, or time the coordination records that owners and waiters share; alternative-proof: test:integration / Malformed compatibility service session remains fail closed during takeover
-  @e2e-exempt
   Scenario: Malformed compatibility service session remains fail closed during takeover
     Given an unverifiable compatibility service session record without a mode marker
     When reservation-mode admission inspects the service session
     Then it fails with exit 125 naming hippo.supervision.failed and leaves the service record unchanged
 
-  # Exemption(e2e): a compiled binary run cannot plant, hold, or time the coordination records that owners and waiters share; alternative-proof: test:integration / Unreadable compatibility session inventory blocks reservation takeover
-  @e2e-exempt
   Scenario: Unreadable compatibility session inventory blocks reservation takeover
     Given compatibility session inventory cannot be enumerated
     When reservation admission attempts to take over the shared root
     Then admission fails with exit 125 naming hippo.supervision.failed and preserves the session inventory with private recovery guidance
 
-  # Exemption(e2e): a compiled binary run cannot plant, hold, or time the coordination records that owners and waiters share; alternative-proof: test:integration / Failed stale heavy cleanup blocks reservation takeover
-  @e2e-exempt
   Scenario: Failed stale heavy cleanup blocks reservation takeover
     Given positively stale compatibility heavy state cannot be removed
     When reservation admission attempts to take over the shared root
     Then admission fails with exit 125 naming hippo.supervision.failed without writing a reservation marker or changing heavy state
 
-  # Exemption(e2e): a compiled binary run cannot plant, hold, or time the coordination records that owners and waiters share; alternative-proof: test:integration / Unsupported coordination marker schema is a protocol mismatch
-  @e2e-exempt
   Scenario: Unsupported coordination marker schema is a protocol mismatch
     Given a shared root with a valid future coordination marker schema
     When compatibility and reservation clients inspect that root
     Then both reject with exit 125 naming hippo.coordination.protocol-mismatch without changing the marker
 
-  # Exemption(e2e): a compiled binary run cannot plant, hold, or time the coordination records that owners and waiters share; alternative-proof: test:integration / Unsupported reservation ledger schema is a protocol mismatch
-  @e2e-exempt
   Scenario: Unsupported reservation ledger schema is a protocol mismatch
     Given reservation coordination with a valid future ledger schema
     When status and reservation admission inspect that ledger
     Then both report exit 125 naming hippo.coordination.protocol-mismatch without changing the ledger
 
-  # Exemption(e2e): a compiled binary run cannot plant, hold, or time the coordination records that owners and waiters share; alternative-proof: test:integration / Schema three refuses live legacy entries as a protocol mismatch
-  @e2e-exempt
   Scenario: Schema three refuses live legacy entries as a protocol mismatch
     Given schema three observes a live schema two owner without metadata
     When adaptive admission is requested
     Then it exits 125 naming hippo.coordination.protocol-mismatch before enqueue or child launch
 
-  # Exemption(e2e): a compiled binary run cannot plant, hold, or time the coordination records that owners and waiters share; alternative-proof: test:integration / A resource tier refuses an admission wait it would ignore
-  @e2e-exempt
   Scenario: A resource tier refuses an admission wait it would ignore
     Given schema two reservation coordination and a resource tier with an admission wait
     When tiered admission is requested
@@ -321,8 +281,6 @@ Feature: Shared vector reservations
     When its owning guard is cancelled and reaps the child
     Then cleanup defers boundedly without a caller failure, with exact ledger bytes and an externally locked identity until a later atomic retry after lock release
 
-  # Exemption(e2e): a compiled binary run cannot plant, hold, or time the coordination records that owners and waiters share; alternative-proof: test:integration / A cancelled queued run leaves the queue although the coordination lock is briefly held
-  @e2e-exempt
   Scenario: A cancelled queued run leaves the queue although the coordination lock is briefly held
     Given a queued reservation waiter and a held coordination mutation lock
     When its run is cancelled before the lock is released
@@ -353,15 +311,11 @@ Feature: Shared vector reservations
     Then its lifetime summary records the outcome admission-cancelled
     And history filtered to the outcome admission-cancelled lists that run
 
-  # Exemption(e2e): a compiled binary run cannot plant, hold, or time the coordination records that owners and waiters share; alternative-proof: test:integration / A cancelled queued run keeps its queue place when cleanup cannot take the lock
-  @e2e-exempt
   Scenario: A cancelled queued run keeps its queue place when cleanup cannot take the lock
     Given a queued reservation waiter whose coordination lock remains held past its fresh cleanup deadline
     When its run is cancelled and bounded cleanup cannot mutate the ledger
     Then the waiter identity and exact FIFO bytes remain and a following FIFO waiter admits only after automatic head cleanup
 
-  # Exemption(e2e): a compiled binary run cannot hold, signal, kill, or time its own child process groups on demand; alternative-proof: test:integration / Supervisor death cannot release a live child reservation
-  @e2e-exempt
   Scenario: Supervisor death cannot release a live child reservation
     Given a compiled guard supervising a long-lived child in an isolated process group
     When only the guard is killed and reservation liveness is reconciled
@@ -381,8 +335,6 @@ Feature: Shared vector reservations
     When each owning guard performs bounded shedding
     Then each returns exit 124 naming hippo.limit.storage-blocked or hippo.limit.pressure-shed respectively while reservation and port competitors defer until retirement and then admit
 
-  # Exemption(e2e): a compiled binary run cannot plant, hold, or time the coordination records that owners and waiters share; alternative-proof: test:integration / Port ownership survives supervisor-only death
-  @e2e-exempt
   Scenario: Port ownership survives supervisor-only death
     Given a guarded child holding a real leased port through a kernel lifetime identity
     When only its HIPPO supervisor is killed
@@ -421,22 +373,16 @@ Feature: Shared vector reservations
     Then its reservation and port evidence remain until the inherited process group retires
 
   # Descendant retirement is Linux-only: other platforms signal only the payload group and leave detached descendants running.
-  # Exemption(e2e): a compiled binary run cannot hold, signal, kill, or time its own child process groups on demand; alternative-proof: test:integration / A forced stop retires a detached descendant before the guard returns
-  @e2e-exempt
   Scenario: A forced stop retires a detached descendant before the guard returns
     Given a reserved child that leaves a detached descendant outside its process group and runs until stopped
     When its owning guard is stopped
     Then the detached descendant has ended before the guard returns on Linux and keeps running on other platforms
 
-  # Exemption(e2e): a compiled binary run cannot hold, signal, kill, or time its own child process groups on demand; alternative-proof: test:integration / A failed run retires a detached descendant
-  @e2e-exempt
   Scenario: A failed run retires a detached descendant
     Given a reserved child that leaves a detached descendant outside its process group and exits with code 3
     When the guard reports the child exit
     Then the guard exits with code 3 and the detached descendant has ended before it returns on Linux and keeps running on other platforms
 
-  # Exemption(e2e): a compiled binary run cannot hold, signal, kill, or time its own child process groups on demand; alternative-proof: test:integration / A clean exit leaves a detached descendant running with one warning
-  @e2e-exempt
   Scenario: A clean exit leaves a detached descendant running with one warning
     Given a reserved child that leaves a detached descendant outside its process group and exits zero
     When the guard reports the child exit
@@ -531,15 +477,11 @@ Feature: Shared vector reservations
     Given a reservation owner whose ledger device differs while both identity links name the recorded inode
     When an heir requests that owner while it lives and again after its guard dies
     Then the live request inherits the token and the later request is refused without failure
-  # Exemption(e2e): a compiled binary run cannot hold, signal, kill, or time its own child process groups on demand; alternative-proof: test:integration / Hidden lifetime launch mode requires a parent capability
-  @e2e-exempt
   Scenario: Hidden lifetime launch mode requires a parent capability
     Given a direct HIPPO invocation with the internal environment and launcher argument but no capability pipes
     When the public command boundary interprets the invocation
     Then no payload bypasses admission and the invocation is rejected as an ordinary invalid command
 
-  # Exemption(e2e): requires killing schema-one heavy and service supervisors while child groups remain live; alternative-proof: test:integration / Schema-one ownership survives supervisor-only death
-  @e2e-exempt
   Scenario Outline: Schema-one ownership survives supervisor-only death
     Given a compiled schema-one <class> guard with a live child group
     When only the compatibility supervisor is killed and ownership is reconciled
@@ -606,85 +548,61 @@ Feature: Shared vector reservations
     When its automatic reservation and guarded summary are produced
     Then it inherits two shares and reports the fixed allocated CPU as concurrency
 
-  # Exemption(e2e): a compiled binary run cannot plant, hold, or time the coordination records that owners and waiters share; alternative-proof: test:integration / Shared owner limits remain conservative across configurations
-  @e2e-exempt
   Scenario: Shared owner limits remain conservative across configurations
     Given live owners and waiters with different maximum-owner settings
     When a looser configuration requests another reservation
     Then the strictest live shared-root owner limit remains authoritative
 
-  # Exemption(e2e): requires mixed vector caps with a live owner and FIFO waiter in one isolated shared root; alternative-proof: test:integration / Active reservation capacity cannot shrink below live commitments
-  @e2e-exempt
   Scenario: Active reservation capacity cannot shrink below live commitments
     Given a larger-capacity epoch with a live owner and FIFO waiter
     When a caller with a lower CPU or memory cap requests admission
     Then it defers without changing the epoch and the lower cap starts only after idle
 
-  # Exemption(e2e): a compiled binary run cannot plant, hold, or time the coordination records that owners and waiters share; alternative-proof: test:integration / A ledger with an invalid or duplicate owner token fails admission closed and keeps its bytes
-  @e2e-exempt
   Scenario: A ledger with an invalid or duplicate owner token fails admission closed and keeps its bytes
     Given a reservation ledger with an invalid or duplicate owner token
     When the reservation state is read
     Then admission fails closed and preserves the ledger bytes
 
-  # Exemption(e2e): a compiled binary run cannot plant, hold, or time the coordination records that owners and waiters share; alternative-proof: test:integration / A ledger with an unknown workload class fails admission closed and keeps its bytes
-  @e2e-exempt
   Scenario: A ledger with an unknown workload class fails admission closed and keeps its bytes
     Given a reservation ledger with an unknown workload class
     When the reservation state is read
     Then admission fails closed and preserves the class-corrupt ledger bytes
 
-  # Exemption(e2e): a compiled binary run cannot plant, hold, or time the coordination records that owners and waiters share; alternative-proof: test:integration / A ledger with duplicate or out-of-order sequences fails admission closed and keeps its bytes
-  @e2e-exempt
   Scenario: A ledger with duplicate or out-of-order sequences fails admission closed and keeps its bytes
     Given a reservation ledger with duplicate or nonmonotonic sequences
     When the reservation state is read
     Then admission fails closed and preserves the sequence-corrupt ledger bytes
 
-  # Exemption(e2e): a compiled binary run cannot plant, hold, or time the coordination records that owners and waiters share; alternative-proof: test:integration / A ledger with negative or inconsistent vectors fails admission closed and keeps its bytes
-  @e2e-exempt
   Scenario: A ledger with negative or inconsistent vectors fails admission closed and keeps its bytes
     Given a reservation ledger with negative or inconsistent resource vectors
     When the reservation state is read
     Then admission fails closed and preserves the vector-corrupt ledger bytes
 
-  # Exemption(e2e): a compiled binary run cannot plant, hold, or time the coordination records that owners and waiters share; alternative-proof: test:integration / A ledger with vectors that overflow when added fails admission closed and keeps its bytes
-  @e2e-exempt
   Scenario: A ledger with vectors that overflow when added fails admission closed and keeps its bytes
     Given a reservation ledger whose valid individual vectors overflow aggregate arithmetic
     When the reservation state is read
     Then admission fails closed and preserves the overflow-corrupt ledger bytes
 
-  # Exemption(e2e): a compiled binary plans with the real host CPU and memory, which cannot be fixed to a chosen value; alternative-proof: test:unit / Maximum-width admission cannot wrap vector capacity
-  @e2e-exempt
   Scenario: Maximum-width admission cannot wrap vector capacity
     Given a live owner consumes maximum-width CPU and memory capacity
     When another minimum reservation requests admission
     Then admission defers without wrapping or changing allocated totals
 
-  # Exemption(e2e): a compiled binary run cannot plant, hold, or time the coordination records that owners and waiters share; alternative-proof: test:integration / A ledger with allocated totals above capacity fails admission closed and keeps its bytes
-  @e2e-exempt
   Scenario: A ledger with allocated totals above capacity fails admission closed and keeps its bytes
     Given a reservation ledger whose allocated totals exceed capacity
     When the reservation state is read
     Then admission fails closed and preserves the total-corrupt ledger bytes
 
-  # Exemption(e2e): a compiled binary run cannot plant, hold, or time the coordination records that owners and waiters share; alternative-proof: test:integration / A ledger with an impossible owner and waiter structure fails admission closed and keeps its bytes
-  @e2e-exempt
   Scenario: A ledger with an impossible owner and waiter structure fails admission closed and keeps its bytes
     Given a reservation ledger with impossible owner and waiter structure
     When the reservation state is read
     Then admission fails closed and preserves the structure-corrupt ledger bytes
 
-  # Exemption(e2e): a compiled binary run cannot plant, hold, or time the coordination records that owners and waiters share; alternative-proof: test:integration / Unknown identity errors never prune reservation accounting
-  @e2e-exempt
   Scenario: Unknown identity errors never prune reservation accounting
     Given a live reservation whose identity probe returns an unknown filesystem error
     When status and admission reconcile reservation liveness
     Then both fail closed without changing bytes or exposing the identity
 
-  # Exemption(e2e): a compiled binary run cannot plant, hold, or time the coordination records that owners and waiters share; alternative-proof: test:integration / Missing live reservation accounting cannot initialize empty
-  @e2e-exempt
   Scenario: Missing live reservation accounting cannot initialize empty
     Given a reservation marker and live identity lock without its ledger
     When status and another admission inspect that root
@@ -695,22 +613,16 @@ Feature: Shared vector reservations
     When status and the lifetime summary are encoded
     Then schema five reports requested allocated waited and peak totals without private inputs
 
-  # Exemption(e2e): a compiled binary run cannot plant, hold, or time the coordination records that owners and waiters share; alternative-proof: test:integration / Status rejects overflowing aggregate waiter demand
-  @e2e-exempt
   Scenario: Status rejects overflowing aggregate waiter demand
     Given individually valid waiters whose CPU or memory demand overflows aggregate arithmetic
     When schema five reservation status aggregates the queued demand
     Then status fails closed with a privacy-safe coordination error
 
-  # Exemption(e2e): a compiled binary run cannot plant, hold, or time the coordination records that owners and waiters share; alternative-proof: test:integration / Development summaries retain the lifetime peak owner count
-  @e2e-exempt
   Scenario: Development summaries retain the lifetime peak owner count
     Given a guarded child whose concurrent owner count rises after admission
     When reservation totals are sampled throughout supervision
     Then the schema five summary reports the highest observed owner count
 
-  # Exemption(e2e): a compiled binary run cannot plant, hold, or time the coordination records that owners and waiters share; alternative-proof: test:integration / Development summaries retain owners between host samples
-  @e2e-exempt
   Scenario: Development summaries retain owners between host samples
     Given a guarded child with an overlapping owner shorter than one host sampling interval
     When the overlapping reservation is admitted and released during supervision

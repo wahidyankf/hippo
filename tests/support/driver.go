@@ -43,6 +43,9 @@ const (
 	profileConstrained            = "constrained"
 	profileMinimal                = "minimal"
 	jsonFlag                      = "--json"
+	sessionVariable               = "HIPPO_SESSION"
+	unsetValue                    = "unset"
+	lowerMapping                  = "LOWER=1"
 	statusCommandName             = "status"
 	historyCommandName            = "history"
 	monitorCommandName            = "monitor"
@@ -286,6 +289,8 @@ type Driver struct {
 	readingStall time.Duration
 	// addCLI is the state of the public command boundary scenarios the spec review added.
 	addCLI publicCLIAddState
+	// compiled is the state of the scenarios that only the built binary acts in.
+	compiled compiledState
 }
 
 type failingStream struct {
@@ -710,6 +715,9 @@ func (driver *Driver) admittedWithConcurrencyMappings() error {
 }
 
 func (driver *Driver) inspectGuardedEnvironment() error {
+	if driver.mode == contract.E2E {
+		return driver.inspectCompiledEnvironment()
+	}
 	stdout, stderr := &bytes.Buffer{}, &bytes.Buffer{}
 	arguments := make([]string, 0, 9+(2*len(driver.concurrencyEnvironment)))
 	arguments = append(arguments, runCommandName, taskClassFlag, taskClassEphemeral, diskPathFlag, ".")
@@ -741,6 +749,9 @@ func (driver *Driver) inspectGuardedEnvironment() error {
 }
 
 func (driver *Driver) requireCanonicalConcurrencyOnly() error {
+	if driver.mode == contract.E2E {
+		return driver.requireCompiledConcurrency(false)
+	}
 	if driver.exitCode != 0 || driver.output != "balanced:8:unset:unset:unset:unset\n" {
 		return fmt.Errorf("exit=%d stdout=%q stderr=%q", driver.exitCode, driver.output, driver.errorOutput)
 	}
@@ -749,6 +760,9 @@ func (driver *Driver) requireCanonicalConcurrencyOnly() error {
 }
 
 func (driver *Driver) requireMappedConcurrency() error {
+	if driver.mode == contract.E2E {
+		return driver.requireCompiledConcurrency(true)
+	}
 	if driver.exitCode != 0 || driver.output != "balanced:8:8:3:unset:unset\n" {
 		return fmt.Errorf("exit=%d stdout=%q stderr=%q", driver.exitCode, driver.output, driver.errorOutput)
 	}
@@ -761,10 +775,15 @@ func (driver *Driver) invalidConcurrencyMappings() error {
 }
 
 func (driver *Driver) requestInvalidConcurrencyMappings() {
+	if driver.mode == contract.E2E {
+		driver.requestCompiledInvalidMappings()
+
+		return
+	}
 	marker := filepath.Join(driver.leaseRoot, "child-started")
 	driver.invalidMappingsRejected = true
 
-	for _, name := range []string{"9INVALID", "HIPPO_SESSION"} {
+	for _, name := range []string{"9INVALID", sessionVariable} {
 		code, err := RunGuard(context.Background(), guard.RunConfig{
 			Command:                shellPath,
 			Arguments:              []string{"-c", childStartedScript},
@@ -813,6 +832,9 @@ func (driver *Driver) admittedGuardedStreams() error {
 }
 
 func (driver *Driver) copyGuardedStreams() error {
+	if driver.mode == contract.E2E {
+		return driver.copyCompiledStreams()
+	}
 	stdout, stderr := &bytes.Buffer{}, &bytes.Buffer{}
 	environment := append([]string{}, driver.childEnvironment...)
 	environment = append(environment, "HIPPO_ROOT="+driver.leaseRoot)
@@ -856,6 +878,9 @@ func (driver *Driver) emptyCoordinationRoot() error {
 }
 
 func (driver *Driver) acquireExclusiveCompatibility() error {
+	if driver.mode == contract.E2E {
+		return driver.acquireCompiledExclusive()
+	}
 	session, err := runtimewiring.AcquireSession(context.Background(), driver.leaseRoot, "", taskClassEphemeral, time.Second)
 	if err != nil {
 		return err
@@ -890,6 +915,9 @@ func (driver *Driver) requireExclusiveCoordination() error {
 }
 
 func (driver *Driver) releaseFinalCoordinationSession() error {
+	if driver.mode == contract.E2E {
+		return driver.releaseCompiledExclusive()
+	}
 	if err := guard.ReleaseSession(driver.leaseRoot, driver.heavySession); err != nil {
 		return err
 	}
@@ -1099,6 +1127,9 @@ func (driver *Driver) requireDeferralNamesHolder() error {
 }
 
 func (driver *Driver) liveServiceLease() error {
+	if driver.mode == contract.E2E {
+		return driver.holdCompiledLease(taskClassService)
+	}
 	root, err := driver.temporaryRoot()
 	if err != nil {
 		return err
@@ -1120,6 +1151,9 @@ func (driver *Driver) liveServiceLease() error {
 }
 
 func (driver *Driver) heavyRequestsLease() error {
+	if driver.mode == contract.E2E {
+		return driver.requestCompiledHeavy()
+	}
 	heavy, err := runtimewiring.AcquireSession(context.Background(), driver.leaseRoot, "", taskClassEphemeral, time.Second)
 	if err != nil {
 		return err
@@ -1131,6 +1165,9 @@ func (driver *Driver) heavyRequestsLease() error {
 }
 
 func (driver *Driver) requireHeavyAcquired() error {
+	if driver.mode == contract.E2E {
+		return driver.requireCompiledHeavyAcquired()
+	}
 	if driver.heavySession == nil {
 		return errors.New("heavy work was deferred by a service lease")
 	}
@@ -1138,6 +1175,9 @@ func (driver *Driver) requireHeavyAcquired() error {
 }
 
 func (driver *Driver) twoServiceSessions() error {
+	if driver.mode == contract.E2E {
+		return driver.holdCompiledServices()
+	}
 	root, err := driver.temporaryRoot()
 	if err != nil {
 		return err
@@ -1161,6 +1201,10 @@ func (driver *Driver) twoServiceSessions() error {
 }
 
 func (driver *Driver) validateInheritedSessions() {
+	// The end-to-end children validate their sessions as they start.
+	if driver.mode == contract.E2E {
+		return
+	}
 	driver.inheritedSessions = true
 
 	for _, service := range driver.serviceSessions {
@@ -1171,6 +1215,9 @@ func (driver *Driver) validateInheritedSessions() {
 }
 
 func (driver *Driver) requireInheritedSessionsValid() error {
+	if driver.mode == contract.E2E {
+		return driver.requireCompiledServicesInherited()
+	}
 	if len(driver.serviceSessions) != 2 || !driver.inheritedSessions {
 		return errors.New("concurrent service sessions were not independently inheritable")
 	}
@@ -1178,6 +1225,9 @@ func (driver *Driver) requireInheritedSessionsValid() error {
 }
 
 func (driver *Driver) inherited() error {
+	if driver.mode == contract.E2E {
+		return driver.holdCompiledInheritable()
+	}
 	base := time.Now()
 	if err := driver.prepareGuardedExecution([]policy.Sample{healthySample(base)}); err != nil {
 		return err
@@ -1197,6 +1247,9 @@ func (driver *Driver) inherited() error {
 }
 
 func (driver *Driver) successfulChild() error {
+	if driver.mode == contract.E2E {
+		return driver.runCompiledInherited()
+	}
 	err := driver.runGuardedShell(
 		"exit 0",
 		[]string{"HIPPO_SESSION=" + driver.heavySession.Token},
@@ -1207,6 +1260,9 @@ func (driver *Driver) successfulChild() error {
 }
 
 func (driver *Driver) requirePreserved() error {
+	if driver.mode == contract.E2E {
+		return driver.requireCompiledPreserved()
+	}
 	if driver.exitCode != 0 || !driver.inheritedSessions {
 		return fmt.Errorf("exit=%d inherited-session-owned=%t", driver.exitCode, driver.inheritedSessions)
 	}
@@ -1224,6 +1280,9 @@ func (driver *Driver) givenAdmitted() error {
 }
 
 func (driver *Driver) child17() error {
+	if driver.mode == contract.E2E {
+		return driver.runCompiledChild("exit 17", "", nil, nil)
+	}
 	return driver.runGuardedShell("exit 17", nil)
 }
 
@@ -1329,6 +1388,9 @@ func (driver *Driver) stubbornChild() error {
 }
 
 func (driver *Driver) interruptGuard() error {
+	if driver.mode == contract.E2E {
+		return driver.interruptCompiledGuard()
+	}
 	base := time.Now()
 	resourcePolicy := policy.DefaultPolicy()
 	resourcePolicy.SampleInterval = time.Millisecond
@@ -1457,6 +1519,9 @@ func (driver *Driver) stubbornCollectorFailureChild() error {
 }
 
 func (driver *Driver) loseHostEvidence() error {
+	if driver.mode == contract.E2E {
+		return driver.loseCompiledHostEvidence()
+	}
 	base := time.Now()
 	resourcePolicy := fastBehaviourPolicy()
 	resourcePolicy.SampleInterval = 20 * time.Millisecond
@@ -1511,6 +1576,9 @@ func (driver *Driver) loseHostEvidence() error {
 }
 
 func (driver *Driver) requireReapedBeforeRelease() error {
+	if driver.mode == contract.E2E {
+		return driver.requireCompiledSupervisionLost()
+	}
 	if driver.supervisionFailure == nil {
 		return fmt.Errorf("exit=%d without a supervision error", driver.exitCode)
 	}

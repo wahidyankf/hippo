@@ -26,6 +26,8 @@ import (
 	guard "github.com/wahidyankf/hippo/internal/adapters/runtime"
 	evidencedomain "github.com/wahidyankf/hippo/internal/domain/evidence"
 	"github.com/wahidyankf/hippo/internal/policy"
+	"github.com/wahidyankf/hippo/internal/status"
+	"github.com/wahidyankf/hippo/tests/contract"
 )
 
 func (driver *Driver) preparePendingV04() error {
@@ -158,7 +160,7 @@ func requireV04Configuration(root string) error {
 
 func requireV04Environment() error {
 	environment, err := guard.ReservationEnvironment(
-		[]string{"LOWER=1", "HIGHER=9"}, policy.Resolution{ResolvedProfile: profileConstrained},
+		[]string{lowerMapping, "HIGHER=9"}, policy.Resolution{ResolvedProfile: profileConstrained},
 		guard.ReservationVector{CPU: 2, MemoryBytes: 512 * policy.MiB}, []string{"MISSING", "LOWER", "HIGHER"},
 	)
 	if err != nil {
@@ -536,6 +538,9 @@ func (driver *Driver) malformedCompatibilityV04() error {
 }
 
 func (driver *Driver) inspectMalformedCompatibilityV04() error {
+	if driver.mode == contract.E2E {
+		return driver.requestCompiledCompatibility(boundarySchemaTwo, reservationArguments()...)
+	}
 	driver.v04Session, driver.v04Error = runtimewiring.AcquireReservation(
 		context.Background(), driver.evidenceRoot, "", policy.TaskEphemeral, profileBalanced, "",
 		v04Plan(1, 256*policy.MiB), 20, 0,
@@ -545,6 +550,9 @@ func (driver *Driver) inspectMalformedCompatibilityV04() error {
 }
 
 func (driver *Driver) requireMalformedCompatibilityDeferredV04() error {
+	if driver.mode == contract.E2E {
+		return driver.requireCompiledRefusalKeeps(status.CodeSupervisionFailed, driver.plantedHeavyOwnerPath())
+	}
 	if driver.v04Session != nil || driver.v04Error == nil ||
 		guard.IsCoordinationDeferred(driver.v04Error) || guard.IsCoordinationProtocolMismatch(driver.v04Error) {
 		return fmt.Errorf("malformed compatibility state did not fail closed: session=%+v error=%w", driver.v04Session, driver.v04Error)
@@ -571,6 +579,9 @@ func (driver *Driver) unsupportedCompatibilityV04() error {
 }
 
 func (driver *Driver) inspectUnsupportedCompatibilityV04() error {
+	if driver.mode == contract.E2E {
+		return driver.requestCompiledCompatibility(boundarySchemaOne)
+	}
 	driver.v04Session, driver.v04Error = runtimewiring.AcquireSession(
 		context.Background(), driver.evidenceRoot, "", policy.TaskEphemeral, 0,
 	)
@@ -580,6 +591,29 @@ func (driver *Driver) inspectUnsupportedCompatibilityV04() error {
 }
 
 func (driver *Driver) requireUnsupportedCompatibilityV04() error {
+	if driver.mode == contract.E2E {
+		return driver.requireCompiledUnsupportedCompatibility()
+	}
+
+	return driver.requireUnsupportedInProcessV04()
+}
+
+// requireCompiledUnsupportedCompatibility requires the binary to leave a later owner schema as it was and to say
+// how to recover.
+func (driver *Driver) requireCompiledUnsupportedCompatibility() error {
+	if err := driver.requireCompiledRefusalKeeps(status.CodeCoordinationProtocolMismatch, driver.plantedHeavyOwnerPath()); err != nil {
+		return err
+	}
+
+	// The binary's own guidance for a later owner schema.
+	if !strings.Contains(driver.compiled.outcome.stderr, "drain or upgrade") {
+		return fmt.Errorf("the diagnostic gives no recovery guidance: %q", driver.compiled.outcome.stderr)
+	}
+
+	return nil
+}
+
+func (driver *Driver) requireUnsupportedInProcessV04() error {
 	if driver.v04Session != nil || !guard.IsCoordinationProtocolMismatch(driver.v04Error) {
 		return fmt.Errorf("unsupported compatibility state did not report protocol mismatch: session=%+v error=%w", driver.v04Session, driver.v04Error)
 	}
