@@ -23,8 +23,9 @@ import (
 const containmentGrace = 200 * time.Millisecond
 
 // containmentDetached is a descendant that leaves the payload's process group and session, then reports its own pid.
-// PIDFILE is replaced atomically so a reader never sees a partial number.
-const containmentDetached = "setsid sleep 300 </dev/null >/dev/null 2>&1 & echo $! > %[1]s.tmp; mv %[1]s.tmp %[1]s"
+// The descendant writes the pid itself, after setsid, and the payload waits for that report, so a stop never reaches it
+// while it is still in the group. PIDFILE is replaced atomically so a reader never sees a partial number.
+const containmentDetached = "setsid sh -c 'echo $$ > %[1]s.tmp; mv %[1]s.tmp %[1]s; exec sleep 300' </dev/null >/dev/null 2>&1 & i=0; while [ ! -f %[1]s ] && [ $i -lt 500 ]; do sleep 0.01; i=$((i+1)); done"
 
 // containmentStart launches a real launcher whose payload is the given shell script.
 func containmentStart(t *testing.T, script string) (*supervisedLifetime, *bytes.Buffer) {

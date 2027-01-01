@@ -90,7 +90,21 @@ func detachCommand() string {
 
 // detachedRunScript is the payload that leaves a sleeping descendant outside its group, then stops, fails, or exits 0.
 func detachedRunScript(pidPath, mode string) (string, int) {
-	script := fmt.Sprintf("%[2]s sleep 300 </dev/null >/dev/null 2>&1 & echo $! > %[1]s.tmp; mv %[1]s.tmp %[1]s", pidPath, detachCommand())
+	return detachedRunScriptUsing(detachCommand(), pidPath, mode)
+}
+
+// detachedReportPolls bounds how long a detached payload waits for its descendant's report: 500 polls of 10 ms.
+const detachedReportPolls = 500
+
+// detachedRunScriptUsing is detachedRunScript with the command that detaches the descendant given by the caller. The
+// descendant writes its own pid only after it has left the payload's group, and the payload waits for that report before
+// it stops, fails, or exits. A stop therefore never reaches a descendant that is still in the group. A descendant that
+// never reports fails the payload with status 97.
+func detachedRunScriptUsing(detach, pidPath, mode string) (string, int) {
+	report := fmt.Sprintf("echo $$ > %[1]s.tmp; mv %[1]s.tmp %[1]s; exec sleep 300", pidPath)
+	start := fmt.Sprintf("%[1]s sh -c '%[2]s' </dev/null >/dev/null 2>&1 &", detach, report)
+	wait := fmt.Sprintf("i=0; while [ ! -f %[1]s ] && [ $i -lt %[2]d ]; do sleep 0.01; i=$((i+1)); done; [ -f %[1]s ] || exit 97", pidPath, detachedReportPolls)
+	script := start + " " + wait
 	switch mode {
 	case detachedStop:
 		return script + "; exec sleep 300", 0
