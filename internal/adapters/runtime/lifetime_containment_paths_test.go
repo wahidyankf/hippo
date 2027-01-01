@@ -3,7 +3,6 @@ package runtime //nolint:testpackage // The containment tests drive the unexport
 import (
 	"errors"
 	"os"
-	"path/filepath"
 	"strings"
 	"syscall"
 	"testing"
@@ -45,17 +44,6 @@ func TestWarnfWithoutAWriterIsSilent(t *testing.T) {
 	t.Parallel()
 
 	warnf(nil, "nothing to write %d", 1)
-	raiseNegativeOOMScore(filepath.Join(t.TempDir(), "missing"), nil)
-}
-
-func TestRaiseNegativeOOMScoreWarnsWhenUnparsableWithoutAWriter(t *testing.T) {
-	t.Parallel()
-
-	path := filepath.Join(t.TempDir(), "oom_score_adj")
-	if err := os.WriteFile(path, []byte("junk"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	raiseNegativeOOMScore(path, nil)
 }
 
 func TestParseProcInfoRefusesMalformedFields(t *testing.T) {

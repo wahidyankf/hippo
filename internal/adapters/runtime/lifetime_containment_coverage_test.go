@@ -4,8 +4,6 @@ import (
 	"errors"
 	"os"
 	"os/exec" //nolint:depguard // Real processes are the subject: they test the group, pidfd, and subreaper seams.
-	"path/filepath"
-	"strings"
 	"syscall"
 	"testing"
 )
@@ -37,32 +35,15 @@ func TestForwardSignalsToGroupForwardsOnlySyscallSignals(t *testing.T) {
 
 	forwarded := make(chan os.Signal, 2)
 	var stop stopRecord
-	done := forwardSignalsToGroup(forwarded, child.Process.Pid, &stop)
+	drain, end := forwardSignalsToGroup(forwarded, child.Process.Pid, &stop)
 	forwarded <- nonSyscallSignal{}
 	forwarded <- syscall.SIGTERM
-	close(forwarded)
-	<-done
+	drain()
+	end()
 	if !stop.requested() {
 		t.Fatal("forwarded SIGTERM did not record a forced stop")
 	}
 	if err := child.Wait(); err == nil {
 		t.Fatal("the forwarded SIGTERM did not end the group's process")
-	}
-}
-
-func TestRaiseNegativeOOMScoreWarnsWhenTheWriteFails(t *testing.T) {
-	t.Parallel()
-
-	if os.Geteuid() == 0 {
-		t.Skip("a privileged process writes a read-only score file")
-	}
-	path := filepath.Join(t.TempDir(), "oom_score_adj")
-	if err := os.WriteFile(path, []byte("-1000\n"), 0o400); err != nil {
-		t.Fatal(err)
-	}
-	var warnings strings.Builder
-	raiseNegativeOOMScore(path, &warnings)
-	if !strings.Contains(warnings.String(), "could not raise oom_score_adj") {
-		t.Fatalf("warnings = %q, want the raise failure", warnings.String())
 	}
 }

@@ -92,10 +92,12 @@ wait status is kept for the run's exit code. The launcher then:
   still forced: its detached descendants are retired too;
 - after a zero exit with no stop, waits for the rest of the payload group as before, leaves detached descendants
   running, and writes one warning line to standard error with their count. Zombies are not counted, because they have
-  ended. A stop that the launcher receives before or during that wait makes the run forced;
-- when retirement runs past the termination grace, writes one warning line saying so, and keeps waiting. The launcher
-  cannot outrun a process tree that replaces each process faster than it signals them. Such a tree keeps the run open
-  for as long as it keeps doing so, and the launcher does not give up;
+  ended, except a process whose main thread exited while its other threads still run. A stop that the launcher receives
+  before or during that wait makes the run forced;
+- when retirement is still running one second past the termination grace (a settle margin, so a process killed on time
+  is not named), writes one warning line saying so, and keeps waiting. The launcher cannot outrun a process tree that
+  replaces each process faster than it signals them. Such a tree keeps the run open for as long as it keeps doing so,
+  and the launcher does not give up;
 - when a process outlives its `SIGKILL` by its grace, for example one in uninterruptible sleep, names its pid once on
   standard error and keeps waiting for it. A process that cannot be signalled at all, for example because a privileged
   process changed its credentials, is named once in the same way. The reservation stays held until the process ends.

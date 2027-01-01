@@ -1,7 +1,6 @@
 package runtime //nolint:testpackage // The containment tests drive the unexported launcher seams, as run_test.go does.
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"io"
@@ -143,62 +142,6 @@ func sortedPIDs(records []procInfo) []int {
 	slices.Sort(pids)
 
 	return pids
-}
-
-func TestRaiseNegativeOOMScoreRaisesNegativeToZero(t *testing.T) {
-	t.Parallel()
-
-	path := filepath.Join(t.TempDir(), "oom_score_adj")
-	if err := os.WriteFile(path, []byte("-1000\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	var warnings bytes.Buffer
-	raiseNegativeOOMScore(path, &warnings)
-	if data, _ := os.ReadFile(path); strings.TrimSpace(string(data)) != "0" { //nolint:errcheck // The read result is checked by the comparison.
-		t.Fatalf("score after raise = %q, want 0", data)
-	}
-	if warnings.Len() != 0 {
-		t.Fatalf("warnings = %q, want none", warnings.String())
-	}
-}
-
-func TestRaiseNegativeOOMScoreLeavesZeroAndPositiveAlone(t *testing.T) {
-	t.Parallel()
-
-	for _, value := range []string{"0\n", "500\n"} {
-		path := filepath.Join(t.TempDir(), "oom_score_adj")
-		if err := os.WriteFile(path, []byte(value), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		raiseNegativeOOMScore(path, io.Discard)
-		if data, _ := os.ReadFile(path); string(data) != value { //nolint:errcheck // The read result is checked by the comparison.
-			t.Fatalf("score %q changed to %q, want it left alone", value, data)
-		}
-	}
-}
-
-func TestRaiseNegativeOOMScoreWarnsOnceWhenUnreadable(t *testing.T) {
-	t.Parallel()
-
-	var warnings bytes.Buffer
-	raiseNegativeOOMScore(filepath.Join(t.TempDir(), "missing"), &warnings)
-	if lines := strings.Count(warnings.String(), "\n"); lines != 1 || !strings.Contains(warnings.String(), "oom_score_adj") {
-		t.Fatalf("warnings = %q, want one line naming oom_score_adj", warnings.String())
-	}
-}
-
-func TestRaiseNegativeOOMScoreWarnsOnceWhenUnparsable(t *testing.T) {
-	t.Parallel()
-
-	path := filepath.Join(t.TempDir(), "oom_score_adj")
-	if err := os.WriteFile(path, []byte("junk\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	var warnings bytes.Buffer
-	raiseNegativeOOMScore(path, &warnings)
-	if lines := strings.Count(warnings.String(), "\n"); lines != 1 {
-		t.Fatalf("warnings = %q, want one line", warnings.String())
-	}
 }
 
 func TestParseProcInfoReadsParentGroupAndStart(t *testing.T) {
@@ -436,4 +379,34 @@ func (kernel *fakeKernel) reap() (int, syscall.WaitStatus, error) {
 	}
 
 	return 0, 0, syscall.ECHILD
+}
+
+// TestSweepKeepsAZombieLeaderWithALiveThreadAlive: a process whose main thread has exited reads as a zombie leader, while
+// its other threads still run. It is alive, so the sweep must not report it as ended.
+func TestSweepKeepsAZombieLeaderWithALiveThreadAlive(t *testing.T) {
+	t.Parallel()
+
+	const payloadGroup, detachedPID = 300, 200
+	root := t.TempDir()
+	write := func(rel string, record procInfo) {
+		t.Helper()
+		directory := filepath.Join(root, rel)
+		if err := os.MkdirAll(directory, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(directory, "stat"), []byte(statRecord(record)), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(strconv.Itoa(detachedPID), procInfo{pid: detachedPID, ppid: fakeLauncherPID, pgrp: detachedPID, start: 2, zombie: true})
+	write(filepath.Join(strconv.Itoa(detachedPID), "task", strconv.Itoa(detachedPID)), procInfo{pid: detachedPID, ppid: fakeLauncherPID, pgrp: detachedPID, start: 2, zombie: true})
+	write(filepath.Join(strconv.Itoa(detachedPID), "task", "201"), procInfo{pid: 201, ppid: fakeLauncherPID, pgrp: detachedPID, start: 2})
+
+	members, err := sweepDescendants(launcherSupervision{procRoot: root, self: fakeLauncherPID})
+	if err != nil {
+		t.Fatalf("sweep: %v", err)
+	}
+	if got := detachedCount(members, payloadGroup); got != 1 {
+		t.Fatalf("detached count = %d, want the live leader counted once; members = %+v", got, members)
+	}
 }

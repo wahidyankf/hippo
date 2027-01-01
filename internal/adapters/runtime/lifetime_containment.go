@@ -100,37 +100,11 @@ func warnf(warn io.Writer, format string, arguments ...any) {
 	_, _ = fmt.Fprintf(warn, "hippo: warning: %s\n", fmt.Sprintf(format, arguments...)) //nolint:errcheck // A warning that cannot be written has nowhere else to go.
 }
 
-// raiseNegativeOOMScore raises a negative oom_score_adj to zero, so the kernel and earlyoom may select the payload.
-// Zero and positive values are left alone. Raising needs no privilege; a failure warns and never fails the run.
-func raiseNegativeOOMScore(path string, warn io.Writer) {
-	data, err := os.ReadFile(path) //nolint:gosec // G304: the path names this launcher's own oom_score_adj file, not caller input.
-	if err != nil {
-		warnf(warn, "could not read oom_score_adj: %v", err)
-
-		return
-	}
-	score, err := strconv.Atoi(strings.TrimSpace(string(data)))
-	if err != nil {
-		warnf(warn, "could not parse oom_score_adj: %v", err)
-
-		return
-	}
-	if score >= 0 {
-		return
-	}
-	if err = os.WriteFile(path, []byte("0"), 0); err != nil {
-		warnf(warn, "could not raise oom_score_adj: %v", err)
-	}
-}
-
 // ShieldPayloadStart is the exported seam the behaviour corpus uses to exercise a payload start: it runs start with the
 // launcher's oom_score_adj under root held at zero, as a launcher does for its payload, and writes warnings to warn.
 func ShieldPayloadStart(root string, warn io.Writer, start func() error) error {
 	return startPayloadShielded(launcherSupervision{oomScoreRoot: root, self: os.Getpid(), warn: warn}, start)
 }
-
-// RaiseNegativeOOMScore is the exported seam the behaviour corpus uses to exercise the raise.
-func RaiseNegativeOOMScore(path string, warn io.Writer) { raiseNegativeOOMScore(path, warn) }
 
 // procStatFields is the number of fields /proc/<pid>/stat holds after the command name.
 const procStatFields = 20
@@ -177,6 +151,26 @@ func readProcInfo(procRoot string, pid int) (procInfo, error) {
 	return parseProcInfo(pid, string(data))
 }
 
+// threadAlive reports whether a process whose leader reads as a zombie still has a thread that has not exited. When the
+// main thread exits first, the leader's record stays a zombie while the process runs its other threads.
+func threadAlive(procRoot string, pid int) bool {
+	tasks, err := os.ReadDir(filepath.Join(procRoot, strconv.Itoa(pid), "task"))
+	if err != nil {
+		return false
+	}
+	for _, task := range tasks {
+		data, readError := os.ReadFile(filepath.Join(procRoot, strconv.Itoa(pid), "task", task.Name(), "stat")) //nolint:gosec // G304: a thread entry of the proc tree for a pid the kernel reported.
+		if readError != nil {
+			continue // The thread exited during the sweep.
+		}
+		if info, parseError := parseProcInfo(pid, string(data)); parseError == nil && !info.zombie {
+			return true
+		}
+	}
+
+	return false
+}
+
 // sweepDescendants lists every process that descends from the launcher, zombies included. A process that ends during
 // the sweep is skipped. The launcher is a subreaper, so orphans of the payload appear under it.
 func sweepDescendants(sup launcherSupervision) ([]procInfo, error) {
@@ -197,6 +191,9 @@ func sweepDescendants(sup launcherSupervision) ([]procInfo, error) {
 		info, parseError := parseProcInfo(pid, string(data))
 		if parseError != nil {
 			continue // The record is unreadable; a live process is seen again by the next sweep.
+		}
+		if info.zombie && threadAlive(sup.procRoot, pid) {
+			info.zombie = false
 		}
 		children[info.ppid] = append(children[info.ppid], info)
 	}

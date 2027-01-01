@@ -889,5 +889,56 @@ func TestShieldSeamsRunTheStartAndWarnOnAnAbsentScore(t *testing.T) {
 	if strings.Count(warned.String(), "could not read oom_score_adj") != 1 {
 		t.Fatalf("warnings = %q, want the unreadable score named once", warned.String())
 	}
-	RaiseNegativeOOMScore(filepath.Join(t.TempDir(), "absent"), io.Discard)
+}
+
+// TestRetireDoesNotWarnForATermIgnorerKilledOnTime: a process that ignores TERM and dies to the KILL sent at the grace is
+// not an overrun. It is gone within the settle margin, so the run warns about nothing.
+func TestRetireDoesNotWarnForATermIgnorerKilledOnTime(t *testing.T) {
+	t.Parallel()
+
+	kernel := newFakeKernel(t, procInfo{pid: 102, ppid: fakeLauncherPID, pgrp: 102, start: 2})
+	kernel.dieOn[102] = syscall.SIGKILL
+	warned := &bytes.Buffer{}
+	sup := kernel.supervision()
+	sup.warn = warned
+	stop := &stopRecord{}
+	stop.mark(kernel.clock)
+	if _, err := superviseTree(sup, 101, stop, func() error { return nil }); err != nil {
+		t.Fatalf("supervise: %v", err)
+	}
+	if strings.Contains(warned.String(), "past the termination grace") {
+		t.Fatalf("warnings = %q, want no overrun for a member killed on time", warned.String())
+	}
+}
+
+// TestForwarderKeepsRoutingSignalsUntilItEnds: a signal sent after one drain is still forwarded by the next drain, so the
+// launcher keeps routing its signals through a later retirement pass.
+func TestForwarderKeepsRoutingSignalsUntilItEnds(t *testing.T) {
+	t.Parallel()
+
+	const group = 1 << 30 // No real process holds this group, so the group signal reaches nothing.
+	forwarded := make(chan os.Signal, 2)
+	stop := &stopRecord{}
+	drain, end := forwardSignalsToGroup(forwarded, group, stop)
+	defer end()
+	drain()
+	if stop.requested() {
+		t.Fatal("a stop was marked before any signal arrived")
+	}
+	forwarded <- syscall.SIGINT
+	drain()
+	if !stop.requested() {
+		t.Fatal("a signal buffered before the drain did not mark the stop")
+	}
+
+	later := &stopRecord{}
+	lateSignals := make(chan os.Signal, 2)
+	lateDrain, lateEnd := forwardSignalsToGroup(lateSignals, group, later)
+	lateDrain()
+	lateSignals <- syscall.SIGTERM
+	lateDrain()
+	lateEnd()
+	if !later.requested() {
+		t.Fatal("a signal sent after a drain was not forwarded; the forwarder stopped routing")
+	}
 }

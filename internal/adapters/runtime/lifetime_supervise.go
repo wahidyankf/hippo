@@ -165,6 +165,10 @@ func (state *treeSupervisor) signalMembers(members []procInfo, now time.Time) bo
 
 // retire sweeps the tree and signals what it found. A failed sweep is named once; the loop tries again. Retirement that
 // runs past the grace is named once, and the launcher keeps waiting.
+// overrunSettle is how long past the termination grace a process may still be alive before retirement names it as an
+// overrun. SIGKILL ends a process within moments, so only a process that outlives the kill by this margin is counted.
+const overrunSettle = time.Second
+
 func (state *treeSupervisor) retire(now time.Time) bool {
 	members, err := sweepDescendants(state.sup)
 	if err != nil {
@@ -173,7 +177,7 @@ func (state *treeSupervisor) retire(now time.Time) bool {
 		return false
 	}
 	signalled := state.signalMembers(members, now)
-	if now.After(state.forcedAt.Add(state.sup.grace)) {
+	if now.After(state.forcedAt.Add(state.sup.grace + overrunSettle)) {
 		if live := liveCount(members); live > 0 {
 			state.warnOncef("overrun", "retirement has run past the termination grace of %v with %d processes still descending from the command; the run keeps waiting for them, and a tree that starts new processes faster than they are signalled keeps it waiting", state.sup.grace, live)
 		}
