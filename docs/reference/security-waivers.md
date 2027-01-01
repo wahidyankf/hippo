@@ -12,14 +12,15 @@ one on 2027-03-27, or earlier when the parent dependency moves past the affected
 
 ### pnpm (`pnpm-workspace.yaml`)
 
-| Override             | Advisories it answers                                                    |
-| -------------------- | ------------------------------------------------------------------------ |
-| `katex` 0.18.10      | GHSA-238p-pmpm-9mq7                                                      |
-| `markdown-it` 15.0.3 | GHSA-r7fv-28h4-cvq7, GHSA-vfgh-jcmw-g37q, GHSA-gfr2-rv44-r23c            |
-| `smol-toml` 1.9.1    | GHSA-r4xh-jqrq-34v2                                                      |
-| `es-toolkit` 1.54.0  | No finding when removed on 2026-12-27; kept to hold the patched release. |
-| `fast-uri` 3.1.9     | No finding when removed on 2026-12-27; kept to hold the patched release. |
-| `semver` 7.8.6       | No finding when removed on 2026-12-27; kept to hold the patched release. |
+| Override               | Advisories it answers                                                    |
+| ---------------------- | ------------------------------------------------------------------------ |
+| `katex` 0.18.10        | GHSA-238p-pmpm-9mq7                                                      |
+| `markdown-it` 15.0.3   | GHSA-r7fv-28h4-cvq7, GHSA-vfgh-jcmw-g37q, GHSA-gfr2-rv44-r23c            |
+| `smol-toml` 1.9.1      | GHSA-r4xh-jqrq-34v2                                                      |
+| `js-yaml@<4.3.3` 4.3.3 | GHSA-2xrw-5p2q-h55j                                                      |
+| `es-toolkit` 1.54.0    | No finding when removed on 2026-12-27; kept to hold the patched release. |
+| `fast-uri` 3.1.9       | No finding when removed on 2026-12-27; kept to hold the patched release. |
+| `semver` 7.8.6         | No finding when removed on 2026-12-27; kept to hold the patched release. |
 
 ### uv (`pyproject.toml`)
 
