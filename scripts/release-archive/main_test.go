@@ -133,7 +133,7 @@ func fusionInput() []byte {
 	word := func() []byte {
 		letters := make([]byte, 3+next(6))
 		for index := range letters {
-			letters[index] = byte(min(next(alphabet), next(alphabet)))
+			letters[index] = byte(min(next(alphabet), next(alphabet)) & 0xff) // The alphabet has at most 223 letters.
 		}
 		return letters
 	}
