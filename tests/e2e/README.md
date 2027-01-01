@@ -6,7 +6,14 @@ surface runs it after each merge; it never runs per pull request. Preparation ne
 or receipt.
 
 After the mixed-version leaf, the suite runs the compiled tests in this directory against the candidate, then the
-end-to-end behaviour corpus through `TestE2EBehaviours` in `tests/bdd`, which skips every `@e2e-exempt` scenario.
+end-to-end behaviour corpus through `TestE2EBehaviours` in `tests/bdd`, which skips every `@e2e-exempt` scenario and
+leaves the scenarios tagged for the other system, `@e2e-on-linux` or `@e2e-on-darwin`, to that system's leg. It names
+each one it leaves.
+
+A host scenario describes its host once, and the suite renders that description as the built binary's own inputs. On
+Linux the test build reads kernel evidence files from `HIPPO_TEST_LINUX_EVIDENCE_ROOT`. On macOS the collector finds
+`ps`, `memory_pressure`, `vm_stat`, and `sysctl` through `PATH`. Neither can state what the other reads, and macOS
+cannot set physical memory or the CPU count; the renderer refuses such a description and never approximates it.
 
 `hippo-old.lock` pins v0.8.4 and `hippo-v0100.lock` pins v0.10.0, each with a full commit and four host archive
 checksums. The official archives those two locks name are committed in `tests/e2e/archives/`, so neither preparation

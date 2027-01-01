@@ -20,18 +20,23 @@ const swapStateUnavailable = "unavailable"
 // allowance, headroom, state and advisory the assessment reports.
 func (driver *Driver) swapCountingBindings() []contract.StepBinding {
 	return []contract.StepBinding{
-		step(`^a Linux host with (\S+ \S+) of memory and (\S+ \S+) of available memory$`, driver.linuxSwapHost),
-		step(`^a macOS host with (\S+ \S+) of memory and (\S+ \S+) of available memory$`, driver.darwinSwapHost),
-		step(`^that host has (\S+ \S+) of swap of which (\S+ \S+) is in use$`, driver.hostSwapInUse),
-		step(`^that host has (\S+ \S+) of swap$`, driver.hostSwap),
-		step(`^that host has no swap$`, driver.hostWithoutSwap),
-		step(`^that host has swap that is unreadable$`, driver.hostUnreadableSwap),
-		step(`^swap-outs grow by 128 MiB over 15 seconds on that host$`, driver.hostSwapOutGrowth),
-		step(`^memory PSI some average is (\d+) percent$`, driver.hostPSISome),
-		step(`^swap counting is on$`, driver.countSwap),
+		step(`^a Linux host with (\S+ \S+) of memory and (\S+ \S+) of available memory$`,
+			driver.atBoundary(driver.linuxSwapHost, driver.describedLinuxSwapHost)),
+		step(`^a macOS host$`, driver.atBoundary(driver.darwinSwapHost, driver.describedDarwinHost)),
+		step(`^that host has (\S+ \S+) of swap of which (\S+ \S+) is in use$`,
+			driver.atBoundary(driver.hostSwapInUse, driver.describedSwapInUse)),
+		step(`^that host has (\S+ \S+) of swap$`, driver.atBoundary(driver.hostSwap, driver.describedSwapTotal)),
+		step(`^that host has no swap$`, driver.atBoundary(driver.hostWithoutSwap, driver.describedNoSwap)),
+		step(`^that host has swap that is unreadable$`,
+			driver.atBoundary(driver.hostUnreadableSwap, driver.describedUnreadableSwap)),
+		step(`^swap-outs grow by 128 MiB over 15 seconds on that host$`,
+			driver.atBoundary(driver.hostSwapOutGrowth, driver.describedHostSwapOutGrowth)),
+		step(`^memory PSI some average is (\d+) percent$`, driver.atBoundary(driver.hostPSISome, driver.describedPSI)),
+		step(`^swap counting is on$`, driver.atBoundary(driver.countSwap, driver.describedCountSwap)),
 		step(`^the swap allowance is (\d+ (?:MiB|GiB)|0 bytes)$`, driver.requireSwapAllowance),
 		step(`^the swap allowance is absent$`, driver.requireSwapAllowanceAbsent),
-		step(`^the swap headroom is (\d+ (?:MiB|GiB))$`, driver.requireSwapHeadroom),
+		step(`^the swap headroom is (\d+ (?:MiB|GiB))$`,
+			driver.atBoundary(driver.requireSwapHeadroom, driver.requireAssessedSwapHeadroom)),
 		step(`^the resource state is (normal|warning|critical) with reason "([^"]+)"$`, driver.requireResourceState),
 		step(`^the advisory "([^"]+)" is reported$`, driver.requireAdvisory),
 	}
@@ -89,8 +94,11 @@ func (driver *Driver) linuxSwapHost(memory, available string) error {
 	return driver.hostSample("linux", memory, available)
 }
 
-func (driver *Driver) darwinSwapHost(memory, available string) error {
-	return driver.hostSample("darwin", memory, available)
+// darwinSwapHost is a healthy macOS reading, whose memory a caller cannot choose.
+func (driver *Driver) darwinSwapHost() {
+	sample := healthySample(time.Unix(0, 0))
+	sample.SwapState = swapStateUnavailable
+	driver.samples = []policy.Sample{sample}
 }
 
 func (driver *Driver) hostSwap(total string) error {

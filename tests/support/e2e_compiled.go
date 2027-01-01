@@ -46,8 +46,9 @@ func (driver *Driver) byAdapter(inProcess, compiled func(string) error) func(str
 	return inProcess
 }
 
-// compiledCommand builds one invocation of the built binary against root, with quiet host evidence of its own. The
-// extra variables are added after the inherited ones, so they win.
+// compiledCommand builds one invocation of the built binary against root, with evidence of the scenario's described
+// host, the quiet one unless a step described another. The extra variables are added after the inherited ones, so they
+// win.
 func (driver *Driver) compiledCommand(
 	ctx context.Context, root string, extra []string, arguments ...string,
 ) (*exec.Cmd, error) {
@@ -59,7 +60,7 @@ func (driver *Driver) compiledCommand(
 		return nil, err
 	}
 	environment := append(os.Environ(), hippoRootEnvironment+"="+root)
-	environment, err = driver.quietHostEnvironment(append(environment, extra...))
+	environment, err = driver.describedEnvironment(driver.host, append(environment, extra...))
 	if err != nil {
 		return nil, err
 	}

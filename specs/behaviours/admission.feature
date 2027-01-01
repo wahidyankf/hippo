@@ -1,59 +1,57 @@
 Feature: Resource-aware admission
   Repository work adapts to the effective capacity exposed by macOS or Linux.
 
-  # Exemption(e2e): requires synthetic samples that cannot be injected through the compiled binary; alternative-proof: test:unit / Healthy consecutive samples admit work
-  @e2e-exempt
   Scenario: Healthy consecutive samples admit work
     Given three healthy host samples
     When development admission is assessed
     Then the work is admitted
 
-  # Exemption(e2e): requires synthetic samples that cannot be injected through the compiled binary; alternative-proof: test:unit / Stable macOS warning admits degraded work
-  @e2e-exempt
+  # Platform(e2e): darwin; degraded admission and compressor pressure need a macOS reading, and the Linux collector reports no compressor evidence; alternative-proof: test:unit / Stable macOS warning admits degraded work
+  @e2e-on-darwin
   Scenario: Stable macOS warning admits degraded work
     Given a full stable Darwin warning window with safe headroom
     When development admission is assessed
     Then ephemeral work is admitted with concurrency one
 
-  # Exemption(e2e): requires synthetic compressor counters that cannot be injected through the compiled binary; alternative-proof: test:unit / Growing pressure defers degraded work
-  @e2e-exempt
+  # Platform(e2e): darwin; degraded admission and compressor pressure need a macOS reading, and the Linux collector reports no compressor evidence; alternative-proof: test:unit / Growing pressure defers degraded work
+  @e2e-on-darwin
   Scenario: Growing pressure defers degraded work
     Given Darwin warning samples with excessive compressor growth
     When development admission is assessed
     Then degraded work is deferred
 
-  # Exemption(e2e): requires synthetic samples that cannot be injected through the compiled binary; alternative-proof: test:unit / Strict work never uses degraded admission
-  @e2e-exempt
+  # Platform(e2e): darwin; degraded admission and compressor pressure need a macOS reading, and the Linux collector reports no compressor evidence; alternative-proof: test:unit / Strict work never uses degraded admission
+  @e2e-on-darwin
   Scenario: Strict work never uses degraded admission
     Given stable Darwin warning samples for a transactional task
     When development admission is assessed
     Then degraded work is deferred
 
-  # Exemption(e2e): requires synthetic samples that cannot be injected through the compiled binary; alternative-proof: test:unit / A configured profile derived from balanced admits degraded work
-  @e2e-exempt
+  # Platform(e2e): darwin; degraded admission and compressor pressure need a macOS reading, and the Linux collector reports no compressor evidence; alternative-proof: test:unit / A configured profile derived from balanced admits degraded work
+  @e2e-on-darwin
   Scenario: A configured profile derived from balanced admits degraded work
     Given a configuration whose default profile extends balanced
     And a full stable Darwin warning window with safe headroom
     When the guard runs ephemeral work under that configuration
     Then the guard admits the child at concurrency one and says so
 
-  # Exemption(e2e): requires synthetic samples that cannot be injected through the compiled binary; alternative-proof: test:unit / A configured profile outside balanced's lineage never uses degraded admission
-  @e2e-exempt
+  # Platform(e2e): darwin; degraded admission and compressor pressure need a macOS reading, and the Linux collector reports no compressor evidence; alternative-proof: test:unit / A configured profile outside balanced's lineage never uses degraded admission
+  @e2e-on-darwin
   Scenario: A configured profile outside balanced's lineage never uses degraded admission
     Given a configuration whose default profile extends constrained
     And a full stable Darwin warning window with safe headroom
     When the guard runs ephemeral work under that configuration
     Then the guard defers the work naming hippo.limit.capacity-deferred
 
-  # Exemption(e2e): requires synthetic host capacity that cannot be injected through the compiled binary; alternative-proof: test:unit / Balanced work falls back on a small runner
-  @e2e-exempt
+  # Platform(e2e): linux; macOS offers a caller no input that sets physical memory, so only Linux kernel evidence presents this host; alternative-proof: test:unit / Balanced work falls back on a small runner
+  @e2e-on-linux
   Scenario: Balanced work falls back on a small runner
     Given a healthy 5 GiB runner without swap
     When development admission is assessed
     Then the constrained profile is selected
 
-  # Exemption(e2e): requires synthetic host capacity that cannot be injected through the compiled binary; alternative-proof: test:unit / The last-resort floor follows the minimal lineage
-  @e2e-exempt
+  # Platform(e2e): linux; macOS offers a caller no input that sets physical memory, so only Linux kernel evidence presents this host; alternative-proof: test:unit / The last-resort floor follows the minimal lineage
+  @e2e-on-linux
   Scenario Outline: The last-resort floor follows the minimal lineage
     Given a healthy 1 GiB machine without swap and <configuration>
     When development admission is assessed
@@ -66,22 +64,18 @@ Feature: Resource-aware admission
       | a default profile extending minimal, falling back to minimal | the minimal profile is selected with concurrency one    |
       | a profile extending constrained, no fallback                 | exit 125 names hippo.policy.replan-required             |
 
-  # Exemption(e2e): requires synthetic disk evidence that cannot be injected through the compiled binary; alternative-proof: test:unit / Exhausted storage requires cleanup
-  @e2e-exempt
   Scenario: Exhausted storage requires cleanup
     Given a host sample below the 256 MiB disk floor
     When development admission is assessed
     Then admission is storage blocked with exit 124 naming hippo.limit.storage-blocked
 
-  # Exemption(e2e): requires synthetic swap counters that cannot be injected through the compiled binary; alternative-proof: test:unit / Swap-out growth is normalized to the policy window
-  @e2e-exempt
   Scenario: Swap-out growth is normalized to the policy window
-    Given swap-outs grow by 128 MiB over 15 seconds
+    Given swap-outs grow by 160 MiB over 15 seconds
     When development pressure is assessed
     Then the state is warning because of swap pressure
 
-  # Exemption(e2e): a compiled binary reads the real host, so its samples, counters, and timing cannot be set to a chosen value; alternative-proof: test:unit / Swap headroom counts as memory while the host is within its allowance
-  @e2e-exempt
+  # Platform(e2e): linux; the swap allowance, memory PSI, and cgroup limits are Linux kernel evidence, which the macOS collector does not read; alternative-proof: test:unit / Swap headroom counts as memory while the host is within its allowance
+  @e2e-on-linux
   Scenario: Swap headroom counts as memory while the host is within its allowance
     Given a Linux host with 4 GiB of memory and 64 MiB of available memory
     And that host has 8 GiB of swap of which 1 GiB is in use
@@ -89,16 +83,16 @@ Feature: Resource-aware admission
     When development pressure is assessed
     Then the resource state is normal with reason "normal"
 
-  # Exemption(e2e): a compiled binary reads the real host, so its samples, counters, and timing cannot be set to a chosen value; alternative-proof: test:unit / Without swap counting the same host is critical on memory
-  @e2e-exempt
+  # Platform(e2e): linux; the swap allowance, memory PSI, and cgroup limits are Linux kernel evidence, which the macOS collector does not read; alternative-proof: test:unit / Without swap counting the same host is critical on memory
+  @e2e-on-linux
   Scenario: Without swap counting the same host is critical on memory
     Given a Linux host with 4 GiB of memory and 64 MiB of available memory
     And that host has 8 GiB of swap of which 1 GiB is in use
     When development pressure is assessed
     Then the resource state is critical with reason "memory-critical"
 
-  # Exemption(e2e): a compiled binary reads the real host, so its samples, counters, and timing cannot be set to a chosen value; alternative-proof: test:unit / Swap use beyond the allowance is reported without changing the state
-  @e2e-exempt
+  # Platform(e2e): linux; the swap allowance, memory PSI, and cgroup limits are Linux kernel evidence, which the macOS collector does not read; alternative-proof: test:unit / Swap use beyond the allowance is reported without changing the state
+  @e2e-on-linux
   Scenario: Swap use beyond the allowance is reported without changing the state
     Given a Linux host with 4 GiB of memory and 3 GiB of available memory
     And that host has 8 GiB of swap of which 5 GiB is in use
@@ -107,8 +101,8 @@ Feature: Resource-aware admission
     Then the resource state is normal with reason "normal"
     And the advisory "swap-over-allowance" is reported
 
-  # Exemption(e2e): a compiled binary reads the real host, so its samples, counters, and timing cannot be set to a chosen value; alternative-proof: test:unit / Critical memory pressure stays critical within the allowance
-  @e2e-exempt
+  # Platform(e2e): linux; the swap allowance, memory PSI, and cgroup limits are Linux kernel evidence, which the macOS collector does not read; alternative-proof: test:unit / Critical memory pressure stays critical within the allowance
+  @e2e-on-linux
   Scenario: Critical memory pressure stays critical within the allowance
     Given a Linux host with 4 GiB of memory and 3 GiB of available memory
     And that host has 8 GiB of swap of which 1 GiB is in use
@@ -132,8 +126,8 @@ Feature: Resource-aware admission
       | 1 GiB | normal  | normal     |
       | 5 GiB | warning | memory-psi |
 
-  # Exemption(e2e): a compiled binary reads the real host, so its samples, counters, and timing cannot be set to a chosen value; alternative-proof: test:unit / Swap-out growth is left to memory PSI while counting is on
-  @e2e-exempt
+  # Platform(e2e): linux; the swap allowance, memory PSI, and cgroup limits are Linux kernel evidence, which the macOS collector does not read; alternative-proof: test:unit / Swap-out growth is left to memory PSI while counting is on
+  @e2e-on-linux
   Scenario: Swap-out growth is left to memory PSI while counting is on
     Given a Linux host with 4 GiB of memory and 3 GiB of available memory
     And that host has 8 GiB of swap of which 1 GiB is in use
@@ -143,16 +137,16 @@ Feature: Resource-aware admission
     When development pressure is assessed
     Then the resource state is normal with reason "normal"
 
-  # Exemption(e2e): a compiled binary reads the real host, so its samples, counters, and timing cannot be set to a chosen value; alternative-proof: test:unit / A RAM-proportional warning fires below the percent threshold
-  @e2e-exempt
+  # Platform(e2e): linux; the swap allowance, memory PSI, and cgroup limits are Linux kernel evidence, which the macOS collector does not read; alternative-proof: test:unit / A RAM-proportional warning fires below the percent threshold
+  @e2e-on-linux
   Scenario: A RAM-proportional warning fires below the percent threshold
     Given a Linux host with 16 GiB of memory and 3 GiB of available memory
     And the warning memory threshold is 25 percent of memory
     When development pressure is assessed
     Then the resource state is warning with reason "memory-warning"
 
-  # Exemption(e2e): a compiled binary reads the real host, so its samples, counters, and timing cannot be set to a chosen value; alternative-proof: test:unit / A RAM-proportional warning honors its floor
-  @e2e-exempt
+  # Platform(e2e): linux; the swap allowance, memory PSI, and cgroup limits are Linux kernel evidence, which the macOS collector does not read; alternative-proof: test:unit / A RAM-proportional warning honors its floor
+  @e2e-on-linux
   Scenario Outline: A RAM-proportional warning honors its floor
     Given a Linux host with 16 GiB of memory and <available> of available memory
     And the warning memory threshold is 25 percent of memory
@@ -165,16 +159,16 @@ Feature: Resource-aware admission
       | 4 GiB     | warning | memory-warning |
       | 6 GiB     | normal  | normal         |
 
-  # Exemption(e2e): a compiled binary reads the real host, so its samples, counters, and timing cannot be set to a chosen value; alternative-proof: test:unit / A RAM-proportional critical fires above the fixed critical floor
-  @e2e-exempt
+  # Platform(e2e): linux; the swap allowance, memory PSI, and cgroup limits are Linux kernel evidence, which the macOS collector does not read; alternative-proof: test:unit / A RAM-proportional critical fires above the fixed critical floor
+  @e2e-on-linux
   Scenario: A RAM-proportional critical fires above the fixed critical floor
     Given a Linux host with 16 GiB of memory and 2 GiB of available memory
     And the critical memory threshold is 15 percent of memory
     When development pressure is assessed
     Then the resource state is critical with reason "memory-critical"
 
-  # Exemption(e2e): a compiled binary reads the real host, so its samples, counters, and timing cannot be set to a chosen value; alternative-proof: test:unit / Swap-out pressure within the swap multiple is waived
-  @e2e-exempt
+  # Platform(e2e): linux; the swap allowance, memory PSI, and cgroup limits are Linux kernel evidence, which the macOS collector does not read; alternative-proof: test:unit / Swap-out pressure within the swap multiple is waived
+  @e2e-on-linux
   Scenario Outline: Swap-out pressure within the swap multiple is waived
     Given a Linux host with 4 GiB of memory and 3 GiB of available memory
     And that host has 8 GiB of swap of which <used> is in use
@@ -189,8 +183,8 @@ Feature: Resource-aware admission
       | 4 GiB | 1        | normal  | normal       |
       | 5 GiB | 1        | warning | swap-warning |
 
-  # Exemption(e2e): a compiled binary reads the real host, so its samples, counters, and timing cannot be set to a chosen value; alternative-proof: test:unit / The swap multiple never waives critical memory pressure
-  @e2e-exempt
+  # Platform(e2e): linux; the swap allowance, memory PSI, and cgroup limits are Linux kernel evidence, which the macOS collector does not read; alternative-proof: test:unit / The swap multiple never waives critical memory pressure
+  @e2e-on-linux
   Scenario: The swap multiple never waives critical memory pressure
     Given a Linux host with 4 GiB of memory and 3 GiB of available memory
     And that host has 8 GiB of swap of which 1 GiB is in use
@@ -199,8 +193,8 @@ Feature: Resource-aware admission
     When development pressure is assessed
     Then the resource state is critical with reason "memory-psi"
 
-  # Exemption(e2e): a compiled binary reads the real host, so its samples, counters, and timing cannot be set to a chosen value; alternative-proof: test:unit / The swap multiple keeps the over-allowance advisory
-  @e2e-exempt
+  # Platform(e2e): linux; the swap allowance, memory PSI, and cgroup limits are Linux kernel evidence, which the macOS collector does not read; alternative-proof: test:unit / The swap multiple keeps the over-allowance advisory
+  @e2e-on-linux
   Scenario: The swap multiple keeps the over-allowance advisory
     Given a Linux host with 4 GiB of memory and 3 GiB of available memory
     And that host has 8 GiB of swap of which 5 GiB is in use
@@ -211,15 +205,13 @@ Feature: Resource-aware admission
     Then the resource state is normal with reason "normal"
     And the advisory "swap-over-allowance" is reported
 
-  # Exemption(e2e): requires synthetic compressor counters that cannot be injected through the compiled binary; alternative-proof: test:unit / Compressor growth requires both payload and growth
-  @e2e-exempt
+  # Platform(e2e): darwin; degraded admission and compressor pressure need a macOS reading, and the Linux collector reports no compressor evidence; alternative-proof: test:unit / Compressor growth requires both payload and growth
+  @e2e-on-darwin
   Scenario: Compressor growth requires both payload and growth
-    Given compressor payload is 12 GiB and grows 1 GiB over 15 seconds
+    Given compressor payload is 40 percent of physical memory and grows 4 percent of physical memory over 15 seconds
     When development pressure is assessed
     Then the state is warning because of compressor pressure
 
-  # Exemption(e2e): requires a synthetic capacity mismatch that cannot be injected through the compiled binary; alternative-proof: test:unit / A strict transaction does not silently downgrade
-  @e2e-exempt
   Scenario: A strict transaction does not silently downgrade
     Given a strict transactional task that does not fit its requested profile
     When development admission is assessed
@@ -280,8 +272,8 @@ Feature: Resource-aware admission
     When JSON status is requested with that configuration file
     Then it exits 125 naming hippo.config.unreadable
 
-  # Exemption(e2e): a compiled binary reads the real host, so its samples, counters, and timing cannot be set to a chosen value; alternative-proof: test:unit / Swap in use above the declared value is a warning
-  @e2e-exempt
+  # Platform(e2e): linux; the swap allowance, memory PSI, and cgroup limits are Linux kernel evidence, which the macOS collector does not read; alternative-proof: test:unit / Swap in use above the declared value is a warning
+  @e2e-on-linux
   Scenario: Swap in use above the declared value is a warning
     Given a Linux host with 7618 MiB of memory and 6 GiB of available memory
     And that host has 18431 MiB of swap of which 12289 MiB is in use
@@ -289,8 +281,8 @@ Feature: Resource-aware admission
     When development pressure is assessed
     Then the resource state is warning with reason "memory-swap"
 
-  # Exemption(e2e): a compiled binary reads the real host, so its samples, counters, and timing cannot be set to a chosen value; alternative-proof: test:unit / Swap in use exactly at the declared value is normal
-  @e2e-exempt
+  # Platform(e2e): linux; the swap allowance, memory PSI, and cgroup limits are Linux kernel evidence, which the macOS collector does not read; alternative-proof: test:unit / Swap in use exactly at the declared value is normal
+  @e2e-on-linux
   Scenario: Swap in use exactly at the declared value is normal
     Given a Linux host with 7618 MiB of memory and 6 GiB of available memory
     And that host has 18431 MiB of swap of which 12288 MiB is in use
@@ -298,8 +290,8 @@ Feature: Resource-aware admission
     When development pressure is assessed
     Then the resource state is normal with reason "normal"
 
-  # Exemption(e2e): a compiled binary reads the real host, so its samples, counters, and timing cannot be set to a chosen value; alternative-proof: test:unit / Without the key, deep swap is not a state
-  @e2e-exempt
+  # Platform(e2e): linux; the swap allowance, memory PSI, and cgroup limits are Linux kernel evidence, which the macOS collector does not read; alternative-proof: test:unit / Without the key, deep swap is not a state
+  @e2e-on-linux
   Scenario: Without the key, deep swap is not a state
     Given a Linux host with 7618 MiB of memory and 6 GiB of available memory
     And that host has 18431 MiB of swap of which 18000 MiB is in use

@@ -7,9 +7,11 @@ import (
 	"strings"
 )
 
-// report is the result of one check: the number of well-formed exemptions and every problem found.
+// report is the result of one check: the numbers of well-formed exemptions and platform bindings, and every problem
+// found.
 type report struct {
 	exemptions int
+	platforms  int
 	findings   []string
 }
 
@@ -32,11 +34,13 @@ type index struct {
 	byTitle  map[string][]scenario
 }
 
-// tally counts what the corpus declares per level, so the tags and the exemption lines can be compared.
+// tally counts what the corpus declares per level and per system, so the tags and their comment lines can be compared.
 type tally struct {
-	tags  map[string]int
-	lines map[string]int
-	used  map[string]bool
+	tags          map[string]int
+	lines         map[string]int
+	platformTags  map[string]int
+	platformLines map[string]int
+	used          map[string]bool
 }
 
 // check reads the behaviour corpus and the test files it names, and verifies every exemption against them.
@@ -50,14 +54,22 @@ func check(fsys fs.FS) (report, error) {
 		return report{}, err
 	}
 	idx := newIndex(tests, features)
-	counts := tally{tags: map[string]int{}, lines: map[string]int{}, used: map[string]bool{}}
+	counts := tally{
+		tags: map[string]int{}, lines: map[string]int{},
+		platformTags: map[string]int{}, platformLines: map[string]int{},
+		used: map[string]bool{},
+	}
 	var out report
 	for _, feature := range features {
 		valid, findings := idx.checkFeature(feature, counts)
 		out.exemptions += valid
 		out.findings = append(out.findings, findings...)
+		bound, findings := idx.checkPlatforms(feature, counts)
+		out.platforms += bound
+		out.findings = append(out.findings, findings...)
 	}
 	out.findings = append(out.findings, countFindings(counts)...)
+	out.findings = append(out.findings, platformCountFindings(counts)...)
 	if out.exemptions == 0 {
 		out.findings = append(out.findings, "no exemption found under the corpus; the check cannot pass on an empty corpus")
 	}

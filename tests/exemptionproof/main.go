@@ -1,5 +1,5 @@
-// Command exemptionproof checks that every behaviour exemption names a test that proves its rule at another level, and
-// that the e2e reasons and exemption tags stay in step with the features. It runs from the repository root.
+// Command exemptionproof checks that every behaviour exemption and platform binding names a test that proves its rule at
+// another level, and that the e2e reasons and their tags stay in step with the features. It runs from the repository root.
 package main
 
 import (
@@ -26,7 +26,8 @@ func run(fsys fs.FS, stdout, stderr io.Writer) int {
 		lines = append(lines, fmt.Sprintf("exemption proof: %d findings", len(result.findings)))
 		return emit(stderr, 1, lines...)
 	}
-	return emit(stdout, 0, fmt.Sprintf("exemption proof: %d exemptions, each with a resolvable alternative proof", result.exemptions))
+	return emit(stdout, 0, fmt.Sprintf("exemption proof: %d exemptions and %d platform bindings, each with a resolvable alternative proof",
+		result.exemptions, result.platforms))
 }
 
 // emit writes each line to w and returns code, or 2 when a line cannot be written.

@@ -9,12 +9,40 @@ import (
 // The end-to-end adapter skips every @e2e-exempt scenario, so a feature that holds one is
 // referenced scenario by scenario: a whole-file `*` would mark each exempt scenario stale (B06).
 // Each exempt scenario is covered by its exemption comment in the feature file instead.
+// A scenario bound to one system is referenced like any other: the leg of that system runs it.
 // @scenario specs/behaviours/admission.feature: Unreadable host evidence names its own reason
+// @scenario specs/behaviours/admission.feature: Healthy consecutive samples admit work
+// @scenario specs/behaviours/admission.feature: Stable macOS warning admits degraded work
+// @scenario specs/behaviours/admission.feature: Growing pressure defers degraded work
+// @scenario specs/behaviours/admission.feature: Strict work never uses degraded admission
+// @scenario specs/behaviours/admission.feature: A configured profile derived from balanced admits degraded work
+// @scenario specs/behaviours/admission.feature: A configured profile outside balanced's lineage never uses degraded admission
+// @scenario specs/behaviours/admission.feature: Balanced work falls back on a small runner
+// @scenario specs/behaviours/admission.feature: The last-resort floor follows the minimal lineage
+// @scenario specs/behaviours/admission.feature: Exhausted storage requires cleanup
+// @scenario specs/behaviours/admission.feature: Swap-out growth is normalized to the policy window
+// @scenario specs/behaviours/admission.feature: Swap headroom counts as memory while the host is within its allowance
+// @scenario specs/behaviours/admission.feature: Without swap counting the same host is critical on memory
+// @scenario specs/behaviours/admission.feature: Swap use beyond the allowance is reported without changing the state
+// @scenario specs/behaviours/admission.feature: Critical memory pressure stays critical within the allowance
+// @scenario specs/behaviours/admission.feature: Swap-out growth is left to memory PSI while counting is on
+// @scenario specs/behaviours/admission.feature: A RAM-proportional warning fires below the percent threshold
+// @scenario specs/behaviours/admission.feature: A RAM-proportional warning honors its floor
+// @scenario specs/behaviours/admission.feature: A RAM-proportional critical fires above the fixed critical floor
+// @scenario specs/behaviours/admission.feature: Swap-out pressure within the swap multiple is waived
+// @scenario specs/behaviours/admission.feature: The swap multiple never waives critical memory pressure
+// @scenario specs/behaviours/admission.feature: The swap multiple keeps the over-allowance advisory
+// @scenario specs/behaviours/admission.feature: Compressor growth requires both payload and growth
+// @scenario specs/behaviours/admission.feature: A strict transaction does not silently downgrade
+// @scenario specs/behaviours/admission.feature: Swap in use above the declared value is a warning
+// @scenario specs/behaviours/admission.feature: Swap in use exactly at the declared value is normal
+// @scenario specs/behaviours/admission.feature: Without the key, deep swap is not a state
 // @scenario specs/behaviours/admission.feature: A schema-2 file that names countSwap is refused at load
 // @scenario specs/behaviours/admission.feature: A memoryPolicy percent outside 0 to 100 or a negative floor is refused at load
 // @scenario specs/behaviours/admission.feature: A swapUsedMaxMultiple that is not positive is refused at load
 // @scenario specs/behaviours/admission.feature: A profile that weakens an immutable safety floor is refused at load
 // @scenario specs/behaviours/conformance.feature: A signal ends a conformance run with the signal status
+// @scenario specs/behaviours/portability.feature: *
 // @scenario specs/behaviours/evidence.feature: A refused evidence root stops a run before launch
 // @scenario specs/behaviours/evidence.feature: A refused coordination write stops a run before launch
 // @scenario specs/behaviours/evidence.feature: Status reports a coordination lock it cannot open as a refused write

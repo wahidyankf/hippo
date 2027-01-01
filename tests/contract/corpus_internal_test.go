@@ -60,7 +60,10 @@ func TestSuiteOptionsAtDiscoversCompleteExplicitRecursiveCorpus(t *testing.T) {
 	t.Parallel()
 
 	root := portableCorpusFixture(t, "the portable fixture reaches eleven")
-	options := SuiteOptionsAt(Adapter{Name: Unit}, root)
+	options, err := SuiteOptionsAt(Adapter{Name: Unit}, root, LinuxPlatform)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if !options.Strict || options.Tags != "" {
 		t.Fatalf("Unit corpus options loosen strictness or filter scenarios: strict=%t tags=%q", options.Strict, options.Tags)
 	}

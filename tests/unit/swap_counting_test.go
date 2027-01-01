@@ -393,6 +393,46 @@ func TestSwapCountingFieldsAreAdditive(t *testing.T) {
 	}
 }
 
+// TestSwapOutWindowWarnsExactlyAtThePolicyBoundary proves the DefaultPolicy swap-out warning level is inclusive: exactly
+// 128 MiB of swap-outs over the 15 second window warns, and one page less is normal. The samples are otherwise inert:
+// ample available memory, no PSI, no swap allowance or swap in use, and a flat compressor payload, so only the
+// swap-out window can move the state.
+func TestSwapOutWindowWarnsExactlyAtThePolicyBoundary(t *testing.T) {
+	t.Parallel()
+
+	const pageBytes = int64(16_384)
+	if window := policy.DefaultPolicy().TrendWindow; window != 15*time.Second {
+		t.Fatalf("default trend window = %v, want 15s", window)
+	}
+	boundaryPages := 128 * policy.MiB / pageBytes
+	cases := []struct {
+		name   string
+		pages  int64
+		state  policy.State
+		reason string
+	}{
+		{name: "exactly 128 MiB warns", pages: boundaryPages, state: policy.StateWarning, reason: "swap-warning"},
+		{name: "one page less is normal", pages: boundaryPages - 1, state: policy.StateNormal, reason: "normal"},
+	}
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			first := policySample(time.Unix(0, 0))
+			first.SwapOuts = new(int64(0))
+			second := policySample(time.Unix(15, 0))
+			second.SwapOuts = new(testCase.pages)
+			assessment := policy.ResourceAssessment([]policy.Sample{first, second}, policy.DefaultPolicy())
+			if want := float64(testCase.pages * pageBytes); assessment.SwapOutWindowBytes != want {
+				t.Fatalf("swap-out window = %v bytes, want %v", assessment.SwapOutWindowBytes, want)
+			}
+			if assessment.State != testCase.state || assessment.Reason != testCase.reason {
+				t.Fatalf("state %q reason %q, want %q %q", assessment.State, assessment.Reason, testCase.state, testCase.reason)
+			}
+		})
+	}
+}
+
 func marshalFields(t *testing.T, value any) map[string]any {
 	t.Helper()
 	encoded, err := json.Marshal(value)

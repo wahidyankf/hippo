@@ -172,6 +172,11 @@ type Driver struct {
 	compatibilityBodies []string
 	compatibilityWatch  []string
 	mode                string
+	host                describedHost
+	diskPath            string
+	countSwapOn         bool
+	childStarted        bool
+	childConcurrency    int
 	samples             []policy.Sample
 	assessment          policy.Assessment
 	admitted, accepted  bool
@@ -486,20 +491,38 @@ func (driver *Driver) strictDarwinWarning() {
 	driver.taskClass = "transactional"
 }
 
-func (driver *Driver) swapGrowth() {
+func (driver *Driver) swapGrowth(mebibytes string) error {
+	growth, err := strconv.ParseInt(mebibytes, 10, 64)
+	if err != nil {
+		return err
+	}
 	first := healthySample(time.Unix(0, 0))
 	second := healthySample(time.Unix(15, 0))
 	first.SwapOuts = new(int64(0))
-	second.SwapOuts = new(128 * policy.MiB / 16_384)
+	second.SwapOuts = new(growth * policy.MiB / 16_384)
 	driver.samples = []policy.Sample{first, second}
+
+	return nil
 }
 
-func (driver *Driver) compressorGrowth() {
+// compressorGrowth builds a 15-second window that ends at the stated payload share of physical memory, having grown by
+// the stated share.
+func (driver *Driver) compressorGrowth(payload, growth string) error {
+	payloadPercent, err := strconv.ParseInt(payload, 10, 64)
+	if err != nil {
+		return err
+	}
+	growthPercent, err := strconv.ParseInt(growth, 10, 64)
+	if err != nil {
+		return err
+	}
 	first := healthySample(time.Unix(0, 0))
 	second := healthySample(time.Unix(15, 0))
-	first.CompressorPayloadBytes = new(11 * policy.GiB)
-	second.CompressorPayloadBytes = new(12 * policy.GiB)
+	first.CompressorPayloadBytes = new(second.PhysicalMemoryBytes * (payloadPercent - growthPercent) / 100)
+	second.CompressorPayloadBytes = new(second.PhysicalMemoryBytes * payloadPercent / 100)
 	driver.samples = []policy.Sample{first, second}
+
+	return nil
 }
 
 func (driver *Driver) assessAdmission() {
@@ -3337,6 +3360,11 @@ func (driver *Driver) tinyMachine() {
 func (driver *Driver) tinyMachineUnder(configuration string) error {
 	driver.tinyMachine()
 
+	return driver.tinyMachineConfiguration(configuration)
+}
+
+// tinyMachineConfiguration writes the configuration the scenario's outline names for the tiny machine.
+func (driver *Driver) tinyMachineConfiguration(configuration string) error {
 	switch configuration {
 	case "no configuration":
 		return nil

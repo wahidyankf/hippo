@@ -3,11 +3,6 @@ package support
 import (
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
-	"runtime"
-	"strings"
-	"syscall"
 
 	"github.com/wahidyankf/hippo/internal/policy"
 	"github.com/wahidyankf/hippo/tests/contract"
@@ -48,23 +43,7 @@ var quietLinuxEvidence = map[string]string{ //nolint:gochecknoglobals // A fixed
 // them by name through PATH, so a caller that places these first on PATH
 // decides the host evidence a compiled run samples. Any query the collector
 // does not make passes through to the real tool.
-var quietHostProbes = map[string]string{ //nolint:gochecknoglobals // A fixed table that the steps only read.
-	"ps": `if [ "$*" = "-A -o %cpu=" ]; then echo 0.0; exit 0; fi
-exec /bin/ps "$@"`,
-	darwinMemoryPressureTool: `if [ "$*" = "-Q" ]; then echo "System-wide memory free percentage: 80%"; exit 0; fi
-exec /usr/bin/memory_pressure "$@"`,
-	darwinVMStatTool: `printf '%s\n' "Mach Virtual Memory Statistics: (page size of 16384 bytes)" \
-	"Pages stored in compressor: 0." "Pages occupied by compressor: 0." "Swapins: 0." "Swapouts: 0."`,
-	darwinSysctlTool: `if [ "$1" = "-n" ] && [ "$#" -eq 2 ]; then
-	case "$2" in
-	vm.swapusage) echo "total = 1024.00M  used = 0.00M  free = 1024.00M  (encrypted)"; exit 0 ;;
-	kern.memorystatus_vm_pressure_level) echo 1; exit 0 ;;
-	vm.compressor_available) echo 1; exit 0 ;;
-	vm.compressor_bytes_used) echo 0; exit 0 ;;
-	esac
-fi
-exec /usr/sbin/sysctl "$@"`,
-}
+var quietHostProbes = quietProbes() //nolint:gochecknoglobals // A fixed table that the steps only read.
 
 // quietHostEnvironment returns environment with quiet host probes first on
 // PATH, for a compiled run whose subject is not host admission. HIPPO defers
@@ -77,34 +56,7 @@ exec /usr/sbin/sysctl "$@"`,
 // through PATH, so a test build instead reads them beneath the evidence root
 // this publishes. Other platforms keep the environment unchanged.
 func (driver *Driver) quietHostEnvironment(environment []string) ([]string, error) {
-	if runtime.GOOS == linuxPlatform {
-		return driver.quietLinuxEnvironment(environment)
-	}
-	if runtime.GOOS != darwinPlatform {
-		return environment, nil
-	}
-	directory, err := driver.temporaryRoot()
-	if err != nil {
-		return nil, err
-	}
-	for name, body := range quietHostProbes {
-		if err = os.WriteFile(filepath.Join(directory, name), []byte("#!/bin/sh\n"+body+"\n"), 0o700); err != nil {
-			return nil, err
-		}
-	}
-
-	path := os.Getenv("PATH")
-	result := make([]string, 0, len(environment)+1)
-	for _, entry := range environment {
-		if value, found := strings.CutPrefix(entry, "PATH="); found {
-			path = value
-
-			continue
-		}
-		result = append(result, entry)
-	}
-
-	return append(result, "PATH="+directory+string(os.PathListSeparator)+path), nil
+	return driver.describedEnvironment(describedHost{}, environment)
 }
 
 // QuietHostEnvironment returns environment with fixed idle host evidence for a
@@ -133,73 +85,17 @@ func (driver *Driver) PrepareNativeAnnotationEnvironment(environment []string) (
 	return driver.quietHostEnvironment(environment)
 }
 
-// quietLinuxEnvironment publishes a quiet Linux evidence root and names it in
-// environment for a test build of HIPPO. The root lives until the scenario is
-// cleaned up.
-func (driver *Driver) quietLinuxEnvironment(environment []string) ([]string, error) {
-	root, err := driver.temporaryRoot()
-	if err != nil {
-		return nil, err
-	}
-	for name, body := range quietLinuxEvidence {
-		path := filepath.Join(root, name)
-		if err = os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-			return nil, err
-		}
-		if err = os.WriteFile(path, []byte(body), 0o600); err != nil {
-			return nil, err
-		}
-	}
-	stop, err := serveIdleCPU(filepath.Join(root, "proc", "stat"))
-	if err != nil {
-		return nil, err
-	}
-	driver.stops = append(driver.stops, stop)
-
-	return append(environment, linuxEvidenceRootEnvironment+"="+root), nil
-}
-
 // serveIdleCPU publishes path as a FIFO that answers each read with CPU
 // counters in which only idle time has advanced, so every sample after the
-// first reports an idle CPU. It is synchronised on the reads themselves: the
-// counters advance once per read, however slowly the host schedules either
-// side, so no rewrite interval can leave two samples reading the same counters.
-// The returned stop ends the server; the reader must be gone by then.
+// first reports an idle CPU: the counters advance once per read, however slowly
+// the host schedules either side, so no rewrite interval can leave two samples
+// reading the same counters.
 func serveIdleCPU(path string) (func(), error) {
-	if err := syscall.Mkfifo(path, 0o600); err != nil {
-		return nil, err
-	}
-	stopping := make(chan struct{})
-	finished := make(chan struct{})
-	go func() {
-		defer close(finished)
-		for idle := uint64(1_000); ; idle += 100 {
-			// Opening the write side blocks until a reader opens the FIFO.
-			writer, err := os.OpenFile(path, os.O_WRONLY, 0)
-			if err != nil {
-				return
-			}
-			select {
-			case <-stopping:
-				_ = writer.Close() //nolint:errcheck // The fake closes its own pipe ends; a close failure does not change what the test observes.
+	idle := uint64(900)
 
-				return
-			default:
-			}
-			_, _ = fmt.Fprintf(writer, "cpu  0 0 0 %d 0 0 0 0 0 0\n", idle) //nolint:errcheck // The fake serves one idle sample per open; a reader that went away just ends this round.
-			_ = writer.Close()                                              //nolint:errcheck // The fake closes its own pipe ends; a close failure does not change what the test observes.
-		}
-	}()
+	return serveFIFO(path, func() string {
+		idle += 100
 
-	return func() {
-		close(stopping)
-		// A server blocked opening the write side waits for a reader. This one
-		// releases it without blocking, and stays open until the server has
-		// seen the stop, so the server cannot block again.
-		release, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
-		<-finished
-		if err == nil {
-			_ = release.Close() //nolint:errcheck // The test is done with this descriptor; closing it cannot change what was already checked.
-		}
-	}, nil
+		return fmt.Sprintf("cpu  0 0 0 %d 0 0 0 0 0 0\n", idle)
+	})
 }

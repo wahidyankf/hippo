@@ -11,7 +11,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cucumber/godog"
 	messages "github.com/cucumber/messages/go/v34"
 )
 
@@ -58,10 +57,12 @@ type StepBinding struct {
 	Handler any
 }
 
-// Adapter describes one behavior layer and its exemption tag.
+// Adapter describes one behavior layer, its exemption tag, and, for a level more than one system runs, the prefix of the
+// tags that bind a scenario to one of them.
 type Adapter struct {
-	Name         string
-	ExemptionTag string
+	Name              string
+	ExemptionTag      string
+	PlatformTagPrefix string
 }
 
 // Exemption documents the boundary and reason that prevent one scenario from
@@ -89,18 +90,6 @@ var ApprovedExemptions = map[string][]Exemption{ //nolint:gochecknoglobals // A 
 	Unit:        {},
 	Integration: {},
 	E2E: {
-		{Scenario: "Healthy consecutive samples admit work", Boundary: hostEvidenceBoundary, Reason: syntheticHostPressureReason},
-		{Scenario: "Stable macOS warning admits degraded work", Boundary: hostEvidenceBoundary, Reason: syntheticHostPressureReason},
-		{Scenario: "Growing pressure defers degraded work", Boundary: hostEvidenceBoundary, Reason: "requires synthetic compressor counters that cannot be injected through the compiled binary"},
-		{Scenario: "Strict work never uses degraded admission", Boundary: hostEvidenceBoundary, Reason: syntheticHostPressureReason},
-		{Scenario: "A configured profile derived from balanced admits degraded work", Boundary: hostEvidenceBoundary, Reason: syntheticHostPressureReason},
-		{Scenario: "A configured profile outside balanced's lineage never uses degraded admission", Boundary: hostEvidenceBoundary, Reason: syntheticHostPressureReason},
-		{Scenario: "Balanced work falls back on a small runner", Boundary: hostEvidenceBoundary, Reason: "requires synthetic host capacity that cannot be injected through the compiled binary"},
-		{Scenario: "The last-resort floor follows the minimal lineage", Boundary: hostEvidenceBoundary, Reason: "requires synthetic host capacity that cannot be injected through the compiled binary"},
-		{Scenario: "Exhausted storage requires cleanup", Boundary: hostEvidenceBoundary, Reason: "requires synthetic disk evidence that cannot be injected through the compiled binary"},
-		{Scenario: "Swap-out growth is normalized to the policy window", Boundary: hostEvidenceBoundary, Reason: "requires synthetic swap counters that cannot be injected through the compiled binary"},
-		{Scenario: "Compressor growth requires both payload and growth", Boundary: hostEvidenceBoundary, Reason: "requires synthetic compressor counters that cannot be injected through the compiled binary"},
-		{Scenario: "A strict transaction does not silently downgrade", Boundary: "task capacity", Reason: "requires a synthetic capacity mismatch that cannot be injected through the compiled binary"},
 		{Scenario: "Automatic reservations divide capacity by profile owner shares", Boundary: reservationCapacityBoundary, Reason: "requires deterministic synthetic CPU and memory capacity unavailable through the compiled binary"},
 		{Scenario: "Automatic owner shares follow the profile lineage", Boundary: reservationCapacityBoundary, Reason: "requires deterministic synthetic CPU and memory capacity, and the binary always plans with the configuration's filled share map"},
 		{Scenario: "Automatic shares at maximum CPU and memory keep their exact four-share and two-share ceilings", Boundary: reservationCapacityBoundary, Reason: reasonHostCPUCount},
@@ -152,29 +141,7 @@ var ApprovedExemptions = map[string][]Exemption{ //nolint:gochecknoglobals // A 
 		{Scenario: "Four manifest consumers preserve their checkout state", Boundary: consumerHarnessBoundary, Reason: "repository-owned manifest orchestration is outside the compiled HIPPO binary"},
 		{Scenario: "Checkout aliases cannot name one consumer twice", Boundary: consumerHarnessBoundary, Reason: reasonConsumerHarness},
 		{Scenario: "Every checkout is reconciled after any command failure", Boundary: consumerHarnessBoundary, Reason: "requires intentionally mutating temporary checkouts across failing manifest phases"},
-		{Scenario: "Linux cgroup memory limits host capacity", Boundary: hostEvidenceBoundary, Reason: reasonHostEvidence},
-		{Scenario: "Linux reclaimable file cache stays available", Boundary: hostEvidenceBoundary, Reason: reasonHostEvidence},
-		{Scenario: "Linux without swap remains usable", Boundary: hostEvidenceBoundary, Reason: reasonHostEvidence},
-		{Scenario: "Linux PSI detects active memory contention", Boundary: hostEvidenceBoundary, Reason: reasonHostEvidence},
-		{Scenario: "Linux swap counts toward the allowance when counting is on", Boundary: hostEvidenceBoundary, Reason: reasonHostEvidence},
-		{Scenario: "The swap allowance is the smaller of memory and swap, rounded up to whole GiB", Boundary: hostEvidenceBoundary, Reason: reasonHostEvidence},
-		{Scenario: "A host that cannot count swap has no swap allowance", Boundary: hostEvidenceBoundary, Reason: reasonHostEvidence},
-		{Scenario: "Swap is not counted when the setting is off", Boundary: hostEvidenceBoundary, Reason: reasonHostEvidence},
-		{Scenario: "Swap headroom counts as memory while the host is within its allowance", Boundary: hostEvidenceBoundary, Reason: reasonHostEvidence},
-		{Scenario: "Without swap counting the same host is critical on memory", Boundary: hostEvidenceBoundary, Reason: reasonHostEvidence},
-		{Scenario: "Swap use beyond the allowance is reported without changing the state", Boundary: hostEvidenceBoundary, Reason: reasonHostEvidence},
-		{Scenario: "Critical memory pressure stays critical within the allowance", Boundary: hostEvidenceBoundary, Reason: reasonHostEvidence},
 		{Scenario: "The memory PSI warning band counts only beyond the swap allowance", Boundary: hostEvidenceBoundary, Reason: reasonHostEvidence},
-		{Scenario: "Swap-out growth is left to memory PSI while counting is on", Boundary: hostEvidenceBoundary, Reason: reasonHostEvidence},
-		{Scenario: "A RAM-proportional warning fires below the percent threshold", Boundary: hostEvidenceBoundary, Reason: reasonHostEvidence},
-		{Scenario: "A RAM-proportional warning honors its floor", Boundary: hostEvidenceBoundary, Reason: reasonHostEvidence},
-		{Scenario: "A RAM-proportional critical fires above the fixed critical floor", Boundary: hostEvidenceBoundary, Reason: reasonHostEvidence},
-		{Scenario: "Swap-out pressure within the swap multiple is waived", Boundary: hostEvidenceBoundary, Reason: reasonHostEvidence},
-		{Scenario: "The swap multiple never waives critical memory pressure", Boundary: hostEvidenceBoundary, Reason: reasonHostEvidence},
-		{Scenario: "The swap multiple keeps the over-allowance advisory", Boundary: hostEvidenceBoundary, Reason: reasonHostEvidence},
-		{Scenario: "Swap in use above the declared value is a warning", Boundary: hostEvidenceBoundary, Reason: reasonHostEvidence},
-		{Scenario: "Swap in use exactly at the declared value is normal", Boundary: hostEvidenceBoundary, Reason: reasonHostEvidence},
-		{Scenario: "Without the key, deep swap is not a state", Boundary: hostEvidenceBoundary, Reason: reasonHostEvidence},
 		{Scenario: "A live heavy lease defers a second owner", Boundary: leaseOwnershipBoundary, Reason: liveLeaseExemption},
 		{Scenario: "Critical pressure sheds eligible work", Boundary: processControlBoundary, Reason: "requires synthetic critical pressure while controlling the child process lifecycle"},
 		{Scenario: "Warning that outlasts the class grace sheds eligible work", Boundary: processControlBoundary, Reason: "requires synthetic lasting warning and a shortened warning grace while controlling the child process lifecycle"},
@@ -273,6 +240,7 @@ var ApprovedExemptions = map[string][]Exemption{ //nolint:gochecknoglobals // A 
 
 // Scenario is the compliance view of one compiled Gherkin scenario.
 type Scenario struct {
+	URI   string
 	Name  string
 	Steps []string
 	Tags  []string
@@ -290,7 +258,7 @@ func Adapters() []Adapter {
 	return []Adapter{
 		{Name: Unit},
 		{Name: Integration, ExemptionTag: "@integration-exempt"},
-		{Name: E2E, ExemptionTag: "@e2e-exempt"},
+		{Name: E2E, ExemptionTag: "@e2e-exempt", PlatformTagPrefix: "@e2e-on-"},
 	}
 }
 
@@ -303,11 +271,6 @@ func AdapterByName(name string) (Adapter, error) {
 	}
 
 	return Adapter{}, fmt.Errorf("unknown behavior adapter %q", name)
-}
-
-// SuiteOptions returns strict Godog options shared by compliance and execution.
-func SuiteOptions(adapter Adapter) *godog.Options {
-	return SuiteOptionsAt(adapter, FeaturePath)
 }
 
 // Run executes the canonical corpus through one strict adapter.
@@ -464,6 +427,7 @@ type corpusInspection struct {
 	steps           []string
 	structuralError []error
 	astScenarios    int
+	platforms       platformCorpus
 }
 
 func countDiskFeaturesAt(featurePath string) (int, error) {
@@ -527,7 +491,7 @@ func (inspection *corpusInspection) inspectRule(rule *messages.Rule) {
 
 func (inspection *corpusInspection) inspectPickles(pickles []*messages.Pickle) {
 	for _, pickle := range pickles {
-		scenario := Scenario{Name: pickle.Name}
+		scenario := Scenario{URI: pickle.Uri, Name: pickle.Name}
 
 		for _, step := range pickle.Steps {
 			scenario.Steps = append(scenario.Steps, step.Text)

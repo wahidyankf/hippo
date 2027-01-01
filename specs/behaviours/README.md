@@ -10,6 +10,21 @@ Each exemption also names an alternative proof, a `test:unit` or `test:integrati
 scenario that a test file of that level binds. `tests/exemptionproof` checks every reference, and the pull-request gate
 runs it.
 
+A scenario that only one system can present is bound to it with `@e2e-on-linux` or `@e2e-on-darwin`. That is not an
+exemption. The two legs of the `main` workflow are the end-to-end level together, and each runs the scenarios bound to
+its system and every unbound one. The tag stands under a comment that names the system, the reason the other system
+cannot present the scenario's host, and an alternative proof:
+
+```gherkin
+# Platform(e2e): linux; <reason>; alternative-proof: test:unit / <name>
+@e2e-on-linux
+```
+
+Tag, comment, and the contract's exact inventory must agree on every host. A scenario takes at most one platform tag,
+never beside `@e2e-exempt`, and no `Feature`, `Rule`, or `Examples` block takes one. `tests/exemptionproof` resolves the
+proof and requires a verdict for the reason, and a run fails on a system that has no leg, or when the scenarios it
+executed differ from its selection.
+
 ## Directory Map
 
 - [`admission.feature`](admission.feature) specifies admission and resource classification.

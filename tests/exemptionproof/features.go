@@ -2,6 +2,8 @@ package main
 
 import (
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 )
 
@@ -27,28 +29,66 @@ type exemption struct {
 }
 
 type parsedFeature struct {
-	scenarios  []scenario
-	exemptions []exemption
-	exemptTags map[string]int
+	scenarios    []scenario
+	exemptions   []exemption
+	exemptTags   map[string]int
+	platforms    []platformLine
+	platformTags map[string]int
+	// misplaced are the findings for platform tags that are unknown or sit on more than one scenario.
+	misplaced []string
 }
 
-// parseFeature reads the scenarios, exemption comments, and exemption tags of one feature file.
+// addTags keeps the tags of one line until the keyword they belong to, and counts the exemption and platform ones.
+func (parsed *parsedFeature) addTags(file string, number int, line string, pending map[string]bool) {
+	for tag := range strings.FieldsSeq(line) {
+		pending[tag] = true
+		if level, ok := exemptTagLevel(tag); ok {
+			parsed.exemptTags[level]++
+		}
+		if system, ok := platformTagSystem(tag); ok {
+			parsed.platformTags[system]++
+		} else if platformTag.MatchString(tag) {
+			parsed.misplaced = append(parsed.misplaced, fmt.Sprintf("%s:%d: unknown platform tag %s", file, number, tag))
+		}
+	}
+}
+
+// refusePlatformTags rejects the platform tags held for a keyword that is not one scenario.
+func (parsed *parsedFeature) refusePlatformTags(file string, number int, place string, pending map[string]bool) {
+	for _, tag := range slices.Sorted(maps.Keys(pending)) {
+		if platformTag.MatchString(tag) {
+			parsed.misplaced = append(parsed.misplaced,
+				fmt.Sprintf("%s:%d: %s: a platform tag belongs on one scenario, not on %s", file, number, tag, place))
+		}
+	}
+}
+
+// groupKeyword names the keyword of a line that takes tags for more than one scenario, and reports false otherwise.
+func groupKeyword(line string) (string, bool) {
+	for prefix, place := range map[string]string{"Feature:": "a Feature", "Rule:": "a Rule", "Examples:": "Examples"} {
+		if strings.HasPrefix(line, prefix) {
+			return place, true
+		}
+	}
+	return "", false
+}
+
+// parseFeature reads the scenarios, the exemption and platform comments, and their tags from one feature file.
 func parseFeature(file, text string) parsedFeature {
-	parsed := parsedFeature{exemptTags: map[string]int{}}
+	parsed := parsedFeature{exemptTags: map[string]int{}, platformTags: map[string]int{}}
 	pending := map[string]bool{}
 	for index, raw := range strings.Split(text, "\n") {
 		line := strings.TrimSpace(raw)
+		place, group := groupKeyword(line)
 		switch {
 		case strings.HasPrefix(line, exemptionPrefix):
 			parsed.exemptions = append(parsed.exemptions, parseExemption(file, index+1, line))
+		case strings.HasPrefix(line, platformPrefix):
+			parsed.platforms = append(parsed.platforms, parsePlatform(file, index+1, line))
 		case strings.HasPrefix(line, "@"):
-			for tag := range strings.FieldsSeq(line) {
-				pending[tag] = true
-				if level, ok := exemptTagLevel(tag); ok {
-					parsed.exemptTags[level]++
-				}
-			}
-		case strings.HasPrefix(line, "Feature:"):
+			parsed.addTags(file, index+1, line, pending)
+		case group:
+			parsed.refusePlatformTags(file, index+1, place, pending)
 			pending = map[string]bool{}
 		case strings.HasPrefix(line, "Scenario:"), strings.HasPrefix(line, "Scenario Outline:"):
 			_, title, _ := strings.Cut(line, ":")
