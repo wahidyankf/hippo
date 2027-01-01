@@ -38,8 +38,14 @@ type procKey struct {
 type launcherSupervision struct {
 	// subreaper marks the launcher as the adopter of orphaned descendants. Nil where the platform has none.
 	subreaper func() error
-	// oomScorePath names the oom_score_adj file raised before the payload starts. Empty skips it.
-	oomScorePath string
+	// oomScoreRoot is the proc-style root whose <pid>/oom_score_adj is raised after the payload starts. Empty skips it.
+	oomScoreRoot string
+	// probe checks, before the payload starts, that the kernel can signal through pidfds. Nil skips the check.
+	probe func() error
+	// reap collects one exited child without blocking, as wait4(-1, WNOHANG) does. It reports ECHILD when none is left.
+	reap func() (int, syscall.WaitStatus, error)
+	// wake is signalled on a child exit or a stop, so a sleeping supervisor returns early.
+	wake chan struct{}
 	// tree turns on descendant supervision: the sweep, forced-stop retirement, and the detached count.
 	tree     bool
 	procRoot string
@@ -57,6 +63,7 @@ type stopRecord struct {
 	mutex  sync.Mutex
 	marked bool
 	at     time.Time
+	wake   chan struct{}
 }
 
 func (record *stopRecord) mark(at time.Time) {
@@ -64,6 +71,7 @@ func (record *stopRecord) mark(at time.Time) {
 	defer record.mutex.Unlock()
 	if !record.marked {
 		record.marked, record.at = true, at
+		wakeSupervisor(record.wake)
 	}
 }
 
@@ -182,7 +190,7 @@ func sweepDescendants(sup launcherSupervision) ([]procInfo, error) {
 		}
 		info, parseError := parseProcInfo(pid, string(data))
 		if parseError != nil {
-			return nil, parseError
+			continue // The record is unreadable; a live process is seen again by the next sweep.
 		}
 		children[info.ppid] = append(children[info.ppid], info)
 	}
@@ -211,79 +219,18 @@ func deliverToDescendant(sup launcherSupervision, target procInfo, members []pro
 		if fresh.ppid == sup.self {
 			return true
 		}
+		parent, err := readProcInfo(sup.procRoot, fresh.ppid)
+		if err != nil {
+			return false
+		}
 
-		return slices.ContainsFunc(members, func(member procInfo) bool { return member.pid == fresh.ppid })
+		// A parent is the same process only if its start time matches the one the sweep recorded, not merely its pid.
+		return slices.ContainsFunc(members, func(member procInfo) bool {
+			return member.pid == parent.pid && member.start == parent.start
+		})
 	}
 
 	return sup.pin(target.pid, holds, sig)
-}
-
-// retireDescendants ends every process that descends from the launcher, group members and detached ones alike. Each
-// survivor gets SIGTERM first, then SIGKILL once the grace measured from the stop instant has passed. It returns when no
-// descendant is left, and it reaps the exited children as it goes.
-func retireDescendants(sup launcherSupervision, from time.Time) error {
-	deadline := from.Add(sup.grace)
-	terminated := map[procKey]bool{}
-	for {
-		found, err := sweepDescendants(sup)
-		if err != nil {
-			return err
-		}
-		live := 0
-		for _, process := range found {
-			if process.zombie {
-				continue
-			}
-			live++
-			key := procKey{pid: process.pid, start: process.start}
-			signal := syscall.SIGTERM
-			if terminated[key] {
-				if sup.now().Before(deadline) {
-					continue
-				}
-				signal = syscall.SIGKILL
-			}
-			if err = deliverToDescendant(sup, process, found, signal); err != nil {
-				return err
-			}
-			terminated[key] = true
-		}
-		if live == 0 {
-			return nil
-		}
-		sup.sleep(lifetimeGroupPollInterval)
-	}
-}
-
-// detachedDescendants lists the live descendants that are outside the payload's process group.
-func detachedDescendants(sup launcherSupervision, group int) ([]procInfo, error) {
-	found, err := sweepDescendants(sup)
-	if err != nil {
-		return nil, err
-	}
-	var detached []procInfo
-	for _, process := range found {
-		if !process.zombie && process.pgrp != group {
-			detached = append(detached, process)
-		}
-	}
-
-	return detached, nil
-}
-
-// waitForGroupQuiet waits until no live member of the payload group remains. It sends no signal: a clean exit leaves
-// its group members to finish. Exited members are left for init to reap, so the launcher's own child usage is unchanged.
-func waitForGroupQuiet(sup launcherSupervision, group int) error {
-	for {
-		found, err := sweepDescendants(sup)
-		if err != nil {
-			return err
-		}
-		if !slices.ContainsFunc(found, func(process procInfo) bool { return !process.zombie && process.pgrp == group }) {
-			return nil
-		}
-		sup.sleep(lifetimeGroupPollInterval)
-	}
 }
 
 // outlivedWarning is the single line a clean exit writes when detached descendants keep running.
@@ -293,29 +240,6 @@ func outlivedWarning(count int) string {
 	}
 
 	return fmt.Sprintf("%d processes descending from the command outlived it and were left running", count)
-}
-
-// retireAfterPayload decides what the launcher does once its payload has been reaped. A forced stop, or a payload
-// that failed, retires every descendant. A clean exit leaves detached descendants running and warns once about them.
-func retireAfterPayload(sup launcherSupervision, group int, stop *stopRecord, waitError error) error {
-	if !sup.tree {
-		return waitForProcessGroupRetirement(group)
-	}
-	if stop.requested() || waitStatusCode(waitError) != 0 {
-		return retireDescendants(sup, stop.instant(sup.now()))
-	}
-	if err := waitForGroupQuiet(sup, group); err != nil {
-		return err
-	}
-	detached, err := detachedDescendants(sup, group)
-	if err != nil {
-		return err
-	}
-	if len(detached) > 0 {
-		warnf(sup.warn, "%s", outlivedWarning(len(detached)))
-	}
-
-	return nil
 }
 
 // launcherGrace reads the termination grace the guard passed to its launcher. A missing value means the policy

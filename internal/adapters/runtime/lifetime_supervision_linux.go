@@ -15,19 +15,51 @@ import (
 // launcherSupervisesDescendants is true where the launcher adopts orphans and retires them.
 const launcherSupervisesDescendants = true
 
-// productionSupervision is the Linux launcher: a child subreaper, the proc tree, and pinned signals.
+// productionSupervision is the Linux launcher: a child subreaper, the proc tree, pinned signals, and a pidfd probe.
 func productionSupervision() launcherSupervision {
+	wake := make(chan struct{}, 1)
+
 	return launcherSupervision{
 		subreaper:    setChildSubreaper,
-		oomScorePath: "/proc/self/oom_score_adj",
+		probe:        probePidfd,
+		oomScoreRoot: "/proc",
 		tree:         true,
 		procRoot:     "/proc",
 		self:         os.Getpid(),
 		pin:          pinnedSignal,
+		reap:         reapChild,
+		wake:         wake,
 		now:          time.Now,
-		sleep:        time.Sleep,
+		sleep:        func(duration time.Duration) { pauseOrWake(wake, duration) },
 		warn:         os.Stderr,
 	}
+}
+
+// reapChild collects one exited child without blocking (wait4(2) with WNOHANG).
+func reapChild() (int, syscall.WaitStatus, error) {
+	var status syscall.WaitStatus
+	pid, err := syscall.Wait4(-1, &status, syscall.WNOHANG, nil)
+
+	return pid, status, err //nolint:wrapcheck // The caller matches the errno itself (ECHILD, EINTR).
+}
+
+// probePidfd checks that this kernel opens a pidfd and signals through one, before the payload starts.
+func probePidfd() error {
+	return probePidfdOf(os.Getpid())
+}
+
+// probePidfdOf runs the probe against a named process, so a test can name one the kernel refuses.
+func probePidfdOf(pid int) error {
+	pidfd, err := unix.PidfdOpen(pid, 0)
+	if err != nil {
+		return fmt.Errorf("open a pidfd: %w", err)
+	}
+	defer func() { _ = unix.Close(pidfd) }() //nolint:errcheck // Closing the probe's pidfd only releases the descriptor.
+	if err = unix.PidfdSendSignal(pidfd, 0, nil, 0); err != nil {
+		return fmt.Errorf("signal through a pidfd: %w", err)
+	}
+
+	return nil
 }
 
 // setChildSubreaper makes orphaned descendants reparent to this process (prctl(2), PR_SET_CHILD_SUBREAPER).

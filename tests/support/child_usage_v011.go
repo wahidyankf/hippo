@@ -88,7 +88,7 @@ func (driver *Driver) childUsageBindings() []contract.StepBinding {
 		step(`^the history row records at least 0\.8 seconds of child CPU and at least 1 second of child wall time$`, driver.requirePassedRowUsage),
 		step(`^the history row records at least 0\.8 seconds of child CPU$`, driver.requireWaitedRowUsage),
 		step(`^the history row outcome reads task-failed and records at least 0\.8 seconds of child CPU$`, driver.requireFailedRowUsage),
-		step(`^the history row reads pressure-shed and records less than 0\.5 seconds of child CPU$`, driver.requireShedRowLowerBound),
+		step(`^the history row reads pressure-shed and records at least 0\.5 seconds of child CPU$`, driver.requireShedRowReapedUsage),
 		step(`^the history row still records at least 0\.8 seconds of child CPU and at least 1 second of child wall time$`, driver.requireCompactedRowUsage),
 		step(`^the history row reads passed and carries no child usage fields$`, driver.requirePredatingRowWithoutUsage),
 		step(`^the history row carries no command, argument, working directory, or path$`, driver.requireUsageRowPrivacy),
@@ -307,16 +307,16 @@ func (driver *Driver) requireFailedRowUsage() error {
 	return requireChildUsage(row, "task-failed", 0)
 }
 
-// requireShedRowLowerBound checks that a shed run recorded its usage, and that
-// the unreaped helper's CPU is missing from it: the value stays below what the
-// helper burned before the shed.
-func (driver *Driver) requireShedRowLowerBound() error {
+// requireShedRowReapedUsage checks that a shed run recorded the CPU of the
+// descendants it reaped: the launcher reaps the shed helper before the run
+// ends, so the helper's burn reaches the row.
+func (driver *Driver) requireShedRowReapedUsage() error {
 	row, err := driver.childUsageRowFor("")
 	if err != nil {
 		return err
 	}
-	if row.Outcome != "pressure-shed" || row.CPU == nil || *row.CPU >= 0.5 {
-		return fmt.Errorf("shed history row %+v, want pressure-shed with less than 0.5 seconds of child CPU", row)
+	if row.Outcome != "pressure-shed" || row.CPU == nil || *row.CPU < 0.5 {
+		return fmt.Errorf("shed history row %+v, want pressure-shed with at least 0.5 seconds of child CPU", row)
 	}
 
 	return nil

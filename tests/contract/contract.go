@@ -245,7 +245,7 @@ var ApprovedExemptions = map[string][]Exemption{ //nolint:gochecknoglobals // A 
 		{Scenario: "Stable warning spares an ephemeral child of the balanced lineage", Boundary: processControlBoundary, Reason: "requires a synthetic stable warning while controlling the child process lifecycle"},
 		{Scenario: "Unsafe pressure still sheds a balanced ephemeral child admitted under normal pressure", Boundary: processControlBoundary, Reason: "requires synthetic warning growth, critical pressure, and disk evidence while controlling the child process lifecycle"},
 		{Scenario: "Stable warning still sheds work outside the exemption", Boundary: processControlBoundary, Reason: "requires a synthetic stable warning while controlling the child process lifecycle"},
-		{Scenario: "A shed run records only a lower bound of its child usage", Boundary: processControlBoundary, Reason: "requires synthetic critical pressure and an unreaped grandchild that the compiled binary cannot inject"},
+		{Scenario: "A shed run records the child usage of the descendants it reaped", Boundary: processControlBoundary, Reason: "requires synthetic critical pressure that the compiled binary cannot inject"},
 		{Scenario: "Active evidence keeps only the newest raw chunks", Boundary: evidenceFilesystemBoundary, Reason: reasonEvidenceFiles},
 		{Scenario: "A lifetime summary counts every recorded sample after the raw chunks rotate", Boundary: evidenceFilesystemBoundary, Reason: reasonEvidenceFiles},
 		{Scenario: "A shared root admits at most twenty live evidence streams", Boundary: evidenceFilesystemBoundary, Reason: reasonEvidenceFiles},

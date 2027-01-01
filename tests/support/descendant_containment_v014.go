@@ -18,7 +18,7 @@ import (
 )
 
 // containmentBindings binds the scenarios that prove no process descending from a guarded child outlives the run it
-// was part of, and that a launcher raises a negative oom_score_adj before its payload starts.
+// was part of, and that a launcher raises the payload's negative oom_score_adj after it starts.
 func (driver *Driver) containmentBindings() []contract.StepBinding {
 	prepare, assert := driver.prepareV04Scenario, driver.assertV04Scenario
 

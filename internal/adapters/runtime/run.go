@@ -134,14 +134,20 @@ func waitStatusCode(err error) int {
 
 	if exitError, ok := errors.AsType[*exec.ExitError](err); ok {
 		if waitStatus, ok := exitError.Sys().(syscall.WaitStatus); ok {
-			if waitStatus.Signaled() {
-				return status.SignalStatusBase + int(waitStatus.Signal())
-			}
-			return waitStatus.ExitStatus()
+			return statusCode(waitStatus)
 		}
 	}
 
 	return 1
+}
+
+// statusCode is the exit code a run reports for a payload's wait status: its code, or the signal base plus its signal.
+func statusCode(waitStatus syscall.WaitStatus) int {
+	if waitStatus.Signaled() {
+		return status.SignalStatusBase + int(waitStatus.Signal())
+	}
+
+	return waitStatus.ExitStatus()
 }
 
 func signalGroup(port system.System, processGroup int, signal syscall.Signal) error {

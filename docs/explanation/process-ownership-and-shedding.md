@@ -77,21 +77,33 @@ A payload can start processes that leave its process group: a `setsid` call, a t
 double fork whose parent exits. Those processes escape the group, but they still descend from the launcher.
 
 On Linux the launcher marks itself a child subreaper, so every orphaned descendant reparents to it and stays findable.
-The launcher then:
+Before the payload starts, the launcher checks that the kernel supports pidfd (Linux 5.3 or later). Without it the run
+refuses with a message, and no command starts.
 
-- after a forced stop (a pressure shed, a budget or limit stop, a signal to the guard, or cancellation), sends `SIGTERM`
-  to each live descendant, sends `SIGKILL` to any that remain after the termination grace, and holds the reservation
-  until none is left;
-- after a non-zero payload exit, does the same, so a failed run leaves nothing behind;
+While the payload runs, the launcher reaps each child that exits, so an orphan never stays a zombie. The payload's own
+wait status is kept for the run's exit code. The launcher then:
+
+- after a forced stop (a pressure shed, a budget or limit stop, a signal to the guard, or cancellation), or after a
+  non-zero payload exit, signals every member of the tree: `SIGTERM` once when it is first seen, then `SIGKILL` once its
+  own grace from that `SIGTERM` has passed. A member first seen after the stop's deadline gets `SIGKILL` at once.
+  Zombies are signalled too, because a process whose main thread exited can still run threads. The launcher does not
+  exit until the kernel reports that no child is left, so the reservation is held until nothing remains;
 - after a zero exit, waits for the rest of the payload group as before, leaves detached descendants running, and writes
-  one warning line to standard error with their count.
+  one warning line to standard error with their count. A stop that arrives during that wait switches to the forced
+  behaviour above. A payload that traps the stop signal and then exits zero is a clean exit, so its detached descendants
+  are left running;
+- when a process cannot be signalled, for example because it is in uninterruptible sleep or a privileged process changed
+  its credentials, names its pid once on standard error and keeps waiting for it. The reservation stays held until the
+  process ends.
 
-Each signal goes through a pidfd that the launcher checks against the descendant start time and parent before it sends
-the signal. A process identifier that the kernel reused for an unrelated process therefore never receives it.
+Each signal goes through a pidfd that the launcher checks against the descendant's start time and its parent's start
+time before it sends the signal. A process identifier that the kernel reused for an unrelated process therefore never
+receives it.
 
-Before the payload starts, the launcher raises a negative `oom_score_adj` to 0, because a payload would otherwise
-inherit protection from its caller. Lowering a score needs privilege, but raising one does not. A score that cannot be
-read or written produces one warning, and the run continues.
+After the payload starts, the launcher raises the payload's own negative `oom_score_adj` to 0, because a payload would
+otherwise inherit protection from its caller. The launcher keeps its own score. Lowering a score needs privilege, but
+raising one does not. A score that cannot be read or written produces one warning, and the run continues. A payload
+keeps its caller's score for a short window before that raise.
 
 Other platforms keep the previous behaviour: there is no subreaper and no descendant tracking, and only the payload
 group is signalled.

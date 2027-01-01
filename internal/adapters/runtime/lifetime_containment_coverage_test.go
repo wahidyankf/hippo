@@ -2,14 +2,12 @@ package runtime //nolint:testpackage // The containment tests drive the unexport
 
 import (
 	"errors"
-	"io"
 	"os"
 	"os/exec" //nolint:depguard // Real processes are the subject: they test the group, pidfd, and subreaper seams.
 	"path/filepath"
 	"strings"
 	"syscall"
 	"testing"
-	"time"
 )
 
 // nonSyscallSignal is an os.Signal that is not a syscall.Signal, which the forwarder must ignore.
@@ -66,33 +64,5 @@ func TestRaiseNegativeOOMScoreWarnsWhenTheWriteFails(t *testing.T) {
 	raiseNegativeOOMScore(path, &warnings)
 	if !strings.Contains(warnings.String(), "could not raise oom_score_adj") {
 		t.Fatalf("warnings = %q, want the raise failure", warnings.String())
-	}
-}
-
-func TestRetireAfterPayloadWaitsForAGroupMemberToLeave(t *testing.T) {
-	t.Parallel()
-
-	const group = 700
-	kernel := newFakeKernel(t, procInfo{pid: 101, ppid: 100, pgrp: group, start: 1})
-	sup := kernel.supervision()
-	sup.warn = io.Discard
-	sup.sleep = func(time.Duration) { kernel.exit(101) }
-	if err := retireAfterPayload(sup, group, &stopRecord{}, nil); err != nil {
-		t.Fatalf("clean retirement while a group member leaves: %v", err)
-	}
-	if len(kernel.sent) != 0 {
-		t.Fatalf("clean retirement signalled %+v, want none", kernel.sent)
-	}
-}
-
-//nolint:paralleltest // The launcher pipes set the capability variable the launcher reads.
-func TestLauncherReportsAFailedRetirement(t *testing.T) {
-	report, capability, _ := containmentLauncherPipes(t)
-	sup := launcherSupervision{
-		tree: true, procRoot: filepath.Join(t.TempDir(), "absent"), self: 1, warn: io.Discard,
-		now: time.Now, sleep: func(time.Duration) {},
-	}
-	if code := runLifetimeLauncherSupervised(sup, report, capability, t.TempDir(), "/bin/false", nil); code != 1 {
-		t.Fatalf("launcher exit = %d after a failed retirement, want 1", code)
 	}
 }

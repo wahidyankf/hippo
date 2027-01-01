@@ -256,7 +256,10 @@ func startSupervisedLifetimeWithLauncher(
 	if handshakeError != nil {
 		return lifetime, errLifetimeLauncherDidNotConfirm
 	}
-	if handshake.Failure != "" || handshake.ProcessGroup <= 0 {
+	if handshake.Failure != "" {
+		return lifetime, fmt.Errorf("%w: %s", errLifetimeLauncherCouldNotActivate, handshake.Failure)
+	}
+	if handshake.ProcessGroup <= 0 {
 		return lifetime, errLifetimeLauncherCouldNotActivate
 	}
 	lifetime.processGroup = handshake.ProcessGroup
@@ -400,13 +403,16 @@ func payloadCommand(workingDirectory, executable string, arguments []string) *ex
 // abandonPayload stops and reaps a payload whose start the launcher could not report, and restores the terminal.
 func abandonPayload(sup launcherSupervision, command *exec.Cmd, processGroup int, terminal *terminalForeground) {
 	_ = syscall.Kill(-processGroup, syscall.SIGKILL) //nolint:errcheck // The payload failed to start; these only stop and reap whatever did start.
-	_ = command.Wait()                               //nolint:errcheck // The payload failed to start; these only stop and reap whatever did start.
 	if sup.tree {
-		_ = retireDescendants(sup, time.Now()) //nolint:errcheck // The payload failed to start; these only stop and reap whatever did start.
-	} else {
-		_ = waitForProcessGroupRetirement(processGroup) //nolint:errcheck // The payload failed to start; these only stop and reap whatever did start.
+		stop := &stopRecord{}
+		stop.mark(sup.now())
+		_, _ = superviseTree(sup, processGroup, stop, func() error { return terminal.restore(system.Production) }) //nolint:errcheck // The payload failed to start; supervision only stops and reaps what started.
+
+		return
 	}
-	_ = terminal.restore(system.Production) //nolint:errcheck // Restoring the terminal is best effort while the launcher unwinds.
+	_ = command.Wait()                              //nolint:errcheck // The payload failed to start; these only stop and reap whatever did start.
+	_ = waitForProcessGroupRetirement(processGroup) //nolint:errcheck // The payload failed to start; these only stop and reap whatever did start.
+	_ = terminal.restore(system.Production)         //nolint:errcheck // Restoring the terminal is best effort while the launcher unwinds.
 }
 
 // forwardSignalsToGroup forwards each signal the launcher receives to the payload's process group until the
@@ -418,8 +424,9 @@ func forwardSignalsToGroup(forwardedSignals <-chan os.Signal, processGroup int, 
 		for forwardedSignal := range forwardedSignals {
 			signalValue, ok := forwardedSignal.(syscall.Signal)
 			if ok {
-				stop.mark(time.Now())
+				// The group is signalled before the stop is marked, so a supervisor that sees the stop knows the group has its signal.
 				_ = syscall.Kill(-processGroup, signalValue) //nolint:errcheck // The group may already have exited, and a signal to a gone group changes nothing.
+				stop.mark(time.Now())
 			}
 		}
 	}()
@@ -451,6 +458,8 @@ func runLifetimeLauncherSupervised(
 	forwardedSignals := make(chan os.Signal, forwardedSignalBuffer)
 	signal.Notify(forwardedSignals, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	defer signal.Stop(forwardedSignals)
+	stopChildExits := notifyChildExits(sup.wake)
+	defer stopChildExits()
 
 	command := payloadCommand(workingDirectory, executable, arguments)
 	terminal := prepareTerminalForeground(system.Production, os.Stdin)
@@ -462,6 +471,7 @@ func runLifetimeLauncherSupervised(
 		return 1
 	}
 	processGroup := command.Process.Pid
+	raisePayloadOOMScore(sup, processGroup)
 	if err := reportLifetimeHandshake(report, lifetimeHandshake{ProcessGroup: processGroup}); err != nil {
 		abandonPayload(sup, command, processGroup, terminal)
 
@@ -469,20 +479,17 @@ func runLifetimeLauncherSupervised(
 	}
 	_ = report.Close() //nolint:errcheck // The launcher is finished with this pipe end and exits next; a close failure changes nothing.
 
-	stop := &stopRecord{}
+	stop := &stopRecord{wake: sup.wake}
 	forwardingDone := forwardSignalsToGroup(forwardedSignals, processGroup, stop)
-
-	waitError := command.Wait()
-	retirementError := retireAfterPayload(sup, processGroup, stop, waitError)
+	code, supervisionError := superviseLifetime(sup, command, processGroup, stop, terminal)
 	signal.Stop(forwardedSignals)
 	close(forwardedSignals)
 	<-forwardingDone
-	restoreError := terminal.restore(system.Production)
-	if retirementError != nil || restoreError != nil {
+	if supervisionError != nil {
 		return 1
 	}
 
-	return waitStatusCode(waitError)
+	return code
 }
 
 // launcherReady checks the capability, closes the descriptors the payload must not hold, and prepares the launcher
@@ -510,9 +517,13 @@ func launcherReady(sup launcherSupervision, report, capabilityReader *os.File) b
 			return false
 		}
 	}
-	// The payload inherits this process's oom_score_adj at fork, so the raise comes before the start.
-	if sup.oomScorePath != "" {
-		raiseNegativeOOMScore(sup.oomScorePath, sup.warn)
+	// A run that cannot signal through pidfds would risk a reused pid, so the payload never starts.
+	if sup.probe != nil {
+		if err := sup.probe(); err != nil {
+			_ = reportLifetimeHandshake(report, lifetimeHandshake{Failure: fmt.Sprintf("launcher needs pidfd support (Linux 5.3 or later): %v", err)}) //nolint:errcheck // The launcher is already failing; a report it cannot deliver leaves the parent to see the exit.
+
+			return false
+		}
 	}
 
 	return true

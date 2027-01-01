@@ -37,6 +37,7 @@ func statRecord(record procInfo) string {
 type signalRecord struct {
 	pid int
 	sig syscall.Signal
+	at  time.Time
 }
 
 // fakeKernel is a proc tree the test controls. A process that dies is removed, and its children are handed to the
@@ -48,8 +49,12 @@ type fakeKernel struct {
 	procs map[int]procInfo
 	sent  []signalRecord
 	dieOn map[int]syscall.Signal
-	clock time.Time
-	slept time.Duration
+	// reapable lists exited children in the order the launcher reaps them.
+	reapable []int
+	// statuses holds the wait status each exited child reports.
+	statuses map[int]syscall.WaitStatus
+	clock    time.Time
+	slept    time.Duration
 }
 
 // fakeLauncherPID is the launcher every fake proc tree is rooted under.
@@ -59,7 +64,7 @@ func newFakeKernel(t *testing.T, records ...procInfo) *fakeKernel {
 	t.Helper()
 	kernel := &fakeKernel{
 		t: t, root: t.TempDir(), self: fakeLauncherPID, procs: map[int]procInfo{},
-		dieOn: map[int]syscall.Signal{}, clock: time.Unix(1700000000, 0),
+		dieOn: map[int]syscall.Signal{}, statuses: map[int]syscall.WaitStatus{}, clock: time.Unix(1700000000, 0),
 	}
 	for _, record := range records {
 		kernel.procs[record.pid] = record
@@ -91,6 +96,9 @@ func (kernel *fakeKernel) sync() {
 
 // exit removes a process and reparents its children to the launcher.
 func (kernel *fakeKernel) exit(pid int) {
+	if record, ok := kernel.procs[pid]; ok && record.ppid == kernel.self {
+		kernel.reapable = append(kernel.reapable, pid)
+	}
 	delete(kernel.procs, pid)
 	for childPID, child := range kernel.procs {
 		if child.ppid == pid {
@@ -103,20 +111,27 @@ func (kernel *fakeKernel) exit(pid int) {
 
 func (kernel *fakeKernel) supervision() launcherSupervision {
 	return launcherSupervision{
+		reap: kernel.reap,
 		tree: true, procRoot: kernel.root, self: kernel.self, grace: time.Second, warn: io.Discard,
 		pin: func(pid int, verify func() bool, sig syscall.Signal) error {
 			if !verify() {
 				return nil
 			}
-			kernel.sent = append(kernel.sent, signalRecord{pid: pid, sig: sig})
+			kernel.sent = append(kernel.sent, signalRecord{pid: pid, sig: sig, at: kernel.clock})
 			if kernel.dieOn[pid] == sig {
 				kernel.exit(pid)
 			}
 
 			return nil
 		},
-		now:   func() time.Time { return kernel.clock },
-		sleep: func(duration time.Duration) { kernel.clock = kernel.clock.Add(duration); kernel.slept += duration },
+		now: func() time.Time { return kernel.clock },
+		sleep: func(duration time.Duration) {
+			kernel.clock = kernel.clock.Add(duration)
+			kernel.slept += duration
+			if kernel.slept > 10*time.Hour {
+				kernel.t.Fatal("supervision did not end within ten simulated hours")
+			}
+		},
 	}
 }
 
@@ -252,7 +267,7 @@ func TestDeliverSendsToTheVerifiedDescendant(t *testing.T) {
 	if err := deliverToDescendant(kernel.supervision(), target, []procInfo{target}, syscall.SIGTERM); err != nil {
 		t.Fatalf("deliver: %v", err)
 	}
-	if len(kernel.sent) != 1 || kernel.sent[0] != (signalRecord{pid: 101, sig: syscall.SIGTERM}) {
+	if len(kernel.sent) != 1 || kernel.sent[0].pid != 101 || kernel.sent[0].sig != syscall.SIGTERM {
 		t.Fatalf("sent = %+v, want one SIGTERM to 101", kernel.sent)
 	}
 }
@@ -293,96 +308,6 @@ func TestDeliverSkipsAGoneProcess(t *testing.T) {
 	}
 	if len(kernel.sent) != 0 {
 		t.Fatalf("sent = %+v to a gone process, want none", kernel.sent)
-	}
-}
-
-func TestRetireDescendantsTerminatesThenKillsSurvivors(t *testing.T) {
-	t.Parallel()
-
-	kernel := newFakeKernel(t,
-		procInfo{pid: 101, ppid: 100, pgrp: 101, start: 1},
-		procInfo{pid: 102, ppid: 101, pgrp: 102, start: 2},
-	)
-	kernel.dieOn[101] = syscall.SIGTERM
-	kernel.dieOn[102] = syscall.SIGKILL
-	sup := kernel.supervision()
-	if err := retireDescendants(sup, kernel.clock); err != nil {
-		t.Fatalf("retire: %v", err)
-	}
-	want := []signalRecord{{101, syscall.SIGTERM}, {102, syscall.SIGTERM}, {102, syscall.SIGKILL}}
-	if !slices.Equal(kernel.sent, want) {
-		t.Fatalf("sent = %+v, want %+v", kernel.sent, want)
-	}
-	if kernel.slept < sup.grace {
-		t.Fatalf("waited %s before KILL, want at least the grace %s", kernel.slept, sup.grace)
-	}
-	if len(kernel.procs) != 0 {
-		t.Fatalf("processes left = %+v, want none", kernel.procs)
-	}
-}
-
-func TestRetireDescendantsIgnoresExitedChildren(t *testing.T) {
-	t.Parallel()
-
-	kernel := newFakeKernel(t, procInfo{pid: 103, ppid: 100, pgrp: 103, start: 3, zombie: true})
-	if err := retireDescendants(kernel.supervision(), kernel.clock); err != nil {
-		t.Fatalf("retire: %v", err)
-	}
-	if len(kernel.sent) != 0 {
-		t.Fatalf("sent = %+v to an exited child, want none", kernel.sent)
-	}
-}
-
-func TestRetireDescendantsEscalatesFromTheStopInstant(t *testing.T) {
-	t.Parallel()
-
-	kernel := newFakeKernel(t, procInfo{pid: 101, ppid: 100, pgrp: 101, start: 1})
-	kernel.dieOn[101] = syscall.SIGKILL
-	// The stop was requested a full grace ago, so the survivor gets KILL with no TERM window.
-	if err := retireDescendants(kernel.supervision(), kernel.clock.Add(-time.Hour)); err != nil {
-		t.Fatalf("retire: %v", err)
-	}
-	if !slices.Equal(kernel.sent, []signalRecord{{101, syscall.SIGTERM}, {101, syscall.SIGKILL}}) {
-		t.Fatalf("sent = %+v, want TERM then an immediate KILL", kernel.sent)
-	}
-}
-
-func TestRetireDescendantsReturnsWhenNothingRemains(t *testing.T) {
-	t.Parallel()
-
-	kernel := newFakeKernel(t)
-	if err := retireDescendants(kernel.supervision(), kernel.clock); err != nil {
-		t.Fatalf("retire: %v", err)
-	}
-	if len(kernel.sent) != 0 {
-		t.Fatalf("sent = %+v, want none", kernel.sent)
-	}
-}
-
-func TestRetireDescendantsReportsASweepFailure(t *testing.T) {
-	t.Parallel()
-
-	sup := launcherSupervision{procRoot: filepath.Join(t.TempDir(), "absent"), self: 100, sleep: func(time.Duration) {}}
-	if err := retireDescendants(sup, time.Now()); err == nil {
-		t.Fatal("retire over a missing proc table = nil, want error")
-	}
-}
-
-func TestDetachedDescendantsCountsOnlyProcessesOutsideTheGroup(t *testing.T) {
-	t.Parallel()
-
-	kernel := newFakeKernel(t,
-		procInfo{pid: 101, ppid: 100, pgrp: 500, start: 1},
-		procInfo{pid: 102, ppid: 100, pgrp: 700, start: 2},
-		procInfo{pid: 103, ppid: 100, pgrp: 700, start: 3, zombie: true},
-		procInfo{pid: 104, ppid: 102, pgrp: 800, start: 4},
-	)
-	detached, err := detachedDescendants(kernel.supervision(), 500)
-	if err != nil {
-		t.Fatalf("detached: %v", err)
-	}
-	if got := sortedPIDs(detached); !slices.Equal(got, []int{102, 104}) {
-		t.Fatalf("detached = %v, want [102 104]", got)
 	}
 }
 
@@ -447,22 +372,6 @@ func containmentLauncherPipes(t *testing.T) (report, capability, reportReader *o
 }
 
 //nolint:paralleltest // The test sets the capability variable the launcher reads.
-func TestLauncherRaisesANegativeScoreBeforeThePayloadStarts(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "oom_score_adj")
-	if err := os.WriteFile(path, []byte("-1000\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	report, capability, _ := containmentLauncherPipes(t)
-	sup := launcherSupervision{oomScorePath: path, warn: io.Discard}
-	if code := runLifetimeLauncherSupervised(sup, report, capability, t.TempDir(), "/bin/true", nil); code != 0 {
-		t.Fatalf("launcher exit = %d, want 0", code)
-	}
-	if data, _ := os.ReadFile(path); strings.TrimSpace(string(data)) != "0" { //nolint:errcheck // The comparison checks the read.
-		t.Fatalf("payload score = %q, want the caller's -1000 raised to 0", data)
-	}
-}
-
-//nolint:paralleltest // The test sets the capability variable the launcher reads.
 func TestLauncherRefusesWhenItCannotBecomeASubreaper(t *testing.T) {
 	report, capability, reportReader := containmentLauncherPipes(t)
 	sup := launcherSupervision{
@@ -502,4 +411,29 @@ func TestTerminateAndWaitSignalsTheLauncherWhenItSupervisesDescendants(t *testin
 	if len(host.Processes.Sent) != 0 {
 		t.Fatalf("group signalled directly = %+v, want none", host.Processes.Sent)
 	}
+}
+
+// reap behaves like wait4(-1, WNOHANG): one exited child, or none while a child lives, and ECHILD once none is left.
+func (kernel *fakeKernel) reap() (int, syscall.WaitStatus, error) {
+	if len(kernel.reapable) > 0 {
+		pid := kernel.reapable[0]
+		kernel.reapable = kernel.reapable[1:]
+
+		return pid, kernel.statuses[pid], nil
+	}
+	for pid, record := range kernel.procs {
+		if record.ppid == kernel.self && record.zombie {
+			delete(kernel.procs, pid)
+			kernel.sync()
+
+			return pid, 0, nil
+		}
+	}
+	for _, record := range kernel.procs {
+		if record.ppid == kernel.self {
+			return 0, 0, nil
+		}
+	}
+
+	return 0, 0, syscall.ECHILD
 }

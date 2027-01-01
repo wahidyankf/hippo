@@ -18,10 +18,14 @@ Entries are reconstructed from the repository's own history. For the complete co
 
 - On Linux, a run that is shed, stopped by a budget or limit, signalled, cancelled, or ends with a non-zero exit no
   longer leaves processes behind. Descendants that left the command group with `setsid`, a timeout wrapper, or a double
-  fork are terminated with `SIGTERM` and then `SIGKILL` after the termination grace, and the reservation is held until
-  none remains. A zero exit leaves such detached descendants running and writes one warning line to standard error with
-  their count. The launcher also raises a negative `oom_score_adj` to 0 before the command starts, so the command no
-  longer inherits protection from its caller. macOS and other platforms keep their previous behaviour.
+  fork are terminated with `SIGTERM` and then `SIGKILL` once their own termination grace has passed. The launcher reaps
+  its children until the kernel reports none left, so a fork chain or an orphan cannot outlive the run, and the
+  reservation is held while any descendant is alive. A process that cannot be signalled is named once on standard error,
+  and the run keeps waiting for it. A zero exit leaves detached descendants running and writes one warning line with
+  their count. Linux runs need pidfd support (Linux 5.3 or later), which the launcher checks before the command starts;
+  without it the run refuses with that reason and starts nothing. The launcher raises only the command's own negative
+  `oom_score_adj` to 0 after it starts, so the launcher keeps its protection. macOS and other platforms keep their
+  previous behaviour.
 
 ## [v0.14.0] — 2026-11-29
 

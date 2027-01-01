@@ -66,7 +66,24 @@ func TestProductionSupervisionIsTheLinuxLauncher(t *testing.T) {
 
 	sup := productionSupervision()
 	if !sup.tree || sup.subreaper == nil || sup.pin == nil || sup.procRoot != "/proc" ||
-		sup.self != os.Getpid() || sup.oomScorePath != "/proc/self/oom_score_adj" {
+		sup.self != os.Getpid() || sup.oomScoreRoot != "/proc" {
 		t.Fatalf("production supervision = %+v, want the Linux launcher", sup)
+	}
+}
+
+func TestProbePidfdSucceedsOnThisKernel(t *testing.T) {
+	t.Parallel()
+
+	if err := probePidfd(); err != nil {
+		t.Fatalf("probe = %v, want a kernel that can signal through a pidfd", err)
+	}
+}
+
+// TestProbePidfdRefusesAProcessTheKernelCannotOpen: a pid the kernel cannot open a pidfd for fails the probe.
+func TestProbePidfdRefusesAProcessTheKernelCannotOpen(t *testing.T) {
+	t.Parallel()
+
+	if err := probePidfdOf(-1); err == nil {
+		t.Fatal("probe of an invalid pid = nil, want the pidfd refusal")
 	}
 }

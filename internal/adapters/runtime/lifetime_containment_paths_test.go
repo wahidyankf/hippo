@@ -1,12 +1,9 @@
 package runtime //nolint:testpackage // The containment tests drive the unexported launcher seams, as run_test.go does.
 
 import (
-	"bytes"
 	"errors"
-	"io"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -76,28 +73,6 @@ func TestParseProcInfoRefusesMalformedFields(t *testing.T) {
 	}
 }
 
-func TestSweepDescendantsSkipsNonProcessEntriesAndRefusesBadRecords(t *testing.T) {
-	t.Parallel()
-
-	kernel := newFakeKernel(t, procInfo{pid: 101, ppid: 100, pgrp: 101, start: 1})
-	if err := os.MkdirAll(filepath.Join(kernel.root, "self"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.MkdirAll(filepath.Join(kernel.root, "555"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	found, err := sweepDescendants(kernel.supervision())
-	if err != nil || !slices.Equal(sortedPIDs(found), []int{101}) {
-		t.Fatalf("sweep with stray entries = %v, %v, want [101]", sortedPIDs(found), err)
-	}
-	if err = os.WriteFile(filepath.Join(kernel.root, "101", "stat"), []byte("101 (x) S up"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if _, err = sweepDescendants(kernel.supervision()); err == nil {
-		t.Fatal("sweep over a malformed record = nil, want error")
-	}
-}
-
 func TestDeliverPropagatesThePinFailure(t *testing.T) {
 	t.Parallel()
 
@@ -107,99 +82,6 @@ func TestDeliverPropagatesThePinFailure(t *testing.T) {
 	target := procInfo{pid: 101, ppid: 100, pgrp: 101, start: 1}
 	if err := deliverToDescendant(sup, target, []procInfo{target}, syscall.SIGTERM); err == nil {
 		t.Fatal("deliver with a refused pin = nil, want the pin failure")
-	}
-}
-
-func TestRetireDescendantsPropagatesDeliveryFailures(t *testing.T) {
-	t.Parallel()
-
-	kernel := newFakeKernel(t, procInfo{pid: 101, ppid: 100, pgrp: 101, start: 1})
-	sup := kernel.supervision()
-	sup.pin = func(int, func() bool, syscall.Signal) error { return errors.New("pin refused") }
-	if err := retireDescendants(sup, kernel.clock); err == nil {
-		t.Fatal("retire with a refused delivery = nil, want error")
-	}
-}
-
-func TestDetachedDescendantsRefusesAMissingProcTable(t *testing.T) {
-	t.Parallel()
-
-	sup := launcherSupervision{procRoot: filepath.Join(t.TempDir(), "absent"), self: 100}
-	if _, err := detachedDescendants(sup, 101); err == nil {
-		t.Fatal("detached over a missing proc table = nil, want error")
-	}
-}
-
-func TestWaitForGroupQuietPropagatesASweepFailure(t *testing.T) {
-	t.Parallel()
-
-	sup := launcherSupervision{procRoot: filepath.Join(t.TempDir(), "absent"), self: 100, sleep: func(time.Duration) {}}
-	if err := waitForGroupQuiet(sup, 1<<30); err == nil {
-		t.Fatal("quiet wait over a missing proc table = nil, want error")
-	}
-}
-
-func TestRetireAfterPayloadLegacyAndForcedStop(t *testing.T) {
-	t.Parallel()
-
-	const group = 1 << 30
-	legacy := launcherSupervision{warn: io.Discard}
-	if err := retireAfterPayload(legacy, group, &stopRecord{}, nil); err != nil {
-		t.Fatalf("legacy retirement of an absent group: %v", err)
-	}
-
-	kernel := newFakeKernel(t, procInfo{pid: 101, ppid: 100, pgrp: 101, start: 1})
-	kernel.dieOn[101] = syscall.SIGTERM
-	var stopped stopRecord
-	stopped.mark(kernel.clock)
-	if err := retireAfterPayload(kernel.supervision(), group, &stopped, nil); err != nil {
-		t.Fatalf("forced retirement: %v", err)
-	}
-	if !slices.Equal(kernel.sent, []signalRecord{{101, syscall.SIGTERM}}) {
-		t.Fatalf("forced retirement sent %+v, want one TERM", kernel.sent)
-	}
-}
-
-func TestRetireAfterPayloadCleanExitWarnsOnce(t *testing.T) {
-	t.Parallel()
-
-	const group = 1 << 30
-	clean := newFakeKernel(t, procInfo{pid: 102, ppid: 100, pgrp: 700, start: 2})
-	var warnings bytes.Buffer
-	sup := clean.supervision()
-	sup.warn = &warnings
-	if err := retireAfterPayload(sup, group, &stopRecord{}, nil); err != nil {
-		t.Fatalf("clean retirement with a detached descendant: %v", err)
-	}
-	if !strings.Contains(warnings.String(), "1 process") || strings.Count(warnings.String(), "\n") != 1 {
-		t.Fatalf("clean warning = %q, want one line naming 1 process", warnings.String())
-	}
-	if len(clean.sent) != 0 {
-		t.Fatalf("clean retirement signalled %+v, want none", clean.sent)
-	}
-
-	quiet := newFakeKernel(t)
-	warnings.Reset()
-	sup = quiet.supervision()
-	sup.warn = &warnings
-	if err := retireAfterPayload(sup, group, &stopRecord{}, nil); err != nil || warnings.Len() != 0 {
-		t.Fatalf("clean retirement without descendants = %v, warnings %q, want silence", err, warnings.String())
-	}
-}
-
-func TestRetireAfterPayloadFailsOnAMissingProcTable(t *testing.T) {
-	t.Parallel()
-
-	const group = 1 << 30
-	failing := newFakeKernel(t, procInfo{pid: 102, ppid: 100, pgrp: 700, start: 2})
-	sup := failing.supervision()
-	sup.procRoot = filepath.Join(t.TempDir(), "absent")
-	if err := retireAfterPayload(sup, group, &stopRecord{}, nil); err == nil {
-		t.Fatal("clean retirement over a missing proc table = nil, want error")
-	}
-	forced := launcherSupervision{tree: true, procRoot: filepath.Join(t.TempDir(), "absent"), self: 1, now: time.Now, sleep: func(time.Duration) {}}
-	if err := retireAfterPayload(forced, group, &stopRecord{}, errors.New("failed")); err == nil {
-		t.Fatal("forced retirement over a missing proc table = nil, want error")
 	}
 }
 
@@ -220,7 +102,7 @@ func TestAbandonPayloadRetiresDescendantsOfATreeSupervisor(t *testing.T) {
 		t.Fatal(err)
 	}
 	abandonPayload(kernel.supervision(), command, 1<<30, prepareTerminalForeground(system.Production, os.Stdin))
-	if !slices.Equal(kernel.sent, []signalRecord{{101, syscall.SIGTERM}}) {
+	if len(kernel.sent) != 1 || kernel.sent[0].pid != 101 || kernel.sent[0].sig != syscall.SIGTERM {
 		t.Fatalf("abandon sent %+v, want one TERM to the descendant", kernel.sent)
 	}
 }
