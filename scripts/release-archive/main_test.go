@@ -4,12 +4,15 @@ import (
 	"archive/tar"
 	"bytes"
 	"compress/gzip"
+	"crypto/sha256"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -50,10 +53,8 @@ func streamingWrite(binary, output string, modified time.Time) (err error) {
 	}
 	defer func() { err = errors.Join(err, destination.Close()) }()
 
-	compressed := gzip.NewWriter(destination)
-	compressed.OS = unixOS
-
-	archive := tar.NewWriter(compressed)
+	var stream bytes.Buffer
+	archive := tar.NewWriter(&stream)
 	header := &tar.Header{
 		Typeflag: tar.TypeReg,
 		Name:     "hippo",
@@ -72,6 +73,17 @@ func streamingWrite(binary, output string, modified time.Time) (err error) {
 	}
 	if err = archive.Close(); err != nil {
 		return err
+	}
+
+	compressed := gzip.NewWriter(destination)
+	compressed.OS = unixOS
+	for stream.Len() > 0 {
+		if _, err = io.CopyN(compressed, &stream, int64(min(stream.Len(), flushedBlockBytes))); err != nil {
+			return err
+		}
+		if err = compressed.Flush(); err != nil {
+			return err
+		}
 	}
 
 	return compressed.Close()
@@ -104,6 +116,55 @@ func TestWriteMatchesTheBytesTheStreamingCodeWrites(t *testing.T) {
 	}
 	if mode := host.Files.Modes["dist/hippo.tar.gz"]; mode != 0o644 {
 		t.Fatalf("archive mode = %o, want 644", mode)
+	}
+}
+
+// fusionInput is synthetic data, found by search, whose compressed form depended on whether the CPU fuses a
+// multiply and an add: one of compress/flate's float32 size estimates lands on the other side of a block decision.
+// It mimics a binary: short words drawn from a vocabulary that drifts from block to block.
+func fusionInput() []byte {
+	const size = 192 << 10
+	seed := uint32(78397)
+	next := func(limit uint32) uint32 {
+		seed = seed*1664525 + 1013904223
+		return (seed >> 8) % limit
+	}
+	alphabet := 24 + next(200)
+	word := func() []byte {
+		letters := make([]byte, 3+next(6))
+		for index := range letters {
+			letters[index] = byte(min(next(alphabet), next(alphabet)))
+		}
+		return letters
+	}
+	var words [512][]byte
+	for index := range words {
+		words[index] = word()
+	}
+	data := make([]byte, 0, size+64)
+	for len(data) < size {
+		for range next(90) {
+			words[next(512)] = word()
+		}
+		for end := len(data) + 65535; len(data) < end; {
+			data = append(data, words[next(512)]...)
+		}
+	}
+	return data[:size]
+}
+
+// One digest holds for every host: CI runs this on amd64, which does not fuse, and on arm64, which does. A Go release
+// that changes compress/flate may move the digest; the reproducibility job must still pass when it is updated.
+func TestArchiveBytesDoNotDependOnFusedFloatingPoint(t *testing.T) {
+	t.Parallel()
+
+	compressed, err := compress(fusionInput())
+	if err != nil {
+		t.Fatalf("compress() = %v, want nil", err)
+	}
+	const want = "2a852f126c8b7adbf4cafbdd4b63cc7c54d7e7a5afc038ffbb8fc6d970695b58"
+	if got := fmt.Sprintf("%x", sha256.Sum256(compressed)); got != want {
+		t.Fatalf("archive digest on %s/%s = %s, want %s", runtime.GOOS, runtime.GOARCH, got, want)
 	}
 }
 
