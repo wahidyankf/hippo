@@ -63,7 +63,7 @@ func (driver *Driver) requireCompiledHeavyAcquired() error {
 		return fmt.Errorf("heavy work was not admitted: exit=%d stderr=%q", driver.compiled.outcome.exitCode, driver.compiled.outcome.stderr)
 	}
 
-	return driver.compiled.runs[taskClassService].release()
+	return driver.releaseRun(taskClassService)
 }
 
 // nestedSessionScript runs a guard inside the guard and publishes the session the nested child was given.
@@ -171,7 +171,7 @@ func (driver *Driver) requireCompiledPreserved() error {
 		return fmt.Errorf("the inherited session is no longer owned: %q: %w", held, err)
 	}
 
-	return driver.compiled.runs[taskClassEphemeral].release()
+	return driver.releaseRun(taskClassEphemeral)
 }
 
 // compiledHeldPort holds a leased service port and asks for it again.

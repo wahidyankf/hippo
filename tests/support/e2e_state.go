@@ -60,6 +60,16 @@ func (driver *Driver) keepRun(name string, run *heldRun) {
 	driver.compiled.runs[name] = run
 }
 
+// releaseRun releases the run kept under name, and fails if a scenario never held one.
+func (driver *Driver) releaseRun(name string) error {
+	run, kept := driver.compiled.runs[name]
+	if !kept || run == nil {
+		return fmt.Errorf("release the run kept as %q: no such run is held", name)
+	}
+
+	return run.release()
+}
+
 // compatibilityState is the bytes of every compatibility record in a shared root, keyed by its path inside the root.
 func compatibilityState(root string) (map[string]string, error) {
 	state := map[string]string{}

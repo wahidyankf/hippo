@@ -134,8 +134,11 @@ func (driver *Driver) holdStubborn(root, config string) (*heldRun, string, strin
 		root: root, config: config, script: stubbornScript,
 		environment: []string{"TERMINATIONS=" + terminations, "CHILD_PID=" + pidPath},
 	})
+	if err != nil {
+		return nil, "", "", fmt.Errorf("hold a child that ignores termination: %w", err)
+	}
 
-	return run, terminations, pidPath, err
+	return run, terminations, pidPath, nil
 }
 
 // childGone reports whether the process whose ID is in pidPath has ended.
@@ -489,7 +492,11 @@ func (driver *Driver) compiledFailedWaiterCleanup(root string) error {
 	identity := filepath.Join(root, "reservation-identities", cancelled.Token)
 	checked := requireRetainedWaiter(waiter, ledgerPath(root), before, identity)
 	follower, queueError := driver.queueCompiled(request)
-	if err = errors.Join(checked, queueError, releaseHeldCoordination(lock)); err != nil {
+	released := releaseHeldCoordination(lock)
+	if queueError != nil {
+		return errors.Join(checked, fmt.Errorf("queue a follower behind the cancelled waiter: %w", queueError), released)
+	}
+	if err = errors.Join(checked, released); err != nil {
 		return err
 	}
 	if err = driver.requireQueuedBehind(root, cancelled, identity); err != nil {
